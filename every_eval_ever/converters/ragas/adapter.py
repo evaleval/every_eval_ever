@@ -205,21 +205,25 @@ class RagasAdapter(BaseEvaluationAdapter):
         An export written without ``index=False`` carries a leading
         column with an empty (or ``Unnamed: N``) header holding the row
         numbers. It is a serialization artifact, not data: publishing
-        its mean as a metric would fabricate a result. It is dropped
-        only when its values are exactly the row sequence; an unnamed
-        column holding anything else is rejected by name.
+        its mean as a metric would fabricate a result. Only that
+        leading column is dropped, and only when its values are
+        exactly the row sequence; an unnamed column anywhere else, or
+        holding anything else, is rejected by name.
         """
-        for name in header:
+        for position, name in enumerate(header):
             if name != '' and not name.startswith('Unnamed: '):
                 continue
-            if all(row[name] == str(i) for i, row in enumerate(rows)):
+            if position == 0 and all(
+                row[name] == str(i) for i, row in enumerate(rows)
+            ):
                 for row in rows:
                     del row[name]
             else:
                 raise ValueError(
                     f'Unnamed column {name!r} is not a pandas index '
-                    'column (its values are not the row sequence); '
-                    'not a RAGAS score export'
+                    'column (only a leading column whose values are '
+                    'the row sequence is dropped); not a RAGAS score '
+                    'export'
                 )
         return rows
 
@@ -257,7 +261,7 @@ class RagasAdapter(BaseEvaluationAdapter):
 
         all_logs: list[EvaluationLog] = []
         failures: list[SourceRecordFailure] = []
-        seen_ids: dict[str, str] = {}
+        seen_runs: dict[tuple[Any, str], str] = {}
         for candidate in candidates:
             try:
                 converted = self.transform_from_file(candidate, metadata_args)
@@ -271,11 +275,19 @@ class RagasAdapter(BaseEvaluationAdapter):
                 )
                 continue
             for log in converted:
-                first_path = seen_ids.get(log.evaluation_id)
+                # The same export converted twice is one run, not two
+                # records; report the copy rather than publishing the
+                # run twice. The dedup keys on the run identity (the
+                # model and the run segment, the content hash), not on
+                # the full evaluation_id: the id's name segment comes
+                # from the file name by default, so keying on the id
+                # would let a renamed copy of the same export through.
+                run_identity = (
+                    metadata_args.get('model_id'),
+                    log.evaluation_id.rsplit('/', 1)[1],
+                )
+                first_path = seen_runs.get(run_identity)
                 if first_path is not None:
-                    # The same export converted twice is one run, not
-                    # two records under one id; report the copy rather
-                    # than publishing the run twice.
                     failures.append(
                         SourceRecordFailure(
                             source_ref=str(candidate),
@@ -288,7 +300,7 @@ class RagasAdapter(BaseEvaluationAdapter):
                         )
                     )
                 else:
-                    seen_ids[log.evaluation_id] = str(candidate)
+                    seen_runs[run_identity] = str(candidate)
                     all_logs.append(log)
 
         return SourceConversionResult(
@@ -327,11 +339,13 @@ class RagasAdapter(BaseEvaluationAdapter):
         # Key the record's run segment on a short hash of the export's
         # bytes. The hash is the part of the id that identifies the
         # run: the identical file produces it on any machine and under
-        # any file name, and two different runs (different bytes) never
-        # share it, so distinct runs exported under one name cannot
-        # silently merge into one record. A re-export that changes the
-        # bytes is a different export and keys differently. The export
-        # records no run timestamp of its own.
+        # any file name, and different bytes produce a different
+        # segment (up to hash collision), so distinct exports under
+        # one name do not silently merge into one record.
+        # Byte-identical exports are the same run by this keying, by
+        # design. A re-export that changes the bytes is a different
+        # export and keys differently. The export records no run
+        # timestamp of its own.
         run_key = self._source_hash or retrieved_timestamp
         evaluation_id = f'{evaluation_name}/{model_id}/{run_key}'
 
@@ -463,7 +477,7 @@ class RagasAdapter(BaseEvaluationAdapter):
                 scores.append(score)
                 continue
             text = '' if raw is None else str(raw).strip()
-            if not text or text.lower() in {'nan', 'none'}:
+            if not text or text.lower() == 'nan':
                 continue
             raise ValueError(
                 f'Column {column!r} holds a non-numeric score cell '

@@ -20,7 +20,7 @@ def parse_score(value: object) -> Optional[float]:
         number = float(value)
         return number if math.isfinite(number) else None
     text = str(value).strip()
-    if not text or text.lower() in {'nan', 'none'}:
+    if not text or text.lower() == 'nan':
         return None
     try:
         number = float(text)
