@@ -451,6 +451,127 @@ def test_unnamed_column_that_is_not_an_index_is_rejected(tmp_path):
         adapter.transform_from_file(path, _make_metadata_args())
 
 
+def test_non_row_sequence_index_values_are_rejected(tmp_path):
+    # A filtered frame keeps its original index labels when written
+    # without index=False; those values are not the row sequence, so
+    # the export is rejected by name rather than misread.
+    path = _write_csv(
+        tmp_path,
+        ',user_input,response,faithfulness\n'
+        '0,q1,a1,1.0\n2,q2,a2,0.0\n5,q3,a3,0.5\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='not a pandas index'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_unnamed_index_header_form_is_dropped(tmp_path):
+    # The same artifact with the header pandas gives the column when
+    # the file is read back: 'Unnamed: 0'.
+    path = _write_csv(
+        tmp_path,
+        'Unnamed: 0,user_input,response,faithfulness\n'
+        '0,q1,a1,1.0\n1,q2,a2,0.0\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    results = {r.evaluation_result_id for r in logs[0].evaluation_results}
+    assert results == {'faithfulness'}
+
+
+def test_trailing_unnamed_column_is_rejected(tmp_path):
+    # Only the leading column can be the index artifact; an unnamed
+    # column anywhere else is rejected by name, never silently dropped.
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,faithfulness,\n'
+        'q1,a1,1.0,0\nq2,a2,0.0,1\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='not a pandas index'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_renamed_duplicate_in_one_directory_is_reported(tmp_path):
+    text = 'user_input,response,faithfulness\nq1,a1,1.0\n'
+    (tmp_path / 'ragas_results.csv').write_text(text, encoding='utf-8')
+    (tmp_path / 'copy.csv').write_text(text, encoding='utf-8')
+    adapter = RagasAdapter()
+    result = adapter.transform_from_directory_result(
+        tmp_path, _make_metadata_args()
+    )
+    # The copy's file name differs, so its evaluation_id does too; the
+    # run is still one record, and the copy is reported, not published.
+    assert len(result.records) == 1
+    assert len(result.failures) == 1
+    assert 'duplicate of' in result.failures[0].reason
+
+
+def test_remaining_bounded_metrics_carry_bounds(tmp_path):
+    for metric in ('context_recall', 'factual_correctness'):
+        path = _write_csv(
+            tmp_path,
+            f'user_input,response,{metric}\nq1,a1,0.5\n',
+        )
+        adapter = RagasAdapter()
+        logs = adapter.transform_from_file(path, _make_metadata_args())
+        result = logs[0].evaluation_results[0]
+        assert result.metric_config.min_score == 0.0
+        assert result.metric_config.max_score == 1.0
+
+
+def test_factual_correctness_out_of_range_is_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,factual_correctness\nq1,a1,1.5\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='outside its range'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_answer_similarity_has_unknown_bounds(tmp_path):
+    # An embedding similarity is not confined to [0, 1] in ragas'
+    # source, so no bounds are asserted and a score above 1 converts.
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,answer_similarity\nq1,a1,1.5\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    assert result.metric_config.min_score is None
+    assert result.metric_config.max_score is None
+    assert result.score_details.score == 1.5
+
+
+def test_noise_sensitivity_irrelevant_keeps_bounds_and_polarity(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,noise_sensitivity_irrelevant\n'
+        'q1,a1,0.25\nq2,a2,0.75\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    assert result.evaluation_result_id == 'noise_sensitivity_irrelevant'
+    assert result.metric_config.min_score == 0.0
+    assert result.metric_config.max_score == 1.0
+    assert result.metric_config.lower_is_better is True
+
+
+def test_none_cell_is_rejected_not_treated_as_unscored(tmp_path):
+    # RAGAS writes an unscored sample as an empty cell or nan; the
+    # literal text None is a non-numeric cell and is rejected by name.
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,faithfulness\nq1,a1,None\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='non-numeric score cell'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
 def test_bom_prefixed_export_converts(tmp_path):
     path = tmp_path / 'export.csv'
     path.write_bytes(
