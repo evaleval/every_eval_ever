@@ -15,6 +15,12 @@ from every_eval_ever.converters.common.adapter import (
     SupportedLibrary,
 )
 from every_eval_ever.converters.common.metrics import (
+    CANONICAL_METRIC_IDS,
+    DISPERSION_METRICS,
+    LOWER_IS_BETTER,
+    METRIC_KINDS,
+    METRIC_UNITS,
+    SHARED_METRIC_BOUNDS,
     count_unknown_bounds,
     metric_config_fields,
 )
@@ -89,6 +95,91 @@ RAGAS_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
     'noise_sensitivity': (0.0, 1.0),
 }
 
+# The bounds a published record asserts for a metric: the shared
+# table layered under this converter's own, the same merge
+# metric_config_fields performs. Enforcement reads this table, so
+# a score is checked against the range its record will carry.
+EFFECTIVE_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
+    **SHARED_METRIC_BOUNDS,
+    **RAGAS_METRIC_BOUNDS,
+}
+
+# The metric names ragas 0.4.4 ships, declared anywhere in its
+# metrics tree (the modules and the collections subtree, including
+# the predefined aspect critics and the default rubric names): the
+# names a column can carry because ragas defines the metric. The
+# set is deliberately overinclusive (prompt-helper and base names
+# declared in the tree are in it), so the source_metadata entry
+# built from it errs toward not flagging a column. Enumerated from
+# the v0.4.4 tag; the harvest and the list are recorded in the
+# converter's gate record.
+RAGAS_METRIC_CATALOGUE: frozenset[str] = frozenset(
+    {
+        'agent_goal_accuracy',
+        'answer_accuracy',
+        'answer_correctness',
+        'answer_relevancy',
+        'answer_similarity',
+        'base_metric',
+        'bleu_score',
+        'chrf_score',
+        'coherence',
+        'conciseness',
+        'context_entity_recall',
+        'context_precision',
+        'context_precision_with_reference',
+        'context_precision_without_reference',
+        'context_recall',
+        'context_recall_classification',
+        'context_relevance',
+        'context_utilization',
+        'correctness',
+        'data_compare_score',
+        'domain_specific_rubrics',
+        'exact_match',
+        'example_metric',
+        'extract_keyphrases',
+        'factual_correctness',
+        'faithful_rate',
+        'faithfulness',
+        'faithfulness_with_hhem',
+        'generate_answers',
+        'generate_questions',
+        'harmfulness',
+        'id_based_context_precision',
+        'id_based_context_recall',
+        'instance_rubrics',
+        'instance_specific_rubrics',
+        'llm_context_precision_with_reference',
+        'llm_context_precision_without_reference',
+        'llm_sql_equivalence_with_reference',
+        'maliciousness',
+        'multi_modal_faithfulness',
+        'multi_modal_relevance',
+        'noise_sensitivity',
+        'non_llm_context_precision_with_reference',
+        'non_llm_context_recall',
+        'non_llm_string_similarity',
+        'nv_accuracy',
+        'nv_context_relevance',
+        'nv_response_groundedness',
+        'quoted_spans_alignment',
+        'relevance_rate',
+        'response_groundedness',
+        'rouge_score',
+        'rubrics_score_with_reference',
+        'rubrics_score_without_reference',
+        'semantic_similarity',
+        'sql_semantic_equivalence',
+        'string_present',
+        'summary_score',
+        'text_entity_extraction',
+        'tool_call_accuracy',
+        'tool_call_f1',
+        'topic_adherence',
+    }
+)
+
 # NoiseSensitivity takes a mode (relevant / irrelevant). If a column
 # arrives mode-qualified (noise_sensitivity_relevant or
 # noise_sensitivity_irrelevant), the decorated name is what gets
@@ -108,6 +199,30 @@ _MODE_QUALIFIED_NAMES: dict[str, str] = {
 LEGACY_DATASET_COLUMNS = frozenset(
     {'question', 'contexts', 'answer', 'ground_truths'}
 )
+
+# Every column name this converter or the shared tables recognize,
+# keyed by casefolded spelling: the dataset fields, the pre-0.2
+# names, this converter's bounded and mode-qualified metrics, the
+# ragas 0.4.4 catalogue, and the shared tables' keys (bounds,
+# polarity, canonical ids, kinds, dispersion, units). A header
+# that differs from one of these only by letter case is a mangled
+# export, not a new metric; _load_file rejects it by name.
+_RECOGNIZED_COLUMN_NAMES: dict[str, str] = {
+    name.casefold(): name
+    for name in (
+        DATASET_COLUMNS
+        | LEGACY_DATASET_COLUMNS
+        | RAGAS_METRIC_BOUNDS.keys()
+        | _MODE_QUALIFIED_NAMES.keys()
+        | RAGAS_METRIC_CATALOGUE
+        | SHARED_METRIC_BOUNDS.keys()
+        | LOWER_IS_BETTER
+        | CANONICAL_METRIC_IDS.keys()
+        | METRIC_KINDS.keys()
+        | DISPERSION_METRICS
+        | METRIC_UNITS.keys()
+    )
+}
 
 
 class RagasAdapter(BaseEvaluationAdapter):
@@ -167,6 +282,8 @@ class RagasAdapter(BaseEvaluationAdapter):
                     'RAGAS export has duplicate column name(s): '
                     + ', '.join(duplicates)
                 )
+            for name in header:
+                self._validate_header_name(name)
             legacy = sorted(LEGACY_DATASET_COLUMNS.intersection(header))
             if legacy:
                 raise ValueError(
@@ -195,6 +312,40 @@ class RagasAdapter(BaseEvaluationAdapter):
                     )
                 rows.append(dict(row))
             return self._drop_index_column(rows, header)
+
+    @staticmethod
+    def _validate_header_name(name: str) -> None:
+        """Reject a column name in a mangled form, by name.
+
+        Three forms are rejected: a name carrying surrounding
+        whitespace; an index-column name in any but the byte-exact
+        pandas form (the empty name and ``Unnamed: N``, which
+        _drop_index_column governs and which are exempt here); and
+        a name that differs from a recognized column name only by
+        letter case. Read byte-for-byte, any of the three would
+        publish under a mangled metric identity without the bounds
+        or polarity the recognized name carries.
+        """
+        if name == '' or name.startswith('Unnamed: '):
+            return
+        if name != name.strip():
+            raise ValueError(
+                f'RAGAS export column name {name!r} carries '
+                'surrounding whitespace; not a RAGAS score export'
+            )
+        if name.casefold().startswith('unnamed:'):
+            raise ValueError(
+                f'RAGAS export column name {name!r} is an '
+                'index-column name in a non-standard form; not a '
+                'RAGAS score export'
+            )
+        recognized = _RECOGNIZED_COLUMN_NAMES.get(name.casefold())
+        if recognized is not None and recognized != name:
+            raise ValueError(
+                f'RAGAS export column name {name!r} differs from '
+                f'the recognized name {recognized!r} only by '
+                'letter case; not a RAGAS score export'
+            )
 
     @staticmethod
     def _drop_index_column(
@@ -351,7 +502,11 @@ class RagasAdapter(BaseEvaluationAdapter):
 
         metric_columns = self._metric_columns(rows)
         source_data = self._source_data(evaluation_name)
-        evaluation_results, without_scores = self._build_results(
+        (
+            evaluation_results,
+            without_scores,
+            non_catalogue_columns,
+        ) = self._build_results(
             rows, metric_columns, evaluation_name, source_data
         )
         if not evaluation_results:
@@ -378,6 +533,10 @@ class RagasAdapter(BaseEvaluationAdapter):
             )
         if without_scores:
             additional_details['metrics_without_scores'] = str(without_scores)
+        if non_catalogue_columns:
+            additional_details['non_catalogue_metric_columns'] = (
+                ','.join(non_catalogue_columns)
+            )
         source_metadata = SourceMetadata(
             source_name='ragas',
             source_type=SourceType.evaluation_run,
@@ -443,9 +602,10 @@ class RagasAdapter(BaseEvaluationAdapter):
         metric_columns: list[str],
         evaluation_name: str,
         source_data: SourceDataPrivate,
-    ) -> tuple[list[EvaluationResult], int]:
+    ) -> tuple[list[EvaluationResult], int, list[str]]:
         results: list[EvaluationResult] = []
         without_scores = 0
+        non_catalogue_columns: list[str] = []
         for column in metric_columns:
             scores = self._column_scores(rows, column)
             if not scores:
@@ -456,7 +616,10 @@ class RagasAdapter(BaseEvaluationAdapter):
             results.append(
                 self._build_result(column, scores, evaluation_name, source_data)
             )
-        return results, without_scores
+            lookup_name = _MODE_QUALIFIED_NAMES.get(column, column)
+            if lookup_name not in RAGAS_METRIC_CATALOGUE:
+                non_catalogue_columns.append(column)
+        return results, without_scores, non_catalogue_columns
 
     @staticmethod
     def _column_scores(rows: list[dict[str, Any]], column: str) -> list[float]:
@@ -477,7 +640,7 @@ class RagasAdapter(BaseEvaluationAdapter):
                 scores.append(score)
                 continue
             text = '' if raw is None else str(raw).strip()
-            if not text or text.lower() == 'nan':
+            if not text or text.lower() in {'nan', '+nan', '-nan'}:
                 continue
             raise ValueError(
                 f'Column {column!r} holds a non-numeric score cell '
@@ -499,7 +662,7 @@ class RagasAdapter(BaseEvaluationAdapter):
             bounds_table=RAGAS_METRIC_BOUNDS,
             lookup_name=lookup_name if lookup_name != metric_name else None,
         )
-        bounds = RAGAS_METRIC_BOUNDS.get(lookup_name)
+        bounds = EFFECTIVE_METRIC_BOUNDS.get(lookup_name)
         if bounds is not None:
             low, high = bounds
             for score in scores:
