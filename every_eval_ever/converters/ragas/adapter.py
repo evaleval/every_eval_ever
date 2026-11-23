@@ -57,6 +57,9 @@ DATASET_COLUMNS = frozenset(
         'reference',
         'reference_tool_calls',
         'reference_topics',
+        # The schema documents the single-turn field as `rubric`; the
+        # model field is `rubrics`. Both spellings are dataset fields.
+        'rubric',
         'rubrics',
         'persona_name',
         'query_style',
@@ -84,6 +87,17 @@ RAGAS_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
     # RAGAS metric here whose direction is lower-is-better, which the
     # shared polarity table records.
     'noise_sensitivity': (0.0, 1.0),
+}
+
+# NoiseSensitivity takes a mode (relevant / irrelevant). If a column
+# arrives mode-qualified (noise_sensitivity_relevant or
+# noise_sensitivity_irrelevant), the decorated name is what gets
+# published, while the undecorated name keys the bounds and polarity
+# tables, the same split the shared helper makes for HELM's decorated
+# names.
+_MODE_QUALIFIED_NAMES: dict[str, str] = {
+    'noise_sensitivity_relevant': 'noise_sensitivity',
+    'noise_sensitivity_irrelevant': 'noise_sensitivity',
 }
 
 # Column names of the pre-0.2 RAGAS dataset format (question / contexts /
@@ -180,7 +194,34 @@ class RagasAdapter(BaseEvaluationAdapter):
                         'the header'
                     )
                 rows.append(dict(row))
-            return rows
+            return self._drop_index_column(rows, header)
+
+    @staticmethod
+    def _drop_index_column(
+        rows: list[dict[str, Any]], header: list[str]
+    ) -> list[dict[str, Any]]:
+        """Remove a pandas index column written by ``to_csv``.
+
+        An export written without ``index=False`` carries a leading
+        column with an empty (or ``Unnamed: N``) header holding the row
+        numbers. It is a serialization artifact, not data: publishing
+        its mean as a metric would fabricate a result. It is dropped
+        only when its values are exactly the row sequence; an unnamed
+        column holding anything else is rejected by name.
+        """
+        for name in header:
+            if name != '' and not name.startswith('Unnamed: '):
+                continue
+            if all(row[name] == str(i) for i, row in enumerate(rows)):
+                for row in rows:
+                    del row[name]
+            else:
+                raise ValueError(
+                    f'Unnamed column {name!r} is not a pandas index '
+                    'column (its values are not the row sequence); '
+                    'not a RAGAS score export'
+                )
+        return rows
 
     def transform_from_file(
         self, file_path: Union[str, Path], metadata_args: Dict[str, Any]
@@ -283,11 +324,13 @@ class RagasAdapter(BaseEvaluationAdapter):
         evaluation_name = (
             metadata_args.get('dataset_name') or self._file_stem() or 'ragas'
         )
-        # Key the record on a short hash of the export's bytes: the
-        # same export yields the same id under any file name, while two
-        # different runs (different bytes) exported to the same file
-        # name (the documented default is ragas_results.csv) do not
-        # collide and silently merge into one record. The export
+        # Key the record's run segment on a short hash of the export's
+        # bytes. The hash is the part of the id that identifies the
+        # run: the identical file produces it on any machine and under
+        # any file name, and two different runs (different bytes) never
+        # share it, so distinct runs exported under one name cannot
+        # silently merge into one record. A re-export that changes the
+        # bytes is a different export and keys differently. The export
         # records no run timestamp of its own.
         run_key = self._source_hash or retrieved_timestamp
         evaluation_id = f'{evaluation_name}/{model_id}/{run_key}'
@@ -435,12 +478,14 @@ class RagasAdapter(BaseEvaluationAdapter):
         evaluation_name: str,
         source_data: SourceDataPrivate,
     ) -> EvaluationResult:
+        lookup_name = _MODE_QUALIFIED_NAMES.get(metric_name, metric_name)
         fields = metric_config_fields(
             metric_name,
             harness=RAGAS_HARNESS_ID,
             bounds_table=RAGAS_METRIC_BOUNDS,
+            lookup_name=lookup_name if lookup_name != metric_name else None,
         )
-        bounds = RAGAS_METRIC_BOUNDS.get(metric_name)
+        bounds = RAGAS_METRIC_BOUNDS.get(lookup_name)
         if bounds is not None:
             low, high = bounds
             for score in scores:

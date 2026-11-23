@@ -174,10 +174,23 @@ def test_renamed_export_keeps_its_evaluation_id(tmp_path):
     first.write_text(text, encoding='utf-8')
     second.write_text(text, encoding='utf-8')
     adapter = RagasAdapter()
+    # With the evaluation named, the identical file yields the
+    # identical id under either file name.
     args = _make_metadata_args(dataset_name='run')
     id_first = adapter.transform_from_file(first, args)[0].evaluation_id
     id_second = adapter.transform_from_file(second, args)[0].evaluation_id
     assert id_first == id_second
+    # By default the evaluation name comes from the file name, so the
+    # name segment differs; the run segment, the part that identifies
+    # the run, is the content hash and does not change.
+    default_first = adapter.transform_from_file(first, _make_metadata_args())[
+        0
+    ].evaluation_id
+    default_second = adapter.transform_from_file(second, _make_metadata_args())[
+        0
+    ].evaluation_id
+    assert default_first.rsplit('/', 1)[1] == default_second.rsplit('/', 1)[1]
+    assert default_first != default_second
 
 
 def test_supported_versions_claim_only_the_verified_release():
@@ -375,6 +388,67 @@ def test_multi_turn_export_converts(tmp_path):
     results = {r.evaluation_result_id for r in logs[0].evaluation_results}
     assert results == {'faithfulness'}
     assert logs[0].evaluation_results[0].score_details.score == 1.0
+
+
+def test_mode_qualified_noise_sensitivity_keeps_bounds_and_polarity(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,noise_sensitivity_relevant\n'
+        'q1,a1,0.25\nq2,a2,0.75\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    # The decorated name is published; the undecorated name keys the
+    # bounds and polarity.
+    assert result.evaluation_result_id == 'noise_sensitivity_relevant'
+    assert result.metric_config.metric_id == (
+        'ragas.noise_sensitivity_relevant'
+    )
+    assert result.metric_config.min_score == 0.0
+    assert result.metric_config.max_score == 1.0
+    assert result.metric_config.lower_is_better is True
+
+
+def test_rubric_column_is_a_dataset_field(tmp_path):
+    # The RAGAS schema documents the single-turn rubric field; an
+    # export carrying it converts rather than failing on the column.
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,rubric,faithfulness\n'
+        "q1,a1,\"{'accuracy': 'x'}\",1.0\n",
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    results = {r.evaluation_result_id for r in logs[0].evaluation_results}
+    assert results == {'faithfulness'}
+
+
+def test_pandas_index_column_is_dropped_not_published(tmp_path):
+    # An export written without index=False carries the row numbers
+    # in an unnamed leading column; their mean is not a metric.
+    path = _write_csv(
+        tmp_path,
+        ',user_input,response,faithfulness\n'
+        '0,q1,a1,1.0\n'
+        '1,q2,a2,0.0\n'
+        '2,q3,a3,0.5\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    results = {r.evaluation_result_id for r in logs[0].evaluation_results}
+    assert results == {'faithfulness'}
+    assert logs[0].evaluation_results[0].score_details.score == 0.5
+
+
+def test_unnamed_column_that_is_not_an_index_is_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        ',user_input,response,faithfulness\nx,q1,a1,1.0\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='not a pandas index'):
+        adapter.transform_from_file(path, _make_metadata_args())
 
 
 def test_bom_prefixed_export_converts(tmp_path):

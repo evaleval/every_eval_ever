@@ -306,7 +306,7 @@ quietly telling the next contributor something untrue.
 
 ## 🔌 Eval Converters
 
-We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness`, `DeepEval` and `RAGAS` into our unified schema. Each converter produces aggregate JSON and optionally instance-level JSONL output.
+We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness`, `DeepEval` and `RAGAS` into our unified schema. Each converter produces aggregate JSON; which of them also produce instance-level JSONL output is listed per converter in the table below.
 
 | Framework | Command | Instance-Level JSONL |
 |---|---|---|
