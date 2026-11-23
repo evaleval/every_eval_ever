@@ -12,8 +12,21 @@ rather than silently changing what the tests exercise. The smaller
 payloads written inline below are synthetic examples of the format,
 used to reach branches a single real export does not contain (a
 metric that scored nothing, a missing model_id, a multi-turn sample).
+
+Two further fixtures sit beside it. ``ragas_mode_metrics.csv`` is a
+real ``evaluate()`` output: ragas 0.4.4 run over a two-sample dataset
+with FactualCorrectness(mode='f1') and NoiseSensitivity(mode=
+'relevant') and a stub LLM, then written with ``to_pandas()``; it
+carries the mode-decorated score columns RAGAS keys those metrics
+under. ``ragas_discrete_metric.csv`` is hand-built in the same export
+shape (faithfulness floats beside a DiscreteMetric-style string
+column): ragas 0.4.4 cannot produce such an export itself, since
+evaluate() rejects discrete metrics and EvaluationResult
+construction raises on a string score column, so no producer
+generated it. Both fixtures' sha256 values are pinned below.
 """
 
+import csv
 import hashlib
 import math
 from pathlib import Path
@@ -27,6 +40,8 @@ from every_eval_ever.helpers.io import SourceRecordsError
 
 DATA_DIR = Path('tests/data/ragas')
 RUN_FILE = DATA_DIR / 'ragas_results.csv'
+MODE_FILE = DATA_DIR / 'ragas_mode_metrics.csv'
+DISCRETE_FILE = DATA_DIR / 'ragas_discrete_metric.csv'
 MODEL_ID = 'example/ragas-eval-7b'
 
 # Hand-computed from the fixture's per-sample scores:
@@ -316,17 +331,23 @@ def test_row_with_missing_fields_is_rejected(tmp_path):
         adapter.transform_from_file(path, _make_metadata_args())
 
 
-def test_unrecognized_text_column_is_rejected_by_name(tmp_path):
+def test_unrecognized_text_column_is_accounted_by_name(tmp_path):
+    # A column of text values is a categorical column: it publishes
+    # nothing and is named in the record, and the numeric columns
+    # beside it still convert. In the export itself a prose column is
+    # indistinguishable from a discrete metric's column.
     path = _write_csv(
         tmp_path,
         'user_input,response,faithfulness,reviewer_note\n'
         'q1,a1,0.5,looks good\n',
     )
     adapter = RagasAdapter()
-    with pytest.raises(
-        ValueError, match="Column 'reviewer_note' holds a non-numeric"
-    ):
-        adapter.transform_from_file(path, _make_metadata_args())
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    assert [r.evaluation_result_id for r in logs[0].evaluation_results] == [
+        'faithfulness'
+    ]
+    details = logs[0].source_metadata.additional_details
+    assert details['categorical_metric_columns'] == 'reviewer_note'
 
 
 def test_malformed_cell_in_a_metric_column_is_rejected(tmp_path):
@@ -394,7 +415,98 @@ def test_multi_turn_export_converts(tmp_path):
     assert logs[0].evaluation_results[0].score_details.score == 1.0
 
 
-def test_mode_qualified_noise_sensitivity_keeps_bounds_and_polarity(tmp_path):
+def test_mode_decorated_out_of_range_score_is_rejected(tmp_path):
+    # RAGAS keys a mode metric's scores as name(mode=value); the base
+    # name's bounds apply to the decorated column, for shipped mode
+    # values and for any other value the form admits.
+    for header in (
+        'factual_correctness(mode=f1)',
+        'factual_correctness(mode=custom)',
+    ):
+        path = _write_csv(
+            tmp_path, f'user_input,response,{header}\nq1,a1,1.5\n'
+        )
+        adapter = RagasAdapter()
+        with pytest.raises(ValueError, match='outside its range'):
+            adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_mode_decorated_metrics_publish_with_base_bounds_and_polarity(
+    tmp_path,
+):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,factual_correctness(mode=f1)\n'
+        'q1,a1,0.5\nq2,a2,1.0\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    # The decorated name is published; the base name keys the bounds,
+    # and the mode is recorded as a metric parameter.
+    assert result.evaluation_result_id == 'factual_correctness(mode=f1)'
+    assert result.metric_config.metric_id == (
+        'ragas.factual_correctness(mode=f1)'
+    )
+    assert result.metric_config.metric_parameters == {'mode': 'f1'}
+    assert result.metric_config.min_score == 0.0
+    assert result.metric_config.max_score == 1.0
+    assert result.score_details.score == pytest.approx(0.75)
+    details = logs[0].source_metadata.additional_details or {}
+    assert 'non_catalogue_metric_columns' not in details
+
+    for mode in ('relevant', 'irrelevant'):
+        path = _write_csv(
+            tmp_path,
+            f'user_input,response,noise_sensitivity(mode={mode})\n'
+            'q1,a1,0.25\nq2,a2,0.75\n',
+        )
+        logs = adapter.transform_from_file(path, _make_metadata_args())
+        result = logs[0].evaluation_results[0]
+        assert result.score_details.score == pytest.approx(0.5)
+        assert result.metric_config.min_score == 0.0
+        assert result.metric_config.max_score == 1.0
+        assert result.metric_config.lower_is_better is True
+        details = logs[0].source_metadata.additional_details or {}
+        assert 'non_catalogue_metric_columns' not in details
+
+
+def test_mode_decorated_unbounded_catalogue_metrics_are_recognized(
+    tmp_path,
+):
+    for header in (
+        'rouge_score(mode=precision)',
+        'topic_adherence(mode=recall)',
+        'data_compare_score(mode=columns)',
+    ):
+        path = _write_csv(
+            tmp_path, f'user_input,response,{header}\nq1,a1,0.5\n'
+        )
+        adapter = RagasAdapter()
+        logs = adapter.transform_from_file(path, _make_metadata_args())
+        assert len(logs[0].evaluation_results) == 1
+        details = logs[0].source_metadata.additional_details or {}
+        assert 'non_catalogue_metric_columns' not in details
+        assert details['metrics_with_unknown_bounds'] == '1'
+
+
+def test_case_variant_mode_decorated_header_is_rejected(tmp_path):
+    for header in (
+        'Factual_Correctness(mode=f1)',
+        'factual_correctness(mode=F1)',
+    ):
+        path = _write_csv(
+            tmp_path, f'user_input,response,{header}\nq1,a1,0.5\n'
+        )
+        adapter = RagasAdapter()
+        with pytest.raises(ValueError, match='only by letter case'):
+            adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_underscore_mode_spellings_are_ordinary_columns(tmp_path):
+    # noise_sensitivity_relevant is not a spelling RAGAS writes; it
+    # converts as an ordinary unrecognized column, with no bounds
+    # asserted and a non-catalogue listing.
     path = _write_csv(
         tmp_path,
         'user_input,response,noise_sensitivity_relevant\n'
@@ -403,15 +515,14 @@ def test_mode_qualified_noise_sensitivity_keeps_bounds_and_polarity(tmp_path):
     adapter = RagasAdapter()
     logs = adapter.transform_from_file(path, _make_metadata_args())
     result = logs[0].evaluation_results[0]
-    # The decorated name is published; the undecorated name keys the
-    # bounds and polarity.
-    assert result.evaluation_result_id == 'noise_sensitivity_relevant'
-    assert result.metric_config.metric_id == (
-        'ragas.noise_sensitivity_relevant'
+    assert result.score_details.score == pytest.approx(0.5)
+    assert result.metric_config.min_score is None
+    assert result.metric_config.max_score is None
+    details = logs[0].source_metadata.additional_details
+    assert (
+        details['non_catalogue_metric_columns']
+        == 'noise_sensitivity_relevant'
     )
-    assert result.metric_config.min_score == 0.0
-    assert result.metric_config.max_score == 1.0
-    assert result.metric_config.lower_is_better is True
 
 
 def test_rubric_column_is_a_dataset_field(tmp_path):
@@ -549,27 +660,41 @@ def test_answer_similarity_has_unknown_bounds(tmp_path):
     assert result.score_details.score == 1.5
 
 
-def test_noise_sensitivity_irrelevant_keeps_bounds_and_polarity(tmp_path):
+def test_categorical_only_export_fails_with_named_columns(tmp_path):
+    # An export whose only score column is categorical has nothing
+    # convertible; the failure names the column and the categorical
+    # reason. The second input is the superseded None-cell case: a
+    # lone 'None' cell is a categorical value, not an unscored
+    # sample (RAGAS writes those as an empty cell or nan).
     path = _write_csv(
         tmp_path,
-        'user_input,response,noise_sensitivity_irrelevant\n'
-        'q1,a1,0.25\nq2,a2,0.75\n',
+        'user_input,response,quality_check\nq1,a1,pass\nq2,a2,fail\n',
     )
     adapter = RagasAdapter()
-    logs = adapter.transform_from_file(path, _make_metadata_args())
-    result = logs[0].evaluation_results[0]
-    assert result.evaluation_result_id == 'noise_sensitivity_irrelevant'
-    assert result.metric_config.min_score == 0.0
-    assert result.metric_config.max_score == 1.0
-    assert result.metric_config.lower_is_better is True
+    with pytest.raises(ValueError) as excinfo:
+        adapter.transform_from_file(path, _make_metadata_args())
+    message = str(excinfo.value)
+    assert 'quality_check' in message
+    assert 'categorical' in message
+    assert 'not a RAGAS score export' not in message
 
-
-def test_none_cell_is_rejected_not_treated_as_unscored(tmp_path):
-    # RAGAS writes an unscored sample as an empty cell or nan; the
-    # literal text None is a non-numeric cell and is rejected by name.
     path = _write_csv(
         tmp_path,
         'user_input,response,faithfulness\nq1,a1,None\n',
+    )
+    with pytest.raises(ValueError) as excinfo:
+        adapter.transform_from_file(path, _make_metadata_args())
+    message = str(excinfo.value)
+    assert 'faithfulness' in message
+    assert 'categorical' in message
+    assert 'not a RAGAS score export' not in message
+
+
+def test_malformed_numeral_still_rejected_in_categorical_path(tmp_path):
+    # A numeral Python's float() parses but the strict score parse
+    # rejects is malformed, not categorical.
+    path = _write_csv(
+        tmp_path, 'user_input,response,faithfulness\nq1,a1,1_0\n'
     )
     adapter = RagasAdapter()
     with pytest.raises(ValueError, match='non-numeric score cell'):
@@ -755,7 +880,6 @@ def test_whitespace_dataset_header_is_rejected(tmp_path):
     [
         'Faithfulness',
         'GROUND_TRUTHS',
-        'Noise_Sensitivity_Relevant',
         'Accuracy',
         'Answer_Relevancy',
         'Answer_Accuracy',
@@ -893,6 +1017,152 @@ def test_catalogue_metrics_are_not_flagged(tmp_path, column):
     assert 'non_catalogue_metric_columns' not in details
 
 
+# ── Duplicate resolved metric ids ─────────────────────────────────────
+
+
+def test_duplicate_resolved_metric_id_is_rejected(tmp_path):
+    # acc and accuracy resolve to the same canonical metric_id; one
+    # record cannot carry two results under a single metric_id.
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,acc,accuracy\nq1,a1,0.0,1.0\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(
+        ValueError, match="both resolve to metric_id 'accuracy'"
+    ):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_other_canonical_pair_collision_is_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,em,exact_match\nq1,a1,0.0,1.0\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(
+        ValueError, match="both resolve to metric_id 'exact-match'"
+    ):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_scoreless_alias_column_does_not_collide(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,acc,accuracy\nq1,a1,,0.5\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    results = logs[0].evaluation_results
+    assert len(results) == 1
+    assert results[0].metric_config.metric_id == 'accuracy'
+    details = logs[0].source_metadata.additional_details
+    assert details['metrics_without_scores'] == '1'
+
+
+def test_plain_and_decorated_forms_do_not_collide(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,factual_correctness,'
+        'factual_correctness(mode=f1)\nq1,a1,0.5,0.75\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    ids = {r.metric_config.metric_id for r in logs[0].evaluation_results}
+    assert ids == {
+        'ragas.factual_correctness',
+        'ragas.factual_correctness(mode=f1)',
+    }
+
+
+# ── Categorical score columns ─────────────────────────────────────────
+
+
+def test_categorical_column_is_accounted_not_fatal(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,faithfulness,quality_check\n'
+        'q1,a1,0.5,pass\nq2,a2,0.7,fail\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    results = logs[0].evaluation_results
+    assert len(results) == 1
+    assert results[0].evaluation_result_id == 'faithfulness'
+    assert results[0].score_details.score == pytest.approx(0.6)
+    details = logs[0].source_metadata.additional_details
+    assert details['categorical_metric_columns'] == 'quality_check'
+
+
+def test_mixed_numeric_and_categorical_cells_are_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,faithfulness\nq1,a1,0.5\nq2,a2,pass\n',
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(
+        ValueError, match="holds a non-numeric score cell 'pass'"
+    ):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_categorical_column_with_unscored_cells(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,faithfulness,quality_check\n'
+        'q1,a1,0.5,pass\nq2,a2,0.7,\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    assert len(logs[0].evaluation_results) == 1
+    details = logs[0].source_metadata.additional_details
+    assert details['categorical_metric_columns'] == 'quality_check'
+
+
+# ── The mode and discrete fixtures ────────────────────────────────────
+
+
+def test_producer_mode_metrics_fixture_converts():
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(MODE_FILE, _make_metadata_args())
+    log = logs[0]
+    results = {r.evaluation_result_id: r for r in log.evaluation_results}
+    assert set(results) == {
+        'factual_correctness(mode=f1)',
+        'noise_sensitivity(mode=relevant)',
+    }
+    # The published means equal the fixture columns' means recomputed
+    # from the CSV bytes.
+    with MODE_FILE.open(newline='', encoding='utf-8') as handle:
+        rows = list(csv.DictReader(handle))
+    for column, result in results.items():
+        values = [float(row[column]) for row in rows]
+        assert result.score_details.score == pytest.approx(
+            sum(values) / len(values)
+        )
+    factual = results['factual_correctness(mode=f1)'].metric_config
+    assert (factual.min_score, factual.max_score) == (0.0, 1.0)
+    noise = results['noise_sensitivity(mode=relevant)'].metric_config
+    assert (noise.min_score, noise.max_score) == (0.0, 1.0)
+    assert noise.lower_is_better is True
+    assert log.source_metadata.additional_details is None
+
+
+def test_discrete_metric_fixture_converts():
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(
+        DISCRETE_FILE, _make_metadata_args()
+    )
+    log = logs[0]
+    assert len(log.evaluation_results) == 1
+    result = log.evaluation_results[0]
+    assert result.evaluation_result_id == 'faithfulness'
+    assert result.score_details.score == pytest.approx(0.625)
+    assert log.source_metadata.additional_details == {
+        'categorical_metric_columns': 'quality_check'
+    }
+
+
 # ── The fixture's bytes are pinned ────────────────────────────────────
 
 
@@ -900,4 +1170,18 @@ def test_fixture_bytes_match_the_recorded_hash():
     digest = hashlib.sha256(RUN_FILE.read_bytes()).hexdigest()
     assert digest == (
         '31bd90c8d2e894ee193c5b36a872520dc32a08df2dee2d14d741026313299adf'
+    )
+
+
+def test_mode_fixture_bytes_match_the_recorded_hash():
+    digest = hashlib.sha256(MODE_FILE.read_bytes()).hexdigest()
+    assert digest == (
+        'e3d1f2f2422b25f8000a99e6be3b4c0e9c222941afaf8257267e83aa3a3d8ae3'
+    )
+
+
+def test_discrete_fixture_bytes_match_the_recorded_hash():
+    digest = hashlib.sha256(DISCRETE_FILE.read_bytes()).hexdigest()
+    assert digest == (
+        'd8c37df691ce611546d56129644701b8a58345ec18d2e460fde6d3c0cf76ce5c'
     )
