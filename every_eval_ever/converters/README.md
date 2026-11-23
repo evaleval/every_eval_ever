@@ -189,7 +189,7 @@ result.to_pandas().to_csv("ragas_results.csv", index=False)
 
 Each row of the CSV is one evaluated sample: the dataset fields (`user_input`, `retrieved_contexts`, `response`, `reference`, ...) plus one score column per metric. Convert the export as RAGAS wrote it: any further column is read as a metric score column. One CSV becomes one EvaluationLog with one result per metric; the score is the mean of the per-sample scores, skipping samples the metric did not score, which is the same NaN-skipping mean RAGAS itself reports for the run. The converter writes no instance-level JSONL: RAGAS metrics are graded, and the library reports no per-sample correctness judgement, which an instance-level row requires.
 
-RAGAS exports do not record the model under test, so `--model_id` is required and nothing about the model is inferred from the file. `--dataset_name` names the evaluation; it defaults to the export file name. The record's run key is the file stem plus a short hash of the file's bytes, so re-converting the same export yields the same `evaluation_id`, while two different runs exported to the same file name do not collide.
+RAGAS exports do not record the model under test, so `--model_id` is required and nothing about the model is inferred from the file. `--dataset_name` names the evaluation; it defaults to the export file name. The record's run key is a short hash of the file's bytes, so the same export yields the same `evaluation_id` under any file name, while two different runs do not collide.
 
 For example:
 
