@@ -29,6 +29,7 @@ generated it. Both fixtures' sha256 values are pinned below.
 import csv
 import hashlib
 import math
+import socket
 from pathlib import Path
 
 import pytest
@@ -754,6 +755,117 @@ def test_directory_conversion_reports_bad_files(tmp_path):
     assert len(result.failures) == 1
     with pytest.raises(SourceRecordsError):
         adapter.transform_from_directory(tmp_path, _make_metadata_args())
+
+
+def test_directory_mode_converts_uppercase_csv(tmp_path):
+    (tmp_path / 'RUN.CSV').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    adapter = RagasAdapter()
+    result = adapter.transform_from_directory_result(
+        tmp_path, _make_metadata_args()
+    )
+    assert len(result.records) == 1
+    assert len(result.failures) == 0
+
+
+def test_directory_mode_converts_uppercase_and_reports_bad_lowercase(
+    tmp_path,
+):
+    (tmp_path / 'GOOD.CSV').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    (tmp_path / 'bad.csv').write_text(
+        'user_input,response\nq1,a1\n', encoding='utf-8'
+    )
+    adapter = RagasAdapter()
+    result = adapter.transform_from_directory_result(
+        tmp_path, _make_metadata_args()
+    )
+    assert len(result.records) == 1
+    assert len(result.failures) == 1
+    assert 'bad.csv' in result.failures[0].source_ref
+
+
+def test_directory_mode_ignores_non_csv_names(tmp_path):
+    (tmp_path / 'run.csv').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    (tmp_path / 'notes.txt').write_text('notes\n', encoding='utf-8')
+    (tmp_path / 'export.csv.bak').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    (tmp_path / 'sub.csv').mkdir()
+    adapter = RagasAdapter()
+    result = adapter.transform_from_directory_result(
+        tmp_path, _make_metadata_args()
+    )
+    assert len(result.records) == 1
+    assert len(result.failures) == 0
+
+    empty = tmp_path / 'empty'
+    empty.mkdir()
+    (empty / 'notes.txt').write_text('notes\n', encoding='utf-8')
+    (empty / 'export.csv.bak').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    (empty / 'sub.csv').mkdir()
+    with pytest.raises(ValueError, match='No .csv files found'):
+        adapter.transform_from_directory_result(
+            empty, _make_metadata_args()
+        )
+
+
+def test_directory_mode_converts_extension_only_names(tmp_path):
+    lower = tmp_path / 'lower'
+    lower.mkdir()
+    (lower / '.csv').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    upper = tmp_path / 'upper'
+    upper.mkdir()
+    (upper / '.CSV').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    adapter = RagasAdapter()
+    for directory in (lower, upper):
+        result = adapter.transform_from_directory_result(
+            directory, _make_metadata_args()
+        )
+        assert len(result.records) == 1
+        assert len(result.failures) == 0
+
+
+def test_directory_mode_reports_dangling_symlink(tmp_path):
+    (tmp_path / 'run.csv').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    (tmp_path / 'broken.csv').symlink_to(tmp_path / 'missing.csv')
+    adapter = RagasAdapter()
+    result = adapter.transform_from_directory_result(
+        tmp_path, _make_metadata_args()
+    )
+    assert len(result.records) == 1
+    assert len(result.failures) == 1
+    assert 'broken.csv' in result.failures[0].source_ref
+
+
+def test_directory_mode_reports_socket(tmp_path):
+    (tmp_path / 'run.csv').write_text(
+        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
+    )
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(tmp_path / 'sock.csv'))
+    try:
+        adapter = RagasAdapter()
+        result = adapter.transform_from_directory_result(
+            tmp_path, _make_metadata_args()
+        )
+    finally:
+        sock.close()
+    assert len(result.records) == 1
+    assert len(result.failures) == 1
+    assert 'sock.csv' in result.failures[0].source_ref
 
 
 # ── Sample shapes the aggregates must carry as they are ────────────────
