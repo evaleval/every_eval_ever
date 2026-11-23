@@ -955,7 +955,8 @@ def build_parser() -> argparse.ArgumentParser:
                 '--dataset-name',
                 default=None,
                 help='Name of the evaluation dataset. '
-                'Defaults to the export file name.',
+                'Defaults to the export file stem (the file name '
+                'without its extension).',
             )
         if source == 'sayf_eval':
             source_parser.add_argument(

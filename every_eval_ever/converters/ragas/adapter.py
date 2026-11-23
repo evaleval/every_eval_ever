@@ -433,7 +433,16 @@ class RagasAdapter(BaseEvaluationAdapter):
         never skipped silently.
         """
         dir_path = Path(dir_path)
-        candidates = sorted(dir_path.glob('**/*.csv'))
+        candidates = sorted(
+            path
+            for path in dir_path.rglob('*')
+            if (
+                path.is_file()
+                or path.is_symlink()
+                or path.is_socket()
+            )
+            and path.name.lower().endswith('.csv')
+        )
         if not candidates:
             raise ValueError(f'No .csv files found under {dir_path}')
 

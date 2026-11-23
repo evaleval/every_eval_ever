@@ -40,7 +40,7 @@ def main():
         type=str,
         default=None,
         help='Name of the evaluation dataset. Defaults to the export '
-        'file name.',
+        'file stem (the file name without its extension).',
     )
     parser.add_argument(
         '--source_organization_name',

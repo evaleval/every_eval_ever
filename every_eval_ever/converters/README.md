@@ -189,7 +189,7 @@ result.to_pandas().to_csv("ragas_results.csv", index=False)
 
 Each row of the CSV is one evaluated sample: the dataset fields (`user_input`, `retrieved_contexts`, `response`, `reference`, ...) plus one score column per metric. Convert the export as RAGAS wrote it: any further column is read as a metric score column. An index column written by `to_csv` without `index=False` is recognized by its row-sequence values and dropped; it is never published as a metric. Its values must be exactly the row sequence (0, 1, 2, ...): an export of a filtered frame carries the frame's original index values instead and is rejected by name, so re-export it with `index=False` or after `reset_index()`. One CSV becomes one EvaluationLog with one result per metric; the score is the mean of the per-sample scores, skipping samples the metric did not score, which is the same NaN-skipping mean RAGAS itself reports for the run. The converter writes no instance-level JSONL: RAGAS metrics are graded, and the library reports no per-sample correctness judgement, which an instance-level row requires.
 
-RAGAS exports do not record the model under test, so `--model_id` is required and nothing about the model is inferred from the file. `--dataset_name` names the evaluation; it defaults to the export file name. The record's run key is a short hash of the file's bytes: it is the part of the `evaluation_id` that identifies the run, and the identical file produces it under any file name, while distinct export contents produce distinct run keys (up to hash collision). Byte-identical exports are the same run by this keying, by design.
+RAGAS exports do not record the model under test, so `--model_id` is required and nothing about the model is inferred from the file. `--dataset_name` names the evaluation; it defaults to the export file stem (the file name without its extension). The record's run key is a short hash of the file's bytes: it is the part of the `evaluation_id` that identifies the run, and the identical file produces it under any file name, while distinct export contents produce distinct run keys (up to hash collision). Byte-identical exports are the same run by this keying, by design.
 
 For example:
 
@@ -222,8 +222,8 @@ options:
                         Display name of the model under test. Defaults
                         to --model_id.
   --dataset_name DATASET_NAME
-                        Name of the evaluation dataset. Defaults to the
-                        export file name.
+                        Name of the evaluation dataset. Defaults to the export
+                        file stem (the file name without its extension).
   --source_organization_name SOURCE_ORGANIZATION_NAME
                         Name of the organization that ran the evaluation
   --evaluator_relationship {first_party,third_party,collaborative,other}
