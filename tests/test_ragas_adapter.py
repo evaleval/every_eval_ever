@@ -77,14 +77,12 @@ def test_parse_score_treats_blanks_and_nan_as_missing():
 
 def test_fixture_maps_run_level_fields():
     _, log = _convert_fixture()
-    # The export records no run timestamp, so the record keys on the
-    # export file's stem plus a short hash of its bytes: re-converting
-    # the same export is idempotent, and a different run exported to
-    # the same file name does not collide with this one.
+    # The export records no run timestamp, so the record keys on a
+    # short hash of the export's bytes: re-converting the same export
+    # is idempotent under any file name, and a different run exported
+    # to the same file name does not collide with this one.
     file_hash = hashlib.sha256(RUN_FILE.read_bytes()).hexdigest()[:16]
-    assert log.evaluation_id == (
-        f'ragas_results/{MODEL_ID}/ragas_results-{file_hash}'
-    )
+    assert log.evaluation_id == f'ragas_results/{MODEL_ID}/{file_hash}'
     assert log.evaluation_timestamp is None
     assert log.model_info.id == MODEL_ID
     assert log.model_info.name == MODEL_ID
@@ -165,10 +163,21 @@ def test_dataset_name_override_names_the_evaluation():
         RUN_FILE, _make_metadata_args(dataset_name='support_qa_v2')
     )
     file_hash = hashlib.sha256(RUN_FILE.read_bytes()).hexdigest()[:16]
-    assert logs[0].evaluation_id == (
-        f'support_qa_v2/{MODEL_ID}/ragas_results-{file_hash}'
-    )
+    assert logs[0].evaluation_id == f'support_qa_v2/{MODEL_ID}/{file_hash}'
     assert logs[0].evaluation_results[0].evaluation_name == 'support_qa_v2'
+
+
+def test_renamed_export_keeps_its_evaluation_id(tmp_path):
+    text = 'user_input,response,faithfulness\nq1,a1,1.0\n'
+    first = tmp_path / 'ragas_results.csv'
+    second = tmp_path / 'renamed.csv'
+    first.write_text(text, encoding='utf-8')
+    second.write_text(text, encoding='utf-8')
+    adapter = RagasAdapter()
+    args = _make_metadata_args(dataset_name='run')
+    id_first = adapter.transform_from_file(first, args)[0].evaluation_id
+    id_second = adapter.transform_from_file(second, args)[0].evaluation_id
+    assert id_first == id_second
 
 
 def test_supported_versions_claim_only_the_verified_release():
@@ -331,6 +340,51 @@ def test_score_outside_asserted_bounds_is_rejected(tmp_path):
     adapter = RagasAdapter()
     with pytest.raises(ValueError, match='outside its range'):
         adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_noise_sensitivity_is_bounded_and_lower_is_better(tmp_path):
+    # noise_sensitivity is a mean of a boolean mask in RAGAS' source
+    # (statements faithful to a noisy context and incorrect), so it is
+    # confined to [0, 1] and higher is worse: the one RAGAS metric here
+    # whose direction the record must not state backwards.
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,noise_sensitivity\nq1,a1,0.25\nq2,a2,0.75\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    assert result.score_details.score == pytest.approx(0.5)
+    assert result.metric_config.min_score == 0.0
+    assert result.metric_config.max_score == 1.0
+    assert result.metric_config.lower_is_better is True
+
+
+def test_multi_turn_export_converts(tmp_path):
+    # A MultiTurnSample export carries reference_tool_calls and
+    # reference_topics columns; both are dataset fields, not metrics.
+    path = _write_csv(
+        tmp_path,
+        'user_input,reference,reference_tool_calls,reference_topics,'
+        'faithfulness\n'
+        '"[{""content"": ""hi"", ""role"": ""user""}]",ref,"[]",'
+        '"[\'billing\']",1.0\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    results = {r.evaluation_result_id for r in logs[0].evaluation_results}
+    assert results == {'faithfulness'}
+    assert logs[0].evaluation_results[0].score_details.score == 1.0
+
+
+def test_bom_prefixed_export_converts(tmp_path):
+    path = tmp_path / 'export.csv'
+    path.write_bytes(
+        b'\xef\xbb\xbfuser_input,response,faithfulness\nq1,a1,1.0\n'
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    assert logs[0].evaluation_results[0].score_details.score == 1.0
 
 
 def test_answer_correctness_keeps_unknown_bounds(tmp_path):
