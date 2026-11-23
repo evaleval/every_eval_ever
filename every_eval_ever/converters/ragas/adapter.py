@@ -1,0 +1,482 @@
+"""RAGAS adapter: converts RAGAS evaluation exports to every_eval_ever."""
+
+import csv
+import hashlib
+import math
+import statistics
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Union
+
+from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.adapter import (
+    AdapterMetadata,
+    BaseEvaluationAdapter,
+    SupportedLibrary,
+)
+from every_eval_ever.converters.common.metrics import (
+    count_unknown_bounds,
+    metric_config_fields,
+)
+from every_eval_ever.eval_types import (
+    EvalLibrary,
+    EvaluationLog,
+    EvaluationResult,
+    EvaluatorRelationship,
+    MetricConfig,
+    ModelInfo,
+    ScoreDetails,
+    SourceDataPrivate,
+    SourceMetadata,
+    SourceType,
+    StandardError,
+    Uncertainty,
+)
+from every_eval_ever.helpers.io import (
+    SourceConversionResult,
+    SourceRecordFailure,
+)
+
+from .utils import parse_score
+
+RAGAS_HARNESS_ID = 'ragas'
+
+# Columns of a RAGAS export that carry the evaluation dataset rather than a
+# metric score: the fields of ragas' SingleTurnSample and MultiTurnSample,
+# which is what EvaluationResult.to_pandas() writes next to one score
+# column per metric.
+DATASET_COLUMNS = frozenset(
+    {
+        'user_input',
+        'retrieved_contexts',
+        'reference_contexts',
+        'retrieved_context_ids',
+        'reference_context_ids',
+        'response',
+        'multi_responses',
+        'reference',
+        'reference_tool_calls',
+        'reference_topics',
+        'rubrics',
+        'persona_name',
+        'query_style',
+        'query_length',
+    }
+)
+
+# Bounds are asserted only where RAGAS' own implementation fixes the scale:
+# each metric below is a ratio of counts, an F-beta over statement
+# verdicts, or a mean of a boolean mask, verified in RAGAS' source.
+# Metrics whose scores are embedding
+# similarities (answer_relevancy, answer_similarity) are left out
+# deliberately -- RAGAS does not clip them to [0, 1]. answer_correctness
+# is left out for the same reason: it is a weighted average of an F-beta
+# with that same unclipped similarity, so the average is not confined to
+# [0, 1] either. Anything unlisted keeps unknown bounds (counted in
+# source_metadata) rather than inheriting a range it may not have.
+RAGAS_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
+    'faithfulness': (0.0, 1.0),
+    'context_precision': (0.0, 1.0),
+    'context_recall': (0.0, 1.0),
+    'factual_correctness': (0.0, 1.0),
+    # A mean of a boolean mask (statements both faithful to a noisy
+    # context and incorrect), so also confined to [0, 1]; it is the one
+    # RAGAS metric here whose direction is lower-is-better, which the
+    # shared polarity table records.
+    'noise_sensitivity': (0.0, 1.0),
+}
+
+# Column names of the pre-0.2 RAGAS dataset format (question / contexts /
+# answer / ground_truths). An export carrying them is a different format
+# from the one this converter reads; it is rejected by name rather than
+# silently misread, since none of those columns is a dataset field here
+# and they would otherwise be mistaken for metric columns.
+LEGACY_DATASET_COLUMNS = frozenset(
+    {'question', 'contexts', 'answer', 'ground_truths'}
+)
+
+
+class RagasAdapter(BaseEvaluationAdapter):
+    """Converts RAGAS evaluation exports to every_eval_ever format.
+
+    The input is the CSV a user writes from ``EvaluationResult.to_pandas()``
+    (the documented way to take a RAGAS run's results out of the library):
+    one row per evaluated sample, the dataset fields as columns, and one
+    score column per metric. One CSV becomes one EvaluationLog with one
+    EvaluationResult per metric column; the score is the mean of the
+    per-sample scores, skipping samples the metric did not score -- the
+    same NaN-skipping mean RAGAS itself reports for the run.
+
+    The export does not record the model under test, so the operator
+    supplies it as ``model_id`` in the converter metadata; nothing about
+    the model is inferred from the file.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._source_name: str | None = None
+        self._source_hash: str | None = None
+
+    @property
+    def metadata(self) -> AdapterMetadata:
+        return AdapterMetadata(
+            name='RAGAS to every_eval_ever Adapter',
+            version='1.0.0',
+            supported_library_versions=['0.4.4'],
+            description=(
+                'Converts RAGAS evaluation exports (the CSV written from '
+                'EvaluationResult.to_pandas()) to the every_eval_ever schema'
+            ),
+        )
+
+    @property
+    def supported_library(self) -> SupportedLibrary:
+        return SupportedLibrary.RAGAS
+
+    def _load_file(self, file_path: Path) -> list[dict[str, Any]]:
+        """Load a RAGAS export CSV as a list of row dicts.
+
+        The header is validated on the way in: duplicate column names
+        (which csv would silently collapse, dropping a metric), surplus
+        fields in a row, a missing ``user_input`` column, and the
+        pre-0.2 dataset column names are all rejected by name rather
+        than misread.
+        """
+        with open(file_path, 'r', encoding='utf-8-sig', newline='') as handle:
+            reader = csv.DictReader(handle)
+            header = reader.fieldnames or []
+            duplicates = sorted(
+                {name for name in header if header.count(name) > 1}
+            )
+            if duplicates:
+                raise ValueError(
+                    'RAGAS export has duplicate column name(s): '
+                    + ', '.join(duplicates)
+                )
+            legacy = sorted(LEGACY_DATASET_COLUMNS.intersection(header))
+            if legacy:
+                raise ValueError(
+                    'Unsupported RAGAS export format: column(s) '
+                    + ', '.join(legacy)
+                    + ' belong to the pre-0.2 dataset format; this '
+                    'converter reads EvaluationResult.to_pandas() exports '
+                    'with user_input/response columns'
+                )
+            if 'user_input' not in header:
+                raise ValueError(
+                    'RAGAS export has no user_input column; not an '
+                    'EvaluationResult.to_pandas() export'
+                )
+            rows = []
+            for row in reader:
+                if None in row:
+                    raise ValueError(
+                        'RAGAS export has a row with more fields than '
+                        'the header'
+                    )
+                if any(value is None for value in row.values()):
+                    raise ValueError(
+                        'RAGAS export has a row with fewer fields than '
+                        'the header'
+                    )
+                rows.append(dict(row))
+            return rows
+
+    def transform_from_file(
+        self, file_path: Union[str, Path], metadata_args: Dict[str, Any]
+    ) -> List[EvaluationLog]:
+        """Transform one RAGAS export CSV into one EvaluationLog."""
+        file_path = Path(file_path)
+        self._source_name = file_path.name
+        self._source_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()[
+            :16
+        ]
+        rows = self._load_file(file_path)
+        return [self._transform_single(rows, metadata_args)]
+
+    def transform_from_directory(
+        self, dir_path: Union[str, Path], metadata_args: Dict[str, Any]
+    ) -> List[EvaluationLog]:
+        result = self.transform_from_directory_result(dir_path, metadata_args)
+        result.raise_if_incomplete()
+        return result.records
+
+    def transform_from_directory_result(
+        self, dir_path: Union[str, Path], metadata_args: Dict[str, Any]
+    ) -> SourceConversionResult[EvaluationLog]:
+        """Transform all RAGAS export CSVs under a directory.
+
+        Files that are not valid RAGAS exports are reported as failures,
+        never skipped silently.
+        """
+        dir_path = Path(dir_path)
+        candidates = sorted(dir_path.glob('**/*.csv'))
+        if not candidates:
+            raise ValueError(f'No .csv files found under {dir_path}')
+
+        all_logs: list[EvaluationLog] = []
+        failures: list[SourceRecordFailure] = []
+        seen_ids: dict[str, str] = {}
+        for candidate in candidates:
+            try:
+                converted = self.transform_from_file(candidate, metadata_args)
+            except Exception as exc:
+                failures.append(
+                    SourceRecordFailure(
+                        source_ref=str(candidate),
+                        reason=str(exc),
+                        source_record={'path': str(candidate)},
+                    )
+                )
+                continue
+            for log in converted:
+                first_path = seen_ids.get(log.evaluation_id)
+                if first_path is not None:
+                    # The same export converted twice is one run, not
+                    # two records under one id; report the copy rather
+                    # than publishing the run twice.
+                    failures.append(
+                        SourceRecordFailure(
+                            source_ref=str(candidate),
+                            reason=(
+                                'duplicate of '
+                                f'{first_path}: identical export '
+                                'already converted'
+                            ),
+                            source_record={'path': str(candidate)},
+                        )
+                    )
+                else:
+                    seen_ids[log.evaluation_id] = str(candidate)
+                    all_logs.append(log)
+
+        return SourceConversionResult(
+            source_name=f'RAGAS evaluations under {dir_path}',
+            total_records=len(all_logs) + len(failures),
+            records=all_logs,
+            failures=failures,
+        )
+
+    def _transform_single(
+        self, raw_data: Any, metadata_args: Dict[str, Any]
+    ) -> EvaluationLog:
+        rows: list[dict[str, Any]] = raw_data
+        if not rows:
+            raise ValueError('RAGAS export contains no sample rows')
+
+        model_id = metadata_args.get('model_id')
+        if not model_id:
+            raise ValueError(
+                'model_id is required: RAGAS exports do not record the '
+                'model under test, so the operator must supply it '
+                '(convert ragas --model_id <developer/model>)'
+            )
+        model_name = metadata_args.get('model_name') or model_id
+        developer = model_id.split('/')[0] if '/' in model_id else None
+        model_info = ModelInfo(
+            name=model_name,
+            id=model_id,
+            developer=developer,
+        )
+
+        retrieved_timestamp = str(int(time.time()))
+        evaluation_name = (
+            metadata_args.get('dataset_name') or self._file_stem() or 'ragas'
+        )
+        # Key the record on a short hash of the export's bytes: the
+        # same export yields the same id under any file name, while two
+        # different runs (different bytes) exported to the same file
+        # name (the documented default is ragas_results.csv) do not
+        # collide and silently merge into one record. The export
+        # records no run timestamp of its own.
+        run_key = self._source_hash or retrieved_timestamp
+        evaluation_id = f'{evaluation_name}/{model_id}/{run_key}'
+
+        metric_columns = self._metric_columns(rows)
+        source_data = self._source_data(evaluation_name)
+        evaluation_results, without_scores = self._build_results(
+            rows, metric_columns, evaluation_name, source_data
+        )
+        if not evaluation_results:
+            raise ValueError(
+                'RAGAS export contains no metric column with a score; '
+                'nothing convertible to an evaluation result'
+            )
+
+        evaluator_relationship = EvaluatorRelationship(
+            metadata_args.get('evaluator_relationship', 'third_party')
+        )
+        eval_library = EvalLibrary(
+            name=metadata_args.get('eval_library_name', 'ragas'),
+            version=metadata_args.get('eval_library_version', 'unknown'),
+        )
+
+        unknown_bounds_count = count_unknown_bounds(
+            result.metric_config for result in evaluation_results
+        )
+        additional_details: dict[str, str] = {}
+        if unknown_bounds_count:
+            additional_details['metrics_with_unknown_bounds'] = str(
+                unknown_bounds_count
+            )
+        if without_scores:
+            additional_details['metrics_without_scores'] = str(without_scores)
+        source_metadata = SourceMetadata(
+            source_name='ragas',
+            source_type=SourceType.evaluation_run,
+            source_organization_name=metadata_args.get(
+                'source_organization_name', ''
+            ),
+            source_organization_url=metadata_args.get(
+                'source_organization_url'
+            ),
+            source_organization_logo_url=metadata_args.get(
+                'source_organization_logo_url'
+            ),
+            evaluator_relationship=evaluator_relationship,
+            additional_details=additional_details or None,
+        )
+
+        log = EvaluationLog(
+            schema_version=SCHEMA_VERSION,
+            evaluation_id=evaluation_id,
+            retrieved_timestamp=retrieved_timestamp,
+            evaluation_timestamp=None,
+            source_metadata=source_metadata,
+            eval_library=eval_library,
+            model_info=model_info,
+            evaluation_results=evaluation_results,
+        )
+        return log
+
+    def _file_stem(self) -> str | None:
+        if not self._source_name:
+            return None
+        return Path(self._source_name).stem or None
+
+    def _source_data(self, evaluation_name: str) -> SourceDataPrivate:
+        details: dict[str, str] = {}
+        if self._source_name:
+            details['source_file'] = self._source_name
+        return SourceDataPrivate(
+            dataset_name=evaluation_name,
+            source_type='other',
+            additional_details=details or None,
+        )
+
+    @staticmethod
+    def _metric_columns(rows: list[dict[str, Any]]) -> list[str]:
+        """Score columns of the export, in header order.
+
+        Every column that is not a dataset field is a metric candidate;
+        _build_results publishes the ones with scores, counts the ones
+        that scored nothing, and rejects the ones holding non-numeric
+        content as unrecognized.
+        """
+        columns: list[str] = []
+        for row in rows:
+            for column in row:
+                if column not in DATASET_COLUMNS and column not in columns:
+                    columns.append(column)
+        return columns
+
+    def _build_results(
+        self,
+        rows: list[dict[str, Any]],
+        metric_columns: list[str],
+        evaluation_name: str,
+        source_data: SourceDataPrivate,
+    ) -> tuple[list[EvaluationResult], int]:
+        results: list[EvaluationResult] = []
+        without_scores = 0
+        for column in metric_columns:
+            scores = self._column_scores(rows, column)
+            if not scores:
+                # A metric that scored no sample has nothing to publish;
+                # it is counted in source_metadata instead.
+                without_scores += 1
+                continue
+            results.append(
+                self._build_result(column, scores, evaluation_name, source_data)
+            )
+        return results, without_scores
+
+    @staticmethod
+    def _column_scores(rows: list[dict[str, Any]], column: str) -> list[float]:
+        """The finite scores of one metric column, strictly read.
+
+        A cell is a score, an empty or NaN marker (the sample went
+        unscored), or grounds for rejecting the export by name: a
+        non-empty cell that is not a finite number is not something
+        RAGAS writes, and quietly dropping it would change the mean.
+        A column that is not a metric at all (free text, say) is
+        rejected at its first content cell the same way.
+        """
+        scores: list[float] = []
+        for row in rows:
+            raw = row.get(column)
+            score = parse_score(raw)
+            if score is not None:
+                scores.append(score)
+                continue
+            text = '' if raw is None else str(raw).strip()
+            if not text or text.lower() in {'nan', 'none'}:
+                continue
+            raise ValueError(
+                f'Column {column!r} holds a non-numeric score cell '
+                f'{text!r}; not a RAGAS score export'
+            )
+        return scores
+
+    @staticmethod
+    def _build_result(
+        metric_name: str,
+        scores: list[float],
+        evaluation_name: str,
+        source_data: SourceDataPrivate,
+    ) -> EvaluationResult:
+        fields = metric_config_fields(
+            metric_name,
+            harness=RAGAS_HARNESS_ID,
+            bounds_table=RAGAS_METRIC_BOUNDS,
+        )
+        bounds = RAGAS_METRIC_BOUNDS.get(metric_name)
+        if bounds is not None:
+            low, high = bounds
+            for score in scores:
+                if score < low or score > high:
+                    raise ValueError(
+                        f'Score {score} for metric {metric_name!r} is '
+                        f'outside its range [{low}, {high}]; not a '
+                        'RAGAS score export'
+                    )
+        num_samples = len(scores)
+        mean = statistics.fmean(scores)
+        std = statistics.stdev(scores) if num_samples > 1 else 0.0
+        uncertainty = Uncertainty(
+            standard_error=(
+                StandardError(
+                    value=std / math.sqrt(num_samples),
+                    method='analytic',
+                )
+                if num_samples > 1
+                else None
+            ),
+            standard_deviation=std,
+            num_samples=num_samples,
+        )
+        metric_config = MetricConfig(
+            metric_name=metric_name,
+            llm_scoring=None,
+            **fields,
+        )
+        return EvaluationResult(
+            evaluation_name=evaluation_name,
+            evaluation_result_id=metric_name,
+            source_data=source_data,
+            metric_config=metric_config,
+            score_details=ScoreDetails(
+                score=mean,
+                uncertainty=uncertainty,
+            ),
+        )
