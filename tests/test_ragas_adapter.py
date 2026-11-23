@@ -4,10 +4,14 @@ The committed fixture is a real export: ragas 0.4.4's
 ``EvaluationResult.to_pandas()`` written to CSV over a four-sample
 single-turn dataset, with fixed per-sample scores for faithfulness,
 context_precision and answer_relevancy (one answer_relevancy cell left
-unscored, as a failed metric leaves it). The smaller payloads written
-inline below are synthetic examples of the format, used to reach
-branches a single real export does not contain (a metric that scored
-nothing, a missing model_id, a multi-turn sample).
+unscored, as a failed metric leaves it). It was generated once, by
+running that call in the ragas 0.4.4 environment over the fixed
+scores; test_fixture_bytes_match_the_recorded_hash pins the
+fixture's sha256, so any later change to its bytes fails the suite
+rather than silently changing what the tests exercise. The smaller
+payloads written inline below are synthetic examples of the format,
+used to reach branches a single real export does not contain (a
+metric that scored nothing, a missing model_id, a multi-turn sample).
 """
 
 import hashlib
@@ -167,7 +171,7 @@ def test_dataset_name_override_names_the_evaluation():
     assert logs[0].evaluation_results[0].evaluation_name == 'support_qa_v2'
 
 
-def test_renamed_export_keeps_its_evaluation_id(tmp_path):
+def test_renamed_export_keeps_its_run_segment(tmp_path):
     text = 'user_input,response,faithfulness\nq1,a1,1.0\n'
     first = tmp_path / 'ragas_results.csv'
     second = tmp_path / 'renamed.csv'
@@ -652,3 +656,248 @@ def test_bracketed_prompt_is_an_ordinary_sample(tmp_path):
     adapter = RagasAdapter()
     logs = adapter.transform_from_file(path, _make_metadata_args())
     assert logs[0].evaluation_results[0].score_details.score == 1.0
+
+
+# ── Bounds enforcement covers the table the record asserts ────────────
+
+
+@pytest.mark.parametrize(
+    ('column', 'value'),
+    [
+        ('accuracy', '2.0'),
+        ('acc', '-0.5'),
+        ('acc_norm', '1.5'),
+        ('em', '2'),
+        ('exact_match', '-1'),
+        ('f1', '1.5'),
+        ('f1_score', '-0.25'),
+        ('precision', '2.0'),
+        ('recall', '-2'),
+        ('mcc', '5.0'),
+        ('brier_score', '2.5'),
+        ('std', '-0.5'),
+        ('stddev', '-1'),
+        ('stderr', '-0.1'),
+        ('bootstrap_stderr', '-2'),
+        ('var', '-0.5'),
+    ],
+)
+def test_shared_bounds_are_enforced(tmp_path, column, value):
+    # Every name the shared table bounds: a published record asserts
+    # the shared range for it, so an out-of-range score is rejected
+    # rather than published carrying bounds it violates.
+    path = _write_csv(
+        tmp_path, f'user_input,response,{column}\nq1,a1,{value}\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='outside its range'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_shared_name_in_range_publishes_with_asserted_bounds(tmp_path):
+    path = _write_csv(tmp_path, 'user_input,response,accuracy\nq1,a1,0.75\n')
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    assert result.metric_config.metric_id == 'accuracy'
+    assert 'metric_id_status' not in (
+        result.metric_config.additional_details or {}
+    )
+    assert result.metric_config.min_score == 0.0
+    assert result.metric_config.max_score == 1.0
+    # accuracy is a user-named column here, not a metric ragas ships;
+    # the record names it as outside the catalogue.
+    assert logs[0].source_metadata.additional_details[
+        'non_catalogue_metric_columns'
+    ] == 'accuracy'
+
+
+def test_shared_dispersion_name_publishes_namespaced_unregistered(tmp_path):
+    path = _write_csv(tmp_path, 'user_input,response,std\nq1,a1,0.5\n')
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    assert result.metric_config.metric_id == 'ragas.std'
+    assert (
+        result.metric_config.additional_details['metric_id_status']
+        == 'unregistered'
+    )
+    assert result.metric_config.min_score == 0.0
+    assert result.metric_config.max_score == math.inf
+
+
+# ── Mangled header names are rejected by name ─────────────────────────
+
+
+@pytest.mark.parametrize(
+    'header', [' faithfulness', 'faithfulness ', 'faithfulness\t']
+)
+def test_whitespace_metric_header_is_rejected(tmp_path, header):
+    path = _write_csv(
+        tmp_path, f'user_input,response,{header}\nq1,a1,0.5\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='surrounding whitespace'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_whitespace_dataset_header_is_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path, ' user_input,response,faithfulness\nq1,a1,0.5\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='surrounding whitespace'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+@pytest.mark.parametrize(
+    'header',
+    [
+        'Faithfulness',
+        'GROUND_TRUTHS',
+        'Noise_Sensitivity_Relevant',
+        'Accuracy',
+        'Answer_Relevancy',
+        'Answer_Accuracy',
+    ],
+)
+def test_case_variant_metric_header_is_rejected(tmp_path, header):
+    path = _write_csv(
+        tmp_path, f'user_input,response,{header}\nq1,a1,0.5\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='only by letter case'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_case_variant_dataset_header_is_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path, 'USER_INPUT,response,faithfulness\nq1,a1,0.5\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='only by letter case'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+@pytest.mark.parametrize('header', ['UNNAMED: 0', 'unnamed: 0'])
+def test_index_header_variants_are_rejected(tmp_path, header):
+    path = _write_csv(
+        tmp_path, f'{header},user_input,response,faithfulness\n0,q1,a1,0.5\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='non-standard form'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+# ── Score cells are plain ASCII decimals ──────────────────────────────
+
+
+def test_underscore_grouped_score_is_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path, 'user_input,response,answer_relevancy\nq1,a1,1_0\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='non-numeric score cell'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_non_ascii_digit_score_is_rejected(tmp_path):
+    path = _write_csv(
+        tmp_path, 'user_input,response,answer_relevancy\nq1,a1,١٢٣\n'
+    )
+    adapter = RagasAdapter()
+    with pytest.raises(ValueError, match='non-numeric score cell'):
+        adapter.transform_from_file(path, _make_metadata_args())
+
+
+def test_plain_decimal_forms_still_parse():
+    assert parse_score('1.') == 1.0
+    assert parse_score('.5') == 0.5
+    assert parse_score('+2') == 2.0
+    assert parse_score('-0.25') == -0.25
+    assert parse_score('1e-3') == 0.001
+    assert parse_score('1_0') is None
+    assert parse_score('inf') is None
+
+
+# ── Signed NaN cells are the missing-score marker ─────────────────────
+
+
+def test_signed_nan_cells_are_unscored(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,faithfulness\n'
+        'q1,a1,-nan\nq2,a2,0.5\nq3,a3,+nan\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    result = logs[0].evaluation_results[0]
+    assert result.score_details.score == 0.5
+    assert result.score_details.uncertainty.num_samples == 1
+
+
+def test_all_signed_nan_column_is_counted_not_published(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        'user_input,response,faithfulness,summary_score\n'
+        'q1,a1,0.5,-nan\nq2,a2,0.75,-nan\n',
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    assert [
+        r.evaluation_result_id for r in logs[0].evaluation_results
+    ] == ['faithfulness']
+    assert (
+        logs[0].source_metadata.additional_details['metrics_without_scores']
+        == '1'
+    )
+
+
+# ── Columns outside the ragas catalogue are named in the record ───────
+
+
+def test_non_catalogue_column_is_named_in_source_metadata(tmp_path):
+    path = _write_csv(tmp_path, 'user_input,response,latency_ms\nq1,a1,1000\n')
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    assert logs[0].source_metadata.additional_details[
+        'non_catalogue_metric_columns'
+    ] == 'latency_ms'
+    assert logs[0].evaluation_results[0].metric_config.metric_id == (
+        'ragas.latency_ms'
+    )
+
+
+@pytest.mark.parametrize(
+    'column',
+    [
+        'faithfulness',
+        'answer_relevancy',
+        'summary_score',
+        'tool_call_f1',
+        'bleu_score',
+        'answer_accuracy',
+        'context_relevance',
+        'harmfulness',
+        'coherence',
+        'nv_accuracy',
+    ],
+)
+def test_catalogue_metrics_are_not_flagged(tmp_path, column):
+    path = _write_csv(
+        tmp_path, f'user_input,response,{column}\nq1,a1,0.5\n'
+    )
+    adapter = RagasAdapter()
+    logs = adapter.transform_from_file(path, _make_metadata_args())
+    details = logs[0].source_metadata.additional_details or {}
+    assert 'non_catalogue_metric_columns' not in details
+
+
+# ── The fixture's bytes are pinned ────────────────────────────────────
+
+
+def test_fixture_bytes_match_the_recorded_hash():
+    digest = hashlib.sha256(RUN_FILE.read_bytes()).hexdigest()
+    assert digest == (
+        '31bd90c8d2e894ee193c5b36a872520dc32a08df2dee2d14d741026313299adf'
+    )
