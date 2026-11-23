@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import math
+import re
 import statistics
 import time
 from pathlib import Path
@@ -180,16 +181,42 @@ RAGAS_METRIC_CATALOGUE: frozenset[str] = frozenset(
     }
 )
 
-# NoiseSensitivity takes a mode (relevant / irrelevant). If a column
-# arrives mode-qualified (noise_sensitivity_relevant or
-# noise_sensitivity_irrelevant), the decorated name is what gets
-# published, while the undecorated name keys the bounds and polarity
-# tables, the same split the shared helper makes for HELM's decorated
-# names.
-_MODE_QUALIFIED_NAMES: dict[str, str] = {
-    'noise_sensitivity_relevant': 'noise_sensitivity',
-    'noise_sensitivity_irrelevant': 'noise_sensitivity',
-}
+# The mode-decorated spellings RAGAS 0.4.4's evaluate() emits for
+# its shipped mode metrics: the score key is "name(mode=value)"
+# (evaluation.py at the v0.4.4 tag). The converter parses the
+# decoration generically (see _split_mode_decoration); these
+# spellings are listed so that a case variant of a shipped form is
+# rejected by name like any other recognized column.
+_MODE_DECORATED_NAMES: frozenset[str] = frozenset({
+    'data_compare_score(mode=columns)',
+    'data_compare_score(mode=rows)',
+    'factual_correctness(mode=f1)',
+    'factual_correctness(mode=precision)',
+    'factual_correctness(mode=recall)',
+    'noise_sensitivity(mode=irrelevant)',
+    'noise_sensitivity(mode=relevant)',
+    'rouge_score(mode=fmeasure)',
+    'rouge_score(mode=precision)',
+    'rouge_score(mode=recall)',
+    'topic_adherence(mode=f1)',
+    'topic_adherence(mode=precision)',
+    'topic_adherence(mode=recall)',
+})
+
+_MODE_DECORATION = re.compile(r'^(?P<base>.+)\(mode=(?P<mode>[^()]*)\)$')
+
+
+def _split_mode_decoration(name: str) -> tuple[str, str | None]:
+    """Split a RAGAS mode-decorated score column name.
+
+    RAGAS' evaluate() keys a mode metric's scores as
+    "name(mode=value)"; every other column name is returned
+    unchanged, with None for the mode.
+    """
+    match = _MODE_DECORATION.match(name)
+    if match is None:
+        return name, None
+    return match.group('base'), match.group('mode')
 
 # Column names of the pre-0.2 RAGAS dataset format (question / contexts /
 # answer / ground_truths). An export carrying them is a different format
@@ -202,7 +229,7 @@ LEGACY_DATASET_COLUMNS = frozenset(
 
 # Every column name this converter or the shared tables recognize,
 # keyed by casefolded spelling: the dataset fields, the pre-0.2
-# names, this converter's bounded and mode-qualified metrics, the
+# names, this converter's bounded and mode-decorated metrics, the
 # ragas 0.4.4 catalogue, and the shared tables' keys (bounds,
 # polarity, canonical ids, kinds, dispersion, units). A header
 # that differs from one of these only by letter case is a mangled
@@ -213,7 +240,7 @@ _RECOGNIZED_COLUMN_NAMES: dict[str, str] = {
         DATASET_COLUMNS
         | LEGACY_DATASET_COLUMNS
         | RAGAS_METRIC_BOUNDS.keys()
-        | _MODE_QUALIFIED_NAMES.keys()
+        | _MODE_DECORATED_NAMES
         | RAGAS_METRIC_CATALOGUE
         | SHARED_METRIC_BOUNDS.keys()
         | LOWER_IS_BETTER
@@ -506,10 +533,19 @@ class RagasAdapter(BaseEvaluationAdapter):
             evaluation_results,
             without_scores,
             non_catalogue_columns,
+            categorical_columns,
         ) = self._build_results(
             rows, metric_columns, evaluation_name, source_data
         )
         if not evaluation_results:
+            if categorical_columns:
+                raise ValueError(
+                    'RAGAS export contains no metric column with a '
+                    'numeric score; its only score columns are '
+                    f'categorical ({", ".join(categorical_columns)}), '
+                    'which this converter does not convert to numeric '
+                    'results'
+                )
             raise ValueError(
                 'RAGAS export contains no metric column with a score; '
                 'nothing convertible to an evaluation result'
@@ -536,6 +572,10 @@ class RagasAdapter(BaseEvaluationAdapter):
         if non_catalogue_columns:
             additional_details['non_catalogue_metric_columns'] = (
                 ','.join(non_catalogue_columns)
+            )
+        if categorical_columns:
+            additional_details['categorical_metric_columns'] = (
+                ','.join(categorical_columns)
             )
         source_metadata = SourceMetadata(
             source_name='ragas',
@@ -585,9 +625,9 @@ class RagasAdapter(BaseEvaluationAdapter):
         """Score columns of the export, in header order.
 
         Every column that is not a dataset field is a metric candidate;
-        _build_results publishes the ones with scores, counts the ones
-        that scored nothing, and rejects the ones holding non-numeric
-        content as unrecognized.
+        _build_results publishes the ones with numeric scores, counts
+        the ones that scored nothing, and names the ones holding
+        categorical values in the record.
         """
         columns: list[str] = []
         for row in rows:
@@ -602,37 +642,67 @@ class RagasAdapter(BaseEvaluationAdapter):
         metric_columns: list[str],
         evaluation_name: str,
         source_data: SourceDataPrivate,
-    ) -> tuple[list[EvaluationResult], int, list[str]]:
+    ) -> tuple[list[EvaluationResult], int, list[str], list[str]]:
         results: list[EvaluationResult] = []
         without_scores = 0
         non_catalogue_columns: list[str] = []
+        categorical_columns: list[str] = []
+        seen_metric_ids: dict[str, str] = {}
         for column in metric_columns:
-            scores = self._column_scores(rows, column)
+            scores, categorical_cells = self._column_scores(rows, column)
             if not scores:
-                # A metric that scored no sample has nothing to publish;
-                # it is counted in source_metadata instead.
-                without_scores += 1
+                if categorical_cells:
+                    # A column of categorical values (a discrete
+                    # metric's 'pass'/'fail', say) publishes no numeric
+                    # result; it is named in source_metadata instead.
+                    categorical_columns.append(column)
+                else:
+                    # A metric that scored no sample has nothing to
+                    # publish; it is counted in source_metadata instead.
+                    without_scores += 1
                 continue
-            results.append(
-                self._build_result(column, scores, evaluation_name, source_data)
+            result = self._build_result(
+                column, scores, evaluation_name, source_data
             )
-            lookup_name = _MODE_QUALIFIED_NAMES.get(column, column)
+            metric_id = result.metric_config.metric_id
+            if metric_id in seen_metric_ids:
+                raise ValueError(
+                    f'Columns {seen_metric_ids[metric_id]!r} and '
+                    f'{column!r} both resolve to metric_id '
+                    f'{metric_id!r}; one record cannot carry two '
+                    'results under a single metric_id'
+                )
+            seen_metric_ids[metric_id] = column
+            results.append(result)
+            lookup_name, _mode = _split_mode_decoration(column)
             if lookup_name not in RAGAS_METRIC_CATALOGUE:
                 non_catalogue_columns.append(column)
-        return results, without_scores, non_catalogue_columns
+        return (
+            results,
+            without_scores,
+            non_catalogue_columns,
+            categorical_columns,
+        )
 
     @staticmethod
-    def _column_scores(rows: list[dict[str, Any]], column: str) -> list[float]:
-        """The finite scores of one metric column, strictly read.
+    def _column_scores(
+        rows: list[dict[str, Any]], column: str
+    ) -> tuple[list[float], list[str]]:
+        """The scores of one metric column, classified cell by cell.
 
-        A cell is a score, an empty or NaN marker (the sample went
-        unscored), or grounds for rejecting the export by name: a
-        non-empty cell that is not a finite number is not something
-        RAGAS writes, and quietly dropping it would change the mean.
-        A column that is not a metric at all (free text, say) is
-        rejected at its first content cell the same way.
+        Returns the numeric scores and the categorical values, each
+        in row order. A cell is a score (a strict decimal), no
+        content (empty, or a NaN spelling: the sample went
+        unscored), a categorical value (any other text, such as a
+        discrete metric's 'pass'), or grounds for rejecting the
+        export by name: a cell that float() parses but the strict
+        parse rejects (underscores, non-ASCII digits, the inf
+        spellings) is a malformed numeral, and a column holding both
+        scores and categorical values mixes two kinds of score in
+        one metric, which RAGAS does not write.
         """
         scores: list[float] = []
+        categorical: list[str] = []
         for row in rows:
             raw = row.get(column)
             score = parse_score(raw)
@@ -642,11 +712,21 @@ class RagasAdapter(BaseEvaluationAdapter):
             text = '' if raw is None else str(raw).strip()
             if not text or text.lower() in {'nan', '+nan', '-nan'}:
                 continue
+            try:
+                float(text)
+            except ValueError:
+                categorical.append(text)
+                continue
             raise ValueError(
                 f'Column {column!r} holds a non-numeric score cell '
                 f'{text!r}; not a RAGAS score export'
             )
-        return scores
+        if scores and categorical:
+            raise ValueError(
+                f'Column {column!r} holds a non-numeric score cell '
+                f'{categorical[0]!r}; not a RAGAS score export'
+            )
+        return scores, categorical
 
     @staticmethod
     def _build_result(
@@ -655,14 +735,15 @@ class RagasAdapter(BaseEvaluationAdapter):
         evaluation_name: str,
         source_data: SourceDataPrivate,
     ) -> EvaluationResult:
-        lookup_name = _MODE_QUALIFIED_NAMES.get(metric_name, metric_name)
+        base_name, mode = _split_mode_decoration(metric_name)
         fields = metric_config_fields(
             metric_name,
             harness=RAGAS_HARNESS_ID,
             bounds_table=RAGAS_METRIC_BOUNDS,
-            lookup_name=lookup_name if lookup_name != metric_name else None,
+            lookup_name=base_name if base_name != metric_name else None,
+            metric_parameters={'mode': mode} if mode is not None else None,
         )
-        bounds = EFFECTIVE_METRIC_BOUNDS.get(lookup_name)
+        bounds = EFFECTIVE_METRIC_BOUNDS.get(base_name)
         if bounds is not None:
             low, high = bounds
             for score in scores:
