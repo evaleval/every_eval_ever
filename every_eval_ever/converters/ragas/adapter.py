@@ -273,12 +273,14 @@ class RagasAdapter(BaseEvaluationAdapter):
     """
 
     def __init__(self) -> None:
+        """Create an adapter with no export loaded yet."""
         super().__init__()
         self._source_name: str | None = None
         self._source_hash: str | None = None
 
     @property
     def metadata(self) -> AdapterMetadata:
+        """Return metadata about this adapter."""
         return AdapterMetadata(
             name='RAGAS to every_eval_ever Adapter',
             version='1.0.0',
@@ -291,6 +293,7 @@ class RagasAdapter(BaseEvaluationAdapter):
 
     @property
     def supported_library(self) -> SupportedLibrary:
+        """Return the library this adapter supports."""
         return SupportedLibrary.RAGAS
 
     def _load_file(self, file_path: Path) -> list[dict[str, Any]]:
@@ -424,6 +427,13 @@ class RagasAdapter(BaseEvaluationAdapter):
     def transform_from_directory(
         self, dir_path: Union[str, Path], metadata_args: Dict[str, Any]
     ) -> List[EvaluationLog]:
+        """Convert every export in a directory, raising on any failure.
+
+        A directory in which any candidate export fails raises
+        instead of returning the records that did convert, so a
+        caller of this entry point never receives a partial
+        conversion as if it were complete.
+        """
         result = self.transform_from_directory_result(dir_path, metadata_args)
         result.raise_if_incomplete()
         return result.records
@@ -504,6 +514,12 @@ class RagasAdapter(BaseEvaluationAdapter):
     def _transform_single(
         self, raw_data: Any, metadata_args: Dict[str, Any]
     ) -> EvaluationLog:
+        """Build the single EvaluationLog for one loaded export.
+
+        Raises ValueError on an export with no sample rows, and on
+        metadata without a model_id, since the export itself does
+        not record the model under test.
+        """
         rows: list[dict[str, Any]] = raw_data
         if not rows:
             raise ValueError('RAGAS export contains no sample rows')
@@ -619,11 +635,17 @@ class RagasAdapter(BaseEvaluationAdapter):
         return log
 
     def _file_stem(self) -> str | None:
+        """Return the stem of the loaded export's file name, if any."""
         if not self._source_name:
             return None
         return Path(self._source_name).stem or None
 
     def _source_data(self, evaluation_name: str) -> SourceDataPrivate:
+        """Build the record's source block for one export.
+
+        Names the evaluation and, when an export is loaded, the
+        file it came from.
+        """
         details: dict[str, str] = {}
         if self._source_name:
             details['source_file'] = self._source_name
@@ -656,6 +678,14 @@ class RagasAdapter(BaseEvaluationAdapter):
         evaluation_name: str,
         source_data: SourceDataPrivate,
     ) -> tuple[list[EvaluationResult], int, list[str], list[str]]:
+        """Build one result per metric column of the export.
+
+        Returns the results, the count of metrics that scored no
+        sample, and the names of the columns set aside as outside
+        the catalogue and as categorical, each for source_metadata.
+        A second column resolving to a metric_id already published
+        is rejected by name.
+        """
         results: list[EvaluationResult] = []
         without_scores = 0
         non_catalogue_columns: list[str] = []
@@ -748,6 +778,12 @@ class RagasAdapter(BaseEvaluationAdapter):
         evaluation_name: str,
         source_data: SourceDataPrivate,
     ) -> EvaluationResult:
+        """Build one metric's EvaluationResult from its scores.
+
+        The base name keys the bounds and polarity tables and the
+        registry lookup; a mode decoration is recorded in the
+        result's metric parameters.
+        """
         base_name, mode = _split_mode_decoration(metric_name)
         fields = metric_config_fields(
             metric_name,

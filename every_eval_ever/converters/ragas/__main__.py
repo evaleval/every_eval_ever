@@ -4,6 +4,7 @@ import argparse
 
 
 def main():
+    """Run the RAGAS converter from the command line."""
     parser = argparse.ArgumentParser(
         description='Convert RAGAS output to every_eval_ever format'
     )
