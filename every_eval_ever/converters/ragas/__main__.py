@@ -25,7 +25,7 @@ def main():
         '--model_id',
         type=str,
         required=True,
-        help='HF-format id of the model under test (e.g. '
+        help='HF format id of the model under test (e.g. '
         'meta-llama/Llama-3.1-8B). RAGAS exports do not record it, so '
         'it must be provided manually.',
     )

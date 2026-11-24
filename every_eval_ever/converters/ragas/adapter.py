@@ -64,8 +64,9 @@ DATASET_COLUMNS = frozenset(
         'reference',
         'reference_tool_calls',
         'reference_topics',
-        # The schema documents the single-turn field as `rubric`; the
-        # model field is `rubrics`. Both spellings are dataset fields.
+        # The schema documents the field for single turn samples as
+        # `rubric`; the model field is `rubrics`. Both spellings are
+        # dataset fields.
         'rubric',
         'rubrics',
         'persona_name',
@@ -75,12 +76,13 @@ DATASET_COLUMNS = frozenset(
 )
 
 # Bounds are asserted only where RAGAS' own implementation fixes the scale:
-# each metric below is a ratio of counts, an F-beta over statement
+# each metric below is a ratio of counts, an F beta over statement
 # verdicts, or a mean of a boolean mask, verified in RAGAS' source.
 # Metrics whose scores are embedding
 # similarities (answer_relevancy, answer_similarity) are left out
-# deliberately -- RAGAS does not clip them to [0, 1]. answer_correctness
-# is left out for the same reason: it is a weighted average of an F-beta
+# deliberately, because RAGAS does not clip them to
+# [0, 1]. answer_correctness
+# is left out for the same reason: it is a weighted average of an F beta
 # with that same unclipped similarity, so the average is not confined to
 # [0, 1] either. Anything unlisted keeps unknown bounds (counted in
 # source_metadata) rather than inheriting a range it may not have.
@@ -91,7 +93,7 @@ RAGAS_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
     'factual_correctness': (0.0, 1.0),
     # A mean of a boolean mask (statements both faithful to a noisy
     # context and incorrect), so also confined to [0, 1]; it is the one
-    # RAGAS metric here whose direction is lower-is-better, which the
+    # RAGAS metric here that is better at lower values, which the
     # shared polarity table records.
     'noise_sensitivity': (0.0, 1.0),
 }
@@ -109,7 +111,7 @@ EFFECTIVE_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
 # metrics tree (the modules and the collections subtree, including
 # the predefined aspect critics and the default rubric names): the
 # names a column can carry because ragas defines the metric. The
-# set is deliberately overinclusive (prompt-helper and base names
+# set is deliberately overinclusive (``prompt-helper`` and base names
 # declared in the tree are in it), so the source_metadata entry
 # built from it errs toward not flagging a column. Enumerated from
 # the v0.4.4 tag; the harvest and the list are recorded in the
@@ -181,7 +183,7 @@ RAGAS_METRIC_CATALOGUE: frozenset[str] = frozenset(
     }
 )
 
-# The mode-decorated spellings RAGAS 0.4.4's evaluate() emits for
+# The mode decorated spellings RAGAS 0.4.4's evaluate() emits for
 # its shipped mode metrics: the score key is "name(mode=value)"
 # (evaluation.py at the v0.4.4 tag). The converter parses the
 # decoration generically (see _split_mode_decoration); these
@@ -207,7 +209,7 @@ _MODE_DECORATION = re.compile(r'^(?P<base>.+)\(mode=(?P<mode>[^()]*)\)$')
 
 
 def _split_mode_decoration(name: str) -> tuple[str, str | None]:
-    """Split a RAGAS mode-decorated score column name.
+    """Split a RAGAS mode decorated score column name.
 
     RAGAS' evaluate() keys a mode metric's scores as
     "name(mode=value)"; every other column name is returned
@@ -218,7 +220,8 @@ def _split_mode_decoration(name: str) -> tuple[str, str | None]:
         return name, None
     return match.group('base'), match.group('mode')
 
-# Column names of the pre-0.2 RAGAS dataset format (question / contexts /
+# Column names of the RAGAS dataset format from before 0.2
+# (question / contexts /
 # answer / ground_truths). An export carrying them is a different format
 # from the one this converter reads; it is rejected by name rather than
 # silently misread, since none of those columns is a dataset field here
@@ -228,8 +231,8 @@ LEGACY_DATASET_COLUMNS = frozenset(
 )
 
 # Every column name this converter or the shared tables recognize,
-# keyed by casefolded spelling: the dataset fields, the pre-0.2
-# names, this converter's bounded and mode-decorated metrics, the
+# keyed by casefolded spelling: the dataset fields, the names from
+# before 0.2, this converter's bounded and mode decorated metrics, the
 # ragas 0.4.4 catalogue, and the shared tables' keys (bounds,
 # polarity, canonical ids, kinds, dispersion, units). A header
 # that differs from one of these only by letter case is a mangled
@@ -260,8 +263,9 @@ class RagasAdapter(BaseEvaluationAdapter):
     one row per evaluated sample, the dataset fields as columns, and one
     score column per metric. One CSV becomes one EvaluationLog with one
     EvaluationResult per metric column; the score is the mean of the
-    per-sample scores, skipping samples the metric did not score -- the
-    same NaN-skipping mean RAGAS itself reports for the run.
+    scores recorded for each sample, skipping samples the metric
+    did not score, which is the same mean RAGAS itself reports for
+    the run, computed while skipping NaN values.
 
     The export does not record the model under test, so the operator
     supplies it as ``model_id`` in the converter metadata; nothing about
@@ -294,8 +298,8 @@ class RagasAdapter(BaseEvaluationAdapter):
 
         The header is validated on the way in: duplicate column names
         (which csv would silently collapse, dropping a metric), surplus
-        fields in a row, a missing ``user_input`` column, and the
-        pre-0.2 dataset column names are all rejected by name rather
+        fields in a row, a missing ``user_input`` column, and the dataset
+        column names from before 0.2 are all rejected by name rather
         than misread.
         """
         with open(file_path, 'r', encoding='utf-8-sig', newline='') as handle:
@@ -345,11 +349,11 @@ class RagasAdapter(BaseEvaluationAdapter):
         """Reject a column name in a mangled form, by name.
 
         Three forms are rejected: a name carrying surrounding
-        whitespace; an index-column name in any but the byte-exact
-        pandas form (the empty name and ``Unnamed: N``, which
+        whitespace; an index column name in any but the exact byte
+        form pandas writes (the empty name and ``Unnamed: N``, which
         _drop_index_column governs and which are exempt here); and
         a name that differs from a recognized column name only by
-        letter case. Read byte-for-byte, any of the three would
+        letter case. Read byte for byte, any of the three would
         publish under a mangled metric identity without the bounds
         or polarity the recognized name carries.
         """
@@ -529,8 +533,8 @@ class RagasAdapter(BaseEvaluationAdapter):
         # any file name, and different bytes produce a different
         # segment (up to hash collision), so distinct exports under
         # one name do not silently merge into one record.
-        # Byte-identical exports are the same run by this keying, by
-        # design. A re-export that changes the bytes is a different
+        # Exports with identical bytes are the same run by this
+        # keying, by design. A new export that changes the bytes is a different
         # export and keys differently. The export records no run
         # timestamp of its own.
         run_key = self._source_hash or retrieved_timestamp
@@ -705,7 +709,7 @@ class RagasAdapter(BaseEvaluationAdapter):
         unscored), a categorical value (any other text, such as a
         discrete metric's 'pass'), or grounds for rejecting the
         export by name: a cell that float() parses but the strict
-        parse rejects (underscores, non-ASCII digits, the inf
+        parse rejects (underscores, digits outside ASCII, the inf
         spellings) is a malformed numeral, and a column holding both
         scores and categorical values mixes two kinds of score in
         one metric, which RAGAS does not write.

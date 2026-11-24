@@ -187,9 +187,9 @@ You can convert a [RAGAS](https://github.com/vibrantlabsai/ragas) evaluation run
 result.to_pandas().to_csv("ragas_results.csv", index=False)
 ```
 
-Each row of the CSV is one evaluated sample: the dataset fields (`user_input`, `retrieved_contexts`, `response`, `reference`, ...) plus one score column per metric. Convert the export as RAGAS wrote it: any further column is read as a metric score column. An index column written by `to_csv` without `index=False` is recognized by its row-sequence values and dropped; it is never published as a metric. Its values must be exactly the row sequence (0, 1, 2, ...): an export of a filtered frame carries the frame's original index values instead and is rejected by name, so re-export it with `index=False` or after `reset_index()`. One CSV becomes one EvaluationLog with one result per metric; the score is the mean of the per-sample scores, skipping samples the metric did not score, which is the same NaN-skipping mean RAGAS itself reports for the run. The converter writes no instance-level JSONL: RAGAS metrics are graded, and the library reports no per-sample correctness judgement, which an instance-level row requires.
+Each row of the CSV is one evaluated sample: the dataset fields (`user_input`, `retrieved_contexts`, `response`, `reference`, ...) plus one score column per metric. Convert the export as RAGAS wrote it: any further column is read as a metric score column. An index column written by `to_csv` without `index=False` is recognized by its values, the row sequence itself, and dropped; it is never published as a metric. Its values must be exactly the row sequence (0, 1, 2, ...): an export of a filtered frame carries the frame's original index values instead and is rejected by name, so export it again with `index=False` or after `reset_index()`. One CSV becomes one EvaluationLog with one result per metric; the score is the mean of the scores recorded for each sample, skipping samples the metric did not score, which is the same mean RAGAS itself reports for the run, computed while skipping NaN values. The converter writes no JSONL at the level of single samples: RAGAS metrics are graded, and the library reports no correctness judgement for any sample, which a row at that level requires.
 
-RAGAS exports do not record the model under test, so `--model_id` is required and nothing about the model is inferred from the file. `--dataset_name` names the evaluation; it defaults to the export file stem (the file name without its extension). The record's run key is a short hash of the file's bytes: it is the part of the `evaluation_id` that identifies the run, and the identical file produces it under any file name, while distinct export contents produce distinct run keys (up to hash collision). Byte-identical exports are the same run by this keying, by design.
+RAGAS exports do not record the model under test, so `--model_id` is required and nothing about the model is inferred from the file. `--dataset_name` names the evaluation; it defaults to the export file stem (the file name without its extension). The record's run key is a short hash of the file's bytes: it is the part of the `evaluation_id` that identifies the run, and the identical file produces it under any file name, while distinct export contents produce distinct run keys (up to hash collision). Exports with identical bytes are the same run by this keying, by design.
 
 For example:
 
@@ -215,7 +215,7 @@ options:
                         containing export CSVs
   --output_dir OUTPUT_DIR
                         Output directory for converted files
-  --model_id MODEL_ID   HF-format id of the model under test (e.g.
+  --model_id MODEL_ID   HF format id of the model under test (e.g.
                         meta-llama/Llama-3.1-8B). RAGAS exports do not
                         record it, so it must be provided manually.
   --model_name MODEL_NAME

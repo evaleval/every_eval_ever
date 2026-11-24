@@ -1,8 +1,9 @@
 """Unit tests for the RAGAS converter.
 
 The committed fixture is a real export: ragas 0.4.4's
-``EvaluationResult.to_pandas()`` written to CSV over a four-sample
-single-turn dataset, with fixed per-sample scores for faithfulness,
+``EvaluationResult.to_pandas()`` written to CSV over a dataset of four
+single turn samples, with fixed scores for each sample for
+faithfulness,
 context_precision and answer_relevancy (one answer_relevancy cell left
 unscored, as a failed metric leaves it). It was generated once, by
 running that call in the ragas 0.4.4 environment over the fixed
@@ -11,16 +12,17 @@ fixture's sha256, so any later change to its bytes fails the suite
 rather than silently changing what the tests exercise. The smaller
 payloads written inline below are synthetic examples of the format,
 used to reach branches a single real export does not contain (a
-metric that scored nothing, a missing model_id, a multi-turn sample).
+metric that scored nothing, a missing model_id, a sample that
+spans multiple turns).
 
 Two further fixtures sit beside it. ``ragas_mode_metrics.csv`` is a
-real ``evaluate()`` output: ragas 0.4.4 run over a two-sample dataset
+real ``evaluate()`` output: ragas 0.4.4 run over a dataset of two samples
 with FactualCorrectness(mode='f1') and NoiseSensitivity(mode=
 'relevant') and a stub LLM, then written with ``to_pandas()``; it
-carries the mode-decorated score columns RAGAS keys those metrics
-under. ``ragas_discrete_metric.csv`` is hand-built in the same export
-shape (faithfulness floats beside a DiscreteMetric-style string
-column): ragas 0.4.4 cannot produce such an export itself, since
+carries the mode decorated score columns RAGAS keys those metrics
+under. ``ragas_discrete_metric.csv`` was built by hand in the same
+export shape (faithfulness floats beside a string column in the
+style of DiscreteMetric): ragas 0.4.4 cannot produce such an export itself, since
 evaluate() rejects discrete metrics and EvaluationResult
 construction raises on a string score column, so no producer
 generated it. Both fixtures' sha256 values are pinned below.
@@ -45,7 +47,7 @@ MODE_FILE = DATA_DIR / 'ragas_mode_metrics.csv'
 DISCRETE_FILE = DATA_DIR / 'ragas_discrete_metric.csv'
 MODEL_ID = 'example/ragas-eval-7b'
 
-# Hand-computed from the fixture's per-sample scores:
+# Computed by hand from the scores the fixture records for each sample:
 #   faithfulness      [1.0, 0.5, 0.0, 1.0]  mean 0.625
 #   context_precision [1.0, 0.5, 1.0, 0.0]  mean 0.625
 #   answer_relevancy  [0.9, 0.7, --, 0.8]   mean 0.8 over the 3 scored
@@ -98,7 +100,7 @@ def test_parse_score_treats_blanks_and_nan_as_missing():
 def test_fixture_maps_run_level_fields():
     _, log = _convert_fixture()
     # The export records no run timestamp, so the record keys on a
-    # short hash of the export's bytes: re-converting the same export
+    # short hash of the export's bytes: converting the same export again
     # is idempotent under any file name, and a different run exported
     # to the same file name does not collide with this one.
     file_hash = hashlib.sha256(RUN_FILE.read_bytes()).hexdigest()[:16]
@@ -507,7 +509,7 @@ def test_case_variant_mode_decorated_header_is_rejected(tmp_path):
 def test_underscore_mode_spellings_are_ordinary_columns(tmp_path):
     # noise_sensitivity_relevant is not a spelling RAGAS writes; it
     # converts as an ordinary unrecognized column, with no bounds
-    # asserted and a non-catalogue listing.
+    # asserted and a listing among columns outside the catalogue.
     path = _write_csv(
         tmp_path,
         'user_input,response,noise_sensitivity_relevant\n'
@@ -527,7 +529,7 @@ def test_underscore_mode_spellings_are_ordinary_columns(tmp_path):
 
 
 def test_rubric_column_is_a_dataset_field(tmp_path):
-    # The RAGAS schema documents the single-turn rubric field; an
+    # The RAGAS schema documents the single turn rubric field; an
     # export carrying it converts rather than failing on the column.
     path = _write_csv(
         tmp_path,
@@ -664,8 +666,9 @@ def test_answer_similarity_has_unknown_bounds(tmp_path):
 def test_categorical_only_export_fails_with_named_columns(tmp_path):
     # An export whose only score column is categorical has nothing
     # convertible; the failure names the column and the categorical
-    # reason. The second input is the superseded None-cell case: a
-    # lone 'None' cell is a categorical value, not an unscored
+    # reason. The second input is the superseded case of a cell
+    # holding None: a lone 'None' cell is a categorical value, not
+    # an unscored
     # sample (RAGAS writes those as an empty cell or nan).
     path = _write_csv(
         tmp_path,
@@ -713,7 +716,7 @@ def test_bom_prefixed_export_converts(tmp_path):
 
 
 def test_answer_correctness_keeps_unknown_bounds(tmp_path):
-    # answer_correctness averages an F-beta with RAGAS' unclipped
+    # answer_correctness averages an F beta with RAGAS' unclipped
     # embedding similarity, so it is not confined to [0, 1] and must
     # not be published with those bounds.
     path = _write_csv(
@@ -921,8 +924,8 @@ def test_bracketed_prompt_is_an_ordinary_sample(tmp_path):
 )
 def test_shared_bounds_are_enforced(tmp_path, column, value):
     # Every name the shared table bounds: a published record asserts
-    # the shared range for it, so an out-of-range score is rejected
-    # rather than published carrying bounds it violates.
+    # the shared range for it, so a score outside that range is
+    # rejected rather than published carrying bounds it violates.
     path = _write_csv(
         tmp_path, f'user_input,response,{column}\nq1,a1,{value}\n'
     )
@@ -942,7 +945,7 @@ def test_shared_name_in_range_publishes_with_asserted_bounds(tmp_path):
     )
     assert result.metric_config.min_score == 0.0
     assert result.metric_config.max_score == 1.0
-    # accuracy is a user-named column here, not a metric ragas ships;
+    # accuracy is a column the user named here, not a metric ragas ships;
     # the record names it as outside the catalogue.
     assert logs[0].source_metadata.additional_details[
         'non_catalogue_metric_columns'
@@ -1056,7 +1059,7 @@ def test_plain_decimal_forms_still_parse():
     assert parse_score('inf') is None
 
 
-# ── Signed NaN cells are the missing-score marker ─────────────────────
+# ── Signed NaN cells mark a missing score ─────────────────────
 
 
 def test_signed_nan_cells_are_unscored(tmp_path):
