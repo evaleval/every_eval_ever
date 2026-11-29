@@ -657,6 +657,22 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='matharena',
+        module='every_eval_ever.adapters.matharena.adapter',
+        collections=('matharena',),
+        runnable=False,
+        unrunnable_reason=(
+            'manual refresh by default pending maintainer approval for '
+            'scheduled cron ingestion'
+        ),
+        captures_raw=True,
+        notes=(
+            'Reads primary leaderboard tables from matharena.ai together with '
+            'pinned competition/model YAML configs from eth-sri/matharena. '
+            'Supports --save-snapshot / --snapshot-json for offline replay.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
