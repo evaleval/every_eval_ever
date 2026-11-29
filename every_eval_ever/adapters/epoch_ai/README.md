@@ -70,15 +70,30 @@ is fetched. `--no-registry-resolve` skips organization resolution.
 Epoch-run rows name their Inspect log in `Logs`. With `--instance-level` the adapter downloads
 that URL (only that URL; nothing else is tried), converts the samples with the in-tree Inspect
 instance-level converter, and attaches them as the record's `detailed_evaluation_results`.
-A companion is attached only when the log completed, its model is the row's model, and exactly
-one scorer reports the record's headline score, exactly or at the published precision when
-that keeps three or more decimals. Otherwise the record is published without one and the reason
-is an exclusion (`<evaluation_id>#inspect-log`) in the failure report; that never changes the
-exit code. Logs over `--max-log-mb` (default 1024; 0 = no limit) are skipped. Each log's URL
+A companion is attached when the log completed and its model is the row's model. Its samples
+are scored by the first scorer that reports the record's headline score (exactly, or at the
+published precision when that keeps three or more decimals), or by the log's first scorer when
+none does. The companion's `additional_details` record `epoch_log_scorer`,
+`epoch_log_score_matches_published` (`true`/`false`) and `epoch_log_scorer_metrics` (that
+scorer's metrics in the log, as JSON), so a companion whose log does not reproduce the
+published score is marked, not dropped. Otherwise the record is published without one and the
+reason is an exclusion (`<evaluation_id>#inspect-log`) in the failure report; that never changes
+the exit code. Logs over `--max-log-mb` (default 1024; 0 = no limit) are skipped. Each log's URL
 and sha256 go to the raw-capture manifest as a pointer, not the bytes.
 
+Two options spread the downloads over several runs; a record either option leaves out is an
+exclusion, not a published record without its companion:
+- `--skip-published REPO_ID` leaves out records whose companion is already in that datastore
+  dataset with the same log URL and scores, without downloading the log.
+- `--max-download-gb N` starts no new download once N GB have been downloaded; the first log
+  of a run is always admitted, whatever its size. Records whose logs are left over are
+  deferred. Logs are tried in an order shuffled by `--seed` (default: the UTC date), so a
+  later run reaches them.
+
 Most logs are not publicly downloadable: Epoch's production buckets answer 403, and
-`logs.epoch.ai` sits behind a CAPTCHA. The cron does not pass the flag.
+`logs.epoch.ai` sits behind a CAPTCHA. The daily cron passes `--instance-level --max-log-mb 0
+--max-download-gb 10 --skip-published evaleval/EEE_datastore`, so it works through the
+downloadable logs 10 GB at a time and afterwards fetches only new or changed ones.
 
 ## Licensing
 Epoch's terms (https://epoch.ai/benchmarks/use-this-data#licensing): Epoch AI's own data is CC BY
