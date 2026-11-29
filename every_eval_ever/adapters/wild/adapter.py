@@ -37,6 +37,7 @@ from every_eval_ever.eval_types import (
     EvaluatorRelationship,
     Format,
     HashAlgorithm,
+    ItemScoreType,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -442,12 +443,7 @@ def make_instance(row: dict, evaluation_id: str, model: str,
             turn_idx=0, source=attribution_source,
             extracted_value=extracted,
             extraction_method=scorer, is_terminal=True)],
-        # item_score() restricts WILD rows to binary {0.0, 1.0} verdicts; guard
-        # explicitly so non-binary scores can never set is_correct=True.
-        evaluation=Evaluation(
-            score=score,
-            is_correct=(score == 1.0) if score in (0.0, 1.0) else False,
-        ),
+        evaluation=Evaluation(score=score),
         # Omitted rather than zeroed when the row carries no usage.
         token_usage=(
             TokenUsage(input_tokens=int(in_t), output_tokens=int(out_t),
@@ -750,6 +746,7 @@ def run(args: argparse.Namespace) -> int:
                     file_path=datastore_repo_file_path(
                         COLLECTION, log.model_info.id, log.model_info.developer,
                         f'{file_uuid}_samples.jsonl'),
+                    item_score_type=ItemScoreType.binary,
                     hash_algorithm=HashAlgorithm.sha256, checksum=checksum,
                     total_rows=rows)
             print(f'staged {sum(rows for _, rows in staged.values())} '

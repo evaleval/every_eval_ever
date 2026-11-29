@@ -16,6 +16,7 @@ from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     Format,
     HashAlgorithm,
+    ItemScoreType,
 )
 from every_eval_ever.helpers import SCHEMA_VERSION
 from every_eval_ever.helpers.io import (
@@ -65,8 +66,7 @@ def _instance(item, evaluation_id, evaluation_name, evaluation_result_id, model_
             extracted_value=item.parsed,                   # parsed answer (re-run scorer if source lacks it)
             extraction_method=item.scorer,                 # PLACEHOLDER: the scorer you ACTUALLY ran (e.g. "match")
             is_terminal=True)],                            # true = final answer
-        evaluation=Evaluation(score=item.score,            # unconstrained float; 0.0/1.0 for binary
-                              is_correct=item.is_correct),  # from the SOURCE score; binary-only meaningful
+        evaluation=Evaluation(score=item.score),           # per-item score; scale/binary semantics live in aggregate metric_config
         token_usage=tok,                                   # None unless all three counts present
         metadata={"subject": str(item.subject)})           # extras go HERE; str values only
 
@@ -110,12 +110,20 @@ def export_with_instances(log, developer, model_name, items, out_root, staged_ro
     # checksum would no longer match the published file.
     (staged_dir / sample_name).write_bytes(b"".join(lines))
 
+    # Set 'binary' only when every emitted sample score is strictly {0, 1} for a
+    # binary metric (ready for binary IRT); otherwise set 'continuous'.
+    item_score_type = (
+        ItemScoreType.binary
+        if lines and all(item.score in (0.0, 1.0) for item in items)
+        else ItemScoreType.continuous
+    )
     log.detailed_evaluation_results = DetailedEvaluationResults(
         format=Format.jsonl,
         # FULL repository-relative path, NOT the basename -- data/<collection>/<dev>/<model>/
         # <uuid>_samples.jsonl. Anything else is a hard error from the publisher and from
         # the validator's companion check.
         file_path=datastore_repo_file_path(collection, model_id, developer, sample_name),
+        item_score_type=item_score_type,
         hash_algorithm=HashAlgorithm.sha256,               # REQUIRED to interpret the checksum
         checksum=digest.hexdigest(), total_rows=len(lines))  # total_rows = real line count
 

@@ -88,6 +88,7 @@ def test_arbitrary_folder_uses_physical_companion(tmp_path: Path):
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'item_score_type': 'binary',
         'total_rows': 1,
     }
     write_json(aggregate_path, aggregate)
@@ -110,6 +111,7 @@ def test_companion_content_mismatch_remains_blocking(tmp_path: Path):
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'item_score_type': 'binary',
         'total_rows': 2,
     }
     write_json(aggregate_path, aggregate)
