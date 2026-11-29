@@ -657,6 +657,22 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='claw_eval',
+        module='every_eval_ever.adapters.claw_eval.adapter',
+        collections=('claw-eval',),
+        runnable=False,
+        unrunnable_reason=(
+            'pinned-commit GitHub Pages JS bundle converter; manual refresh '
+            'by default pending maintainer approval for scheduled cron'
+        ),
+        captures_raw=True,
+        notes=(
+            'Reads pinned release JS data bundles from '
+            'claw-eval/claw-eval.github.io covering both text and multimodal '
+            'agent evaluation suites.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
