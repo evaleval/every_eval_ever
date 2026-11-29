@@ -78,6 +78,7 @@ re-hosting bytes that are already durably stored.
 | `artificial_analysis` | Artificial Analysis free-tier API + website | Reads model identity, indexes, pricing and speed from the free-tier language model API, adds per-benchmark scores scraped from the public leaderboard and CritPt v2 pages, and writes `data/artificial-analysis-llms/`. |
 | `vals_ai` | Vals.ai benchmark data API | Reads each benchmark's leaderboard view from the public `benchmcp.vals.ai` API, then scrapes the vals.ai pages for benchmarks the API does not serve, and converts them into `data/vals-ai/`. |
 | `bfcl` | BFCL leaderboard CSV | Converts BFCL leaderboard data with per-metric evaluation names and bounded continuous scores. |
+| `bullshit_benchmark` | BullshitBench (`petergpt/bullshit-benchmark`, GitHub) | Converts pinned-commit v1 (55-question) and v2 (100-question) nonsense-pushback leaderboards, 3-judge panel metadata, and verbatim judge prompt into `data/bullshit-benchmark/`. See [`bullshit_benchmark/README.md`](bullshit_benchmark/README.md). |
 | `critpt` | CritPt GitHub README leaderboards | Converts the pinned historical v1 and live v2 challenge-accuracy tables separately. |
 | `sciarena` | SciArena leaderboard API | Converts SciArena leaderboard results. |
 | `global_mmlu_lite` | Kaggle API | Fetches Global MMLU Lite leaderboard results from Kaggle. |
