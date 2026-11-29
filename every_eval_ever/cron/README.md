@@ -317,7 +317,13 @@ cat /tmp/eee-cron/raw/manifest.jsonl
 
 # Republish everything for one adapter, ignoring the ledger.
 uv run python -m every_eval_ever.cron run --adapter hle --force-full
+
+# The job matrix for every schedulable adapter, whatever its cadence.
+uv run python -m every_eval_ever.cron plan --all
 ```
+
+To run every adapter from GitHub, dispatch "Adapter ingestion" with
+`all_adapters` checked; `force_full` and `dry_run` apply to each job.
 
 A run without a Hugging Face token stops and says so rather than quietly
 becoming a dry run. Not publishing has to be asked for with `--dry-run`,

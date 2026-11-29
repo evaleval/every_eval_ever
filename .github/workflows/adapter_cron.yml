@@ -25,6 +25,11 @@ on:
         description: 'Run only this adapter (default: everything due today)'
         required: false
         type: string
+      all_adapters:
+        description: 'Run every schedulable adapter, whatever its cadence (overrides adapter)'
+        required: false
+        type: boolean
+        default: false
       force_full:
         description: 'Publish every record, ignoring the de-duplication ledger'
         required: false
@@ -71,10 +76,13 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/eee-venv
           ADAPTER: ${{ inputs.adapter }}
+          ALL_ADAPTERS: ${{ inputs.all_adapters }}
         run: |
           set -euo pipefail
           args=(plan)
-          if [ -n "${ADAPTER}" ]; then
+          if [ "${ALL_ADAPTERS}" = "true" ]; then
+              args+=(--all)
+          elif [ -n "${ADAPTER}" ]; then
               args+=(--adapter "${ADAPTER}")
           fi
           matrix="$(uv run --locked python -m every_eval_ever.cron "${args[@]}")"

@@ -180,15 +180,30 @@ def test_plan_carries_the_timeout_and_extra_packages(capsys) -> None:
 
 
 def test_plan_accepts_a_comma_separated_adapter_list(capsys) -> None:
-    assert (
-        cli.main(['plan', '--adapter', 'livebench, terminal_bench']) == 0
-    )
+    assert cli.main(['plan', '--adapter', 'livebench, terminal_bench']) == 0
 
     matrix = json.loads(capsys.readouterr().out)
     assert [entry['adapter'] for entry in matrix['include']] == [
         'livebench',
         'terminal_bench',
     ]
+
+
+def test_plan_all_lists_every_schedulable_adapter(capsys) -> None:
+    assert cli.main(['plan', '--all', '--date', '2026-08-10']) == 0
+
+    matrix = json.loads(capsys.readouterr().out)
+    assert [entry['adapter'] for entry in matrix['include']] == [
+        spec.key for spec in catalog.runnable_adapters()
+    ]
+    adapters = {entry['adapter'] for entry in matrix['include']}
+    assert 'swe_polybench' in adapters  # weekly, not due on this Monday
+    assert 'bfcl' not in adapters  # not schedulable
+
+
+def test_plan_all_and_adapter_are_exclusive(capsys) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(['plan', '--all', '--adapter', 'hle'])
 
 
 def test_plan_gives_the_job_more_time_than_the_adapter(capsys) -> None:
