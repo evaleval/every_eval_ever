@@ -705,14 +705,15 @@ class HELMAdapter(BaseEvaluationAdapter):
                 model_info.developer,
             ).as_posix()
 
+            instance_adapter = HELMInstanceLevelDataAdapter(
+                evaluation_id,
+                detailed_results_id,
+                Format.jsonl.value,
+                HashAlgorithm.sha256.value,
+                evaluation_dir,
+            )
             instance_level_log_path, instance_level_rows_number = (
-                HELMInstanceLevelDataAdapter(
-                    evaluation_id,
-                    detailed_results_id,
-                    Format.jsonl.value,
-                    HashAlgorithm.sha256.value,
-                    evaluation_dir,
-                ).convert_instance_level_logs(
+                instance_adapter.convert_instance_level_logs(
                     dataset_name,
                     model_info.id,
                     request_states,
@@ -728,6 +729,7 @@ class HELMAdapter(BaseEvaluationAdapter):
                     model_info.developer,
                     Path(instance_level_log_path).name,
                 ),
+                item_score_type=instance_adapter.item_score_type,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=sha256_file(instance_level_log_path),
                 total_rows=instance_level_rows_number,

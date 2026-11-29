@@ -76,6 +76,7 @@ class InstanceFileSummary:
     evaluation_ids: frozenset[str]
     model_ids: frozenset[str]
     content_valid: bool = True
+    non_binary_scores_by_result: tuple[tuple[str | None, str | None, float], ...] = ()
 
 
 CheckScope = Literal['aggregate', 'instance', 'file']
@@ -284,9 +285,36 @@ def _summary_identifier(value: Any) -> str:
     return value if isinstance(value, str) else repr(value)
 
 
+def _record_non_binary_score(
+    row: dict[str, Any],
+    non_binary_scores: dict[tuple[str | None, str | None], float],
+) -> None:
+    evaluation = row.get('evaluation')
+    if not isinstance(evaluation, dict):
+        return
+    score = evaluation.get('score')
+    if (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not math.isfinite(score)
+    ):
+        return
+    score_val = float(score)
+    if score_val in (0.0, 1.0):
+        return
+    result_id = row.get('evaluation_result_id')
+    eval_name = row.get('evaluation_name')
+    key = (
+        result_id if isinstance(result_id, str) else None,
+        eval_name if isinstance(eval_name, str) else None,
+    )
+    non_binary_scores.setdefault(key, score_val)
+
+
 def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
+    non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     line_count = 0
     for source_line, line in enumerate(content.splitlines(), start=1):
         stripped = line.strip()
@@ -306,10 +334,18 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
             )
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
+        _record_non_binary_score(row, non_binary_scores)
     return InstanceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
+        non_binary_scores_by_result=tuple(
+            (rid, name, score)
+            for (rid, name), score in sorted(
+                non_binary_scores.items(),
+                key=lambda item: (item[0][0] or '', item[0][1] or ''),
+            )
+        ),
     )
 
 
@@ -354,6 +390,17 @@ def _compare_aggregate_and_samples(
             'detailed_evaluation_results.total_rows does not match the '
             f'companion file: declared {total_rows}, found {samples.line_count}'
         )
+
+    item_score_type = (
+        detail.get('item_score_type') if isinstance(detail, dict) else None
+    )
+    if item_score_type == 'binary' and samples.non_binary_scores_by_result:
+        for rid, ename, bad_score in samples.non_binary_scores_by_result:
+            label = rid or ename or '(binary)'
+            errors.append(
+                'samples evaluation.score for binary sidecar '
+                f'{label!r} must be 0 or 1; got {bad_score}'
+            )
     return errors
 
 
@@ -998,8 +1045,21 @@ def _validate_instance_line(
             None,
         )
 
+    payload = data
+    if (
+        get_schema_version() != '0.3.0'
+        and isinstance(data, dict)
+        and data.get('schema_version') == '0.3.0'
+        and isinstance(data.get('evaluation'), dict)
+        and 'is_correct' in data['evaluation']
+        and isinstance(data['evaluation']['is_correct'], bool)
+    ):
+        evaluation = dict(data['evaluation'])
+        evaluation.pop('is_correct')
+        payload = {**data, 'evaluation': evaluation}
+
     try:
-        InstanceLevelEvaluationLog.model_validate(data)
+        InstanceLevelEvaluationLog.model_validate(payload)
     except ValidationError as exc:
         errors = pydantic_errors_to_dicts(exc)
         for error in errors:
@@ -1025,6 +1085,7 @@ def validate_instance_file(
 
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
+    non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     content_valid = True
     try:
         for line_num, line in enumerate(
@@ -1041,6 +1102,7 @@ def validate_instance_file(
                     _summary_identifier(data.get('evaluation_id'))
                 )
                 model_ids.add(_summary_identifier(data.get('model_id')))
+                _record_non_binary_score(data, non_binary_scores)
             if not line_errors:
                 continue
 
@@ -1086,6 +1148,13 @@ def validate_instance_file(
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
         content_valid=content_valid,
+        non_binary_scores_by_result=tuple(
+            (rid, name, score)
+            for (rid, name), score in sorted(
+                non_binary_scores.items(),
+                key=lambda item: (item[0][0] or '', item[0][1] or ''),
+            )
+        ),
     )
 
     if run_semantic_checks:

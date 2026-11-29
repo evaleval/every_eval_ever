@@ -184,16 +184,13 @@
         },
         "evaluation": {
             "type": "object",
-            "description": "Evaluation results and scoring data",
-            "required": ["score", "is_correct"],
+            "description": "Evaluation results and scoring data for v0.4.0+ records (evaluation.is_correct was removed in v0.4.0). Binary vs. continuous per-item semantics live in the parent aggregate's `detailed_evaluation_results.item_score_type`, and metric bounds live in `metric_config`.",
+            "additionalProperties": false,
+            "required": ["score"],
             "properties": {
                 "score": {
                     "type": "number",
-                    "description": "Instance-level score"
-                },
-                "is_correct": {
-                    "type": "boolean",
-                    "description": "Whether the final answer is correct"
+                    "description": "Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config)"
                 },
                 "num_turns": {
                     "type": ["integer", "null"],

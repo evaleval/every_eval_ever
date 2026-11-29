@@ -30,7 +30,9 @@ def _require_inspect_dependencies() -> None:
 
 
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.common.utils import sha256_string
+from every_eval_ever.eval_types import ItemScoreType
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
     Evaluation,
@@ -89,6 +91,7 @@ class InspectInstanceLevelDataAdapter:
         self.hash_algorithm = hash_algorithm
         self.evaluation_dir = evaluation_dir
         self.path = f'{evaluation_dir}/{file_basename}.{format}'
+        self.item_score_type = ItemScoreType.continuous
 
     def _serialize_input(self, raw_input) -> str:
         if isinstance(raw_input, str):
@@ -287,7 +290,7 @@ class InspectInstanceLevelDataAdapter:
         ],
         reductions_by_sample: Dict[str, List[Tuple[float, bool]]],
         scorer_name: str | None = None,
-    ) -> Tuple[float, bool]:
+    ) -> float:
         """Resolve one row's score, preferring the scorer that owns the row.
 
         `scorer_name` is the scorer whose aggregate result this row joins to;
@@ -302,7 +305,7 @@ class InspectInstanceLevelDataAdapter:
             )
             if matched is not None:
                 score, _ = matched
-                return score, False
+                return score
 
             own_score = (sample.scores or {}).get(scorer_name)
             if own_score is not None:
@@ -310,7 +313,7 @@ class InspectInstanceLevelDataAdapter:
                     getattr(own_score, 'value', None)
                 )
                 if parsed_score is not None:
-                    return parsed_score, False
+                    return parsed_score
 
         if sample.scores:
             for candidate_name in sample.scores.keys():
@@ -320,13 +323,13 @@ class InspectInstanceLevelDataAdapter:
                 )
                 if matched is not None:
                     score, _ = matched
-                    return score, False
+                    return score
 
         sample_reduction_scores = reductions_by_sample.get(sample_id, [])
         unique_sample_reduction_scores = set(sample_reduction_scores)
         if len(unique_sample_reduction_scores) == 1:
             score, _ = unique_sample_reduction_scores.pop()
-            return score, False
+            return score
 
         if sample.scores:
             for score in sample.scores.values():
@@ -334,10 +337,9 @@ class InspectInstanceLevelDataAdapter:
                     getattr(score, 'value', None)
                 )
                 if parsed_score is not None:
-                    return parsed_score, False
+                    return parsed_score
 
-        fallback_score = 1.0 if response_in_reference else 0.0
-        return fallback_score, True
+        return 1.0 if response_in_reference else 0.0
 
     def _scorer_emissions(
         self,
@@ -411,12 +413,15 @@ class InspectInstanceLevelDataAdapter:
         samples: List[EvalSample],
         reductions: List[EvalSampleReductions] | None = None,
         result_ids_by_scorer: Dict[str, List[str]] | None = None,
+        metric_names_by_result_id: Dict[str, str] | None = None,
     ) -> Tuple[str, int]:
         instance_level_logs: List[InstanceLevelEvaluationLog] = []
+        emitted_metric_names: List[str | None] = []
         reductions_by_sample_and_scorer, reductions_by_sample = (
             self._build_reduction_lookups(reductions)
         )
         result_ids_by_scorer = result_ids_by_scorer or {}
+        metric_names_by_result_id = metric_names_by_result_id or {}
 
         for sample in samples:
             sample_input = Input(
@@ -488,25 +493,16 @@ class InspectInstanceLevelDataAdapter:
                     sample_output = None
 
                 response_in_reference = response in sample_input.reference
-                (
-                    evaluation_score,
-                    is_fallback_score,
-                ) = self._resolve_evaluation_score(
+                evaluation_score = self._resolve_evaluation_score(
                     sample,
                     response_in_reference,
                     reductions_by_sample_and_scorer,
                     reductions_by_sample,
                     scorer_name,
                 )
-                is_correct = (
-                    response_in_reference
-                    if is_fallback_score
-                    else evaluation_score > 0
-                )
 
                 evaluation = Evaluation(
                     score=evaluation_score,
-                    is_correct=is_correct,
                     num_turns=len(messages) if messages else 1,
                     tool_calls_count=sum(
                         len(msg.tool_calls) if msg.tool_calls else 0
@@ -551,7 +547,22 @@ class InspectInstanceLevelDataAdapter:
                 )
 
                 instance_level_logs.append(instance_level_log)
+                metric_name = (
+                    metric_names_by_result_id.get(result_id)
+                    if result_id
+                    else None
+                )
+                if not metric_name and result_id and ':' in result_id:
+                    metric_name = result_id.rsplit(':', 1)[-1]
+                if not metric_name or metric_name.lower() == 'mean':
+                    metric_name = scorer_name
+                emitted_metric_names.append(metric_name)
 
+        self.item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in instance_level_logs),
+            emitted_metric_names,
+            ignore_dispersion_metrics=True,
+        )
         self._save_json(instance_level_logs)
 
         return self.path, len(instance_level_logs)

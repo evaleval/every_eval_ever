@@ -678,7 +678,8 @@
             "description": "Reference to the evaluation results for all individual samples in the evaluation",
             "required": [
                 "format",
-                "file_path"
+                "file_path",
+                "item_score_type"
             ],
             "properties": {
                 "format": {
@@ -692,6 +693,14 @@
                     "type": "string",
                     "description": "Canonical repository-relative path to the detailed evaluation results file, rooted at data/",
                     "pattern": "^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_samples\\.jsonl(?:\\.(?:gz|zst|bz2|xz|lz4))?$"
+                },
+                "item_score_type": {
+                    "type": "string",
+                    "description": "Whether every per-item evaluation.score in the companion JSONL is strictly binary {0, 1} ('binary', ready for binary IRT) or continuous/graded/multi-epoch averaged ('continuous', filter out of binary IRT).",
+                    "enum": [
+                        "binary",
+                        "continuous"
+                    ]
                 },
                 "hash_algorithm": {
                     "type": "string",

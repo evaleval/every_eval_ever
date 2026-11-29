@@ -47,6 +47,7 @@ from every_eval_ever.eval_types import (
     GenerationArgs,
     GenerationConfig,
     HashAlgorithm,
+    ItemScoreType,
     MetricConfig,
     ModelInfo,
     Sandbox,
@@ -673,7 +674,6 @@ def build_instance_level(
         answer_attribution=[],
         evaluation=Evaluation(
             score=1.0 if log['success'] else 0.0,
-            is_correct=log['success'],
             num_turns=len(messages),
             tool_calls_count=sum(
                 len(message.tool_calls)
@@ -851,6 +851,7 @@ def run(args: argparse.Namespace) -> int:
                     log.model_info.developer,
                     filename,
                 ),
+                item_score_type=ItemScoreType.binary,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=checksum,
                 total_rows=rows,
