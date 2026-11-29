@@ -297,13 +297,13 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         key='epoch_ai',
         module='every_eval_ever.adapters.epoch_ai.adapter',
         collections=('epoch-ai-benchmarking',),
-        cadence='weekly',
-        weekday=5,
-        # Logs run to 15 GB each; the job is near GitHub's 360-minute cap.
-        timeout_minutes=330,
+        # A 15 GB log may take a run alone: the first log is always admitted.
+        timeout_minutes=120,
         extra_args=(
             '--url', 'https://epoch.ai/data/benchmark_data.zip',
             '--instance-level', '--max-log-mb', '0',
+            '--max-download-gb', '10',
+            '--skip-published', 'evaleval/EEE_datastore',
         ),
         with_packages=('inspect_ai',),
         skip_if_unchanged=False,
@@ -312,7 +312,8 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'Rows Epoch has not attached to a model or organization land in '
             'the failure report, which the runner reads as partial coverage. '
             'Attaches the Inspect logs Epoch links that are publicly '
-            'downloadable; the rest are failure-report exclusions.'
+            'downloadable, up to 10 GB of logs per daily run; logs already '
+            'published are skipped and the rest wait for a later run.'
         ),
     ),
     AdapterSpec(

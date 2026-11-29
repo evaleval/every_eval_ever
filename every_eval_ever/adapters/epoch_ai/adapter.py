@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import csv
 import dataclasses
+import datetime
 import hashlib
 import io
 import json
@@ -55,7 +56,9 @@ import requests
 
 from every_eval_ever.adapters.epoch_ai.instance_level import (
     DEFAULT_MAX_LOG_MB,
+    DownloadBudget,
     attach_instance_level,
+    published_companions,
 )
 from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
@@ -711,6 +714,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         '--max-log-mb', type=int, default=DEFAULT_MAX_LOG_MB,
         help='With --instance-level, skip logs larger than this; 0 = no limit.')
+    parser.add_argument(
+        '--max-download-gb', type=float, default=0,
+        help='With --instance-level, start no new log download once this '
+             'much has been downloaded; records whose logs are left over are '
+             'deferred to a later run. 0 = no limit.')
+    parser.add_argument(
+        '--skip-published', metavar='REPO_ID', default=None,
+        help='With --instance-level, leave out records whose companion is '
+             'already in this datastore dataset with the same log and scores.')
+    parser.add_argument(
+        '--seed', default=None,
+        help='Order in which logs are tried (default: the UTC date).')
     return parser.parse_args(argv)
 
 
@@ -725,16 +740,25 @@ def run(args: argparse.Namespace) -> int:
     file_uuids = [str(uuid.uuid4()) for _ in result.records]
     with tempfile.TemporaryDirectory() as staged:
         if args.instance_level:
-            records, skipped = attach_instance_level(
+            published = (
+                published_companions(args.skip_published, args.output_dir.name)
+                if args.skip_published else {})
+            budget = DownloadBudget(
+                int(args.max_download_gb * 1e9) or None)
+            records, file_uuids, skipped = attach_instance_level(
                 result.records, file_uuids, Path(staged),
                 args.output_dir.name,
                 max_bytes=args.max_log_mb * 1_000_000 or None,
                 user_agent=USER_AGENT, split_variant=split_variant,
+                budget=budget, published=published,
+                seed=args.seed or datetime.datetime.now(
+                    datetime.timezone.utc).date().isoformat(),
             )
             attached = sum(
                 r.detailed_evaluation_results is not None for r in records)
             print(f'instance level: {attached} companions attached, '
-                  f'{len(skipped)} logs skipped')
+                  f'{len(skipped)} logs skipped, '
+                  f'{budget.used / 1e9:.1f} GB downloaded')
             result = dataclasses.replace(
                 result, records=records,
                 exclusions=[*result.exclusions, *skipped])

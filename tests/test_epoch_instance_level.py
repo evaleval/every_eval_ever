@@ -221,3 +221,160 @@ def test_choose_scorer(score, metrics, expected):
 def test_choose_scorer_needs_a_scorer():
     with pytest.raises(instance_level.LogUnavailable, match='no scorer'):
         instance_level.choose_scorer(_header(), 0.5, percent=False)
+
+
+def _records_with_logs(tmp_path, rows):
+    archive = _zip_with_rows(rows)
+    dataset = adapter.load_zip(archive, 'fixture')
+    result = adapter.convert(dataset, '0', adapter.Registry(enabled=False))
+    return [r for r in result.records
+            if (r.source_metadata.additional_details or {}).get('epoch_logs')]
+
+
+def _attach(tmp_path, records, **kw):
+    uuids = [f'00000000-0000-4000-8000-{i:012d}' for i in range(len(records))]
+    return instance_level.attach_instance_level(
+        records, uuids, tmp_path / 'staged', adapter.COLLECTION,
+        max_bytes=None, user_agent='test',
+        split_variant=adapter.split_variant, **kw)
+
+
+def test_budget_defers_logs_past_the_first_and_leaves_them_out(
+    tmp_path, monkeypatch,
+):
+    body = _eval_bytes(tmp_path)
+    fetched = []
+
+    def get(url, **kw):
+        fetched.append(url)
+        return _Response(200, body)
+
+    monkeypatch.setattr(instance_level.requests, 'get', get)
+    urls = [f'https://logs.example/inspect_ai_logs/run{i}.eval'
+            for i in range(3)]
+    records = _records_with_logs(tmp_path, [
+        _row(f'run{i}', SCORE, url) for i, url in enumerate(urls)])
+    budget = instance_level.DownloadBudget(len(body) + 1)
+
+    kept, uuids, skipped = _attach(tmp_path, records, budget=budget,
+                                   seed='x')
+
+    assert budget.used == len(body)  # the first log only
+    assert len(kept) == len(uuids) == 1
+    assert kept[0].detailed_evaluation_results is not None
+    deferred = [e for e in skipped
+                if e.reason.startswith('deferred to a later run')]
+    assert len(deferred) == 2
+    assert {e.source_record['url'] for e in deferred} | {
+        kept[0].source_metadata.additional_details['epoch_logs']
+    } == set(urls)
+
+
+def test_first_log_is_admitted_whatever_its_size():
+    budget = instance_level.DownloadBudget(10)
+    assert budget.admits(10**12)
+    budget.used = 5
+    assert budget.admits(5)
+    assert not budget.admits(6)
+    assert instance_level.DownloadBudget(None).admits(10**12)
+
+
+def test_seed_sets_the_order_logs_are_tried(tmp_path, monkeypatch):
+    def order(seed):
+        seen = []
+        monkeypatch.setattr(
+            instance_level.requests, 'get',
+            lambda url, **kw: seen.append(url) or _Response(403))
+        _attach(tmp_path, records, seed=seed)
+        return seen
+
+    records = _records_with_logs(tmp_path, [
+        _row(f'run{i}', SCORE, f'https://logs.example/run{i}.eval')
+        for i in range(8)])
+    assert order('2026-11-29') == order('2026-11-29')
+    assert sorted(order('a')) == sorted(order('b'))
+    assert order('a') != order('b')
+
+
+def test_published_companions_are_left_out_without_a_download(
+    tmp_path, monkeypatch,
+):
+    def refuse(*args, **kwargs):
+        raise AssertionError('downloaded a published log')
+
+    monkeypatch.setattr(instance_level.requests, 'get', refuse)
+    records = _records_with_logs(tmp_path, [_row('qwenrun', SCORE, LOG_URL)])
+    record = records[0]
+    published = {record.evaluation_id: (
+        LOG_URL, instance_level._results(record.evaluation_results))}
+
+    kept, _, skipped = _attach(tmp_path, records, published=published)
+
+    assert kept == []
+    assert [e.reason for e in skipped] == [
+        'already published with its instance-level companion']
+
+
+@pytest.mark.parametrize('change', ['url', 'score'])
+def test_a_changed_log_or_score_is_fetched_again(
+    tmp_path, monkeypatch, change,
+):
+    monkeypatch.setattr(instance_level.requests, 'get',
+                        lambda url, **kw: _Response(403))
+    records = _records_with_logs(tmp_path, [_row('qwenrun', SCORE, LOG_URL)])
+    record = records[0]
+    results = instance_level._results(record.evaluation_results)
+    if change == 'score':
+        results[0]['score_details']['score'] = 0.9
+    url = PRIVATE_URL if change == 'url' else LOG_URL
+    kept, _, skipped = _attach(
+        tmp_path, records, published={record.evaluation_id: (url, results)})
+
+    assert kept == records
+    assert [e.reason for e in skipped] == [
+        'no instance-level companion: log not downloadable (HTTP 403)']
+
+
+def test_published_companions_reads_aggregates_beside_samples(
+    tmp_path, monkeypatch,
+):
+    from huggingface_hub.hf_api import RepoFile, RepoFolder
+
+    records = _records_with_logs(tmp_path, [_row('qwenrun', SCORE, LOG_URL)])
+    payload = json.loads(records[0].model_dump_json(exclude_none=True))
+    base = f'data/{adapter.COLLECTION}/alibaba/qwen2.5-0.5b'
+    (tmp_path / 'agg.json').write_text(json.dumps(payload))
+    entries = [
+        RepoFolder(path=base, oid='0'),
+        RepoFile(path=f'{base}/a.json', size=1, oid='1'),
+        RepoFile(path=f'{base}/a_samples.jsonl', size=1, oid='2'),
+        RepoFile(path=f'{base}/b.json', size=1, oid='3'),  # no samples
+    ]
+    downloaded = []
+
+    class Api:
+        def list_repo_tree(self, *args, **kwargs):
+            return iter(entries)
+
+    def download(repo_id, filename, **kwargs):
+        downloaded.append(filename)
+        return str(tmp_path / 'agg.json')
+
+    monkeypatch.setattr('huggingface_hub.HfApi', Api)
+    monkeypatch.setattr('huggingface_hub.hf_hub_download', download)
+
+    published = instance_level.published_companions('o/r', adapter.COLLECTION)
+
+    assert downloaded == [f'{base}/a.json']
+    assert published == {records[0].evaluation_id: (
+        LOG_URL, instance_level._results(records[0].evaluation_results))}
+
+
+def test_unreadable_datastore_means_nothing_is_skipped(monkeypatch, capsys):
+    class Api:
+        def list_repo_tree(self, *args, **kwargs):
+            raise OSError('offline')
+
+    monkeypatch.setattr('huggingface_hub.HfApi', Api)
+    assert instance_level.published_companions('o/r', 'c') == {}
+    assert 'could not read published companions' in capsys.readouterr().out

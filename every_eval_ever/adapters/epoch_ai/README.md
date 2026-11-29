@@ -81,10 +81,19 @@ reason is an exclusion (`<evaluation_id>#inspect-log`) in the failure report; th
 the exit code. Logs over `--max-log-mb` (default 1024; 0 = no limit) are skipped. Each log's URL
 and sha256 go to the raw-capture manifest as a pointer, not the bytes.
 
+Two options spread the downloads over several runs; a record either option leaves out is an
+exclusion, not a published record without its companion:
+- `--skip-published REPO_ID` leaves out records whose companion is already in that datastore
+  dataset with the same log URL and scores, without downloading the log.
+- `--max-download-gb N` starts no new download once N GB have been downloaded; the first log
+  of a run is always admitted, whatever its size. Records whose logs are left over are
+  deferred. Logs are tried in an order shuffled by `--seed` (default: the UTC date), so a
+  later run reaches them.
+
 Most logs are not publicly downloadable: Epoch's production buckets answer 403, and
-`logs.epoch.ai` sits behind a CAPTCHA. The cron passes the flag with `--max-log-mb 0`, so each
-weekly run attaches every log that downloads, whatever its size, and reports the rest as
-exclusions.
+`logs.epoch.ai` sits behind a CAPTCHA. The daily cron passes `--instance-level --max-log-mb 0
+--max-download-gb 10 --skip-published evaleval/EEE_datastore`, so it works through the
+downloadable logs 10 GB at a time and afterwards fetches only new or changed ones.
 
 ## Licensing
 Epoch's terms (https://epoch.ai/benchmarks/use-this-data#licensing): Epoch AI's own data is CC BY

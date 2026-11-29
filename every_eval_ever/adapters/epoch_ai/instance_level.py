@@ -14,6 +14,12 @@ Anything else leaves the aggregate record unchanged and is reported as a
 :class:`SourceRecordExclusion`, so a log that cannot be fetched never costs the
 record itself.
 
+Two things leave a record out of a run entirely, each reported as an
+exclusion: its companion is already in the datastore with the same log and
+scores, or the run's download budget is spent before its log is reached. Logs
+are tried in an order shuffled by a per-run seed, so a later run reaches the
+deferred ones.
+
 Requires the ``inspect`` extra (``uv sync --extra inspect``).
 """
 from __future__ import annotations
@@ -22,9 +28,11 @@ import contextlib
 import hashlib
 import io
 import json
+import random
 import tempfile
 import zipfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import requests
@@ -32,6 +40,7 @@ import requests
 from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     EvaluationLog,
+    EvaluationResult,
     Format,
     HashAlgorithm,
 )
@@ -60,11 +69,32 @@ class LogUnavailable(Exception):
     """The log could not be used; the message is the exclusion reason."""
 
 
+class LogDeferred(Exception):
+    """The run's download budget cannot take this log."""
+
+
+@dataclass
+class DownloadBudget:
+    """Bytes one run may download; ``None`` means no limit.
+
+    A log is admitted while it fits in what is left, and the first log of a
+    run is always admitted, so no log is too large ever to be fetched.
+    """
+
+    limit_bytes: int | None
+    used: int = 0
+
+    def admits(self, size: int) -> bool:
+        return (not self.limit_bytes or self.used == 0
+                or self.used + size <= self.limit_bytes)
+
+
 def download_log(url: str, dest: Path, max_bytes: int | None,
-                 user_agent: str) -> str:
+                 user_agent: str, budget: DownloadBudget | None = None) -> str:
     """Stream *url* to *dest* and return its sha256.
 
-    Raises LogUnavailable for a non-200 response or a log over *max_bytes*.
+    Raises LogUnavailable for a non-200 response or a log over *max_bytes*,
+    and LogDeferred when *budget* cannot take the log's declared size.
     """
     with requests.get(url, stream=True, timeout=(30, 300),
                       headers={'User-Agent': user_agent}) as response:
@@ -76,6 +106,11 @@ def download_log(url: str, dest: Path, max_bytes: int | None,
             raise LogUnavailable(
                 f'log is {declared / 1e6:.0f} MB, over the '
                 f'{max_bytes / 1e6:.0f} MB limit (--max-log-mb)')
+        if budget is not None and not budget.admits(declared):
+            raise LogDeferred(
+                f'log is {declared / 1e6:,.0f} MB and '
+                f'{budget.used / 1e6:,.0f} MB of this run\'s '
+                f'{budget.limit_bytes / 1e6:,.0f} MB budget is used')
         digest = hashlib.sha256()
         written = 0
         with dest.open('wb') as handle:
@@ -87,7 +122,58 @@ def download_log(url: str, dest: Path, max_bytes: int | None,
                         '(--max-log-mb)')
                 digest.update(chunk)
                 handle.write(chunk)
+    if budget is not None:
+        budget.used += written
     return digest.hexdigest()
+
+
+def published_companions(repo_id: str, collection: str,
+                         ) -> dict[str, tuple[str, list[dict]]]:
+    """Map ``evaluation_id`` to (log URL, results) for published companions.
+
+    Reads only the aggregates in ``data/<collection>`` that have a
+    ``_samples.jsonl`` beside them. Returns an empty mapping, with a warning,
+    when the datastore cannot be read.
+    """
+    from huggingface_hub import HfApi, hf_hub_download
+    from huggingface_hub.hf_api import RepoFile
+
+    suffix = '_samples.jsonl'
+    try:
+        paths = {
+            entry.path for entry in HfApi().list_repo_tree(
+                repo_id, path_in_repo=f'data/{collection}', recursive=True,
+                repo_type='dataset')
+            if isinstance(entry, RepoFile)
+        }
+        published = {}
+        with tempfile.TemporaryDirectory() as cache:
+            for path in sorted(paths):
+                aggregate = path.removesuffix(suffix) + '.json'
+                if not path.endswith(suffix) or aggregate not in paths:
+                    continue
+                local = hf_hub_download(repo_id, aggregate,
+                                        repo_type='dataset', cache_dir=cache)
+                data = json.loads(Path(local).read_text(encoding='utf-8'))
+                url = ((data.get('source_metadata') or {})
+                       .get('additional_details') or {}).get('epoch_logs')
+                if url:
+                    published[data['evaluation_id']] = (
+                        url, _results(data['evaluation_results']))
+    except Exception as exc:  # any Hub failure: fetch as if nothing published
+        print(f'warning: could not read published companions from '
+              f'{repo_id}: {type(exc).__name__}: {exc}')
+        return {}
+    return published
+
+
+def _results(results: list) -> list[dict]:
+    return [
+        (r if isinstance(r, EvaluationResult)
+         else EvaluationResult.model_validate(r))
+        .model_dump(mode='json', exclude_none=True)
+        for r in results
+    ]
 
 
 def _decimals(value: float) -> int:
@@ -210,15 +296,21 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
                collection: str, workdir: Path, *, max_bytes: int | None,
                user_agent: str,
                split_variant: Callable[[str], tuple[str, str | None]],
+               budget: DownloadBudget | None = None,
                ) -> EvaluationLog:
-    """Return *record* with its companion attached, or raise LogUnavailable."""
+    """Return *record* with its companion attached.
+
+    Raises LogUnavailable when the log cannot be used and LogDeferred when
+    *budget* cannot take it.
+    """
     from inspect_ai.log import read_eval_log
 
     url = record.source_metadata.additional_details['epoch_logs']
     log_path = workdir / f'{file_uuid}.eval'
     try:
         try:
-            digest = download_log(url, log_path, max_bytes, user_agent)
+            digest = download_log(url, log_path, max_bytes, user_agent,
+                                  budget)
         except requests.RequestException as exc:
             raise LogUnavailable(
                 f'log download failed: {type(exc).__name__}') from exc
@@ -283,29 +375,60 @@ def attach_instance_level(
     records: list[EvaluationLog], file_uuids: list[str], staged_root: Path,
     collection: str, *, max_bytes: int | None, user_agent: str,
     split_variant: Callable[[str], tuple[str, str | None]],
-) -> tuple[list[EvaluationLog], list[SourceRecordExclusion]]:
-    """Attach companions to every Epoch-run record that links a log."""
-    out: list[EvaluationLog] = []
+    budget: DownloadBudget | None = None,
+    published: dict[str, tuple[str, list[dict]]] | None = None,
+    seed: str = '',
+) -> tuple[list[EvaluationLog], list[str], list[SourceRecordExclusion]]:
+    """Attach companions to every Epoch-run record that links a log.
+
+    Returns the records to publish, their file UUIDs, and the exclusions.
+    Records left out (already published, or deferred by *budget*) are
+    reported as exclusions, never returned.
+    """
+    published = published or {}
+    kept: dict[int, EvaluationLog] = {}
     skipped: list[SourceRecordExclusion] = []
+    candidates = []
+    for index, record in enumerate(records):
+        details = record.source_metadata.additional_details or {}
+        url = details.get('epoch_logs')
+        if details.get('epoch_score_origin') != 'epoch_run' or not url:
+            kept[index] = record
+        elif published.get(record.evaluation_id) == (
+            url, _results(record.evaluation_results)
+        ):
+            skipped.append(SourceRecordExclusion(
+                source_ref=f'{record.evaluation_id}#inspect-log',
+                reason='already published with its instance-level companion',
+                source_record={'url': url},
+            ))
+        else:
+            candidates.append(index)
+    random.Random(seed).shuffle(candidates)
     with tempfile.TemporaryDirectory() as workdir:
-        for record, file_uuid in zip(records, file_uuids, strict=True):
-            details = record.source_metadata.additional_details or {}
-            if details.get('epoch_score_origin') != 'epoch_run' or not (
-                details.get('epoch_logs')
-            ):
-                out.append(record)
-                continue
+        for index in candidates:
+            record = records[index]
+            url = record.source_metadata.additional_details['epoch_logs']
             try:
-                out.append(attach_one(
-                    record, file_uuid, staged_root, collection,
+                kept[index] = attach_one(
+                    record, file_uuids[index], staged_root, collection,
                     Path(workdir), max_bytes=max_bytes,
                     user_agent=user_agent, split_variant=split_variant,
+                    budget=budget,
+                )
+            except LogDeferred as exc:
+                skipped.append(SourceRecordExclusion(
+                    source_ref=f'{record.evaluation_id}#inspect-log',
+                    reason=f'deferred to a later run: {exc}',
+                    source_record={'url': url},
                 ))
             except LogUnavailable as exc:
-                out.append(record)
+                kept[index] = record
                 skipped.append(SourceRecordExclusion(
                     source_ref=f'{record.evaluation_id}#inspect-log',
                     reason=f'no instance-level companion: {exc}',
-                    source_record={'url': details['epoch_logs']},
+                    source_record={'url': url},
                 ))
-    return out, skipped
+    order = sorted(kept)
+    return ([kept[i] for i in order], [file_uuids[i] for i in order],
+            skipped)
