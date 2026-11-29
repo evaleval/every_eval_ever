@@ -7,8 +7,11 @@ high-fan-out task. Nothing here touches the network.
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import shutil
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -16,11 +19,14 @@ import pytest
 from every_eval_ever.adapters import catalog
 from every_eval_ever.adapters.mteb import adapter
 from every_eval_ever.eval_types import EvaluationLog
-from every_eval_ever.helpers.eval_card_registry import Registry
+from every_eval_ever.helpers import save_evaluation_logs
+from every_eval_ever.helpers.eval_card_registry import Registry, Resolution
+from every_eval_ever.validator.validation_core import validate_file
 
 FIXTURES = Path(__file__).parent / 'data' / 'mteb' / 'results'
 COMMIT = '0' * 40
 SMALL_MODEL = 'fixture-org/small-model'
+SMALL_MODEL_DIR = FIXTURES / 'fixture-org__small-model'
 
 
 def convert(tmp_path: Path, **kwargs):
@@ -29,6 +35,23 @@ def convert(tmp_path: Path, **kwargs):
         tmp_path,
         source_commit=COMMIT,
         registry=Registry(enabled=False),
+        **kwargs,
+    )
+
+
+def copy_run(tmp_path: Path, model_dir: Path, name: str) -> Path:
+    """Copy one fixture model directory into a fresh results root, renamed."""
+    root = tmp_path / 'results'
+    shutil.copytree(model_dir, root / name)
+    return root
+
+
+def convert_root(root: Path, tmp_path: Path, registry=None, **kwargs):
+    return adapter.convert(
+        root,
+        tmp_path / 'out',
+        source_commit=COMMIT,
+        registry=registry or Registry(enabled=False),
         **kwargs,
     )
 
@@ -169,17 +192,69 @@ def test_unmatched_declared_metric_fails_the_row_rather_than_guessing(tmp_path):
 # -- model metadata --------------------------------------------------------
 
 
-def test_model_availability_comes_from_open_weights(tmp_path):
+@pytest.mark.parametrize(
+    ('model_meta', 'deployment', 'availability'),
+    [
+        (
+            {'open_weights': True, 'framework': ['PyTorch']},
+            'self_deployed',
+            'open_weights',
+        ),
+        (
+            {'open_weights': False, 'framework': ['API']},
+            'externally_managed',
+            'closed_weights',
+        ),
+        ({'open_weights': False}, 'externally_managed', 'closed_weights'),
+        # An API-served model is externally managed even with open weights.
+        (
+            {'open_weights': True, 'framework': ['API']},
+            'externally_managed',
+            'open_weights',
+        ),
+        # Open weights with no framework stated: how it ran is not recorded.
+        ({'open_weights': True}, 'unknown', 'open_weights'),
+        ({'framework': ['PyTorch']}, 'unknown', 'unknown'),
+        ({}, 'unknown', 'unknown'),
+        (
+            {'open_weights': True, 'framework': 'PyTorch'},
+            'self_deployed',
+            'open_weights',
+        ),
+    ],
+)
+def test_deployment_axes_come_from_model_meta(
+    model_meta, deployment, availability
+):
+    assert adapter.deployment_type(model_meta) == deployment
+    assert adapter.model_availability(model_meta) == availability
+
+
+def test_deployment_axes_land_on_the_record(tmp_path):
     models = logs_by_model(convert(tmp_path))
     open_details = models[SMALL_MODEL].model_info.additional_details
     closed_details = models[
         'fixture-org/closed-model'
     ].model_info.additional_details
-    assert open_details['model_availability'] == 'open_weights'
-    assert closed_details['model_availability'] == 'closed_weights'
-    # MTEB runs the encoder locally in both cases.
     assert open_details['deployment_type'] == 'self_deployed'
-    assert closed_details['deployment_type'] == 'self_deployed'
+    assert open_details['model_availability'] == 'open_weights'
+    assert closed_details['deployment_type'] == 'externally_managed'
+    assert closed_details['model_availability'] == 'closed_weights'
+
+
+def test_unstated_open_weights_is_published_as_unknown(tmp_path):
+    """The key is emitted, not dropped, so the record says it was checked."""
+    root = copy_run(tmp_path, SMALL_MODEL_DIR, 'fixture-org__unstated')
+    meta_path = next(root.rglob('model_meta.json'))
+    meta = json.loads(meta_path.read_text(encoding='utf-8'))
+    del meta['open_weights']
+    meta_path.write_text(json.dumps(meta), encoding='utf-8')
+
+    details = logs_by_model(convert_root(root, tmp_path))[
+        'fixture-org/unstated'
+    ].model_info.additional_details
+    assert details['model_availability'] == 'unknown'
+    assert details['deployment_type'] == 'unknown'
 
 
 def test_eval_library_records_the_mteb_version_that_wrote_the_files(tmp_path):
@@ -246,14 +321,92 @@ def test_run_with_no_in_scope_task_is_excluded(tmp_path):
     )
 
 
+def run_level(entries) -> set[str]:
+    """Refs naming a whole run (``repo@revision``), not a task inside one."""
+    return {
+        e.source_ref for e in entries if '/' not in e.source_ref.split('@')[-1]
+    }
+
+
 def test_every_source_run_is_either_converted_or_accounted_for(tmp_path):
     result = convert(tmp_path)
-    excluded_runs = {
-        e.source_ref
-        for e in result.exclusions
-        if '/' not in e.source_ref.split('@')[-1]
-    }
-    assert result.total_records == len(result.records) + len(excluded_runs)
+    assert result.total_records == (
+        len(result.records)
+        + len(run_level(result.exclusions))
+        + len(run_level(result.failures))
+    )
+
+
+# -- one bad run must not end the sweep -----------------------------------
+
+
+def broken_root(tmp_path: Path, breakage: str) -> Path:
+    """A results root with one healthy run and one run broken as named."""
+    root = copy_run(tmp_path, SMALL_MODEL_DIR, 'fixture-org__healthy')
+    run = root / 'fixture-org__broken' / ('b' * 40)
+    shutil.copytree(next(SMALL_MODEL_DIR.iterdir()), run)
+    if breakage == 'flat':
+        flat = root / 'all-MiniLM-L6-v2' / ('a' * 40)
+        flat.parent.mkdir()
+        run.rename(flat)
+        (root / 'fixture-org__broken').rmdir()
+    elif breakage == 'model_meta_not_object':
+        (run / 'model_meta.json').write_text('[1, 2]', encoding='utf-8')
+    elif breakage == 'model_meta_unreadable':
+        (run / 'model_meta.json').write_text('{not json', encoding='utf-8')
+    elif breakage == 'task_not_object':
+        (run / 'AILAStatutes.json').write_text('["x"]', encoding='utf-8')
+    elif breakage == 'scores_not_mapping':
+        (run / 'AILAStatutes.json').write_text(
+            json.dumps({'mteb_version': '1.0', 'scores': ['x']}),
+            encoding='utf-8',
+        )
+    return root
+
+
+@pytest.mark.parametrize(
+    ('breakage', 'ref', 'reason'),
+    [
+        ('flat', 'all-MiniLM-L6-v2@', 'no <org>__ namespace'),
+        ('model_meta_not_object', 'fixture-org/broken@', 'not a JSON object'),
+        (
+            'model_meta_unreadable',
+            'fixture-org/broken@',
+            'unreadable model_meta.json',
+        ),
+    ],
+)
+def test_unconvertible_run_is_a_failure_and_the_sweep_continues(
+    tmp_path, breakage, ref, reason
+):
+    result = convert_root(broken_root(tmp_path, breakage), tmp_path)
+
+    assert [o.eval_log.model_info.name for o in result.records] == [
+        'fixture-org/healthy'
+    ]
+    matching = [f for f in result.failures if f.source_ref.startswith(ref)]
+    assert len(matching) == 1, result.failures
+    assert reason in matching[0].reason
+
+
+@pytest.mark.parametrize(
+    ('breakage', 'reason'),
+    [
+        ('task_not_object', 'not a JSON object'),
+        ('scores_not_mapping', "'scores' is not a mapping"),
+    ],
+)
+def test_malformed_task_fails_that_task_and_keeps_the_rest_of_the_run(
+    tmp_path, breakage, reason
+):
+    result = convert_root(broken_root(tmp_path, breakage), tmp_path)
+
+    broken = logs_by_model(result)['fixture-org/broken']
+    assert 'AILAStatutes' not in results_by_task(broken)
+    assert 'STS17' in results_by_task(broken)
+    [failure] = [f for f in result.failures if 'AILAStatutes' in f.source_ref]
+    assert failure.source_ref == f'fixture-org/broken@{"b" * 40}/AILAStatutes'
+    assert reason in failure.reason
 
 
 def test_limit_caps_the_number_of_records(tmp_path):
@@ -348,3 +501,188 @@ def test_suites_cover_every_task_in_the_snapshot():
     metadata = adapter.load_task_metadata()
     listed = {name for names in metadata['suites'].values() for name in names}
     assert listed == set(metadata['tasks'])
+
+
+# -- developer from the registry -------------------------------------------
+
+
+class RecordingRegistry:
+    """Resolves the orgs it is given and records every slug it was asked about."""
+
+    def __init__(self, canonical: dict[str, str]):
+        self.canonical = canonical
+        self.calls: list[str] = []
+
+    def org(self, slug: str) -> Resolution:
+        self.calls.append(slug)
+        canonical_id = self.canonical.get(slug)
+        return Resolution(
+            raw_value=slug,
+            entity_type='org',
+            canonical_id=canonical_id,
+            review_status='reviewed' if canonical_id else None,
+            strategy='snapshot_exact' if canonical_id else 'no_canonical',
+        )
+
+
+def test_registry_canonical_org_becomes_the_developer(tmp_path):
+    registry = RecordingRegistry({'fixture-org': 'fixture-lab'})
+    result = adapter.convert(
+        FIXTURES, tmp_path, source_commit=COMMIT, registry=registry
+    )
+    output = next(
+        o for o in result.records if o.eval_log.model_info.name == SMALL_MODEL
+    )
+    info = output.eval_log.model_info
+    assert info.developer == 'fixture-lab'
+    assert info.additional_details['developer_registry_id'] == 'fixture-lab'
+    # The datastore folder still follows the model id's own prefix.
+    assert info.id == SMALL_MODEL
+    assert output.developer == 'fixture-org'
+
+
+def test_unresolved_org_keeps_the_namespace_as_developer(tmp_path):
+    log = logs_by_model(convert(tmp_path))[SMALL_MODEL]
+    assert log.model_info.developer == 'fixture-org'
+
+
+def test_flat_model_name_is_not_passed_to_the_registry_as_an_org(tmp_path):
+    registry = RecordingRegistry({})
+    convert_root(broken_root(tmp_path, 'flat'), tmp_path, registry=registry)
+    assert registry.calls == ['fixture-org']
+
+
+# -- eval_library version --------------------------------------------------
+
+
+def log_with_versions(*versions: str) -> EvaluationLog:
+    revision = next(SMALL_MODEL_DIR.iterdir())
+    task_files = []
+    for name, version in zip(
+        ['AILAStatutes', 'STS17', 'AlloprofReranking'], versions
+    ):
+        payload = json.loads(
+            (revision / f'{name}.json').read_text(encoding='utf-8')
+        )
+        payload['mteb_version'] = version
+        task_files.append((name, payload))
+    metadata = adapter.load_task_metadata()
+    log, _, _ = adapter.make_log(
+        adapter.RunDirectory(SMALL_MODEL, revision.name, revision),
+        {'open_weights': True, 'framework': ['PyTorch']},
+        task_files,
+        metadata,
+        adapter.suites_index(metadata),
+        '1',
+        source_commit=COMMIT,
+        developer='fixture-org',
+    )
+    return log
+
+
+@pytest.mark.parametrize(
+    ('versions', 'expected'),
+    [
+        (('1.9.0', '1.38.3', '1.38.3'), '1.38.3'),
+        (('1.38.3', '1.9.0', '1.9.0'), '1.9.0'),
+        # A tie goes to the newer version, compared numerically: as strings,
+        # '1.9.0' sorts after '1.38.3'.
+        (('1.9.0', '1.38.3'), '1.38.3'),
+    ],
+)
+def test_eval_library_version_is_the_one_that_wrote_the_most_task_files(
+    versions, expected
+):
+    assert log_with_versions(*versions).eval_library.version == expected
+
+
+def test_versions_in_run_are_listed_in_numeric_order():
+    log = log_with_versions('1.38.3', '1.9.0')
+    listed = log.source_metadata.additional_details['mteb_versions_in_run']
+    assert json.loads(listed) == ['1.9.0', '1.38.3']
+
+
+# -- the merge gate --------------------------------------------------------
+
+
+def test_published_records_pass_the_datastore_gate(tmp_path):
+    """Semantic checks on, at a real ``data/<collection>/<dev>/<model>`` path.
+
+    ``validate_file`` defaults ``run_semantic_checks=False``, so a green
+    default-mode test can still hide gate errors.
+    """
+    result = adapter.convert(
+        FIXTURES,
+        tmp_path / 'data' / 'mteb',
+        source_commit=COMMIT,
+        registry=Registry(enabled=False),
+    )
+    paths = save_evaluation_logs(result.records)
+    assert len(paths) == 2
+    for path in paths:
+        repo_path = path.relative_to(tmp_path).as_posix()
+        assert len(Path(repo_path).parts) == 5, repo_path
+        report = validate_file(
+            path,
+            repo_path=repo_path,
+            available_files=frozenset(),
+            run_semantic_checks=True,
+        )
+        assert report.valid, report.errors
+        assert report.warnings == [], report.warnings
+
+
+# -- small guards ----------------------------------------------------------
+
+
+def test_scheduled_run_is_off_until_registry_ids_exist():
+    spec = next(s for s in catalog.ADAPTERS if s.key == 'mteb')
+    assert spec.runnable is False
+    assert 'eval-card-registry' in spec.unrunnable_reason
+    assert spec.cadence == 'weekly'
+
+
+def test_default_output_dir_is_a_smoke_path_not_the_checkout():
+    default = adapter.parse_args([]).output_dir
+    assert default.parts[-2:] == ('data', 'mteb')
+    assert 'mteb-smoke' in default.parts
+
+
+def test_resolve_ref_sends_the_github_token_when_one_is_set(monkeypatch):
+    seen: dict[str, str | None] = {}
+
+    def fake_urlopen(request, timeout):
+        seen['auth'] = request.get_header('Authorization')
+        return io.BytesIO(b'{"sha": "abc123"}')
+
+    monkeypatch.setattr(adapter.urllib.request, 'urlopen', fake_urlopen)
+    monkeypatch.setenv('GITHUB_TOKEN', 'tok')
+    assert adapter.resolve_ref('main') == 'abc123'
+    assert seen['auth'] == 'Bearer tok'
+
+    monkeypatch.delenv('GITHUB_TOKEN')
+    adapter.resolve_ref('main')
+    assert seen['auth'] is None
+
+
+@pytest.mark.parametrize(
+    'member',
+    [
+        '../escape.txt',
+        # A sibling sharing the destination's name as a prefix: a string
+        # prefix check passes it, a path containment check does not.
+        '../dest-evil/escape.txt',
+    ],
+)
+def test_safe_extract_rejects_a_member_outside_the_destination(
+    tmp_path, member
+):
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode='w') as tar:
+        info = tarfile.TarInfo(member)
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b'x'))
+    archive.seek(0)
+    with tarfile.open(fileobj=archive) as tar:
+        with pytest.raises(RuntimeError, match='escapes destination'):
+            adapter._safe_extract(tar, tmp_path / 'dest')

@@ -32,12 +32,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import shutil
 import sys
 import tarfile
 import tempfile
 import time
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -91,11 +94,6 @@ RESULTS_REPO_URL = f'https://github.com/{RESULTS_REPO}'
 DEFAULT_REF = 'main'
 TARBALL = 'https://codeload.github.com/{repo}/tar.gz/{ref}'
 COMMITS_API = 'https://api.github.com/repos/{repo}/commits/{ref}'
-
-#: MTEB is an open benchmark run locally against downloaded weights, so every
-#: published run is self-deployed. ``model_availability`` is **not** inferred
-#: the same way -- it comes from each model's own ``model_meta.open_weights``.
-DEPLOYMENT_TYPE = 'self_deployed'
 
 MODEL_META = 'model_meta.json'
 
@@ -316,6 +314,43 @@ def clean_details(details: dict[str, Any]) -> dict[str, str]:
     return {k: stringify(v) for k, v in details.items() if v is not None}
 
 
+def frameworks(model_meta: dict[str, Any]) -> list[str]:
+    value = model_meta.get('framework')
+    if value is None:
+        return []
+    return [str(v) for v in value] if isinstance(value, list) else [str(value)]
+
+
+def deployment_type(model_meta: dict[str, Any]) -> str:
+    """Where the evaluated model ran, as ``model_meta`` states it.
+
+    ``externally_managed`` for a closed-weights model or one served over an
+    ``API``; ``self_deployed`` for open weights run through a local framework;
+    ``unknown`` when ``model_meta`` says neither.
+    """
+    open_weights = model_meta.get('open_weights')
+    used = frameworks(model_meta)
+    if open_weights is False or 'API' in used:
+        return 'externally_managed'
+    if open_weights is True and used:
+        return 'self_deployed'
+    return 'unknown'
+
+
+def model_availability(model_meta: dict[str, Any]) -> str:
+    open_weights = model_meta.get('open_weights')
+    if open_weights is True:
+        return 'open_weights'
+    if open_weights is False:
+        return 'closed_weights'
+    return 'unknown'
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """Numeric ordering for mteb version strings (``1.9.0`` < ``1.38.3``)."""
+    return tuple(int(part) for part in re.findall(r'\d+', version))
+
+
 def model_repo_from_dir(directory: str) -> str:
     """``intfloat__multilingual-e5-small`` -> ``intfloat/multilingual-e5-small``.
 
@@ -331,9 +366,12 @@ def model_repo_from_dir(directory: str) -> str:
 def resolve_ref(ref: str, timeout: int = 30) -> str:
     """Resolve a ref to its commit sha, so a run names the bytes it read."""
     url = COMMITS_API.format(repo=RESULTS_REPO, ref=ref)
-    request = urllib.request.Request(
-        url, headers={'User-Agent': 'every-eval-ever-mteb-adapter'}
-    )
+    headers = {'User-Agent': 'every-eval-ever-mteb-adapter'}
+    # Unauthenticated API calls share a 60/hour limit per runner IP.
+    token = os.environ.get('GITHUB_TOKEN')
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)['sha']
 
@@ -369,7 +407,7 @@ def _safe_extract(tar: tarfile.TarFile, destination: Path) -> None:
     base = destination.resolve()
     for member in tar.getmembers():
         target = (base / member.name).resolve()
-        if not str(target).startswith(str(base)):
+        if not target.is_relative_to(base):
             raise RuntimeError(
                 f'archive member escapes destination: {member.name}'
             )
@@ -548,7 +586,7 @@ def make_log(
     retrieved_ts: str,
     *,
     source_commit: str,
-    model_id: Optional[str] = None,
+    developer: str,
     resolution_details: Optional[dict[str, Any]] = None,
     max_subsets_per_task: int = DEFAULT_MAX_SUBSETS_PER_TASK,
 ) -> tuple[Optional[EvaluationLog], list[dict[str, Any]], list[dict[str, Any]]]:
@@ -557,11 +595,25 @@ def make_log(
     Returns the log, the rows that could not be converted, and the tasks left
     out by ``max_subsets_per_task``. Pure and offline: it takes already-read
     JSON so the unit tests exercise the same code path the live run does.
+    ``developer`` is ``model_info.developer``; the datastore folder still
+    follows the ``model_info.id`` prefix.
     """
     results: list[EvaluationResult] = []
     failures: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
-    library_versions: set[str] = set()
+    library_versions: Counter[str] = Counter()
+
+    def task_failure(task_name: str, reason: str) -> None:
+        failures.append(
+            {
+                'model': run.model_repo,
+                'model_revision': run.revision,
+                'task': task_name,
+                'split': None,
+                'hf_subset': None,
+                'reason': reason,
+            }
+        )
 
     training_datasets = frozenset(
         str(name) for name in (model_meta.get('training_datasets') or [])
@@ -571,8 +623,19 @@ def make_log(
         task_meta = task_metadata['tasks'].get(task_name)
         if task_meta is None:
             continue
+        if not isinstance(payload, dict):
+            task_failure(task_name, 'task result is not a JSON object')
+            continue
         scores = payload.get('scores') or {}
-        subset_count = sum(len(entries or []) for entries in scores.values())
+        if not isinstance(scores, dict) or not all(
+            isinstance(entries, list) for entries in scores.values()
+        ):
+            task_failure(
+                task_name,
+                "task result 'scores' is not a mapping of split to list",
+            )
+            continue
+        subset_count = sum(len(entries) for entries in scores.values())
         if max_subsets_per_task and subset_count > max_subsets_per_task:
             skipped.append(
                 {
@@ -590,9 +653,9 @@ def make_log(
             continue
         version = payload.get('mteb_version')
         if version:
-            library_versions.add(str(version))
+            library_versions[str(version)] += 1
         for split, entries in sorted(scores.items()):
-            for entry in entries or []:
+            for entry in entries:
                 if not isinstance(entry, dict):
                     continue
                 try:
@@ -623,15 +686,10 @@ def make_log(
 
     results.sort(key=lambda r: r.evaluation_name)
 
-    open_weights = model_meta.get('open_weights')
     model_details = clean_details(
         {
-            'deployment_type': DEPLOYMENT_TYPE,
-            'model_availability': (
-                None
-                if open_weights is None
-                else ('open_weights' if open_weights else 'closed_weights')
-            ),
+            'deployment_type': deployment_type(model_meta),
+            'model_availability': model_availability(model_meta),
             'model_revision': run.revision,
             'n_parameters': model_meta.get('n_parameters'),
             'n_embedding_parameters': model_meta.get('n_embedding_parameters'),
@@ -653,19 +711,17 @@ def make_log(
     )
     if resolution_details:
         model_details.update(clean_details(resolution_details))
-    resolved_id = model_id or run.model_repo
-    if resolved_id != run.model_repo:
-        model_details['source_model_repo'] = run.model_repo
 
-    developer = (
-        run.model_repo.split('/', 1)[0] if '/' in run.model_repo else 'unknown'
-    )
-
-    # Several mteb versions may have written one model's task files. Name the
-    # one that wrote the most of them and keep the full set visible, rather than
-    # asserting a single version the run did not have.
+    # Several mteb versions may have written one model's task files: name the
+    # one that wrote the most of them (ties go to the newer version) and list
+    # every version present in source_metadata.
     library_version = (
-        sorted(library_versions)[-1] if library_versions else 'unknown'
+        max(
+            library_versions,
+            key=lambda v: (library_versions[v], version_key(v)),
+        )
+        if library_versions
+        else 'unknown'
     )
 
     log = EvaluationLog(
@@ -696,7 +752,9 @@ def make_log(
                         'the results dump does not record who ran each '
                         'evaluation'
                     ),
-                    'mteb_versions_in_run': sorted(library_versions) or None,
+                    'mteb_versions_in_run': (
+                        sorted(library_versions, key=version_key) or None
+                    ),
                     'task_metadata_snapshot_mteb_version': task_metadata[
                         '_meta'
                     ].get('mteb_version'),
@@ -706,7 +764,7 @@ def make_log(
         eval_library=EvalLibrary(name='mteb', version=library_version),
         model_info=ModelInfo(
             name=run.model_repo,
-            id=resolved_id,
+            id=run.model_repo,
             developer=developer,
             additional_details=model_details,
         ),
@@ -726,6 +784,140 @@ def suites_index(task_metadata: dict[str, Any]) -> dict[str, tuple[str, ...]]:
     return {name: tuple(sorted(v)) for name, v in index.items()}
 
 
+def convert_run(
+    run: RunDirectory,
+    out_root: Path,
+    *,
+    task_metadata: dict[str, Any],
+    suites_by_task: dict[str, tuple[str, ...]],
+    retrieved_ts: str,
+    source_commit: str,
+    registry: Registry,
+    max_subsets_per_task: int,
+) -> tuple[
+    Optional[EvaluationLogOutput],
+    list[SourceRecordFailure],
+    list[SourceRecordExclusion],
+]:
+    """Convert one ``(model, revision)`` run.
+
+    Returns the publishable output (``None`` when there is nothing to publish)
+    with the row failures and exclusions it produced. Raises for a run that
+    cannot be converted at all; :func:`convert` records that as a failure.
+    """
+    run_ref = f'{run.model_repo}@{run.revision}'
+    failures: list[SourceRecordFailure] = []
+    exclusions: list[SourceRecordExclusion] = []
+
+    meta_path = run.path / MODEL_META
+    if not meta_path.is_file():
+        exclusions.append(
+            SourceRecordExclusion(
+                source_ref=run_ref,
+                reason=f'no {MODEL_META} in the run directory',
+            )
+        )
+        return None, failures, exclusions
+    try:
+        model_meta = read_json(meta_path)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f'unreadable {MODEL_META}: {exc}') from exc
+    if not isinstance(model_meta, dict):
+        raise ValueError(f'{MODEL_META} is not a JSON object')
+
+    if '/' not in run.model_repo:
+        raise ValueError(
+            f'model directory {run.path.parent.name!r} has no <org>__ '
+            'namespace, so the record would have no developer folder'
+        )
+    namespace = run.model_repo.split('/', 1)[0]
+
+    in_scope = task_metadata['tasks']
+    task_files: list[tuple[str, Any]] = []
+    for path in sorted(run.path.glob('*.json')):
+        if path.stem not in in_scope:
+            continue
+        try:
+            task_files.append((path.stem, read_json(path)))
+        except (OSError, json.JSONDecodeError) as exc:
+            failures.append(
+                SourceRecordFailure(
+                    source_ref=f'{run_ref}/{path.stem}',
+                    reason=f'unreadable task result: {exc}',
+                )
+            )
+    if not task_files:
+        exclusions.append(
+            SourceRecordExclusion(
+                source_ref=run_ref,
+                reason='no results for any task in the two scoped suites',
+            )
+        )
+        return None, failures, exclusions
+
+    resolution = registry.org(namespace)
+    log, row_failures, row_skips = make_log(
+        run,
+        model_meta,
+        task_files,
+        task_metadata,
+        suites_by_task,
+        retrieved_ts,
+        source_commit=source_commit,
+        developer=resolution.canonical_id or namespace,
+        resolution_details=resolution.provenance('developer'),
+        max_subsets_per_task=max_subsets_per_task,
+    )
+    for skip in row_skips:
+        exclusions.append(
+            SourceRecordExclusion(
+                source_ref=f'{run_ref}/{skip["task"]}',
+                reason=skip['reason'],
+                source_record=skip,
+            )
+        )
+    for failure in row_failures:
+        ref = '/'.join(
+            part
+            for part in (
+                run_ref,
+                failure['task'],
+                failure['split'],
+                failure['hf_subset']
+                or ('default' if failure['split'] else None),
+            )
+            if part
+        )
+        failures.append(
+            SourceRecordFailure(
+                source_ref=ref,
+                reason=failure['reason'],
+                source_record=failure,
+            )
+        )
+    if log is None:
+        exclusions.append(
+            SourceRecordExclusion(
+                source_ref=run_ref,
+                reason='every scoped score for this run was unconvertible',
+            )
+        )
+        return None, failures, exclusions
+
+    _, route_developer, route_model = datastore_path_components(
+        COLLECTION, log.model_info.id, log.model_info.developer
+    )
+    output = EvaluationLogOutput(
+        eval_log=EvaluationLog.model_validate(log.model_dump()),
+        # ``out_root`` is the collection directory itself (``data/mteb``),
+        # matching output_scope='collection' in the catalog.
+        base_dir=out_root,
+        developer=route_developer,
+        model_name=route_model,
+    )
+    return output, failures, exclusions
+
+
 def convert(
     results_root: Path,
     out_root: Path,
@@ -738,7 +930,6 @@ def convert(
 ) -> SourceConversionResult:
     """Convert every in-scope run, accounting for what could not be published."""
     task_metadata = load_task_metadata()
-    in_scope = set(task_metadata['tasks'])
     suites_by_task = suites_index(task_metadata)
     retrieved_ts = str(time.time())
 
@@ -754,108 +945,30 @@ def convert(
         if limit is not None and converted >= limit:
             break
         seen_runs += 1
-        run_ref = f'{run.model_repo}@{run.revision}'
-
-        meta_path = run.path / MODEL_META
-        if not meta_path.is_file():
-            exclusions.append(
-                SourceRecordExclusion(
-                    source_ref=run_ref,
-                    reason=f'no {MODEL_META} in the run directory',
-                )
-            )
-            continue
         try:
-            model_meta = read_json(meta_path)
-        except (OSError, json.JSONDecodeError) as exc:
+            output, run_failures, run_exclusions = convert_run(
+                run,
+                out_root,
+                task_metadata=task_metadata,
+                suites_by_task=suites_by_task,
+                retrieved_ts=retrieved_ts,
+                source_commit=source_commit,
+                registry=registry,
+                max_subsets_per_task=max_subsets_per_task,
+            )
+        except Exception as exc:  # one bad run must not end the sweep
             failures.append(
                 SourceRecordFailure(
-                    source_ref=run_ref,
-                    reason=f'unreadable {MODEL_META}: {exc}',
+                    source_ref=f'{run.model_repo}@{run.revision}',
+                    reason=f'{type(exc).__name__}: {exc}',
                 )
             )
             continue
-
-        task_files: list[tuple[str, dict[str, Any]]] = []
-        for path in sorted(run.path.glob('*.json')):
-            task_name = path.stem
-            if task_name not in in_scope:
-                continue
-            try:
-                task_files.append((task_name, read_json(path)))
-            except (OSError, json.JSONDecodeError) as exc:
-                failures.append(
-                    SourceRecordFailure(
-                        source_ref=f'{run_ref}/{task_name}',
-                        reason=f'unreadable task result: {exc}',
-                    )
-                )
-        if not task_files:
-            exclusions.append(
-                SourceRecordExclusion(
-                    source_ref=run_ref,
-                    reason='no results for any task in the two scoped suites',
-                )
-            )
-            continue
-
-        resolution = registry.org(run.model_repo.split('/', 1)[0])
-        resolution_details = resolution.provenance('developer')
-
-        log, row_failures, row_skips = make_log(
-            run,
-            model_meta,
-            task_files,
-            task_metadata,
-            suites_by_task,
-            retrieved_ts,
-            source_commit=source_commit,
-            resolution_details=resolution_details,
-            max_subsets_per_task=max_subsets_per_task,
-        )
-        for skip in row_skips:
-            exclusions.append(
-                SourceRecordExclusion(
-                    source_ref=f'{run_ref}/{skip["task"]}',
-                    reason=skip['reason'],
-                    source_record=skip,
-                )
-            )
-        for failure in row_failures:
-            failures.append(
-                SourceRecordFailure(
-                    source_ref=(
-                        f'{run_ref}/{failure["task"]}/{failure["split"]}'
-                        f'/{failure.get("hf_subset") or "default"}'
-                    ),
-                    reason=failure['reason'],
-                    source_record=failure,
-                )
-            )
-        if log is None:
-            exclusions.append(
-                SourceRecordExclusion(
-                    source_ref=run_ref,
-                    reason='every scoped score for this run was unconvertible',
-                )
-            )
-            continue
-
-        _, route_developer, route_model = datastore_path_components(
-            COLLECTION, log.model_info.id, log.model_info.developer
-        )
-        outputs.append(
-            EvaluationLogOutput(
-                eval_log=EvaluationLog.model_validate(log.model_dump()),
-                # ``out_root`` is the collection directory itself
-                # (``data/mteb``), matching output_scope='collection' in the
-                # catalog and the convention hle/ uses.
-                base_dir=out_root,
-                developer=route_developer,
-                model_name=route_model,
-            )
-        )
-        converted += 1
+        failures.extend(run_failures)
+        exclusions.extend(run_exclusions)
+        if output is not None:
+            outputs.append(output)
+            converted += 1
 
     return SourceConversionResult(
         source_name=f'{RESULTS_REPO}@{source_commit}',
@@ -873,7 +986,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         '--output-dir',
-        default='.',
+        type=Path,
+        default=Path(f'/tmp/{COLLECTION}-smoke/data/{COLLECTION}'),
         help=(
             'the collection directory to write into, i.e. data/mteb; records '
             'land in <output-dir>/<developer>/<model>/<uuid>.json'

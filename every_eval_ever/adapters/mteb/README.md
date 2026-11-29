@@ -8,6 +8,9 @@ uv run python -m every_eval_ever.adapters.mteb.adapter --output-dir data/mteb
 uv run python -m every_eval_ever validate 'data/mteb/*/*/*.json'
 ```
 
+Not scheduled yet: the catalog lists it `runnable=False` until the metric and
+benchmark ids below are in eval-card-registry, then weekly.
+
 ## Source
 
 [`embeddings-benchmark/results`](https://github.com/embeddings-benchmark/results),
@@ -81,13 +84,26 @@ One `EvaluationLog` per `(model, model_revision)`; one `EvaluationResult` per
   own identity so re-ingest is idempotent. The dump records how long each task
   took but **never when it ran**, so `evaluation_timestamp` is left unset rather
   than filled with a guess.
-- `eval_library` carries the real `mteb_version` that wrote the files, and
+- `eval_library` carries the `mteb_version` that wrote most of the run's task
+  files (ties go to the newer version), and
   `source_metadata.additional_details.mteb_versions_in_run` lists every version
-  present when a model's task files were not all written by one.
+  present.
 - `source_data` pins each task's own HF dataset repo **and** `dataset_revision`.
-- `model_info.additional_details.model_availability` comes from each model's
-  `model_meta.open_weights`; `deployment_type` is `self_deployed` for all of
-  them, which is what running an open benchmark against local weights means.
+- `model_info.developer` is the eval-card-registry's canonical org for the
+  repo's namespace when it resolves, else the namespace itself. The datastore
+  folder still follows the `model_info.id` prefix.
+- Both deployment axes come from `model_meta`, and each is `unknown` when it
+  says nothing:
+
+  | `model_meta` | `deployment_type` | `model_availability` |
+  |---|---|---|
+  | `open_weights: false`, or `API` in `framework` | `externally_managed` | from `open_weights` |
+  | `open_weights: true` with a local `framework` | `self_deployed` | `open_weights` |
+  | neither stated | `unknown` | `unknown` if `open_weights` is unset |
+
+  Across the 965 run directories in the dump at the time of writing, that is
+  799 `self_deployed`, 62 `externally_managed` (58 of them `API`) and 104
+  `unknown` (57 of those are `external` imports with no framework recorded).
 - `metric_config.additional_details.model_trained_on_this_dataset` reports
   MTEB's own `training_datasets` overlap for the task, so a score that is not a
   held-out measurement says so. This is the source's statement, not an inference.
