@@ -657,6 +657,22 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='hf_model_cards',
+        module='every_eval_ever.adapters.hf_model_cards.adapter',
+        collections=('hf-model-cards',),
+        runnable=False,
+        unrunnable_reason=(
+            'pinned-commit model-card table converter; only changes when '
+            'new reviewed model cards are added to MODEL_CARDS'
+        ),
+        captures_raw=True,
+        notes=(
+            'Converts reviewed Markdown evaluation tables from pinned '
+            'Hugging Face model cards (DeepSeek-V4-Pro, GLM-5.1) with '
+            'first-party vs comparator provenance.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}

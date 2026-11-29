@@ -82,6 +82,7 @@ re-hosting bytes that are already durably stored.
 | `sciarena` | SciArena leaderboard API | Converts SciArena leaderboard results. |
 | `global_mmlu_lite` | Kaggle API | Fetches Global MMLU Lite leaderboard results from Kaggle. |
 | `hfopenllm_v2` | HuggingFace Spaces API | Fetches the Open LLM Leaderboard v2 (4576+ models). The leaderboard is no longer maintained upstream, so this converts a frozen archive and is not scheduled. |
+| `hf_model_cards` | Pinned Hugging Face model cards (`README.md`) | Converts reviewed Markdown evaluation tables from pinned flagship Hugging Face model cards (DeepSeek-V4-Pro, GLM-5.1) into `data/hf-model-cards/` with `first_party` vs `third_party` provenance. See [`hf_model_cards/README.md`](hf_model_cards/README.md). |
 | `helm` | HELM leaderboard | Converts HELM leaderboard data. Supports `--leaderboard_name` for Capabilities/Lite/Classic/Instruct/MMLU. |
 | `llm_stats` | LLM Stats API | Converts LLM Stats model, benchmark, and score API results into `data/llm-stats/`. |
 | `livebench` | livebench.ai site repository (GitHub) | Converts every LiveBench leaderboard release into `data/livebench/`: one record per model per release, with each task score, the site's category means and overall mean. |
