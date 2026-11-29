@@ -74,6 +74,7 @@ re-hosting bytes that are already durably stored.
 | Adapter | Data Source | Description |
 |---------|-------------|-------------|
 | `arc_agi` | ARC Prize leaderboard JSON | Fetches the JSON files behind arcprize.org/leaderboard, maps models to developers via the provider table, and merges canonical model aliases. |
+| `arena_hard_auto` | Arena-Hard-Auto (`lmarena/arena-hard-auto`, GitHub) | Converts pinned-commit v0.1 (GPT-4 judge) and v2.0 (Hard Prompt & Creative Writing, Gemini-2.5 / GPT-4.1 / ensemble judges) win-rate leaderboards with 95% bootstrap CIs into `data/arena-hard-auto/`. See [`arena_hard_auto/README.md`](arena_hard_auto/README.md). |
 | `aider_polyglot` | Aider Polyglot leaderboard YAML | Converts Aider's published Polyglot runs (pass rates, edit format, run metadata) into `data/aider-polyglot/`. |
 | `artificial_analysis` | Artificial Analysis free-tier API + website | Reads model identity, indexes, pricing and speed from the free-tier language model API, adds per-benchmark scores scraped from the public leaderboard and CritPt v2 pages, and writes `data/artificial-analysis-llms/`. |
 | `vals_ai` | Vals.ai benchmark data API | Reads each benchmark's leaderboard view from the public `benchmcp.vals.ai` API, then scrapes the vals.ai pages for benchmarks the API does not serve, and converts them into `data/vals-ai/`. |
