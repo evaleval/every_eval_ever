@@ -299,10 +299,11 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         collections=('epoch-ai-benchmarking',),
         cadence='weekly',
         weekday=5,
-        timeout_minutes=120,
+        # Logs run to 15 GB each; the job is near GitHub's 360-minute cap.
+        timeout_minutes=330,
         extra_args=(
             '--url', 'https://epoch.ai/data/benchmark_data.zip',
-            '--instance-level',
+            '--instance-level', '--max-log-mb', '0',
         ),
         with_packages=('inspect_ai',),
         skip_if_unchanged=False,
