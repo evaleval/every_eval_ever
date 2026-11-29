@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import tempfile
 import time
@@ -83,6 +84,8 @@ from every_eval_ever.instance_level_types import (
 
 HF_REPO_ID = 'Open-Eval-Commons/OpenEval'
 HF_REVISION = 'main'
+# The dataset is gated; the cron runner strips HF_TOKEN from adapters.
+HF_TOKEN_ENV = 'OPENEVAL_HF_TOKEN'
 DEFAULT_OUTPUT_DIR = 'data/openeval'
 SOURCE_NAME = 'OpenEval'
 SOURCE_ORGANIZATION = 'Open Eval Commons'
@@ -324,12 +327,17 @@ def build_benchmark_index(
     return index
 
 
+def hub_token() -> str | None:
+    """Return ``OPENEVAL_HF_TOKEN`` if set, else ``None`` (ambient HF login)."""
+    return os.environ.get(HF_TOKEN_ENV) or None
+
+
 def fetch_payload(
     revision: str = HF_REVISION,
     max_response_shards: int | None = None,
     include_instances: bool = False,
 ) -> dict[str, Any]:
-    """Download public OpenEval parquet shards and aggregate them to rows.
+    """Download OpenEval parquet shards and aggregate them to rows.
 
     The project already depends on ``huggingface_hub`` and ``duckdb``. Using
     parquet shards avoids a large dependency on ``datasets`` and avoids the
@@ -343,7 +351,8 @@ def fetch_payload(
             'OpenEval live fetch requires huggingface_hub and duckdb.'
         ) from exc
 
-    api = HfApi()
+    token = hub_token()
+    api = HfApi(token=token)
     info = api.dataset_info(HF_REPO_ID, revision=revision)
     resolved_sha = getattr(info, 'sha', None)
     # Read every file at the one commit resolved here, so a push mid-run
@@ -387,6 +396,7 @@ def fetch_payload(
             path,
             repo_type='dataset',
             revision=resolved_revision,
+            token=token,
         )
         for path in bench_files
     ]
@@ -396,6 +406,7 @@ def fetch_payload(
             path,
             repo_type='dataset',
             revision=resolved_revision,
+            token=token,
         )
         for path in response_files
     ]
@@ -407,6 +418,7 @@ def fetch_payload(
                 path,
                 repo_type='dataset',
                 revision=resolved_revision,
+                token=token,
             )
             for path in item_files
         ]
@@ -1498,7 +1510,11 @@ def run(args: argparse.Namespace) -> int:
             raise SystemExit(1)
         from huggingface_hub import HfApi
 
-        sha = HfApi().dataset_info(HF_REPO_ID, revision=args.revision).sha
+        sha = (
+            HfApi(token=hub_token())
+            .dataset_info(HF_REPO_ID, revision=args.revision)
+            .sha
+        )
         if not sha:
             raise SystemExit(1)
         print(sha)

@@ -459,6 +459,13 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         module='every_eval_ever.adapters.openeval.adapter',
         collections=('openeval',),
         timeout_minutes=45,
+        # The dataset is gated; the runner strips HF_TOKEN from adapters.
+        required_env=('OPENEVAL_HF_TOKEN',),
+        notes=(
+            'Open-Eval-Commons/OpenEval is gated on the Hub; it is read with '
+            'OPENEVAL_HF_TOKEN, a read token whose account has accepted the '
+            "dataset's access conditions."
+        ),
     ),
     AdapterSpec(
         key='paperswithcode',

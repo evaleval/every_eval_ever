@@ -634,6 +634,9 @@ def test_fetch_payload_accepts_all_benchmarks_directory(monkeypatch, tmp_path):
     )
 
     class FakeApi:
+        def __init__(self, token=None):
+            self.token = token
+
         def dataset_info(self, repo_id, revision=None):
             return type('Info', (), {'sha': 'a' * 40})()
 
@@ -662,6 +665,9 @@ def test_openeval_emit_source_version(monkeypatch, capsys):
     sha = 'd' * 40
 
     class FakeApi:
+        def __init__(self, token=None):
+            self.token = token
+
         def dataset_info(self, repo_id, revision=None):
             assert repo_id == adapter.HF_REPO_ID
             return type('Info', (), {'sha': sha})()
@@ -669,3 +675,40 @@ def test_openeval_emit_source_version(monkeypatch, capsys):
     monkeypatch.setattr('huggingface_hub.HfApi', FakeApi)
     assert adapter.run(adapter.parse_args(['--emit-source-version'])) == 0
     assert capsys.readouterr().out.strip() == sha
+
+
+def test_fetch_payload_reads_the_gated_dataset_with_its_own_token(
+    monkeypatch,
+):
+    seen = {}
+
+    class FakeApi:
+        def __init__(self, token=None):
+            seen['api'] = token
+
+        def dataset_info(self, repo_id, revision=None):
+            return type('Info', (), {'sha': 'a' * 40})()
+
+        def list_repo_files(self, repo_id, repo_type=None, revision=None):
+            return []
+
+    monkeypatch.setenv(adapter.HF_TOKEN_ENV, 'gated-read-token')
+    monkeypatch.setattr('huggingface_hub.HfApi', FakeApi)
+
+    with pytest.raises(ValueError, match='Could not find'):
+        adapter.fetch_payload()
+    assert seen['api'] == 'gated-read-token'
+
+
+def test_cron_hands_openeval_its_token_but_not_the_publish_token(tmp_path):
+    from every_eval_ever.adapters import catalog
+    from every_eval_ever.cron import runner
+
+    env = runner.adapter_environment(
+        catalog.get('openeval'),
+        raw_dir=tmp_path / 'raw',
+        base_env={'HF_TOKEN': 'write-token', 'OPENEVAL_HF_TOKEN': 'read'},
+    )
+
+    assert env['OPENEVAL_HF_TOKEN'] == 'read'
+    assert 'HF_TOKEN' not in env
