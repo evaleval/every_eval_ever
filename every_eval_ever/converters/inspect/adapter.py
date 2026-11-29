@@ -808,19 +808,27 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             # id contains slashes and other path-unsafe characters.
             file_basename = f'{file_uuid}_samples'
 
+            metric_names_by_result_id = {
+                result.evaluation_result_id: result.metric_config.metric_name
+                for result in evaluation_results
+                if result.evaluation_result_id
+                and result.metric_config.metric_name
+            }
+            instance_adapter = InspectInstanceLevelDataAdapter(
+                evaluation_id=evaluation_id,
+                file_basename=file_basename,
+                format=Format.jsonl.value,
+                hash_algorithm=HashAlgorithm.sha256.value,
+                evaluation_dir=evaluation_dir,
+            )
             instance_level_log_path, instance_level_rows_number = (
-                InspectInstanceLevelDataAdapter(
-                    evaluation_id=evaluation_id,
-                    file_basename=file_basename,
-                    format=Format.jsonl.value,
-                    hash_algorithm=HashAlgorithm.sha256.value,
-                    evaluation_dir=evaluation_dir,
-                ).convert_instance_level_logs(
+                instance_adapter.convert_instance_level_logs(
                     evaluation_task_name,
                     model_info.id,
                     raw_eval_log.samples,
                     getattr(raw_eval_log, 'reductions', None),
                     result_ids_by_scorer,
+                    metric_names_by_result_id,
                 )
             )
 
@@ -832,6 +840,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                     model_info.developer,
                     Path(instance_level_log_path).name,
                 ),
+                item_score_type=instance_adapter.item_score_type,
                 hash_algorithm=HashAlgorithm.sha256.value,
                 checksum=sha256_file(instance_level_log_path),
                 total_rows=instance_level_rows_number,

@@ -16,6 +16,7 @@ from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     Format,
     HashAlgorithm,
+    ItemScoreType,
 )
 from every_eval_ever.helpers import SCHEMA_VERSION
 from every_eval_ever.helpers.io import (
@@ -109,12 +110,20 @@ def export_with_instances(log, developer, model_name, items, out_root, staged_ro
     # checksum would no longer match the published file.
     (staged_dir / sample_name).write_bytes(b"".join(lines))
 
+    # Set 'binary' only when every emitted sample score is strictly {0, 1} for a
+    # binary metric (ready for binary IRT); otherwise set 'continuous'.
+    item_score_type = (
+        ItemScoreType.binary
+        if lines and all(item.score in (0.0, 1.0) for item in items)
+        else ItemScoreType.continuous
+    )
     log.detailed_evaluation_results = DetailedEvaluationResults(
         format=Format.jsonl,
         # FULL repository-relative path, NOT the basename -- data/<collection>/<dev>/<model>/
         # <uuid>_samples.jsonl. Anything else is a hard error from the publisher and from
         # the validator's companion check.
         file_path=datastore_repo_file_path(collection, model_id, developer, sample_name),
+        item_score_type=item_score_type,
         hash_algorithm=HashAlgorithm.sha256,               # REQUIRED to interpret the checksum
         checksum=digest.hexdigest(), total_rows=len(lines))  # total_rows = real line count
 

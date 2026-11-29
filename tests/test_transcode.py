@@ -45,6 +45,7 @@ def _write_pair(
     detail: dict[str, object] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/model/{file_uuid}_samples.jsonl',
+        'item_score_type': 'binary',
         'total_rows': 1,
     }
     if hash_algorithm is not None:
@@ -73,6 +74,7 @@ def test_schema_accepts_every_supported_companion_compression(compression):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl{suffix}',
+        'item_score_type': 'binary',
     }
 
     EvaluationLog.model_validate(data)
@@ -84,6 +86,7 @@ def test_schema_rejects_unknown_companion_compression():
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl.zip',
+        'item_score_type': 'binary',
     }
 
     with pytest.raises(ValidationError):

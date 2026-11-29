@@ -7,7 +7,18 @@ from __future__ import annotations
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, confloat, conint, constr, field_serializer, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    confloat,
+    conint,
+    constr,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 
 class SourceType(Enum):
@@ -249,6 +260,11 @@ class Format(Enum):
     jsonl = 'jsonl'
 
 
+class ItemScoreType(Enum):
+    binary = 'binary'
+    continuous = 'continuous'
+
+
 class HashAlgorithm(Enum):
     sha256 = 'sha256'
     md5 = 'md5'
@@ -263,6 +279,10 @@ class DetailedEvaluationResults(BaseModel):
     ) = Field(
         ...,
         description='Canonical repository-relative path to the detailed evaluation results file, rooted at data/',
+    )
+    item_score_type: ItemScoreType = Field(
+        ...,
+        description="Whether every per-item evaluation.score in the companion JSONL is strictly binary {0, 1} ('binary', ready for binary IRT) or continuous/graded/multi-epoch averaged ('continuous', filter out of binary IRT).",
     )
     hash_algorithm: HashAlgorithm | None = Field(
         None,

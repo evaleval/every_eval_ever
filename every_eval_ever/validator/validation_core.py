@@ -391,46 +391,16 @@ def _compare_aggregate_and_samples(
             f'companion file: declared {total_rows}, found {samples.line_count}'
         )
 
-    if samples.non_binary_scores_by_result:
-        eval_results = aggregate_data.get('evaluation_results')
-        if isinstance(eval_results, list):
-            binary_by_id: set[str] = set()
-            score_types_by_name: dict[str, set[str | None]] = {}
-            all_score_types: set[str | None] = set()
-            for result in eval_results:
-                if not isinstance(result, dict):
-                    continue
-                metric = result.get('metric_config')
-                score_type = (
-                    metric.get('score_type')
-                    if isinstance(metric, dict)
-                    else None
-                )
-                all_score_types.add(score_type)
-                rid = result.get('evaluation_result_id')
-                if isinstance(rid, str) and score_type == 'binary':
-                    binary_by_id.add(rid)
-                ename = result.get('evaluation_name')
-                if isinstance(ename, str):
-                    score_types_by_name.setdefault(ename, set()).add(score_type)
-            for rid, ename, bad_score in samples.non_binary_scores_by_result:
-                if rid is not None and rid in binary_by_id:
-                    errors.append(
-                        'samples evaluation.score for binary metric '
-                        f'{rid!r} must be 0 or 1; got {bad_score}'
-                    )
-                elif rid is None and (
-                    (
-                        ename is not None
-                        and score_types_by_name.get(ename) == {'binary'}
-                    )
-                    or all_score_types == {'binary'}
-                ):
-                    label = ename or '(binary)'
-                    errors.append(
-                        'samples evaluation.score for binary metric '
-                        f'{label!r} must be 0 or 1; got {bad_score}'
-                    )
+    item_score_type = (
+        detail.get('item_score_type') if isinstance(detail, dict) else None
+    )
+    if item_score_type == 'binary' and samples.non_binary_scores_by_result:
+        for rid, ename, bad_score in samples.non_binary_scores_by_result:
+            label = rid or ename or '(binary)'
+            errors.append(
+                'samples evaluation.score for binary sidecar '
+                f'{label!r} must be 0 or 1; got {bad_score}'
+            )
     return errors
 
 
@@ -1075,8 +1045,21 @@ def _validate_instance_line(
             None,
         )
 
+    payload = data
+    if (
+        get_schema_version() != '0.3.0'
+        and isinstance(data, dict)
+        and data.get('schema_version') == '0.3.0'
+        and isinstance(data.get('evaluation'), dict)
+        and 'is_correct' in data['evaluation']
+        and isinstance(data['evaluation']['is_correct'], bool)
+    ):
+        evaluation = dict(data['evaluation'])
+        evaluation.pop('is_correct')
+        payload = {**data, 'evaluation': evaluation}
+
     try:
-        InstanceLevelEvaluationLog.model_validate(data)
+        InstanceLevelEvaluationLog.model_validate(payload)
     except ValidationError as exc:
         errors = pydantic_errors_to_dicts(exc)
         for error in errors:

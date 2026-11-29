@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, TextIO
 
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
 )
@@ -1419,6 +1420,18 @@ def export_logs(bundles: list[LogBundle], output_dir: Path) -> list[Path]:
                     )
                     staged_dir.mkdir(parents=True, exist_ok=True)
                     (staged_dir / sample_name).write_bytes(sample_content)
+                    metric_by_result_id = {
+                        r.evaluation_result_id: r.metric_config.metric_name
+                        for r in log.evaluation_results
+                        if r.evaluation_result_id
+                    }
+                    item_score_type = infer_item_score_type(
+                        (row.evaluation.score for row in sample_rows),
+                        (
+                            metric_by_result_id.get(row.evaluation_result_id)
+                            for row in sample_rows
+                        ),
+                    )
                     log.detailed_evaluation_results = DetailedEvaluationResults(
                         format=Format.jsonl,
                         file_path=datastore_repo_file_path(
@@ -1427,6 +1440,7 @@ def export_logs(bundles: list[LogBundle], output_dir: Path) -> list[Path]:
                             log.model_info.developer,
                             sample_name,
                         ),
+                        item_score_type=item_score_type,
                         hash_algorithm=HashAlgorithm.sha256,
                         checksum=hashlib.sha256(sample_content).hexdigest(),
                         total_rows=len(sample_rows),

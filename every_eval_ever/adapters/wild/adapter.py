@@ -37,6 +37,7 @@ from every_eval_ever.eval_types import (
     EvaluatorRelationship,
     Format,
     HashAlgorithm,
+    ItemScoreType,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -745,6 +746,7 @@ def run(args: argparse.Namespace) -> int:
                     file_path=datastore_repo_file_path(
                         COLLECTION, log.model_info.id, log.model_info.developer,
                         f'{file_uuid}_samples.jsonl'),
+                    item_score_type=ItemScoreType.binary,
                     hash_algorithm=HashAlgorithm.sha256, checksum=checksum,
                     total_rows=rows)
             print(f'staged {sum(rows for _, rows in staged.values())} '

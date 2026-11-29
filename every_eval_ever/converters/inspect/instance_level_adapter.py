@@ -30,7 +30,9 @@ def _require_inspect_dependencies() -> None:
 
 
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.common.utils import sha256_string
+from every_eval_ever.eval_types import ItemScoreType
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
     Evaluation,
@@ -89,6 +91,7 @@ class InspectInstanceLevelDataAdapter:
         self.hash_algorithm = hash_algorithm
         self.evaluation_dir = evaluation_dir
         self.path = f'{evaluation_dir}/{file_basename}.{format}'
+        self.item_score_type = ItemScoreType.continuous
 
     def _serialize_input(self, raw_input) -> str:
         if isinstance(raw_input, str):
@@ -410,12 +413,15 @@ class InspectInstanceLevelDataAdapter:
         samples: List[EvalSample],
         reductions: List[EvalSampleReductions] | None = None,
         result_ids_by_scorer: Dict[str, List[str]] | None = None,
+        metric_names_by_result_id: Dict[str, str] | None = None,
     ) -> Tuple[str, int]:
         instance_level_logs: List[InstanceLevelEvaluationLog] = []
+        emitted_metric_names: List[str | None] = []
         reductions_by_sample_and_scorer, reductions_by_sample = (
             self._build_reduction_lookups(reductions)
         )
         result_ids_by_scorer = result_ids_by_scorer or {}
+        metric_names_by_result_id = metric_names_by_result_id or {}
 
         for sample in samples:
             sample_input = Input(
@@ -541,7 +547,22 @@ class InspectInstanceLevelDataAdapter:
                 )
 
                 instance_level_logs.append(instance_level_log)
+                metric_name = (
+                    metric_names_by_result_id.get(result_id)
+                    if result_id
+                    else None
+                )
+                if not metric_name and result_id and ':' in result_id:
+                    metric_name = result_id.rsplit(':', 1)[-1]
+                if not metric_name or metric_name.lower() == 'mean':
+                    metric_name = scorer_name
+                emitted_metric_names.append(metric_name)
 
+        self.item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in instance_level_logs),
+            emitted_metric_names,
+            ignore_dispersion_metrics=True,
+        )
         self._save_json(instance_level_logs)
 
         return self.path, len(instance_level_logs)

@@ -21,9 +21,11 @@ def _require_helm_dependencies() -> None:
 
 
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.common.utils import sha256_string
 from every_eval_ever.converters.helm.metrics import is_core_metric
 from every_eval_ever.converters.helm.utils import extract_all_reasonings
+from every_eval_ever.eval_types import ItemScoreType
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
     Evaluation,
@@ -108,6 +110,7 @@ class HELMInstanceLevelDataAdapter:
         self.hash_algorithm = hash_algorithm
         self.evaluation_dir = evaluation_dir
         self.path = f'{evaluation_dir}/{file_basename}.{format}'
+        self.item_score_type = ItemScoreType.continuous
 
     def _save_json(self, items: List[InstanceLevelEvaluationLog]):
         """Write one validated instance-level log per JSONL line."""
@@ -145,6 +148,7 @@ class HELMInstanceLevelDataAdapter:
         one-row exact-match fallback so older or partial logs still convert.
         """
         instance_level_logs: List[InstanceLevelEvaluationLog] = []
+        emitted_metric_names: List[str | None] = []
         for state in request_states:
             inst_stats = next(
                 (
@@ -242,6 +246,7 @@ class HELMInstanceLevelDataAdapter:
             for stat in metric_stats:
                 if stat is None:
                     evaluation_result_id = None
+                    metric_name = 'exact_match'
                     score = fallback_score
                 else:
                     stat_name = getattr(stat, 'name', None)
@@ -254,6 +259,7 @@ class HELMInstanceLevelDataAdapter:
                     score = _score_from_stat(stat)
                     if score is None:
                         continue
+                emitted_metric_names.append(metric_name)
                 instance_level_logs.append(
                     InstanceLevelEvaluationLog(
                         schema_version=SCHEMA_VERSION,
@@ -307,5 +313,9 @@ class HELMInstanceLevelDataAdapter:
                     )
                 )
 
+        self.item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in instance_level_logs),
+            emitted_metric_names,
+        )
         self._save_json(instance_level_logs)
         return self.path, len(instance_level_logs)

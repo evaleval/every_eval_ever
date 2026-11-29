@@ -7,7 +7,7 @@
 |---|---|---|
 | Schema | `eval.schema.json` (`EvaluationLog`) | `instance_level_eval.schema.json` (`InstanceLevelEvaluationLog`) |
 | Grain | one file per (model[, relationship]) | one JSON object per line, one per item |
-| Link | — | aggregate's `detailed_evaluation_results`: `format`, `file_path`, `hash_algorithm`, `checksum`, `total_rows` |
+| Link | — | aggregate's `detailed_evaluation_results`: `format`, `file_path`, `item_score_type`, `hash_algorithm`, `checksum`, `total_rows` |
 | When | always | only if you have per-item data |
 
 - Instances are a sidecar next to the aggregate, not a replacement.
@@ -77,13 +77,19 @@ sample_hash = hashlib.sha256(
 ```
 
 ### Scoring (`evaluation`, `token_usage`)
-- `evaluation` requires `score` (no `is_correct` field; `additionalProperties: false`
-  rejects unknown keys). Binary vs continuous semantics and scale bounds live in the
-  parent aggregate's `metric_config` (`score_type`, `[min_score, max_score]`).
-  - Downstream IRT and binary-accuracy pipelines filter on `score_type == "binary"`
-    in the parent aggregate and read `evaluation.score` (`0.0`/`1.0`). When a parent
-    aggregate declares `score_type == "binary"`, the companion validator requires every
-    linked sample's `evaluation.score` to be `0` or `1`.
+- `evaluation` requires `score` (no `is_correct` field in `v0.4.0+`; `additionalProperties: false`
+  rejects unknown keys on `v0.4.0+` records, while legacy `schema_version == "0.3.0"` JSONLs
+  carrying a boolean `is_correct` remain tolerated during cutover). Scale bounds live in the
+  parent aggregate's `metric_config` (`[min_score, max_score]`), and per-item binary vs.
+  continuous semantics live in `detailed_evaluation_results.item_score_type` (`"binary"` or
+  `"continuous"`).
+  - Downstream IRT and binary-accuracy pipelines filter on
+    `detailed_evaluation_results.item_score_type == "binary"` in the parent aggregate and read
+    `evaluation.score` (`0.0`/`1.0`). (Do **not** filter on `metric_config.score_type`, which
+    describes the aggregate score and is `"continuous"` for accuracy proportions.)
+  - When a parent aggregate declares `detailed_evaluation_results.item_score_type == "binary"`,
+    the companion validator requires every row's `evaluation.score` in the sidecar to be `0` or
+    `1`. Set `"continuous"` for graded metrics or multi-epoch averaged item scores.
   - Do not upload mixed benchmarks (combining heterogeneous tasks/metrics under one
     ambiguous result) as a single JSONL.
 - `token_usage` — optional but all-or-nothing: if present, all three of
@@ -109,7 +115,8 @@ repo's publisher do the writing:
    accumulating `hashlib.sha256()` over the exact bytes you write.
 3. `log.detailed_evaluation_results = DetailedEvaluationResults(format=jsonl,
    file_path=datastore_repo_file_path(collection, model_id, developer,
-   f"{file_uuid}_samples.jsonl"), hash_algorithm=sha256, checksum=..., total_rows=n)`.
+   f"{file_uuid}_samples.jsonl"), item_score_type=..., hash_algorithm=sha256,
+   checksum=..., total_rows=n)`.
 4. `publish_evaluation_logs([log], base_output_dir, [file_uuid],
    staged_output_dir=staged_root, collection_override=collection)` — from
    `every_eval_ever.converters.common.publication`. It re-validates the log, re-reads

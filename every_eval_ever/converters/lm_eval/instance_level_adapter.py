@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     Format,
@@ -112,9 +113,14 @@ class LMEvalInstanceLevelAdapter:
 
         file_hash = hashlib.sha256(out_file.read_bytes()).hexdigest()
 
+        item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in logs),
+            (log.evaluation_result_id for log in logs),
+        )
         return DetailedEvaluationResults(
             format=Format.jsonl,
             file_path=repository_file_path,
+            item_score_type=item_score_type,
             hash_algorithm=HashAlgorithm.sha256,
             checksum=file_hash,
             total_rows=len(logs),
