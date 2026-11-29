@@ -657,6 +657,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='livecodebench',
+        module='every_eval_ever.adapters.livecodebench.adapter',
+        collections=('livecodebench',),
+        runnable=False,
+        unrunnable_reason=(
+            'pinned-commit GitHub leaderboard converter; manual refresh by '
+            'default pending maintainer approval for scheduled cron ingestion'
+        ),
+        captures_raw=True,
+        notes=(
+            'Aggregates per-problem Pass@1 from LiveCodeBench v5 and v6 '
+            'code-generation JSON bundles at a pinned commit SHA.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
