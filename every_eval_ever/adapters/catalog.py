@@ -299,13 +299,19 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         collections=('epoch-ai-benchmarking',),
         cadence='weekly',
         weekday=5,
-        timeout_minutes=30,
-        extra_args=('--url', 'https://epoch.ai/data/benchmark_data.zip'),
+        timeout_minutes=120,
+        extra_args=(
+            '--url', 'https://epoch.ai/data/benchmark_data.zip',
+            '--instance-level',
+        ),
+        with_packages=('inspect_ai',),
         skip_if_unchanged=False,
         notes=(
             'Downloads https://epoch.ai/data/benchmark_data.zip (CC BY 4.0). '
             'Rows Epoch has not attached to a model or organization land in '
-            'the failure report, which the runner reads as partial coverage.'
+            'the failure report, which the runner reads as partial coverage. '
+            'Attaches the Inspect logs Epoch links that are publicly '
+            'downloadable; the rest are failure-report exclusions.'
         ),
     ),
     AdapterSpec(

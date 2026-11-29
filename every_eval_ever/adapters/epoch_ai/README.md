@@ -78,7 +78,8 @@ exit code. Logs over `--max-log-mb` (default 1024; 0 = no limit) are skipped. Ea
 and sha256 go to the raw-capture manifest as a pointer, not the bytes.
 
 Most logs are not publicly downloadable: Epoch's production buckets answer 403, and
-`logs.epoch.ai` sits behind a CAPTCHA. The cron does not pass the flag.
+`logs.epoch.ai` sits behind a CAPTCHA. The cron passes the flag, so each weekly run attaches
+the logs that do download and reports the rest as exclusions.
 
 ## Licensing
 Epoch's terms (https://epoch.ai/benchmarks/use-this-data#licensing): Epoch AI's own data is CC BY

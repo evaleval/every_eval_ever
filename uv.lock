@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 
 [[package]]
@@ -1010,6 +1010,7 @@ wild = [
 [package.dev-dependencies]
 cron = [
     { name = "datasets" },
+    { name = "inspect-ai" },
     { name = "pgdumplib" },
     { name = "pyarrow" },
 ]
@@ -1049,6 +1050,7 @@ provides-extras = ["inspect", "helm", "paperswithcode", "wild", "all"]
 [package.metadata.requires-dev]
 cron = [
     { name = "datasets", specifier = ">=3.6.0" },
+    { name = "inspect-ai", specifier = ">=0.3.160,<0.4.0" },
     { name = "pgdumplib", specifier = ">=4.0.0" },
     { name = "pyarrow", specifier = ">=14.0" },
 ]
