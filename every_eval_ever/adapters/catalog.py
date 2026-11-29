@@ -657,6 +657,22 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='cursorbench',
+        module='every_eval_ever.adapters.cursorbench.adapter',
+        collections=('cursorbench',),
+        runnable=False,
+        unrunnable_reason=(
+            'manual snapshot converter pending maintainer approval for '
+            'scheduled cron ingestion'
+        ),
+        captures_raw=True,
+        notes=(
+            'Parses the structured Next.js data chunk served by '
+            'cursor.com/cursorbench; supports --save-snapshot / '
+            '--snapshot-json for offline replay.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
