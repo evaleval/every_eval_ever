@@ -70,11 +70,15 @@ is fetched. `--no-registry-resolve` skips organization resolution.
 Epoch-run rows name their Inspect log in `Logs`. With `--instance-level` the adapter downloads
 that URL (only that URL; nothing else is tried), converts the samples with the in-tree Inspect
 instance-level converter, and attaches them as the record's `detailed_evaluation_results`.
-A companion is attached only when the log completed, its model is the row's model, and exactly
-one scorer reports the record's headline score, exactly or at the published precision when
-that keeps three or more decimals. Otherwise the record is published without one and the reason
-is an exclusion (`<evaluation_id>#inspect-log`) in the failure report; that never changes the
-exit code. Logs over `--max-log-mb` (default 1024; 0 = no limit) are skipped. Each log's URL
+A companion is attached when the log completed and its model is the row's model. Its samples
+are scored by the first scorer that reports the record's headline score (exactly, or at the
+published precision when that keeps three or more decimals), or by the log's first scorer when
+none does. The companion's `additional_details` record `epoch_log_scorer`,
+`epoch_log_score_matches_published` (`true`/`false`) and `epoch_log_scorer_metrics` (that
+scorer's metrics in the log, as JSON), so a companion whose log does not reproduce the
+published score is marked, not dropped. Otherwise the record is published without one and the
+reason is an exclusion (`<evaluation_id>#inspect-log`) in the failure report; that never changes
+the exit code. Logs over `--max-log-mb` (default 1024; 0 = no limit) are skipped. Each log's URL
 and sha256 go to the raw-capture manifest as a pointer, not the bytes.
 
 Most logs are not publicly downloadable: Epoch's production buckets answer 403, and

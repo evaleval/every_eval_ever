@@ -6,11 +6,13 @@ downloads that exact URL, converts the samples with the in-tree Inspect
 instance-level converter, and attaches the result as the record's
 ``detailed_evaluation_results``.
 
-A companion is attached only when the log demonstrably produced the published
-score: the run completed, its model is the row's model, and exactly one
-scorer reports the record's headline score. Anything else leaves the aggregate
-record unchanged and is reported as a :class:`SourceRecordExclusion`, so a log
-that cannot be fetched never costs the record itself.
+A companion is attached when the run completed and its model is the row's
+model. Its samples are scored by the scorer that reports the record's headline
+score, or by the log's first scorer when none does; which scorer was used, and
+whether it matched, is recorded in the companion's ``additional_details``.
+Anything else leaves the aggregate record unchanged and is reported as a
+:class:`SourceRecordExclusion`, so a log that cannot be fetched never costs the
+record itself.
 
 Requires the ``inspect`` extra (``uv sync --extra inspect``).
 """
@@ -117,6 +119,31 @@ def matching_scorers(header, score: float, percent: bool) -> list[str]:
     return names
 
 
+def _headline_metrics(header, scorer: str) -> dict[str, float]:
+    for score in (header.results.scores if header.results else []):
+        if score.name == scorer:
+            return {
+                name: metric.value for name, metric in score.metrics.items()
+                if isinstance(metric.value, (int, float))
+            }
+    return {}
+
+
+def choose_scorer(header, score: float, percent: bool) -> tuple[str, bool]:
+    """Return the scorer for the companion and whether it reports *score*.
+
+    The first scorer that reports *score*, else the log's first scorer.
+    Raises LogUnavailable when the log has no scorer.
+    """
+    matches = matching_scorers(header, score, percent)
+    if matches:
+        return matches[0], True
+    scores = header.results.scores if header.results else []
+    if not scores:
+        raise LogUnavailable('log has no scorer')
+    return scores[0].name, False
+
+
 def _same_model(log_model: str, epoch_version: str,
                 split_variant: Callable[[str], tuple[str, str | None]]) -> bool:
     base = split_variant(epoch_version)[0]
@@ -212,14 +239,9 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
                 f'log model {header.eval.model!r} is not the row model '
                 f'{version!r}')
         result = record.evaluation_results[0]
-        scorers = matching_scorers(
+        scorer, matched = choose_scorer(
             header, result.score_details.score,
             result.metric_config.metric_unit == 'percent')
-        if len(scorers) != 1:
-            raise LogUnavailable(
-                'no scorer in the log reports the published score '
-                f'{result.score_details.score}' if not scorers else
-                f'several scorers report the published score: {scorers}')
         name = f'{file_uuid}_samples.jsonl'
         model_id = record.model_info.id
         developer = record.model_info.developer
@@ -228,7 +250,7 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
         out_dir.mkdir(parents=True, exist_ok=True)
         dest = out_dir / name
         try:
-            rows = write_companion(log_path, record, scorers[0], dest)
+            rows = write_companion(log_path, record, scorer, dest)
         except Exception as exc:  # a malformed sample in Epoch's log
             dest.unlink(missing_ok=True)
             raise LogUnavailable(
@@ -244,6 +266,12 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
             hash_algorithm=HashAlgorithm.sha256,
             checksum=hashlib.sha256(dest.read_bytes()).hexdigest(),
             total_rows=rows,
+            additional_details={
+                'epoch_log_scorer': scorer,
+                'epoch_log_score_matches_published': str(matched).lower(),
+                'epoch_log_scorer_metrics': json.dumps(
+                    _headline_metrics(header, scorer), sort_keys=True),
+            },
         )
         return record.model_copy(
             update={'detailed_evaluation_results': detailed})

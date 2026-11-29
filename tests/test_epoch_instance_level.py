@@ -89,7 +89,7 @@ def _validate(root: Path, path: Path):
     )
 
 
-def test_instance_level_attaches_only_logs_that_back_the_score(
+def test_instance_level_attaches_every_usable_log(
     tmp_path, monkeypatch,
 ):
     body = _eval_bytes(tmp_path)
@@ -124,23 +124,42 @@ def test_instance_level_attaches_only_logs_that_back_the_score(
     # escaped on disk, identical once decoded
     assert ' ' not in samples.read_text(encoding='utf-8')
     assert any(' ' in r['input']['raw'] for r in rows)
+    details = dict(detailed['additional_details'])
+    metrics = json.loads(details.pop('epoch_log_scorer_metrics'))
+    assert metrics['accuracy'] == float(SCORE)
+    assert 'stderr' in metrics
+    assert details == {
+        'epoch_log_scorer': 'choice',
+        'epoch_log_score_matches_published': 'true',
+    }
     for path in (attached, samples):
         report = _validate(tmp_path, path)
         assert report.valid, report.errors
         assert not report.warnings, report.warnings
 
-    for key in ('otherrun', 'privaterun'):  # skipped logs cost no record
-        assert json.loads(aggregates[key].read_text()).get(
-            'detailed_evaluation_results') is None
+    # a log that does not reproduce the published score is attached, marked
+    unmatched = aggregates['otherrun']
+    detailed = json.loads(unmatched.read_text())['detailed_evaluation_results']
+    assert detailed['total_rows'] == 3
+    assert detailed['additional_details']['epoch_log_scorer'] == 'choice'
+    assert detailed['additional_details'][
+        'epoch_log_score_matches_published'] == 'false'
+    for path in (unmatched,
+                 unmatched.with_name(f'{unmatched.stem}_samples.jsonl')):
+        report = _validate(tmp_path, path)
+        assert report.valid, report.errors
+        assert not report.warnings, report.warnings
+
+    # a skipped log costs no record
+    assert json.loads(aggregates['privaterun'].read_text()).get(
+        'detailed_evaluation_results') is None
     report = json.loads(
         (tmp_path / 'adapter_reports' / f'{adapter.COLLECTION}_failures.json')
         .read_text())
     reasons = [e['reason'] for e in report['excluded_records']
                if e['source_ref'].endswith('#inspect-log')]
-    assert sorted(reasons) == [
+    assert reasons == [
         'no instance-level companion: log not downloadable (HTTP 403)',
-        'no instance-level companion: no scorer in the log reports the '
-        'published score 0.5',
     ]
 
 
@@ -186,3 +205,19 @@ def _header(*metrics: dict[str, float]):
 def test_matching_scorers(score, metrics, expected):
     assert instance_level.matching_scorers(
         _header(metrics), score, percent=score > 1) == expected
+
+
+@pytest.mark.parametrize(('score', 'metrics', 'expected'), [
+    (0.5, [{'accuracy': 0.5}], ('s0', True)),
+    (0.5, [{'accuracy': 0.4}, {'accuracy': 0.5}], ('s1', True)),
+    (0.5, [{'accuracy': 0.5}, {'accuracy': 0.5}], ('s0', True)),
+    (0.8, [{'accuracy': 0.837}, {'accuracy': 0.1}], ('s0', False)),
+])
+def test_choose_scorer(score, metrics, expected):
+    assert instance_level.choose_scorer(
+        _header(*metrics), score, percent=False) == expected
+
+
+def test_choose_scorer_needs_a_scorer():
+    with pytest.raises(instance_level.LogUnavailable, match='no scorer'):
+        instance_level.choose_scorer(_header(), 0.5, percent=False)
