@@ -421,9 +421,9 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         timeout_minutes=45,
         runnable=False,
         unrunnable_reason=(
-            'eight metric ids and the mteb benchmark ids it publishes are not '
-            'yet in eval-card-registry; scheduling it now would commit records '
-            'whose metric_id would have to be rewritten'
+            'eight metric ids it publishes are pending in eval-card-registry '
+            '(evaleval/eval-entity-registry#111); scheduling it before that '
+            'merges would commit records whose metric_id would be rewritten'
         ),
         notes=(
             'Converts embeddings-benchmark/results at --ref (default main, '

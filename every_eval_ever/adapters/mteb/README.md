@@ -123,11 +123,11 @@ Four are already eval-card-registry canonicals and are used directly:
 `accuracy`, `f1`, `ndcg-at-10`, `recall-at-10`, plus `map` and `mrr` for the
 legacy spellings below.
 
-The rest have no canonical id yet. They are published under a proposed id with
+The rest are proposed in
+[eval-entity-registry#111](https://github.com/evaleval/eval-entity-registry/pull/111).
+Until it merges they are published with
 `metric_config.additional_details.metric_id_status = "proposed"`, so a consumer
-joining on `metric_id` can tell a canonical from one awaiting review. **These are
-proposed for registration** rather than invented silently, because a made-up
-global id fragments the one join the datastore exists for:
+joining on `metric_id` can tell a canonical from one awaiting review:
 
 | MTEB `main_score` | proposed id | bounds |
 |---|---|---|
@@ -138,10 +138,11 @@ global id fragments the one join the datastore exists for:
 | `map_at_1000` | `map-at-1000` | 0 to 1 |
 | `mrr_at_10` | `mrr-at-10` | 0 to 1 |
 | `ndcg_at_1` | `ndcg-at-1` | 0 to 1 |
-| `max_over_subqueries_map_at_1000` | `mteb.max-over-subqueries-map-at-1000` | 0 to 1 |
+| `max_over_subqueries_map_at_1000` | `max-over-subqueries-map-at-1000` | 0 to 1 |
 
-The benchmark ids `mteb`, `mteb-eng-v2` and `mteb-multilingual-v2` are also
-absent from the registry; 150 of the 151 scoped task names are too.
+The same PR adds the benchmarks `mteb`, `mteb-eng-v2` and
+`mteb-multilingual-v2`. Task-level benchmark ids are not proposed: nothing this
+adapter publishes depends on them.
 
 Note that the registry's existing `mteb-score` and `mmteb-score` entries declare
 bounds of **0 to 100**, while this dump stores 0 to 1. Neither is used here for

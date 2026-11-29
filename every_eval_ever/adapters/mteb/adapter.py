@@ -249,14 +249,12 @@ METRICS: dict[str, MetricSpec] = {
         max_score=1.0,
         proposed_id='p-mrr',
     ),
-    # Specific to MTEB's multi-subquery reranking protocol, so namespaced by
-    # design rather than for want of a canonical id.
     'max_over_subqueries_map_at_1000': MetricSpec(
         kind='map',
         unit='proportion',
         min_score=0.0,
         max_score=1.0,
-        proposed_id='mteb.max-over-subqueries-map-at-1000',
+        proposed_id='max-over-subqueries-map-at-1000',
     ),
 }
 
