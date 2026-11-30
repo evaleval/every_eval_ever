@@ -60,21 +60,23 @@ REGISTRY_BATCH_RESOLVE_URL = (
 )
 USER_AGENT = 'every-eval-ever-cursorbench-adapter'
 
-# Family keys used in CursorBench's dataset chunk mapped to canonical orgs.
-FAMILY_TO_ORG: dict[str, tuple[str, str]] = {
-    'fable': ('anthropic', 'Claude Fable'),
-    'opus': ('anthropic', 'Claude Opus'),
-    'sonnet': ('anthropic', 'Claude Sonnet'),
-    'haiku': ('anthropic', 'Claude Haiku'),
-    'claude': ('anthropic', 'Claude'),
-    'gpt': ('openai', 'GPT'),
-    'openai': ('openai', 'GPT'),
-    'gemini': ('google', 'Gemini'),
-    'grok': ('xai', 'Grok'),
-    'muse': ('meta', 'Muse'),
-    'composer': ('cursor', 'Composer'),
-    'deepseek': ('deepseek', 'DeepSeek'),
-    'qwen': ('alibaba', 'Qwen'),
+# Family keys used in CursorBench's dataset chunk mapped to
+# (canonical_org, family_display_prefix, model_availability).
+# Open/mixed families stay 'unknown' so future additions are never mislabeled.
+FAMILY_TO_ORG: dict[str, tuple[str, str, str]] = {
+    'fable': ('anthropic', 'Claude Fable', 'closed_weights'),
+    'opus': ('anthropic', 'Claude Opus', 'closed_weights'),
+    'sonnet': ('anthropic', 'Claude Sonnet', 'closed_weights'),
+    'haiku': ('anthropic', 'Claude Haiku', 'closed_weights'),
+    'claude': ('anthropic', 'Claude', 'closed_weights'),
+    'gpt': ('openai', 'GPT', 'closed_weights'),
+    'openai': ('openai', 'GPT', 'closed_weights'),
+    'gemini': ('google', 'Gemini', 'closed_weights'),
+    'grok': ('xai', 'Grok', 'closed_weights'),
+    'muse': ('meta', 'Muse', 'closed_weights'),
+    'composer': ('cursor', 'Composer', 'closed_weights'),
+    'deepseek': ('deepseek', 'DeepSeek', 'unknown'),
+    'qwen': ('alibaba', 'Qwen', 'unknown'),
 }
 
 _CHUNK_PATH_RE = re.compile(
@@ -152,18 +154,19 @@ def extract_version_from_html(html: str) -> str:
     return match.group(1)
 
 
-def fetch_snapshot() -> dict[str, Any]:
+def fetch_snapshot(*, capture: bool = True) -> dict[str, Any]:
     """Fetch cursor.com/cursorbench HTML and locate its immutable data JS chunk."""
     session = requests.Session()
     session.headers['User-Agent'] = 'Mozilla/5.0 (compatible; every-eval-ever)'
     page_resp = session.get(PAGE_URL, timeout=30)
     page_resp.raise_for_status()
-    raw_capture.record(
-        url=PAGE_URL,
-        content=page_resp.content,
-        content_type='text/html',
-        label=f'{COLLECTION}_page',
-    )
+    if capture:
+        raw_capture.record(
+            url=PAGE_URL,
+            content=page_resp.content,
+            content_type='text/html',
+            label=f'{COLLECTION}_page',
+        )
     version = extract_version_from_html(page_resp.text)
     chunk_paths = sorted(set(_CHUNK_PATH_RE.findall(page_resp.text)))
     for chunk_path in chunk_paths:
@@ -171,12 +174,13 @@ def fetch_snapshot() -> dict[str, Any]:
         resp = session.get(chunk_url, timeout=30)
         resp.raise_for_status()
         if 'avgCost:' in resp.text and 'runs:[' in resp.text:
-            raw_capture.record(
-                url=chunk_url,
-                content=resp.content,
-                content_type='application/javascript',
-                label=f'{COLLECTION}_chunk',
-            )
+            if capture:
+                raw_capture.record(
+                    url=chunk_url,
+                    content=resp.content,
+                    content_type='application/javascript',
+                    label=f'{COLLECTION}_chunk',
+                )
             families = extract_families_from_chunk(resp.text)
             return {
                 'page_url': PAGE_URL,
@@ -185,6 +189,23 @@ def fetch_snapshot() -> dict[str, Any]:
                 'families': families,
             }
     raise ValueError('no Next.js chunk on cursor.com/cursorbench contained runs data')
+
+
+def source_version(snapshot: dict[str, Any]) -> str:
+    """Return a deterministic digest of CursorBench's published runs."""
+    version = str(snapshot.get('benchmark_version') or '')
+    entries: list[tuple[str, str, Any]] = []
+    for fam in snapshot.get('families') or []:
+        for child in fam.get('children') or []:
+            ckey = str(child.get('key') or '')
+            for run in child.get('runs') or []:
+                entries.append((ckey, str(run.get('effort') or ''), run.get('score')))
+    entries.sort()
+    payload = json.dumps(
+        {'version': version, 'entries': entries}, separators=(',', ':')
+    )
+    digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()[:16]
+    return f'{COLLECTION}:{version}:{digest}'
 
 
 def _batch_resolve_models_exact(
@@ -270,7 +291,6 @@ def convert_snapshot(
     version = str(snapshot.get('benchmark_version') or '').strip()
     if not version:
         raise ValueError('snapshot missing benchmark_version')
-    chunk_url = str(snapshot.get('chunk_url') or PAGE_URL)
     families = list(snapshot.get('families') or [])
     eval_name = f'cursorbench-{version}'
 
@@ -279,7 +299,7 @@ def convert_snapshot(
     all_queries: list[str] = []
     for fam in families:
         fam_key = str(fam.get('key') or '').strip().lower()
-        org_slug = FAMILY_TO_ORG.get(fam_key, (None, ''))[0]
+        org_slug = FAMILY_TO_ORG.get(fam_key, (None, '', 'unknown'))[0]
         org_res = registry.org(org_slug) if org_slug else None
         dev = (org_res.canonical_id if org_res and org_res.canonical_id else org_slug) or ''
         pref = (hf_namespace_of(dev) or dev) if dev else ''
@@ -326,7 +346,7 @@ def convert_snapshot(
             org_info = FAMILY_TO_ORG.get(fam_key)
             if org_info is None:
                 raise ValueError(f'unmapped CursorBench model family {fam_key!r}')
-            raw_org = org_info[0]
+            raw_org, _, availability = org_info
             org_res = registry.org(raw_org)
             developer = org_res.canonical_id or raw_org
             path_prefix = hf_namespace_of(developer) or developer
@@ -376,10 +396,12 @@ def convert_snapshot(
             if run.get('isDefaultEffort') is True:
                 score_details_extra['is_default_effort'] = 'true'
 
+            # Omit volatile Next.js chunk_url from records (raw_capture keeps the
+            # exact chunk bytes) so CSS/site rebuilds do not churn fingerprints.
             source_data = SourceDataUrl(
                 dataset_name=f'CursorBench {version}',
                 source_type='url',
-                url=[PAGE_URL, chunk_url],
+                url=[PAGE_URL],
                 additional_details={
                     'benchmark_version': version,
                 },
@@ -424,7 +446,6 @@ def convert_snapshot(
                     ),
                     additional_details={
                         'leaderboard_url': PAGE_URL,
-                        'source_chunk_url': chunk_url,
                         'benchmark_version': version,
                     },
                 ),
@@ -435,7 +456,7 @@ def convert_snapshot(
                     developer=developer,
                     additional_details={
                         'deployment_type': 'externally_managed',
-                        'model_availability': 'closed_weights',
+                        'model_availability': availability,
                         'cursorbench_family': fam_key,
                         'cursorbench_model_key': child_key,
                         'reasoning_effort': effort,
@@ -485,11 +506,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument('--failure-report', type=Path)
     parser.add_argument('--no-registry-resolve', action='store_true')
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help='Print a digest of current CursorBench published runs and exit.',
+    )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> list[Path]:
     """Fetch (or load) CursorBench data, convert, and write EEE logs."""
+    if args.emit_source_version:
+        snapshot = (
+            json.loads(args.snapshot_json.read_text(encoding='utf-8'))
+            if args.snapshot_json
+            else fetch_snapshot(capture=False)
+        )
+        print(source_version(snapshot))
+        return []
+
+    output_dir = args.output_dir or Path('data') / COLLECTION
+    if args.save_snapshot and args.save_snapshot.resolve().is_relative_to(
+        output_dir.resolve()
+    ):
+        raise SystemExit(
+            '--save-snapshot must point outside --output-dir so the '
+            'validator cannot mistake raw snapshots for evaluation data'
+        )
+
     if args.snapshot_json:
         snapshot = json.loads(args.snapshot_json.read_text(encoding='utf-8'))
     else:
@@ -501,7 +545,6 @@ def run(args: argparse.Namespace) -> list[Path]:
                 encoding='utf-8',
             )
 
-    output_dir = args.output_dir or Path('data') / COLLECTION
     result = convert_snapshot(
         snapshot,
         output_dir,

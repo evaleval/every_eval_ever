@@ -67,6 +67,67 @@ def test_convert_snapshot_validates_with_zero_warnings(tmp_path: Path) -> None:
     assert len(eval_ids) == 3
 
 
+def test_fingerprint_ignores_chunk_url_and_open_family_stays_unknown(
+    tmp_path: Path,
+) -> None:
+    from every_eval_ever.validator.check_duplicate_entries import (
+        normalized_hash,
+    )
+
+    snap1 = {
+        'page_url': adapter.PAGE_URL,
+        'chunk_url': 'https://cursor.com/chunk-aaa.js',
+        'benchmark_version': '4.1',
+        'families': adapter.extract_families_from_chunk(SAMPLE_CHUNK_JS),
+    }
+    snap2 = {
+        **snap1,
+        'chunk_url': 'https://cursor.com/chunk-bbb.js',
+    }
+    assert adapter.source_version(snap1) == adapter.source_version(snap2)
+    r1 = adapter.convert_snapshot(
+        snap1, tmp_path / 'r1' / 'data' / 'cursorbench', '1760000001.0', resolve=False
+    )
+    r2 = adapter.convert_snapshot(
+        snap2, tmp_path / 'r2' / 'data' / 'cursorbench', '1760000999.0', resolve=False
+    )
+    h1 = {
+        normalized_hash(rec.eval_log.model_dump(mode='json', exclude_none=True))
+        for rec in r1.records
+    }
+    h2 = {
+        normalized_hash(rec.eval_log.model_dump(mode='json', exclude_none=True))
+        for rec in r2.records
+    }
+    assert h1 == h2
+
+    # Open/mixed families like deepseek must not be hardcoded as closed_weights.
+    snap_ds = {
+        'page_url': adapter.PAGE_URL,
+        'benchmark_version': '4.1',
+        'families': [
+            {
+                'key': 'deepseek',
+                'name': 'DeepSeek',
+                'children': [
+                    {
+                        'key': 'deepseek-v4',
+                        'label': 'DeepSeek V4',
+                        'runs': [{'effort': 'high', 'score': 50.0}],
+                    }
+                ],
+            }
+        ],
+    }
+    rds = adapter.convert_snapshot(
+        snap_ds, tmp_path / 'ds' / 'data' / 'cursorbench', '1760000001.0', resolve=False
+    )
+    assert (
+        rds.records[0].eval_log.model_info.additional_details['model_availability']
+        == 'unknown'
+    )
+
+
 def test_convert_snapshot_records_invalid_score_as_failure(tmp_path: Path) -> None:
     snapshot = {
         'page_url': adapter.PAGE_URL,
