@@ -88,6 +88,8 @@ def test_convert_snapshot_aggregates_exact_means_and_validates(
 
     ds = by_name['DeepSeek-V3']
     assert ds['model_info']['id'] == 'deepseek-ai/DeepSeek-V3'
+    assert ds['model_info']['inference_platform'] == 'deepseek'
+    assert ds['model_info']['additional_details']['deployment_type'] == 'externally_managed'
     by_eval = {r['evaluation_name']: r for r in ds['evaluation_results']}
     assert by_eval['livecodebench-v5']['score_details']['score'] == pytest.approx(50.0)
     assert by_eval['livecodebench-v5']['score_details']['uncertainty']['num_samples'] == 3

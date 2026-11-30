@@ -103,6 +103,21 @@ DOMAIN_TO_ORG: dict[str, tuple[str, str]] = {
     'www.wenxiaobai.com': ('metastone', 'unknown'),
 }
 
+# Remote API platforms declared directly by LiveCodeBench's `model_style` field.
+STYLE_TO_PLATFORM: dict[str, str] = {
+    'OpenAIChat': 'openai',
+    'OpenAIReason': 'openai',
+    'OpenAIReasonPreview': 'openai',
+    'Claude3': 'anthropic',
+    'Claude3Thinking': 'anthropic',
+    'Gemini': 'google',
+    'GeminiThinking': 'google',
+    'DeepSeekAPI': 'deepseek',
+    'MistralWeb': 'mistral',
+    'TogetherAI': 'together',
+    'Grok': 'xai',
+}
+
 _HF_URL_RE = re.compile(
     r'^https?://huggingface\.co/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)(?:/.*)?$'
 )
@@ -387,6 +402,11 @@ def convert_snapshot(
                 COLLECTION, model_id, developer
             )
 
+            model_style = str(info.get('model_style') or '').strip()
+            inference_platform = STYLE_TO_PLATFORM.get(model_style)
+            if inference_platform is not None:
+                deployment_type = 'externally_managed'
+
             eval_results: list[EvaluationResult] = []
             gen_config = (
                 GenerationConfig(additional_details={'source_variant': variant})
@@ -490,6 +510,7 @@ def convert_snapshot(
                     name=mname,
                     id=model_id,
                     developer=developer,
+                    inference_platform=inference_platform,
                     additional_details=model_details,
                 ),
                 evaluation_results=eval_results,
@@ -536,11 +557,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument('--failure-report', type=Path)
     parser.add_argument('--no-registry-resolve', action='store_true')
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help='Print the pinned LiveCodeBench commit SHA and exit.',
+    )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> list[Path]:
     """Fetch (or load) LiveCodeBench v5 & v6 data, convert, and write EEE logs."""
+    if args.emit_source_version:
+        print(f'{COLLECTION}:{args.commit}')
+        return []
+
+    output_dir = args.output_dir or Path('data') / COLLECTION
+    if args.save_snapshot and args.save_snapshot.resolve().is_relative_to(
+        output_dir.resolve()
+    ):
+        raise SystemExit(
+            '--save-snapshot must point outside --output-dir so the '
+            'validator cannot mistake raw snapshots for evaluation data'
+        )
+
     if args.snapshot_json:
         snapshot = json.loads(args.snapshot_json.read_text(encoding='utf-8'))
     else:
@@ -552,7 +591,6 @@ def run(args: argparse.Namespace) -> list[Path]:
                 encoding='utf-8',
             )
 
-    output_dir = args.output_dir or Path('data') / COLLECTION
     result = convert_snapshot(
         snapshot,
         output_dir,
