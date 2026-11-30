@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Validate EEE records (dispatches .json -> aggregate, .jsonl -> instance).
+# Validate EEE records (the CLI dispatches on the file name: <uuid>.json -> aggregate,
+# _samples.jsonl -> instance, _trajectories.jsonl -> trajectories).
 # `every_eval_ever validate` takes FILES or a fixed-depth glob, NOT a directory,
 # so we expand any directory arg to its .json/.jsonl files ourselves.
 # Usage: scripts/validate.sh <file-or-dir> [<file-or-dir> ...]

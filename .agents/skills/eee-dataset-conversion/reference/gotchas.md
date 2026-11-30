@@ -1,7 +1,19 @@
 # Gotchas that cost real time (with fixes)
 
 *Scope: failure modes and mechanisms. What each field means → `fields.md` /
-`instance-level.md`.*
+`instance-level.md` / `trajectories.md`.*
+
+- **A pre-0.4.0 field name can vanish without an error.** Most aggregate models
+  ignore unknown keyword arguments, so `ScoreDetails(details=…)`,
+  `MetricConfig(llm_scoring=…)` and `EvaluationResult(evaluation_timestamp=…)`
+  construct and publish — with that data silently gone, so `validate` has nothing left
+  to object to. (`GenerationArgs` and the instance `Evaluation` reject unknown keys, so
+  `agentic_eval_config=` and `is_correct=` fail loudly.) Inside this repo
+  `tests/test_contribution_contract.py` fails on such a call; an adapter that builds
+  raw dicts instead keeps the old key in its output, which `validate` rejects. The
+  current homes are `score_details.additional_details`,
+  `metric_config.additional_details['llm_scoring']`, `evaluation_results_timestamp`,
+  and `generation_config.additional_details` (`fields.md`).
 
 - **`±inf` bounds only round-trip through the library's writer.** Save an unbounded
   `continuous` metric through `save_evaluation_log`/`model_dump_json`; hand-rolling
@@ -16,7 +28,9 @@
 - **micro vs macro** — emit the overall (micro, item-pooled) and every subtask
   with its `n` → both derivable downstream.
 - **`additional_details` non-strings** → validation fail. Applies to instance
-  string-maps too (`metadata`, `tool_calls[].arguments`, `performance.additional_details`).
+  string-maps too (`metadata`, `tool_calls[].arguments`, `performance.additional_details`)
+  and to a trajectories row's `additional_details` — but not to ATIF's own `extra`
+  objects or a tool call's `arguments`, which take any JSON.
   Trap: `validate` is pydantic (`dict[str, Any]`), so it will **not** flag non-strings
   that break the JSON schema.
 - **Don't chase instance `metrics.num_turns`** — the schema's multi_turn `allOf`
@@ -76,3 +90,11 @@
   `# noqa: E402` on an import that has to follow the skip guard.
 - **Stale helpers** — `helpers.make_evaluation_log`/`make_evaluation_result` miss the
   now-required `eval_library`/per-result `source_data`; build the models by hand.
+- **A trajectory with one giant step.** Dumping a whole transcript into one `message`
+  validates. The value of the file is the step structure — one step per turn, tool
+  calls and their results attached to the step that made them — which
+  `trajectory_from_messages` produces from role-tagged messages (`trajectories.md`).
+- **Trajectories files are large and the smoke run hides it.** A slice of ten rollouts
+  is small; the full run may not be. Publish with `trajectories_compression=` rather
+  than truncating transcripts to fit, and if you do truncate, say so in the
+  trajectory's `notes`.

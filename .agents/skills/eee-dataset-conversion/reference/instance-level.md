@@ -1,6 +1,8 @@
 # Instance level — the `_samples.jsonl` sidecar
 
-*Scope: everything about the per-item instance record and its link to the aggregate.*
+*Scope: everything about the per-item instance record and its link to the aggregate.
+The agent's step-by-step transcript, one row per rollout, is a separate file →
+`trajectories.md`.*
 
 ## json vs jsonl
 | | Aggregate `.json` | Instance `<uuid>_samples.jsonl` |
@@ -77,12 +79,13 @@ sample_hash = hashlib.sha256(
 ```
 
 ### Scoring (`evaluation`, `token_usage`)
-- `evaluation` requires `score` (no `is_correct` field in `v0.4.0+`; `additionalProperties: false`
-  rejects unknown keys on `v0.4.0+` records, while legacy `schema_version == "0.3.0"` JSONLs
-  carrying a boolean `is_correct` remain tolerated during cutover). Scale bounds live in the
-  parent aggregate's `metric_config` (`[min_score, max_score]`), and per-item binary vs.
-  continuous semantics live in `detailed_evaluation_results.item_score_type` (`"binary"` or
-  `"continuous"`).
+- `evaluation` requires `score` and is closed: only `score`, `num_turns` and
+  `tool_calls_count` are accepted, and there is no `is_correct`. (The validator still
+  reads a boolean `is_correct` on rows whose own `schema_version` is `0.3.0`; don't emit
+  it.) Scale bounds live in the parent aggregate's `metric_config`
+  (`[min_score, max_score]`), and per-item binary vs. continuous semantics live in
+  `detailed_evaluation_results.item_score_type` (`"binary"` or `"continuous"`), which
+  the aggregate must declare whenever it declares a samples file.
   - Downstream IRT and binary-accuracy pipelines filter on
     `detailed_evaluation_results.item_score_type == "binary"` in the parent aggregate and read
     `evaluation.score` (`0.0`/`1.0`). (Do **not** filter on `metric_config.score_type`, which
@@ -90,6 +93,8 @@ sample_hash = hashlib.sha256(
   - When a parent aggregate declares `detailed_evaluation_results.item_score_type == "binary"`,
     the companion validator requires every row's `evaluation.score` in the sidecar to be `0` or
     `1`. Set `"continuous"` for graded metrics or multi-epoch averaged item scores.
+    `converters.common.metrics.infer_item_score_type(scores)` derives it from the scores
+    you emitted.
   - Do not upload mixed benchmarks (combining heterogeneous tasks/metrics under one
     ambiguous result) as a single JSONL.
 - `token_usage` — optional but all-or-nothing: if present, all three of
@@ -103,6 +108,10 @@ sample_hash = hashlib.sha256(
 - **multi_turn/agentic:** build ordered `messages=[Message(turn_idx, role, content,
   tool_calls, tool_call_id)]`; each `ToolCall` needs `id`+`name` and string-only
   `arguments`; `tool_call_id` is a list; set `evaluation.num_turns`/`tool_calls_count`.
+- **An agentic source usually warrants a trajectories file as well.** The samples row
+  keeps its `messages`; the same list feeds
+  `helpers.trajectories.trajectory_from_messages` to build one trajectories row per
+  rollout, staged under the same uuid before the one publish call (`trajectories.md`).
 
 ## Write-order — stage, then publish (do NOT hand-roll it)
 The apparent chicken-and-egg (you need the uuid to name the sidecar, and the sidecar's
@@ -136,5 +145,6 @@ dataset name isn't the collection you want (see `fields.md` §collection).
 What the gate then re-derives and compares (all hard errors — see
 `reference/datastore-gate.md`): every sample's `evaluation_id` and `model_id` equal
 the aggregate's · `total_rows` equals the real line count · at least one row · no blank
-rows · `hash_algorithm=sha256` and the checksum matches the published bytes · aggregate
-and sidecar share one uuid and one directory. See `templates/instance_sidecar.py`.
+rows · `hash_algorithm=sha256` and the checksum matches the staged bytes (publisher) ·
+aggregate and sidecar share one uuid and one directory. See
+`templates/instance_sidecar.py`.

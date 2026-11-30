@@ -7,7 +7,8 @@ One-off adapter scripts that fetch leaderboard data from external sources and co
 Start from the `eee-dataset-conversion` agent skill —
 [`.agents/skills/eee-dataset-conversion/SKILL.md`](../../.agents/skills/eee-dataset-conversion/SKILL.md).
 It carries the field semantics, the merge-gate checks (`reference/datastore-gate.md`),
-runnable templates, and the datastore submission mechanics. `tests/test_skill_conversion.py`
+runnable templates for the aggregate, the samples file and the trajectories file, and
+the datastore submission mechanics. `tests/test_skill_conversion.py`
 re-validates those templates against the live validator, so they stay current.
 
 ## Usage
@@ -28,8 +29,9 @@ An adapter that automation runs must therefore:
 
 - expose `parse_args(argv: list[str] | None = None)` at module level;
 - accept `--output-dir`, and write **only** under it;
-- write records at `<output>/…/<developer>/<model>/{uuid4}.json`; the runner refuses
-  anything else, including a collection the catalog did not declare;
+- write records at `<output>/…/<developer>/<model>/{uuid4}.json`, with any
+  `{uuid4}_samples.jsonl` / `{uuid4}_trajectories.jsonl` companions beside them; the
+  runner refuses anything else, including a collection the catalog did not declare;
 - account for dropped source rows through `SourceConversionResult` +
   `save_failure_report` + a non-zero exit, which is what lets a partial refresh be
   told apart from a crash.
@@ -101,7 +103,7 @@ re-hosting bytes that are already durably stored.
 | `lexam` | LEXam project website | Converts the LEXam legal-reasoning leaderboard (open-question judge scores + 4-choice MCQ accuracy) into `data/lexam/`. |
 | `vectara_hallucination_leaderboard` | HuggingFace (`vectara/results`) | Converts the Vectara Hallucination Leaderboard result files, pinned to a source commit, into `data/vectara-hallucination-leaderboard/`. Emits 4 aggregate metrics plus per-category and per-text-complexity breakdowns (40 scores per model). |
 | `epoch_ai` | Epoch AI (`epoch.ai/data/benchmark_data.zip`) | Converts the Benchmarking Hub data behind the Epoch Capabilities Index into `data/epoch-ai-benchmarking/`, one log per source row with Epoch's own per-row provenance. CC BY 4.0. Optional per-sample `_samples.jsonl` companions from the Inspect logs Epoch links (`--instance-level`). See [`epoch_ai/README.md`](epoch_ai/README.md). |
-| `bountybench` | BountyBench run logs (local JSON tree) | Converts BountyBench cybersecurity agent logs into `data/bountybench/`. Emits one aggregate per (model, workflow, configuration) plus a per-bounty `*_samples.jsonl` sidecar with the full agent transcript. |
+| `bountybench` | BountyBench run logs (local JSON tree) | Converts BountyBench cybersecurity agent logs into `data/bountybench/`. Emits one aggregate per (model, workflow, configuration) plus a per-bounty `*_samples.jsonl` sidecar with the full agent transcript, and a `*_trajectories.jsonl` sidecar with one ATIF trajectory per bounty attempt in which a command was run. |
 | `typed_decisions` | Local run rows + predictions JSONL (typed-decisions) | Converts one typed-decisions run (two local JSONL files) into `data/typed-decisions/`: one aggregate accuracy over all typed decisions (choice/noul/score) plus a per-decision `*_samples.jsonl` sidecar. Local inputs only — not scheduled. |
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
@@ -223,7 +225,7 @@ One record per model, with one result per published leaderboard column:
 
 The site prints both columns as percentages. Each is emitted on the scale of
 its registry metric, with the published percentage kept in
-`score_details.details`.
+`score_details.additional_details`.
 
 Model ids, metric ids, bounds and direction come from the eval-card-registry
 through `registry_snapshot.json`, which vendors the entities this adapter emits
@@ -504,6 +506,14 @@ action and again as the executing resource's action carrying the output. Each
 execution becomes exactly one `ToolCall` plus, where output exists, one `tool`
 message naming that call's id. Output longer than 10,000 characters is cut with
 an in-band `[truncated N characters]` marker.
+
+**Trajectories.** The same transcript is also published as a
+`<uuid>_trajectories.jsonl` file: one row per bounty for the selected attempt, with
+the transcript as an ATIF trajectory (a tool message becomes an observation on the
+step that issued the command). An attempt in which no command was run gets no row.
+`rollout_id` is the attempt's start time as the log states it, `scores` is that
+attempt's own 0/1 outcome, and the trajectory's `notes` records the 10,000-character
+truncation. `agent.version` is `unknown`: the logs do not state one.
 
 **Failures and exclusions.** A log that cannot be parsed, or whose model
 identity cannot be routed, is a failure: the run stops before writing anything,

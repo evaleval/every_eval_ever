@@ -4,6 +4,11 @@ Verified against every_eval_ever/adapters/openeval + instance_level_eval.schema.
 Encodes the messages/output XOR, answer_attribution-as-list, token_usage
 all-or-nothing, the exact sample_hash recipe, and the
 mint-uuid -> stage samples -> publish sequence that the repo's publisher enforces.
+
+`stage_instances` writes the samples file and links it from the aggregate;
+`export_with_instances` wraps it with the uuid mint and the publish call. A source that
+also has agent transcripts stages a trajectories file under the SAME uuid before that
+one publish call -- see templates/trajectory_sidecar.py.
 """
 import hashlib
 import json
@@ -66,21 +71,18 @@ def _instance(item, evaluation_id, evaluation_name, evaluation_result_id, model_
             extracted_value=item.parsed,                   # parsed answer (re-run scorer if source lacks it)
             extraction_method=item.scorer,                 # PLACEHOLDER: the scorer you ACTUALLY ran (e.g. "match")
             is_terminal=True)],                            # true = final answer
-        evaluation=Evaluation(score=item.score),           # per-item score; scale/binary semantics live in aggregate metric_config
+        evaluation=Evaluation(score=item.score),           # per-item score; scale -> aggregate metric_config, binary-vs-continuous -> item_score_type
         token_usage=tok,                                   # None unless all three counts present
         metadata={"subject": str(item.subject)})           # extras go HERE; str values only
 
 
-def export_with_instances(log, developer, model_name, items, out_root, staged_root,
-                          collection=COLLECTION):
-    """Mint the uuid, stage the sidecar, then let the publisher write both files.
+def stage_instances(log, developer, items, staged_root, file_uuid,
+                    collection=COLLECTION):
+    """Write `<file_uuid>_samples.jsonl` under `staged_root` and link it from `log`.
 
-    `out_root` and `staged_root` are both `.../data` directories. The publisher
-    re-validates the log, re-reads and re-checksums the staged samples, re-parses every
-    line (each row's evaluation_id AND model_id must equal the aggregate's), refuses to
-    overwrite an existing file, and rolls back anything it created on failure.
+    `staged_root` is a `.../data` directory. Sets `log.detailed_evaluation_results`;
+    nothing is published until `publish_evaluation_logs` is called with the same uuid.
     """
-    file_uuid = str(uuid.uuid4())                          # WE own it; publisher demands UUIDv4
     model_id = log.model_info.id
     sample_name = f"{file_uuid}_samples.jsonl"
     staged_dir = datastore_output_dir(staged_root, collection, model_id, developer)
@@ -127,6 +129,18 @@ def export_with_instances(log, developer, model_name, items, out_root, staged_ro
         hash_algorithm=HashAlgorithm.sha256,               # REQUIRED to interpret the checksum
         checksum=digest.hexdigest(), total_rows=len(lines))  # total_rows = real line count
 
+
+def export_with_instances(log, developer, model_name, items, out_root, staged_root,
+                          collection=COLLECTION):
+    """Mint the uuid, stage the sidecar, then let the publisher write both files.
+
+    `out_root` and `staged_root` are both `.../data` directories. The publisher
+    re-validates the log, re-reads and re-checksums the staged samples, re-parses every
+    line (each row's evaluation_id AND model_id must equal the aggregate's), refuses to
+    overwrite an existing file, and rolls back anything it created on failure.
+    """
+    file_uuid = str(uuid.uuid4())                          # WE own it; publisher demands UUIDv4
+    stage_instances(log, developer, items, staged_root, file_uuid, collection)
     return publish_evaluation_logs([log], out_root, [file_uuid],
                                    staged_output_dir=staged_root,
                                    # pass the override so the collection is YOUR choice and

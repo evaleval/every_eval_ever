@@ -1,11 +1,11 @@
 # Submitting to the `EEE_datastore` HF dataset
 
-**The repo `README.md` §Contributor Guide is the source of truth for the mechanics** —
+**The repo `CONTRIBUTING.md` § Submitting evaluation data is the source of truth for the mechanics** —
 the `data/<collection>/<developer>/<model>/{uuid}.json` layout, the uuid convention, the
 `HfApi().upload_folder(..., create_pr=True)` call, adding files to an existing
 `refs/pr/<n>`, and the `/eee validate changed` bot command. Read it; don't re-derive it.
 
-*This file adds only what the README doesn't say — the things that cost real submissions
+*This file adds only what that guide doesn't say — the things that cost real submissions
 real time. What makes a record valid is `datastore-gate.md`; what a field means is
 `fields.md`.*
 
@@ -17,7 +17,7 @@ real time. What makes a record valid is `datastore-gate.md`; what a field means 
   commit may land server-side while the client errors, leaving a half-submitted PR to
   abandon. Upload in chunks of a few hundred and put `(n/N)` in the title so reviewers
   know the set is incomplete until the last batch lands.
-- **Iterate on the same PR ref.** The README shows how; the reason matters. Opening a
+- **Iterate on the same PR ref.** The guide shows how; the reason matters. Opening a
   fresh PR per round of bot warnings is the single largest source of churn in this
   datastore's history — one submission took five PRs to clear one `deployment_type`
   warning — and reviewers lose the thread.
@@ -47,3 +47,6 @@ real time. What makes a record valid is `datastore-gate.md`; what a field means 
   an admission of failure.
 - **Instances** — if you shipped `_samples.jsonl`, say why (and if you deliberately did
   not re-host public raw data, say that too).
+- **Trajectories** — if you shipped `_trajectories.jsonl`, say what was scrubbed,
+  truncated or left out of the transcripts, and whether the per-rollout `scores` come
+  from the source.

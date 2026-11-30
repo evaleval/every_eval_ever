@@ -129,3 +129,97 @@ Excluded statuses:
 
 Candidate-scoped audit errors block only that candidate. Audit errors without a
 manifest entry block all PR submission.
+
+# Migrating stored 0.3.0 results to 0.4.0
+
+`every_eval_ever/tools/migrate_v040.py` rewrites results stored at an older schema
+version — `0.3.0` is the usual case — into the bundled schema version, in place. A
+result is one aggregate file in the datastore layout
+(`data/<collection>/<developer>/<model>/<uuid>.json`) with its optional
+`<uuid>_samples.jsonl` companion; either may carry one compression suffix, which the
+rewritten file keeps. Any aggregate or samples row whose `schema_version` is a version
+number no newer than the bundled one is accepted (samples rows may spell it
+`instance_level_eval_<x.y.z>`).
+
+```bash
+# Dry run (the default): report what would change, write nothing
+uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json'
+
+# Dry run, also saving a JSON report of every result and failure
+uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report report.json
+
+# Replace the files
+uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
+
+# One result, without deriving a trajectories file
+uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-trajectories
+```
+
+Arguments are aggregate files or quoted glob patterns; a directory is rejected. A glob
+may also match companion files (`'data/*/*/*/*.json*'` picks up compressed aggregates
+too) — they are migrated through their aggregate.
+
+## What it changes
+
+In each evaluation result of the aggregate:
+
+| Before | 0.4.0 |
+|---|---|
+| `evaluation_timestamp` | `evaluation_results_timestamp` |
+| `score_details.details` | merged into `score_details.additional_details`; where both state a key, the `additional_details` value is kept and the tool says so |
+| `metric_config.llm_scoring` (object) | the JSON string `metric_config.additional_details['llm_scoring']` |
+| `generation_config.generation_args.agentic_eval_config`, `.eval_plan`, `.eval_limits` (objects) | JSON strings under the same keys of `generation_config.additional_details`; an object with nothing set produces no entry |
+
+In the companions:
+
+- Samples rows lose `evaluation.is_correct`. When the samples file is rewritten, the
+  aggregate's declared `checksum` and `total_rows` are recomputed.
+- A `detailed_evaluation_results.file_path` that names the sibling samples file
+  relative to the aggregate's folder becomes its full repository path.
+- A missing `detailed_evaluation_results.item_score_type` is set: `binary` only when
+  every row's score is 0 or 1 and every row's metric is one the library recognises as a
+  binary item metric, otherwise `continuous`.
+- Unless `--no-trajectories` is given, a result stored at an older version that has
+  agentic samples rows and no trajectories file gets a `<uuid>_trajectories.jsonl`, declared
+  under `detailed_trajectories`. Each row holds an ATIF trajectory built from one
+  rollout's `messages` with `helpers.trajectories.trajectory_from_messages`, with the
+  aggregate's `model_info.name` as `agent.model_name`. A rollout is a `sample_id`
+  together with the samples row's `metadata.epoch`; the first samples row of a rollout
+  supplies the messages. The stored rows do not say which agent ran, so `agent.name` and
+  `agent.version` are `unknown`; because it comes from stored messages, a derived
+  trajectory has no timestamps or token metrics, the row has no `scores`, and it is
+  marked `additional_details.derived_from`.
+
+Nothing a record does not state is filled in.
+
+## Safety
+
+- Nothing on disk changes without `--write`.
+- Every rewritten result — aggregate and companions together — is validated with the
+  datastore's semantic checks before any original is replaced. A result that cannot be
+  migrated without guessing, or that does not validate, is reported `FAILED` with the
+  validator's messages and its files as they were.
+- A result that needs no change is reported `unchanged`. A record whose
+  `schema_version` is missing, is not a version number, or is newer than the bundled
+  version is a failure.
+- Exit status: `0` when no result failed, `1` when any did, `2` on bad usage.
+
+## Reading the output
+
+One line per result, then a summary (abbreviated here):
+
+```text
+would migrate: data/judge-bench/demo-org/demo-model/8d4e2b90-….json: agentic_eval_config x1, eval_limits x1, eval_plan x1, evaluation_results_timestamp x1, llm_scoring x1, schema_version x1, score_details.additional_details x1
+Summary (dry run, nothing written): 1 result(s): 1 would migrate, 0 unchanged, 0 failed; samples rows rewritten 0; trajectories 0; aggregate changes: …
+```
+
+The line also reports the samples rows rewritten, the `item_score_type`, the number of
+trajectories derived, rows whose messages differ from the trajectory kept for their
+rollout, agentic rows without messages, validator warnings, and any stored value that
+was dropped. When results failed, a `Failure reasons` list follows the summary: each
+reason, how many results it affected, and one example path. Check all of it before
+opening a datastore PR.
+
+`--report PATH` writes the same account as JSON: the target schema version, whether
+files were written, the totals by status, the failure tally, and per result its path,
+status, change counts, notes, row and trajectory counts, and failure messages.

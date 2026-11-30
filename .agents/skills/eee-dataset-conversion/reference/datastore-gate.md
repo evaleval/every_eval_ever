@@ -18,8 +18,12 @@ unless marked warning.*
    not as something to silently paper over — fix what it asks, and say so in the PR.
 
 Re-derive this list from `REGISTERED_CHECKS`, `_DEPLOYMENT_TYPES`,
-`_MODEL_AVAILABILITY_TYPES`, `_AGGREGATE_FILE_RE`/`_INSTANCE_FILE_RE`, and
-`converters/common/publication.py` whenever it looks stale.
+`_MODEL_AVAILABILITY_TYPES`, `_AGGREGATE_FILE_RE`/`_INSTANCE_FILE_RE`/
+`_TRAJECTORY_FILE_RE`, and `converters/common/publication.py` whenever it looks stale.
+
+The validator picks the schema from the file name: `<uuid>.json` → aggregate
+(`EvaluationLog`), `<uuid>_samples.jsonl` → one `InstanceLevelEvaluationLog` per line,
+`<uuid>_trajectories.jsonl` → one `TrajectoryLog` per line.
 
 ## §path — `check_path_structure`
 - Exactly five parts: `data/<collection>/<developer>/<model>/<filename>`.
@@ -27,8 +31,10 @@ Re-derive this list from `REGISTERED_CHECKS`, `_DEPLOYMENT_TYPES`,
   when the id is flat) and not the registry's `org_id`. So prefix ≠ `developer` is normal
   — `Qwen/Qwen3-32B` under org `alibaba` — and the defect is one model reaching two
   prefixes. Enforced by `check_model_identity_path` via `datastore_path_components`.
-- Filename must match `{UUID4}.json` or `{UUID4}_samples.jsonl` — a canonical v4
-  uuid. An md5, a slug, or a hand-written name is rejected.
+- Filename must match `{UUID4}.json`, `{UUID4}_samples.jsonl` or
+  `{UUID4}_trajectories.jsonl` — a canonical v4 uuid — optionally followed by one
+  compression suffix (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`). An md5, a slug, or a
+  hand-written name is rejected.
 - `<collection>`, `<developer>`, `<model>` must be portable filesystem names: no
   `<>:"\|?*`, no control chars, no trailing `.`/space, no Windows reserved name
   (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`), and none of them may be `data`.
@@ -40,13 +46,38 @@ Re-derive this list from `REGISTERED_CHECKS`, `_DEPLOYMENT_TYPES`,
 
 ## §companion — `check_companion_exists` / `check_instance_companion`
 - `detailed_evaluation_results.file_path` = the full repo-relative path
-  `data/<collection>/<dev>/<model>/<uuid>_samples.jsonl`. Not a basename, not absolute,
-  not a different folder or uuid. Build it with `datastore_repo_file_path`.
+  `data/<collection>/<dev>/<model>/<uuid>_samples.jsonl` (plus the compression suffix
+  when the file is compressed). Not a basename, not absolute, not a different folder or
+  uuid. Build it with `datastore_repo_file_path`.
 - The declared companion must actually exist, and a `_samples.jsonl` must have its
   sibling aggregate — one uuid, one directory, both directions.
 - Every sample row's `evaluation_id` and `model_id` must equal the aggregate's.
 - `total_rows` must equal the real line count; ≥1 row; no blank rows.
-- `hash_algorithm` must be `sha256` and `checksum` must match the published bytes.
+- `item_score_type` is required on `detailed_evaluation_results`; under `binary`,
+  every row's `evaluation.score` must be `0` or `1`.
+- `hash_algorithm` must be `sha256` and `checksum` must match the staged bytes — this
+  one is the publisher's check (§publish), not `validate`'s.
+
+## §trajectories — `check_trajectories_companion_exists` / `check_trajectories_aggregate` / `check_rollout_identity`
+What a trajectories row *is* → `trajectories.md`. Row contents are checked against
+`trajectory.schema.json` and the generated `TrajectoryLog`, which also enforces the
+ATIF rules JSON Schema cannot express (sequential `step_id`s, agent-only fields, a
+`source_call_id` that names a tool call of the same step); read the schema rather than
+a copy of those rules here.
+- Pairing mirrors §companion with `detailed_trajectories` in place of
+  `detailed_evaluation_results`: the aggregate must declare a sibling
+  `<uuid>_trajectories.jsonl` by its full repo-relative path, the declared file must
+  exist, and a trajectories file must have a sibling aggregate that points back at it.
+- Every row's `evaluation_id` and `model_id` must equal the aggregate's;
+  `detailed_trajectories.total_rows` must equal the real row count; ≥1 row.
+- **A trajectories file needs no samples file.** But when the aggregate also declares
+  one, every trajectory `sample_id` must appear in it.
+- `(sample_id, rollout_id)` must be unique within the file — two rollouts of one sample
+  need distinct `rollout_id`s, and two rows with no `rollout_id` collide.
+- *Warning* (`check_trajectory_media_paths`): an image/audio `path`, a
+  `trajectory_path` or a `continued_trajectory_ref` that is a file path rather than a
+  URL. The datastore stores no files beside a trajectories file.
+- *Warning*: redaction placeholders in `sample_id`, as for samples (§sample_id).
 
 ## §score — `check_score_metadata` (registered as error)
 - `score_details.score` must be a finite number.
@@ -98,7 +129,7 @@ Re-derive this list from `REGISTERED_CHECKS`, `_DEPLOYMENT_TYPES`,
   same model under two.
 
 ## §sample_id — `check_sample_id_redaction` (warning)
-- Warns when a samples file has `sample_id`s containing a scrubber placeholder
+- Warns when a samples or trajectories file has `sample_id`s containing a scrubber placeholder
   (`<AWS-SECRET-KEY>`, `<REDACTED>`, `<EMAIL_ADDRESS>`). A secret or PII scrubber run over
   whole records also rewrites identifiers: a 40-character git SHA matches the usual
   AWS-secret pattern, so SWE-bench-style ids lose their commit hash and different tasks
@@ -118,7 +149,12 @@ Use the publisher instead of writing files yourself; it enforces, before creatin
 - two distinct collection/model identities may not route to the same directory;
 - it refuses to overwrite an existing file (so re-running into a populated output dir
   fails loudly instead of minting a duplicate logical record under a fresh uuid);
-- staged samples are re-read, re-checksummed, and re-parsed line by line;
+- staged samples and staged trajectories are each re-read, re-checksummed, and
+  re-parsed line by line (row count, no blank rows, `evaluation_id`/`model_id` equal
+  to the aggregate's);
+- compression is applied here, never by the adapter: `samples_compression=` /
+  `trajectories_compression=` / `aggregate_compression=` compress the published bytes
+  and rewrite the aggregate's `file_path` and `checksum` to describe them;
 - strict JSON out (`allow_nan=False`);
 - any failure rolls back every file and directory it created.
 
@@ -138,10 +174,13 @@ A source row you cannot represent must be accounted for, not dropped:
 - `additional_details` (and every string-map: instance `metadata`, `tool_calls[].arguments`,
   `performance.additional_details`) is `dict[str, str]` — `json.dumps` anything else first.
   Pydantic types it `Any`, so `validate` may pass what the JSON schema rejects.
-- LLM-judged metrics: `metric_config.llm_scoring` requires `judges` (≥1, each with a full
-  `model_info`) and `input_prompt` (the judging prompt template). A rubric/judge
-  benchmark that omits the judge's `model_info` fails every file — see `fields.md`
-  §llm_scoring.
+- LLM-judged metrics: the judge configuration is a JSON string under
+  `metric_config.additional_details['llm_scoring']`. The gate decodes it only to hold each
+  judge's `model_info` to §deployment; the rest is yours to get right (`fields.md`
+  §llm_scoring).
+- A record stamped `0.4.0` or later that still carries a key 0.4.0 removed
+  (`score_details.details`, `metric_config.llm_scoring`, a per-result
+  `evaluation_timestamp`) is rejected, and the message names where the value goes.
 - `source_data.url` needs ≥1 entry (`min_length=1`); an empty list fails.
 - Duplicates across a collection: `uv run python -m every_eval_ever.check_duplicate_entries
   <files>` before submitting a refresh.

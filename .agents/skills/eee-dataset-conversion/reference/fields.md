@@ -1,7 +1,8 @@
 # Aggregate fields — what each holds, what confuses people, the fix
 
-*Scope: aggregate `EvaluationLog` field semantics. Instance/jsonl fields →
-`instance-level.md`; deeper failure modes → `gotchas.md`.*
+*Scope: aggregate `EvaluationLog` field semantics. Samples rows →
+`instance-level.md`; trajectories rows → `trajectories.md`; deeper failure modes →
+`gotchas.md`.*
 
 Two collision clusters cause most of the mistakes:
 - **"where from?" is three fields:** `source_metadata` (who *reported*),
@@ -49,9 +50,10 @@ repo that actually exists, not just a name in a table.
    raw per-item outputs → `evaluation_run`, only-aggregate numbers → `documentation`.
    Item-level data is the strong tell. Full rule + the cases it decides: source_metadata
    below.
-2. **Aggregate-only or item-level?** headline per (model, benchmark) → aggregate
-   `.json` (always); per-example too → instance `_samples.jsonl` (see
-   `instance-level.md`).
+2. **Aggregate-only, item-level, transcripts?** headline per (model, benchmark) →
+   aggregate `.json` (always); per-example too → instance `_samples.jsonl` (see
+   `instance-level.md`); the agent's step-by-step transcript too →
+   `_trajectories.jsonl` (see `trajectories.md`). The two sidecars are independent.
 3. **Grain?** default = one log per model, all benchmarks in
    `evaluation_results[]`; use one log per (model, benchmark) only when a
    benchmark has many subtasks and/or its own per-benchmark instance sidecar.
@@ -123,7 +125,12 @@ comes from **`evaluation_results[0].source_data.dataset_name`** unless you pass
 - `evaluation_name` — the eval, a namespaced dotted id (`wild.<task>.<subtask>`),
   not a free-text title.
 - `evaluation_result_id` — optional stable per-result id; set it if you emit
-  instance sidecars (the join key each line points at).
+  a samples or trajectories sidecar (the join key each samples line, and each
+  trajectory's per-rollout `scores[]` entry, points at).
+- `evaluation_run_location` — optional: where *this run or its artifacts* can be
+  found, as `{location_type: "url", location}`, `{location_type: "hf_repo", hf_repo}`
+  or `{location_type: "other"}` (private or intentionally omitted). It is not
+  `source_data`, which is the dataset the eval ran on.
 - `source_data` — the dataset the eval ran on (`hf_dataset`/`url`/`other`),
   NOT the results dataset and NOT the model. Verify the repo exists. `source_type:
   hf_dataset` must carry `hf_repo`; `url` needs a non-empty `url` list
@@ -167,19 +174,29 @@ comes from **`evaluation_results[0].source_data.dataset_name`** unless you pass
   number no reader can detect. Convert only where the source states its scale or the
   metric's definition fixes it; then record the factor (`canonical_rescale_factor` and
   why, as `adapters/paperswithcode` does), keep the source's own figure in
-  `score_details.details`, and **scale the uncertainty with the score** — a spread is in
+  `score_details.additional_details`, and **scale the uncertainty with the score** — a spread is in
   the score's units, and left alone it reads as wider than the metric's whole range
   (#276). A metric missing from the registry is worth registering from a cited
   definition (`paperswithcode`'s `METRIC_MAINTENANCE.md` is the worked example), which is
   a better fix than rescaling toward a guess.
-- `metric_config.llm_scoring` — required shape for judge/rubric-scored metrics:
-  `judges` (≥1, and each `JudgeConfig` needs a **full `model_info`** for the judge model)
-  plus `input_prompt`, the actual judging prompt template (not a paraphrase or a
-  summary of it). Optional `aggregation_method`, `weight`, `expert_baseline`. Two traps:
-  omitting a judge's `model_info` fails *every* file in the submission, and recording an
-  `aggregation_method` the upstream didn't use (e.g. `average` when it published the
-  pointwise minimum across three judges) is a valid-but-wrong record — leave the typed
-  field unset and describe the real rule in `additional_details` if it has no enum.
+- **§llm_scoring — judge/rubric-scored metrics.** The judge configuration is one
+  JSON-string entry, `metric_config.additional_details['llm_scoring']`; there is no
+  typed `metric_config.llm_scoring` field. Build it with
+  `every_eval_ever.helpers.details.llm_scoring_details(judges, input_prompt,
+  aggregation_method=…, expert_baseline=…, additional_details=…)` so every producer
+  spells it the same way, and combine it with your other details through
+  `helpers.details.merge_details`. Each judge is a mapping with `model_info` (a
+  `ModelInfo` or its dict form) and optionally `temperature`, `weight`,
+  `additional_details`; several judges describe a jury. Because the entry is a string,
+  nothing checks its contents, so these are yours to get right:
+  - `input_prompt` is the actual judging prompt template. When the source does not
+    carry it, leave it out (or record only the judge model as a plain detail, as
+    `converters/sayf_eval` and `converters/deepeval` do) — never a paraphrase.
+  - `aggregation_method` is the rule the upstream actually used. Recording `average`
+    when it published the pointwise minimum across three judges is a valid-but-wrong
+    record.
+  - each judge's `model_info` identifies the judge model the way the top-level
+    `model_info` identifies the evaluated one (`name`, `id`, `developer`).
 - `metric_config.score_type` — `binary|continuous|levels`. Traps: (a) omitting it
   fires the `levels` branch → requires `level_names` and `has_unknown_level`;
   (b) `continuous` requires `min_score`+`max_score`; (c) an unbounded metric
@@ -195,7 +212,7 @@ comes from **`evaluation_results[0].source_data.dataset_name`** unless you pass
   to have one (a metric that can exceed 100 is not `0–100`).
 - `lower_is_better` — required; the inverse of `higher_is_better`.
 - `score_details` — `score` + optional `uncertainty` (`standard_error`,
-  `num_samples`) + `details` (strings).
+  `num_samples`) + `additional_details` (strings).
 
 ## eval_library (per log)
 - The harness that ran it (`inspect_ai`, `lm-evaluation-harness`, `helm`), NOT
@@ -205,13 +222,31 @@ comes from **`evaluation_results[0].source_data.dataset_name`** unless you pass
   `"unknown"` only when genuinely unidentifiable.
 
 ## generation_config
-- `generation_args` is a fixed, typed set; anything else → `additional_details`.
-- `reasoning` is a bool, not an effort level; there is no typed `effort`.
+- `generation_args` is a fixed, typed set that rejects unknown keys; anything else →
+  `generation_config.additional_details`.
+- `reasoning` is a bool (was reasoning on at all). The requested level goes in
+  `reasoning_effort` (a string, as the source spells it), a token budget in
+  `max_reasoning_tokens`, the requested output verbosity in `verbosity`. Set only what
+  the source states: `reasoning: true` does not imply an effort level.
+- **Agentic configuration** (the tools the agent was offered, the solver plan, the
+  time/message/token limits) has no typed field. It goes in
+  `generation_config.additional_details` under the keys `agentic_eval_config`,
+  `eval_plan` and `eval_limits`, each a JSON string. Build them with
+  `helpers.details.agentic_eval_details(available_tools=…,
+  agentic_additional_details=…, eval_plan=…, eval_limits=…)` — an argument with
+  nothing set produces no key — and `merge_details` the result with your other details.
+  `sandbox`, `max_attempts` and `incorrect_attempt_feedback` are still typed
+  `generation_args`. This is the run's *configuration*; what the agent actually did is
+  the trajectories file.
 
 ## timestamps
 - `retrieved_timestamp` — required string epoch = when this record was created
   (now).
-- `evaluation_timestamp` — when the eval ran (proxy with the source's date).
+- `evaluation_timestamp` (top level) — when the eval ran (proxy with the source's
+  date).
+- `evaluation_results[].evaluation_results_timestamp` — when one result was produced,
+  only if results in the log ran at different times. Note the different name: a
+  per-result `evaluation_timestamp` is not a field.
 - Key `evaluation_id` on a stable value (eval time / dataset version / raw source
   id) so reruns are idempotent. **Never key it on `now`** — and never on the
   registry-resolved canonical id either (it can move; see model_info).

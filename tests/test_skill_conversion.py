@@ -6,7 +6,7 @@ canonical ``data/<collection>/<developer>/<model>/`` path):
 * ``.agents/skills/eee-dataset-conversion/templates/`` — the code the skill tells a
   contributor to copy. The tests below execute it.
 * ``tests/data/skill_reference_conversion/`` — one committed conversion produced by
-  those templates.
+  those templates: an aggregate with its samples and trajectories files.
 
 Scope: this catches drift in what the templates emit. A new validator rule that the
 reference conversion already satisfies leaves it green, so re-derive
@@ -26,7 +26,6 @@ import shutil
 import types
 import uuid
 from pathlib import Path
-from unittest import mock
 
 import pytest
 
@@ -127,6 +126,41 @@ def _sample_item() -> types.SimpleNamespace:
         in_tok=12,
         out_tok=5,
         subject='arithmetic',
+    )
+
+
+def _rollout() -> types.SimpleNamespace:
+    """One rollout of the sample above, shaped as the trajectories template consumes it."""
+    return types.SimpleNamespace(
+        benchmark='demo_bench',
+        sample_id='demo_0001',
+        rollout_id='1',
+        score=1.0,
+        agent_name='demo-agent',
+        agent_version='1.0',
+        notes=None,
+        messages=[
+            {'turn_idx': 0, 'role': 'user', 'content': 'What is 2 + 2?'},
+            {
+                'turn_idx': 1,
+                'role': 'assistant',
+                'content': 'I will use the calculator.',
+                'tool_calls': [
+                    {
+                        'id': 'call_1',
+                        'name': 'calculator',
+                        'arguments': {'expression': '2 + 2'},
+                    }
+                ],
+            },
+            {
+                'turn_idx': 2,
+                'role': 'tool',
+                'content': '4',
+                'tool_call_id': ['call_1'],
+            },
+            {'turn_idx': 3, 'role': 'assistant', 'content': 'The answer is 4.'},
+        ],
     )
 
 
@@ -264,6 +298,93 @@ def test_instance_template_refuses_an_orphan_sample(tmp_path):
         )
 
 
+def test_trajectory_template_publishes_gate_clean_pair(tmp_path, capsys):
+    """Aggregate + trajectories publish together; no samples file is needed."""
+    aggregate = _load_template('aggregate_adapter.py')
+    trajectories = _load_template('trajectory_sidecar.py')
+
+    log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
+    paths = trajectories.export_with_trajectories(
+        log,
+        'demo-org',
+        [_rollout()],
+        tmp_path / 'data',
+        tmp_path / 'staged' / 'data',
+        collection=SRC_SLUG,
+    )
+
+    published = sorted(paths[0].parent.iterdir())
+    assert [path.name.partition('_')[2] for path in published] == [
+        '',
+        'trajectories.jsonl',
+    ], _remedy(
+        f'Expected one aggregate + one trajectories file, got {[p.name for p in published]}.',
+        where='the staging/publish sequence in templates/trajectory_sidecar.py',
+    )
+    _assert_gate_clean(published, capsys)
+
+
+def test_templates_publish_gate_clean_aggregate_samples_and_trajectories(
+    tmp_path, capsys
+):
+    """All three files publish in one call, sharing one uuid and folder."""
+    aggregate = _load_template('aggregate_adapter.py')
+    sidecar = _load_template('instance_sidecar.py')
+    trajectories = _load_template('trajectory_sidecar.py')
+
+    file_uuid = str(uuid.uuid4())
+    staged = tmp_path / 'staged' / 'data'
+    log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
+    sidecar.stage_instances(
+        log, 'demo-org', [_sample_item()], staged, file_uuid, SRC_SLUG
+    )
+    paths = trajectories.export_with_trajectories(
+        log,
+        'demo-org',
+        [_rollout()],
+        tmp_path / 'data',
+        staged,
+        collection=SRC_SLUG,
+        file_uuid=file_uuid,
+    )
+
+    published = sorted(paths[0].parent.iterdir())
+    assert [path.name for path in published] == [
+        f'{file_uuid}.json',
+        f'{file_uuid}_samples.jsonl',
+        f'{file_uuid}_trajectories.jsonl',
+    ], _remedy(
+        f'Expected aggregate + samples + trajectories, got {[p.name for p in published]}.',
+        where=(
+            'stage_instances in templates/instance_sidecar.py and the publish '
+            'sequence in templates/trajectory_sidecar.py'
+        ),
+    )
+    _assert_gate_clean(published, capsys)
+
+
+def test_trajectory_template_refuses_an_orphan_rollout(tmp_path):
+    """A rollout naming no aggregate result must fail, not emit a dangling FK."""
+    aggregate = _load_template('aggregate_adapter.py')
+    trajectories = _load_template('trajectory_sidecar.py')
+
+    log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
+    with pytest.raises(ValueError, match='not one of'):
+        trajectories.export_with_trajectories(
+            log,
+            'demo-org',
+            [types.SimpleNamespace(**{**vars(_rollout()), 'benchmark': 'absent_bench'})],
+            tmp_path / 'data',
+            tmp_path / 'staged' / 'data',
+            collection=SRC_SLUG,
+        )
+    assert not (tmp_path / 'data').exists(), _remedy(
+        'A rejected rollout still left published files behind.',
+        where='the staging/publish sequence in templates/trajectory_sidecar.py',
+        regenerate=False,
+    )
+
+
 def test_frozen_reference_conversion_still_passes_the_gate(capsys):
     """The committed conversion a contributor would submit, re-checked as-is."""
     files = _frozen_record_files()
@@ -324,22 +445,25 @@ def regenerate_frozen_reference(dest: Path | None = None) -> list[Path]:
     dest = FROZEN_DIR if dest is None else Path(dest)
     aggregate = _load_template('aggregate_adapter.py')
     sidecar = _load_template('instance_sidecar.py')
+    trajectories = _load_template('trajectory_sidecar.py')
 
     if dest.exists():
         shutil.rmtree(dest)
     staged = dest / '_staged' / 'data'
 
     log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
-    with mock.patch.object(uuid, 'uuid4', return_value=uuid.UUID(FROZEN_UUID)):
-        paths = sidecar.export_with_instances(
-            log,
-            'demo-org',
-            'demo-model',
-            [_sample_item()],
-            dest / 'data',
-            staged,
-            collection=SRC_SLUG,
-        )
+    sidecar.stage_instances(
+        log, 'demo-org', [_sample_item()], staged, FROZEN_UUID, SRC_SLUG
+    )
+    paths = trajectories.export_with_trajectories(
+        log,
+        'demo-org',
+        [_rollout()],
+        dest / 'data',
+        staged,
+        collection=SRC_SLUG,
+        file_uuid=FROZEN_UUID,
+    )
     shutil.rmtree(dest / '_staged')
     (dest / 'README.md').write_text(FROZEN_README, encoding='utf-8')
     return paths
