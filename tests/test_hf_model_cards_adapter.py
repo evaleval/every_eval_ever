@@ -62,3 +62,6 @@ def test_convert_snapshot_sets_first_vs_third_party_and_validates(
     )
     assert gpt_hle['score_details']['score'] == 52.1
     assert gpt_hle['score_details']['details']['has_source_footnote'] == 'true'
+    assert gpt_hle['source_data']['source_type'] == 'hf_dataset'
+    assert gpt_hle['source_data']['hf_repo'] == 'cais/hle'
+    assert ev_map['vending-bench-2']['source_data']['source_type'] == 'url'

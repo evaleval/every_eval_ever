@@ -32,6 +32,7 @@ from every_eval_ever.eval_types import (
     MetricConfig,
     ModelInfo,
     ScoreDetails,
+    SourceDataHf,
     SourceDataUrl,
     SourceMetadata,
 )
@@ -221,6 +222,40 @@ BENCHMARK_SPECS: dict[str, tuple[str, MetricSpec]] = {
     'toolathlon (pass@1)': ('toolathlon', _PCT_PASS1),
     'tool-decathlon': ('tool-decathlon', _PCT_SCORE),
     'vending bench 2': ('vending-bench-2', _USD_NET_WORTH),
+}
+
+# Verified Hugging Face dataset repos for known benchmarks in BENCHMARK_SPECS.
+BENCHMARK_HF_REPOS: dict[str, str] = {
+    'mmlu': 'cais/mmlu',
+    'mmlu-redux': 'edinburgh-dawg/mmlu-redux-2.0',
+    'mmlu-pro': 'TIGER-Lab/MMLU-Pro',
+    'mmmlu': 'openai/MMMLU',
+    'c-eval': 'ceval/ceval-exam',
+    'cmmlu': 'lmlmcat/cmmlu',
+    'supergpqa': 'm-a-p/SuperGPQA',
+    'triviaqa': 'mandarjoshi/trivia_qa',
+    'bbh': 'lukaemon/bbh',
+    'drop': 'ucinlp/drop',
+    'hellaswag': 'Rowan/hellaswag',
+    'winogrande': 'allenai/winogrande',
+    'bigcodebench': 'bigcode/bigcodebench',
+    'humaneval': 'openai/openai_humaneval',
+    'gsm8k': 'openai/gsm8k',
+    'math': 'hendrycks/competition_math',
+    'mgsm': 'juletxara/mgsm',
+    'longbench-v2': 'zai-org/LongBench-v2',
+    'gpqa-diamond': 'Idavidrein/gpqa',
+    'hle': 'cais/hle',
+    'hle-with-tools': 'cais/hle',
+    'livecodebench': 'livecodebench/code_generation_lite',
+    'aime-2026': 'MathArena/aime_2026',
+    'matharena.hmmt_nov_2025': 'MathArena/hmmt_nov_2025',
+    'matharena.hmmt_feb_2026': 'MathArena/hmmt_feb_2026',
+    'matharena.apex_2025': 'MathArena/apex_2025',
+    'matharena.shortlist_2025': 'MathArena/apex-shortlist',
+    'swe-bench-verified': 'princeton-nlp/SWE-bench_Verified',
+    'swe-bench-pro': 'ScaleAI/SWE-bench_Pro',
+    'swe-bench-multilingual': 'SWE-bench/SWE-bench_Multilingual',
 }
 
 _NON_SLUG_RE = re.compile(r'[^a-z0-9._-]+')
@@ -493,18 +528,35 @@ def convert_snapshot(
                             if variant
                             else None
                         )
+                        hf_dataset_repo = BENCHMARK_HF_REPOS.get(eval_name)
+                        if hf_dataset_repo:
+                            source_data: SourceDataHf | SourceDataUrl = SourceDataHf(
+                                dataset_name=eval_name,
+                                source_type='hf_dataset',
+                                hf_repo=hf_dataset_repo,
+                                additional_details={
+                                    'reported_in_model_card': blob_url,
+                                    'model_card_commit': commit,
+                                },
+                            )
+                        else:
+                            source_data = SourceDataUrl(
+                                dataset_name=eval_name,
+                                source_type='url',
+                                url=[blob_url, raw_url],
+                                additional_details={
+                                    'model_card_repo': repo,
+                                    'model_card_commit': commit,
+                                    'provenance_note': (
+                                        'Benchmark dataset repo not verified on '
+                                        'HF Hub; citing pinned model card report.'
+                                    ),
+                                },
+                            )
                         eval_results.append(
                             EvaluationResult(
                                 evaluation_name=eval_name,
-                                source_data=SourceDataUrl(
-                                    dataset_name=raw_bm,
-                                    source_type='url',
-                                    url=[blob_url, raw_url],
-                                    additional_details={
-                                        'model_card_repo': repo,
-                                        'model_card_commit': commit,
-                                    },
-                                ),
+                                source_data=source_data,
                                 metric_config=MetricConfig(
                                     metric_id=metric_id,
                                     metric_name=metric_name,
@@ -652,11 +704,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument('--failure-report', type=Path)
     parser.add_argument('--no-registry-resolve', action='store_true')
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help='Print a digest of the pinned MODEL_CARDS commits and exit.',
+    )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> list[Path]:
     """Fetch (or load) pinned HF model cards, convert, and write EEE logs."""
+    if args.emit_source_version:
+        selected = args.cards or sorted(MODEL_CARDS)
+        pins = [(k, MODEL_CARDS[k]['commit']) for k in sorted(selected)]
+        digest = hashlib.sha256(
+            json.dumps(pins, separators=(',', ':')).encode('utf-8')
+        ).hexdigest()[:16]
+        print(f'{COLLECTION}:{digest}')
+        return []
+
+    output_dir = args.output_dir or Path('data') / COLLECTION
+    if args.save_snapshot and args.save_snapshot.resolve().is_relative_to(
+        output_dir.resolve()
+    ):
+        raise SystemExit(
+            '--save-snapshot must point outside --output-dir so the '
+            'validator cannot mistake raw snapshots for evaluation data'
+        )
+
     if args.snapshot_json:
         snapshot = json.loads(args.snapshot_json.read_text(encoding='utf-8'))
     else:
@@ -668,7 +743,6 @@ def run(args: argparse.Namespace) -> list[Path]:
                 encoding='utf-8',
             )
 
-    output_dir = args.output_dir or Path('data') / COLLECTION
     result = convert_snapshot(
         snapshot,
         output_dir,
