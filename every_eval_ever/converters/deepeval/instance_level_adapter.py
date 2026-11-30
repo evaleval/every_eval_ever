@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     Format,
@@ -24,16 +25,7 @@ from every_eval_ever.instance_level_types import (
     TokenUsage,
 )
 
-from .utils import evaluation_result_id, is_int, is_number, metric_key
-
-# DeepEval metrics whose score is a strict {0.0, 1.0} correctness verdict,
-# keyed by their normalized metric name. Under the v0.3.0 is_correct rule
-# only these may emit is_correct=True; thresholded or graded metrics
-# (GEval, Answer Relevancy, Faithfulness, Tool Correctness, custom
-# metrics) always emit is_correct=False.
-_BINARY_CORRECTNESS_METRIC_KEYS: frozenset[str] = frozenset(
-    {'exact_match', 'pattern_match'}
-)
+from .utils import evaluation_result_id, is_int, is_number
 
 
 class DeepEvalInstanceLevelAdapter:
@@ -129,9 +121,14 @@ class DeepEvalInstanceLevelAdapter:
 
         file_hash = hashlib.sha256(out_file.read_bytes()).hexdigest()
 
+        item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in logs),
+            (log.evaluation_result_id for log in logs),
+        )
         return DetailedEvaluationResults(
             format=Format.jsonl,
             file_path=repository_file_path,
+            item_score_type=item_score_type,
             hash_algorithm=HashAlgorithm.sha256,
             checksum=file_hash,
             total_rows=len(logs),
@@ -180,16 +177,9 @@ class DeepEvalInstanceLevelAdapter:
                 # than deriving a verdict from the score or threshold.
                 continue
             display_name = metric_data.get('name') or ''
-            # The producer verdict is preserved verbatim in metadata;
-            # is_correct itself follows the v0.3.0 rule: True only for a
-            # strictly binary metric the producer passed at score 1.0.
-            is_correct = (
-                success
-                and float(score) == 1.0
-                and metric_key(display_name) in _BINARY_CORRECTNESS_METRIC_KEYS
-            )
             threshold = metric_data.get('threshold')
 
+            # The producer verdict is preserved verbatim in metadata.
             metadata: dict[str, str] = {
                 'metric': display_name,
                 'deepeval_success': str(success),
@@ -236,10 +226,7 @@ class DeepEvalInstanceLevelAdapter:
                             is_terminal=True,
                         )
                     ],
-                    evaluation=Evaluation(
-                        score=float(score),
-                        is_correct=is_correct,
-                    ),
+                    evaluation=Evaluation(score=float(score)),
                     token_usage=token_usage,
                     performance=performance,
                     metadata=metadata,

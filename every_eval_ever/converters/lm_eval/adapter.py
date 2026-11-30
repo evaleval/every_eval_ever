@@ -325,7 +325,7 @@ class LMEvalAdapter(BaseEvaluationAdapter):
                     ),
                     evaluation_name=eval_name,
                     source_data=source_data,
-                    evaluation_timestamp=eval_timestamp,
+                    evaluation_results_timestamp=eval_timestamp,
                     metric_config=metric_config,
                     score_details=ScoreDetails(
                         score=value,

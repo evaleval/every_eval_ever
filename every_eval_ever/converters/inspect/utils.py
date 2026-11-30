@@ -11,13 +11,15 @@ from every_eval_ever.converters.inspect.supplemental_eval_details import (
     SupplementalSourceData,
 )
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
     EvaluationResult,
-    GenerationArgs,
     GenerationConfig,
     InferenceEngine,
     MetricConfig,
     ModelInfo,
+)
+from every_eval_ever.helpers.details import (
+    AGENTIC_EVAL_CONFIG_KEY,
+    encode_detail,
 )
 
 logger = logging.getLogger(__name__)
@@ -432,18 +434,16 @@ def apply_generation_config_supplement(
     if agentic_supplement is None:
         return
 
-    if generation_config.generation_args is None:
-        generation_config.generation_args = GenerationArgs()
-
-    if generation_config.generation_args.agentic_eval_config is None:
-        generation_config.generation_args.agentic_eval_config = AgenticEvalConfig()
-
-    generation_config.generation_args.agentic_eval_config.additional_details = (
-        extend_additional_details(
-            generation_config.generation_args.agentic_eval_config.additional_details,
-            agentic_supplement.additional_details,
-        )
+    details = dict(generation_config.additional_details or {})
+    agentic = json.loads(details.get(AGENTIC_EVAL_CONFIG_KEY, '{}'))
+    agentic_details = extend_additional_details(
+        agentic.get('additional_details'),
+        agentic_supplement.additional_details,
     )
+    if agentic_details:
+        agentic['additional_details'] = agentic_details
+        details[AGENTIC_EVAL_CONFIG_KEY] = encode_detail(agentic)
+        generation_config.additional_details = details
 
 
 def apply_source_data_supplement(
@@ -494,9 +494,11 @@ def apply_result_supplement(
         return
 
     if supplement.score_details is not None:
-        evaluation_result.score_details.details = extend_additional_details(
-            evaluation_result.score_details.details,
-            supplement.score_details.details,
+        evaluation_result.score_details.additional_details = (
+            extend_additional_details(
+                evaluation_result.score_details.additional_details,
+                supplement.score_details.additional_details,
+            )
         )
 
     apply_metric_config_supplement(evaluation_result, supplement)

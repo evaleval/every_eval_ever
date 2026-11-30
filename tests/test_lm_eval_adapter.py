@@ -248,6 +248,10 @@ def test_transform_from_file_eval_timestamp():
     adapter = LMEvalAdapter()
     logs = adapter.transform_from_file(RESULTS_FILE, _make_metadata_args())
     assert logs[0].evaluation_timestamp == '1768964383'
+    assert {
+        result.evaluation_results_timestamp
+        for result in logs[0].evaluation_results
+    } == {'1768964383'}
 
 
 # ── Adapter: transform_from_directory ──────────────────────────────────
@@ -497,121 +501,6 @@ def test_instance_level_bool_metric_is_canonicalized_to_float():
     ]
     # No unjoined synthetic row was emitted.
     assert all(log.evaluation_result_id is not None for log in logs)
-
-
-def test_instance_level_continuous_and_graded_metrics_set_is_correct_false():
-    """Graded/continuous lm-eval metrics never claim is_correct=True, even at 1.0."""
-    inst_adapter = LMEvalInstanceLevelAdapter()
-    with tempfile.TemporaryDirectory() as tmpdir:
-        samples_path = _write_samples(
-            tmpdir,
-            [
-                {
-                    'doc_id': 0,
-                    'target': 'hello world',
-                    'filter': 'none',
-                    'metrics': [
-                        'acc',
-                        'exact_match',
-                        'bleu',
-                        'rougeL',
-                        'f1',
-                        'chrf',
-                        'ter',
-                        'perplexity',
-                        'bits_per_byte',
-                        'brier_score',
-                    ],
-                    'acc': 1.0,
-                    'exact_match': 0.5,
-                    'bleu': 1.0,
-                    'rougeL': 1.0,
-                    'f1': 1.0,
-                    'chrf': 1.0,
-                    'ter': 1.0,
-                    'perplexity': 1.0,
-                    'bits_per_byte': 1.0,
-                    'brier_score': 1.0,
-                    'arguments': {'gen_args_0': {'arg_0': 'Translate'}},
-                    'filtered_resps': ['hello world'],
-                }
-            ],
-        )
-        logs = inst_adapter.transform_samples(
-            samples_path,
-            evaluation_id='test/eval/123',
-            model_id='test-model',
-            task_name='mytask',
-        )
-
-    by_metric = {log.evaluation_result_id: log for log in logs}
-    assert by_metric['acc'].evaluation.is_correct is True
-    assert by_metric['exact_match'].evaluation.is_correct is False
-    for graded in (
-        'bleu',
-        'rougeL',
-        'f1',
-        'chrf',
-        'ter',
-        'perplexity',
-        'bits_per_byte',
-        'brier_score',
-    ):
-        assert by_metric[graded].evaluation.score == 1.0
-        assert by_metric[graded].evaluation.is_correct is False, graded
-
-
-def test_instance_level_failure_and_non_correctness_bools_never_set_is_correct_true():
-    """Failure/error/unclassified boolean metrics must never emit is_correct=True."""
-    inst_adapter = LMEvalInstanceLevelAdapter()
-    with tempfile.TemporaryDirectory() as tmpdir:
-        samples_path = _write_samples(
-            tmpdir,
-            [
-                {
-                    'doc_id': 0,
-                    'target': 'yes',
-                    'filter': 'none',
-                    'metrics': [
-                        'passed',
-                        'failed',
-                        'errored',
-                        'timed_out',
-                        'custom_flag',
-                    ],
-                    'passed': True,
-                    'failed': True,
-                    'errored': True,
-                    'timed_out': True,
-                    'custom_flag': True,
-                    'arguments': {'gen_args_0': {'arg_0': 'Test'}},
-                    'filtered_resps': ['yes'],
-                },
-                {
-                    'doc_id': 1,
-                    'target': 'yes',
-                    'filter': 'none',
-                    'metrics': ['failed'],
-                    'failed': 1.0,
-                    'arguments': {'gen_args_0': {'arg_0': 'Test 2'}},
-                    'filtered_resps': ['no'],
-                },
-            ],
-        )
-        logs = inst_adapter.transform_samples(
-            samples_path,
-            evaluation_id='test/eval/123',
-            model_id='test-model',
-            task_name='mytask',
-        )
-
-    by_key = {(log.sample_id, log.evaluation_result_id): log for log in logs}
-    assert by_key[('0', 'passed')].evaluation.is_correct is True
-    assert by_key[('0', 'failed')].evaluation.is_correct is False
-    assert by_key[('0', 'errored')].evaluation.is_correct is False
-    assert by_key[('0', 'timed_out')].evaluation.is_correct is False
-    assert by_key[('0', 'custom_flag')].evaluation.is_correct is False
-    assert by_key[('1', 'failed')].evaluation.is_correct is False
 
 
 def test_na_stderr_treated_as_absent():

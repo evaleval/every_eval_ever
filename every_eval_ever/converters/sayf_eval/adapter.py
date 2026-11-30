@@ -35,8 +35,6 @@ from every_eval_ever.eval_types import (
     GenerationArgs,
     GenerationConfig,
     InferenceEngine,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -47,6 +45,7 @@ from every_eval_ever.eval_types import (
     SourceMetadata,
     SourceType,
 )
+from every_eval_ever.helpers.details import llm_scoring_details, merge_details
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
@@ -164,8 +163,8 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
 
     def _build_llm_scoring(
         self, record: Dict[str, Any], task: str, judge_info: ModelInfo
-    ) -> Optional[LlmScoring]:
-        """Build llm_scoring only when the record carries the real judge prompt.
+    ) -> Optional[Dict[str, str]]:
+        """Build the llm_scoring detail only when the record carries the real judge prompt.
 
         We never fabricate a prompt: if the source did not record the actual
         template for this task, return None; the judge model is then recorded in
@@ -174,9 +173,9 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
         template = (record.get('judge_prompt_templates') or {}).get(task)
         if not template:
             return None
-        return LlmScoring(
-            judges=[JudgeConfig(model_info=judge_info)],
-            input_prompt=template,
+        return llm_scoring_details(
+            [{'model_info': judge_info}],
+            template,
         )
 
     # -- source data ---------------------------------------------------------
@@ -249,7 +248,7 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
         task: str,
         metrics: Dict[str, Any],
         source_data,
-        llm_scoring: Optional[LlmScoring],
+        llm_scoring: Optional[Dict[str, str]],
         gen_config: GenerationConfig,
         judge_id: Optional[str],
     ) -> List[EvaluationResult]:
@@ -286,10 +285,13 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
                     score_type=ScoreType.continuous,
                     min_score=lo,
                     max_score=hi,
-                    llm_scoring=llm_scoring,
-                    additional_details=judge_details,
+                    additional_details=merge_details(
+                        llm_scoring, judge_details
+                    ),
                 ),
-                score_details=ScoreDetails(score=score, details=details),
+                score_details=ScoreDetails(
+                    score=score, additional_details=details
+                ),
                 generation_config=gen_config,
             )
 

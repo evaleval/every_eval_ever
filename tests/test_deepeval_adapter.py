@@ -122,7 +122,7 @@ def test_fixture_maps_one_result_per_metric():
         == 'Exact Match'
     )
     assert exact.score_details.score == pytest.approx(2 / 3)
-    assert exact.score_details.details == {
+    assert exact.score_details.additional_details == {
         'passes': '2',
         'fails': '1',
         'errors': '0',
@@ -141,8 +141,8 @@ def test_fixture_maps_one_result_per_metric():
     assert tool.metric_config.metric_id == 'deepeval.tool_correctness'
     assert tool.score_details.score == pytest.approx(0.5)
     # The run file names the judge model but carries no judge prompt, so
-    # the judge lands in additional_details, not the typed llm_scoring.
-    assert tool.metric_config.llm_scoring is None
+    # the judge is named in additional_details without an llm_scoring entry.
+    assert 'llm_scoring' not in tool.metric_config.additional_details
     assert (
         tool.metric_config.additional_details['evaluation_model'] == 'fake-llm'
     )
@@ -165,9 +165,7 @@ def test_fixture_instance_rows_join_to_results():
     assert len(rows) == 7
     by_pair = {(row.sample_id, row.evaluation_result_id): row for row in rows}
     assert by_pair[('0', 'exact_match')].evaluation.score == 1.0
-    assert by_pair[('0', 'exact_match')].evaluation.is_correct is True
     assert by_pair[('1', 'exact_match')].evaluation.score == 0.0
-    assert by_pair[('1', 'exact_match')].evaluation.is_correct is False
     assert by_pair[('4', 'pattern_match')].evaluation.score == 1.0
     assert by_pair[('4', 'exact_match')].evaluation.score == 1.0
 
@@ -651,6 +649,11 @@ def test_cli_directory_mode_publishes_good_and_reports_bad(tmp_path):
     sidecars = sorted(output_dir.rglob('*.jsonl'))
     assert len(published) == 1
     assert len(sidecars) == 1
+    record = json.loads(published[0].read_text(encoding='utf-8'))
+    # tool_correctness and pattern_match are not known binary item metrics.
+    assert (
+        record['detailed_evaluation_results']['item_score_type'] == 'continuous'
+    )
     reports = list((tmp_path / 'adapter_reports').glob('*deepeval_inputs*'))
     assert len(reports) == 1
 
@@ -700,7 +703,7 @@ def test_nan_score_excluded_from_aggregate_and_counted(tmp_path):
     result = log.evaluation_results[0]
     assert result.score_details.score == 0.8
     assert result.score_details.uncertainty.num_samples == 1
-    assert result.score_details.details['nonfinite_scores_excluded'] == '1'
+    assert result.score_details.additional_details['nonfinite_scores_excluded'] == '1'
     details = log.source_metadata.additional_details
     assert details['metrics_with_nonfinite_scores'] == '1'
     assert details['nonfinite_scores_excluded'] == '1'

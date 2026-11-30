@@ -40,8 +40,6 @@ from every_eval_ever.eval_types import (
     GenerationArgs,
     GenerationConfig,
     InferenceEngine,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -53,6 +51,7 @@ from every_eval_ever.eval_types import (
     Uncertainty,
 )
 from every_eval_ever.helpers import eval_card_registry as registry_mod
+from every_eval_ever.helpers.details import llm_scoring_details, merge_details
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
@@ -447,13 +446,12 @@ def _judge_model_info(board: LeaderboardSnapshot, annotator: str) -> ModelInfo:
 
 def _llm_scoring(
     board: LeaderboardSnapshot, cfg: Dict[str, Any], ref: str
-) -> LlmScoring:
-    """Build ``llm_scoring`` for the judge-scored metrics of one leaderboard.
+) -> Dict[str, str]:
+    """Build the ``llm_scoring`` detail for one leaderboard's judge-scored metrics.
 
-    ``aggregation_method`` is deliberately left unset: there is one judge per
-    comparison, and neither upstream rule (v1's ranking parser, v2's
-    probability-weighted logprob parser) is one of the schema's enum values.
-    The real rule is recorded in ``additional_details`` instead.
+    ``aggregation_method`` is left unset: there is one judge per comparison,
+    and the upstream rule (v1's ranking parser, v2's probability-weighted
+    logprob parser) is recorded in ``additional_details`` instead.
     """
     annotator = cfg['annotator']
     kwargs = identity_mod.completions_kwargs(board.annotator_config)
@@ -470,15 +468,15 @@ def _llm_scoring(
         'max_tokens': kwargs.get('max_tokens'),
         'top_logprobs': kwargs.get('top_logprobs'),
     }
-    return LlmScoring(
-        judges=[
-            JudgeConfig(
-                model_info=_judge_model_info(board, annotator),
-                temperature=_to_float(kwargs.get('temperature')),
-                additional_details=_stringify(judge_details),
-            )
+    return llm_scoring_details(
+        [
+            {
+                'model_info': _judge_model_info(board, annotator),
+                'temperature': _to_float(kwargs.get('temperature')),
+                'additional_details': _stringify(judge_details),
+            }
         ],
-        input_prompt=board.judge_prompt,
+        board.judge_prompt,
         additional_details=_stringify(
             {
                 'baseline_model': cfg['baseline'],
@@ -494,7 +492,7 @@ def _metric_config(
     metric: _ResolvedMetric,
     cfg: Dict[str, Any],
     benchmark: registry_mod.Resolution,
-    llm_scoring: Optional[LlmScoring],
+    llm_scoring: Optional[Dict[str, str]],
     samples: int,
 ) -> MetricConfig:
     """Build ``metric_config`` for one metric of one leaderboard row.
@@ -526,22 +524,24 @@ def _metric_config(
         score_type=ScoreType.continuous,
         min_score=metric.min_score,
         max_score=metric.max_score,
-        llm_scoring=llm_scoring if spec.judge_scored else None,
-        additional_details=_stringify(
-            {
-                'source_column': spec.column,
-                'source_scale': spec.metric_unit,
-                # 1.0 unless the registry moves the metric's bounds; recorded so
-                # a reader can tell a rescaled score from a verbatim one.
-                'score_scale_divisor': metric.scale,
-                'direction': (
-                    'higher_is_better'
-                    if spec.judge_scored
-                    else 'not a quality metric: neither direction is better'
-                ),
-                **metric.resolution.provenance('metric'),
-                **benchmark.provenance('benchmark'),
-            }
+        additional_details=merge_details(
+            _stringify(
+                {
+                    'source_column': spec.column,
+                    'source_scale': spec.metric_unit,
+                    # 1.0 unless the registry moves the metric's bounds; recorded
+                    # so a reader can tell a rescaled score from a verbatim one.
+                    'score_scale_divisor': metric.scale,
+                    'direction': (
+                        'higher_is_better'
+                        if spec.judge_scored
+                        else 'not a quality metric: neither direction is better'
+                    ),
+                    **metric.resolution.provenance('metric'),
+                    **benchmark.provenance('benchmark'),
+                }
+            ),
+            llm_scoring if spec.judge_scored else None,
         ),
     )
 
@@ -580,7 +580,9 @@ def _score_details(
             {column: _cell(row, column) for column in _COUNT_COLUMNS}
         )
     return ScoreDetails(
-        score=score, uncertainty=uncertainty, details=_stringify(details)
+        score=score,
+        uncertainty=uncertainty,
+        additional_details=_stringify(details),
     )
 
 

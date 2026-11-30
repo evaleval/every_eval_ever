@@ -622,7 +622,7 @@ class HELMAdapter(BaseEvaluationAdapter):
                     evaluation_result_id=evaluation_result_id,
                     evaluation_name=source_data.dataset_name,
                     source_data=source_data,
-                    evaluation_timestamp=evaluation_timestamp,
+                    evaluation_results_timestamp=evaluation_timestamp,
                     metric_config=metric_config,
                     score_details=ScoreDetails(
                         score=score,
@@ -631,7 +631,7 @@ class HELMAdapter(BaseEvaluationAdapter):
                             if num_samples
                             else None
                         ),
-                        details={
+                        additional_details={
                             'num_train_trials': str(
                                 stat_count if stat_count is not None else ''
                             ),

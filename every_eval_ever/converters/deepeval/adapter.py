@@ -476,10 +476,9 @@ class DeepEvalAdapter(BaseEvaluationAdapter):
         additional_details = dict(fields['additional_details'] or {})
         if display_name != key:
             additional_details['deepeval_metric_name'] = display_name
-        # The schema's llm_scoring block requires the judge's prompt
-        # template, which DeepEval run files do not carry; rather than
-        # fabricate one, the judge model the file does name is recorded
-        # here (and per instance row).
+        # DeepEval run files do not carry the judge's prompt template, so
+        # no llm_scoring detail is built; the judge model the file does
+        # name is recorded here (and per instance row).
         judge_models = sorted(
             {
                 str(md['evaluationModel'])
@@ -525,7 +524,6 @@ class DeepEvalAdapter(BaseEvaluationAdapter):
 
         metric_config = MetricConfig(
             metric_name=key,
-            llm_scoring=None,
             **fields,
         )
         return EvaluationResult(
@@ -535,7 +533,7 @@ class DeepEvalAdapter(BaseEvaluationAdapter):
             metric_config=metric_config,
             score_details=ScoreDetails(
                 score=mean,
-                details=details,
+                additional_details=details,
                 uncertainty=uncertainty,
             ),
         )

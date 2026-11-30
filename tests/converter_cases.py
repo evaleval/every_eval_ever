@@ -28,6 +28,10 @@ class ConverterCase:
     # silently dropped score, task, or sidecar fails, without restating the whole record.
     aggregates: int
     sidecars: int = 0
+    # Trajectories files (`<uuid>_trajectories.jsonl`), and the rows across them:
+    # one per rollout the source recorded an agent transcript for.
+    trajectories: int = 0
+    trajectory_rows: int | None = None
     # Total `evaluation_results` across every aggregate. For a converter that emits more
     # results than are worth listing in `scores`, this is what catches one going missing.
     results: int | None = None
@@ -56,10 +60,12 @@ class ConverterCase:
     extra_argv: tuple[str, ...] = ()
     # Upstream key paths the converter cannot work without, `*` matching any one key.
     required_source_paths: tuple[str, ...] = ()
+    # Distinguishes a second case for the same converter.
+    name: str | None = None
 
     @property
     def id(self) -> str:
-        return self.source
+        return self.name or self.source
 
     def source_payload(self) -> Any:
         return json.loads(self.log_path.read_text(encoding='utf-8'))
@@ -131,6 +137,31 @@ CASES: tuple[ConverterCase, ...] = (
             'results.scores.*.scorer',
             'results.scores.*.metrics',
             'results.total_samples',
+        ),
+    ),
+    ConverterCase(
+        source='inspect',
+        name='inspect-agentic',
+        # A GAIA run in which the model drives a browser and a shell, so every
+        # sample has a tool-use transcript to publish as a trajectory.
+        log_path=REPO_ROOT
+        / 'tests/data/inspect'
+        / '2026-02-07T11-26-57+00-00_gaia_4V8zHbbRKpU5Yv2BMoBcjE.json',
+        aggregates=1,
+        sidecars=1,
+        results=1,
+        # Two samples under one result.
+        sidecar_rows=2,
+        trajectories=1,
+        # One epoch per sample, so one rollout each.
+        trajectory_rows=2,
+        model_id='openai/gpt-4.1-mini-2025-04-14',
+        metric_names=frozenset({'accuracy'}),
+        metric_ids=frozenset({'accuracy'}),
+        required_source_paths=(
+            'samples.*.messages.*.tool_calls',
+            'samples.*.events',
+            'samples.*.epoch',
         ),
     ),
     ConverterCase(

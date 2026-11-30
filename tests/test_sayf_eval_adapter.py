@@ -68,8 +68,8 @@ def test_accuracy_result_is_higher_is_better_bounded_unit_interval():
         acc.metric_config.min_score == 0.0
         and acc.metric_config.max_score == 1.0
     )
-    # denominator counts are preserved in score_details.details
-    assert acc.score_details.details['total'] == '3'
+    # denominator counts are preserved in score_details.additional_details
+    assert acc.score_details.additional_details['total'] == '3'
 
 
 def test_vsp_has_mad_lower_is_better():
@@ -93,13 +93,13 @@ def test_ate_has_micro_f1():
 
 def test_judge_recorded_with_real_prompt_template():
     acc = _logs_by_task()['mcq'].evaluation_results[0]
-    scoring = acc.metric_config.llm_scoring
-    assert scoring is not None
-    assert scoring.judges[0].model_info.id.startswith('anthropic/')
+    scoring = json.loads(acc.metric_config.additional_details['llm_scoring'])
+    assert scoring['judges'][0]['model_info']['id'].startswith('anthropic/')
     # input_prompt is the actual judge template (scaffolding + placeholders),
     # not a fabricated description.
-    assert scoring.input_prompt.startswith('You are a strict evaluator')
-    assert '{question}' in scoring.input_prompt
+    assert scoring['input_prompt'].startswith('You are a strict evaluator')
+    assert '{question}' in scoring['input_prompt']
+    assert 'judge_model' not in acc.metric_config.additional_details
 
 
 def test_llm_scoring_omitted_when_no_template():
@@ -111,7 +111,7 @@ def test_llm_scoring_omitted_when_no_template():
         record, {**_meta(), 'task_name': 'mcq'}
     )
     mc = log.evaluation_results[0].metric_config
-    assert mc.llm_scoring is None
+    assert 'llm_scoring' not in mc.additional_details
     assert mc.additional_details['judge_model'].startswith('anthropic/')
 
 
@@ -196,12 +196,14 @@ def test_publish_is_aggregate_only_valid_and_no_item_text(tmp_path):
         report = validate_file(p)
         assert report.valid, report.errors
         # no per-sample item text anywhere except the (sample-independent) judge
-        # prompt template carried in llm_scoring.input_prompt
+        # prompt template carried in the llm_scoring detail's input_prompt
         d = copy.deepcopy(json.loads(Path(p).read_text()))
         for r in d.get('evaluation_results', []):
-            scoring = (r.get('metric_config') or {}).get('llm_scoring')
-            if scoring:
+            details = (r.get('metric_config') or {}).get('additional_details')
+            if details and 'llm_scoring' in details:
+                scoring = json.loads(details['llm_scoring'])
                 scoring.pop('input_prompt', None)
+                details['llm_scoring'] = json.dumps(scoring)
         blob = json.dumps(d).lower()
         for forbidden in ('model_response', 'extracted_answer', 'ground_truth'):
             assert forbidden not in blob
