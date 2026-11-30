@@ -1,0 +1,114 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "judge-bench/demo-org_demo-model/1750000000",
+  "evaluation_timestamp": "1750000000",
+  "retrieved_timestamp": "1750000001",
+  "source_metadata": {
+    "source_name": "judge-bench",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Demo Org",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "inspect_ai",
+    "version": "0.3.160"
+  },
+  "model_info": {
+    "name": "demo-model",
+    "id": "demo-org/demo-model",
+    "developer": "demo-org",
+    "additional_details": {
+      "deployment_type": "externally_managed",
+      "model_availability": "open_weights"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "judge-bench.judge_score",
+      "evaluation_name": "judge-bench",
+      "source_data": {
+        "dataset_name": "judge-bench",
+        "source_type": "url",
+        "url": [
+          "https://example.invalid/judge-bench"
+        ]
+      },
+      "evaluation_timestamp": "2025-06-15T12:00:00Z",
+      "metric_config": {
+        "metric_id": "judge-bench.judge_score",
+        "metric_name": "judge_score",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 10.0,
+        "llm_scoring": {
+          "judges": [
+            {
+              "model_info": {
+                "name": "demo-judge",
+                "id": "demo-org/demo-judge",
+                "developer": "demo-org",
+                "additional_details": {
+                  "deployment_type": "externally_managed",
+                  "model_availability": "closed_weights"
+                }
+              },
+              "temperature": 0.0
+            }
+          ],
+          "input_prompt": "Rate the answer from 0 to 10.\n{answer}",
+          "aggregation_method": "average"
+        },
+        "additional_details": {
+          "bounds_status": "stated"
+        }
+      },
+      "score_details": {
+        "score": 7.5,
+        "details": {
+          "n_samples": "200",
+          "judge_agreement": "0.81"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.12
+          }
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0,
+          "max_tokens": 1024,
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash",
+                "description": "Run a shell command.",
+                "parameters": {
+                  "cmd": "string"
+                }
+              }
+            ]
+          },
+          "eval_plan": {
+            "name": "plan",
+            "steps": [
+              "{\"solver\": \"system_message\", \"params\": {}}",
+              "{\"solver\": \"generate\", \"params\": {}}"
+            ],
+            "config": {
+              "epochs": "1"
+            }
+          },
+          "eval_limits": {
+            "message_limit": 50,
+            "token_limit": 200000
+          }
+        },
+        "additional_details": {
+          "seed": "7"
+        }
+      }
+    }
+  ]
+}
