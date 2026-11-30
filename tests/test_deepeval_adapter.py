@@ -925,3 +925,65 @@ def test_nan_instance_score_publishes_no_row():
     )
     rows = _instance_rows(payload)
     assert [row.evaluation_result_id for row in rows] == ['exact_match']
+
+
+# ── The v0.3.0 is_correct rule on graded metrics ──────────────────────
+
+
+def test_graded_metric_pass_is_not_marked_correct():
+    payload = _run_payload()
+    payload['testCases'][0]['metricsData'].append(
+        {
+            'name': 'GEval',
+            'threshold': 0.5,
+            'success': True,
+            'score': 0.8,
+        }
+    )
+    rows = _instance_rows(payload)
+    by_id = {row.evaluation_result_id: row for row in rows}
+    graded = by_id['geval']
+    # GEval scores on a graded scale rather than a strict 0 or 1
+    # verdict, so a passing case still records is_correct as False;
+    # the producer pass itself is preserved in the row metadata.
+    assert graded.evaluation.score == pytest.approx(0.8)
+    assert graded.evaluation.is_correct is False
+    assert graded.metadata['deepeval_success'] == 'True'
+
+
+def test_graded_metric_at_full_score_is_not_marked_correct():
+    payload = _run_payload()
+    payload['testCases'][0]['metricsData'].append(
+        {
+            'name': 'GEval',
+            'threshold': 0.5,
+            'success': True,
+            'score': 1.0,
+        }
+    )
+    rows = _instance_rows(payload)
+    by_id = {row.evaluation_result_id: row for row in rows}
+    graded = by_id['geval']
+    # A graded metric at the top of its scale is still not a binary
+    # verdict: the score alone never makes is_correct True.
+    assert graded.evaluation.score == 1.0
+    assert graded.evaluation.is_correct is False
+    assert graded.metadata['deepeval_success'] == 'True'
+
+
+def test_graded_metric_failure_records_the_false_verdict():
+    payload = _run_payload()
+    payload['testCases'][0]['metricsData'].append(
+        {
+            'name': 'GEval',
+            'threshold': 0.5,
+            'success': False,
+            'score': 0.3,
+        }
+    )
+    rows = _instance_rows(payload)
+    by_id = {row.evaluation_result_id: row for row in rows}
+    graded = by_id['geval']
+    assert graded.evaluation.score == pytest.approx(0.3)
+    assert graded.evaluation.is_correct is False
+    assert graded.metadata['deepeval_success'] == 'False'
