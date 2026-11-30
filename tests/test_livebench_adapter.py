@@ -88,7 +88,7 @@ def test_rows_become_task_category_and_overall_results(converted):
     )
     assert 'livebench/instruction_following' in scores
     levels = {
-        result.evaluation_name: result.score_details.details[
+        result.evaluation_name: result.score_details.additional_details[
             'aggregation_level'
         ]
         for result in log.evaluation_results
@@ -311,7 +311,7 @@ def test_release_is_preserved_without_inventing_evaluation_dates(
             '2026-01-08'
         )
         for result in payload['evaluation_results']:
-            assert 'evaluation_timestamp' not in result
+            assert 'evaluation_results_timestamp' not in result
             assert result['source_data']['additional_details']['release'] == (
                 '2026-01-08'
             )

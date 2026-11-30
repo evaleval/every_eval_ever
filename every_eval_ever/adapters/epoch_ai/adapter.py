@@ -551,7 +551,7 @@ def make_log(
                    if undeclared else {}),
             },
         ),
-        score_details=ScoreDetails(score=score, details=details or None),
+        score_details=ScoreDetails(score=score, additional_details=details or None),
     )
     if external:
         license_fields = {

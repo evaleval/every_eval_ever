@@ -7,6 +7,7 @@ from every_eval_ever.adapters.hal.adapter import (
     get_model_id,
     parse_table_result,
 )
+from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.validator.validation_core import (
     check_model_identity_path,
 )
@@ -81,6 +82,7 @@ def test_record_directory_matches_its_model_identity():
     record, developer, model = build_eee_record(benchmark, row, '1.0')
 
     assert (developer, model) == ('openai', 'gpt-4.1')
+    EvaluationLog.model_validate(record)
     path = (
         f'data/{benchmark.output_name}/{developer}/{model}/'
         '00000000-0000-4000-8000-000000000000.json'

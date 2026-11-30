@@ -174,8 +174,8 @@ def test_make_instance_rejects_fractional_scores_and_maps_binary():
 
     one = adapter.make_instance({**base_row, "score": 1.0}, "wild/m/mmlu/1", "org/m", False)
     zero = adapter.make_instance({**base_row, "score": 0.0}, "wild/m/mmlu/1", "org/m", False)
-    assert one is not None and one.evaluation.is_correct is True
-    assert zero is not None and zero.evaluation.is_correct is False
+    assert one is not None and one.evaluation.score == 1.0
+    assert zero is not None and zero.evaluation.score == 0.0
 
 
 def test_rerun_needs_replace_existing(tmp_path):

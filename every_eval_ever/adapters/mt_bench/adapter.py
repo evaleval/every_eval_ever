@@ -38,8 +38,6 @@ from every_eval_ever.eval_types import (
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -63,6 +61,10 @@ from every_eval_ever.helpers import (
     sanitize_filename,
     save_evaluation_logs,
     save_failure_report,
+)
+from every_eval_ever.helpers.details import (
+    llm_scoring_details,
+    merge_details,
 )
 
 SOURCE_NAME = 'MT-Bench'
@@ -328,21 +330,23 @@ def make_metric_config(
         score_type=ScoreType.continuous,
         min_score=1.0,
         max_score=10.0,
-        llm_scoring=LlmScoring(
-            judges=[JudgeConfig(model_info=judge_model_info)],
-            input_prompt=JUDGE_PROMPT_DESCRIPTION,
-        ),
-        # Note: judge model lives only in llm_scoring.judges[0].model_info
-        # (schema L586). The prompt template identifiers below are the
+        # Note: judge model lives only in the llm_scoring entry's
+        # judges[0].model_info. The prompt template identifiers below are the
         # verbatim FastChat template names ('single-v1', 'single-v1-multi-turn')
         # — not duplicated by any structured schema slot.
-        additional_details={
-            'aggregation': 'mean',
-            'judge_prompt_templates_json': json.dumps(
-                judge_prompt_templates, sort_keys=True
+        additional_details=merge_details(
+            {
+                'aggregation': 'mean',
+                'judge_prompt_templates_json': json.dumps(
+                    judge_prompt_templates, sort_keys=True
+                ),
+                'judgment_count': str(sample_count),
+            },
+            llm_scoring_details(
+                [{'model_info': judge_model_info}],
+                JUDGE_PROMPT_DESCRIPTION,
             ),
-            'judgment_count': str(sample_count),
-        },
+        ),
     )
 
 
@@ -359,7 +363,7 @@ def make_score_details(values: list[float]) -> ScoreDetails:
             standard_deviation=sd,
             num_samples=len(values),
         ),
-        details={
+        additional_details={
             'min_judgment_score': str(min(values)),
             'max_judgment_score': str(max(values)),
             'judgment_count': str(len(values)),
@@ -447,8 +451,8 @@ def make_log(
         )
 
     sanitized_model_id = model_id.replace('/', '_')
-    # Judge model lives in metric_config.llm_scoring.judges[].model_info
-    # (schema L586); judge prompt template identifiers live in
+    # Judge model lives in metric_config.additional_details['llm_scoring'];
+    # judge prompt template identifiers live in
     # metric_config.additional_details. Not duplicated here.
     additional_source_details = {
         'judgment_url': JUDGMENT_URL,

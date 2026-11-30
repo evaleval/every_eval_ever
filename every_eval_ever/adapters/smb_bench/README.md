@@ -60,8 +60,8 @@ publishes it, and the headline equals the leaderboard's "mean profit per
 quarter" to the cent.
 
 The three kinds of quarter partition the 18 tasks, so each profit result names
-its level in `score_details.details.aggregation_level` (`overall` or
-`kind:<name>`) and carries its own task and run counts. Take the overall or
+its level in `score_details.additional_details.aggregation_level` (`overall`
+or `kind:<name>`) and carries its own task and run counts. Take the overall or
 the parts, not both.
 
 ## Decisions worth a reviewer's eye
@@ -83,16 +83,16 @@ result carries no uncertainty.
 
 **Failed runs are counted, not scored.** A run whose `status` is not `valid`
 has no score upstream. It is left out of every mean, never counted as zero,
-and reported in the headline result's `details` (`run_status_counts`, and
-`unscored_run_ids` with each run's id and status). At the pinned revision 5 of
+and reported in the headline result's `score_details.additional_details`
+(`run_status_counts`, and `unscored_run_ids` with each run's id and status). At the pinned revision 5 of
 864 runs failed, across four models, and every model still has a scored run
 on every task. If a task ever has no scored run, it is left out of the task
 mean and the result's description says how many tasks it covers.
 
 **The fixed buying rule is a baseline, not a model.** The benchmark's scripted
 reference plays every task in the same world. It gets no record. Its mean
-profit on the same tasks is in `score_details.details.fixed_rule_mean_profit_usd`
-and one result reports the model's profit minus the rule's. The benchmark's
+profit on the same tasks is in
+`score_details.additional_details.fixed_rule_mean_profit_usd` and one result reports the model's profit minus the rule's. The benchmark's
 card also quotes a scripted expert buyer and a perfect-information solver;
 those figures are not in the run table, so they are not converted.
 

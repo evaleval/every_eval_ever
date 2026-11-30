@@ -110,7 +110,7 @@ def make_evaluation_result(
         ),
         score_details=ScoreDetails(
             score=round(score, 4) if score is not None else -1,
-            details=details,
+            additional_details=details,
         ),
         generation_config=generation_config,
     )

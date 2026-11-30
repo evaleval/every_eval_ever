@@ -153,8 +153,16 @@ def test_newer_versions_keep_effort_trials_and_distinct_ids(tmp_path: Path):
     assert result.metric_config.metric_id == 'terminal-bench-4.0.accuracy'
     assert result.score_details.score == 58.18
     assert result.score_details.uncertainty.num_samples == 330
-    assert result.score_details.details['successes'] == '192'
+    assert result.score_details.additional_details['successes'] == '192'
     # 4.0 publishes no task/trial split, so none is claimed
+    assert result.generation_config.generation_args.reasoning_effort == 'max'
+    assert json.loads(
+        result.generation_config.additional_details['agentic_eval_config']
+    ) == {
+        'available_tools': [
+            {'name': 'terminal', 'description': 'Full terminal/shell access'}
+        ]
+    }
     command = result.generation_config.generation_args.execution_command
     assert ' -k ' not in command
     assert 'terminal-bench/terminal-bench@4.0.0' in command

@@ -50,8 +50,6 @@ from every_eval_ever.eval_types import (
     EvaluatorRelationship,
     GenerationArgs,
     GenerationConfig,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -74,6 +72,10 @@ from every_eval_ever.helpers import (
     sanitize_filename,
     save_evaluation_logs,
     save_failure_report,
+)
+from every_eval_ever.helpers.details import (
+    llm_scoring_details,
+    merge_details,
 )
 
 SOURCE_NAME = "Scale SEAL Humanity's Last Exam Leaderboard"
@@ -350,7 +352,7 @@ def make_accuracy_result(
     score_details_kwargs: dict[str, Any] = {'score': score}
     if uncertainty is not None:
         score_details_kwargs['uncertainty'] = uncertainty
-    score_details_kwargs['details'] = {
+    score_details_kwargs['additional_details'] = {
         'rank': str(row.raw.get('rank')),
         'max_score_observed': str(row.raw.get('maxScore')),
     }
@@ -374,13 +376,13 @@ def make_accuracy_result(
             score_type=ScoreType.continuous,
             min_score=0.0,
             max_score=100.0,
-            llm_scoring=LlmScoring(
-                judges=[JudgeConfig(model_info=judge_model_info)],
-                input_prompt=JUDGE_PROMPT_DESCRIPTION,
+            additional_details=merge_details(
+                {'aggregation': 'accuracy_over_full_dataset'},
+                llm_scoring_details(
+                    [{'model_info': judge_model_info}],
+                    JUDGE_PROMPT_DESCRIPTION,
+                ),
             ),
-            additional_details={
-                'aggregation': 'accuracy_over_full_dataset',
-            },
         ),
         score_details=ScoreDetails(**score_details_kwargs),
         generation_config=make_generation_config(),
@@ -411,9 +413,9 @@ def make_calibration_result(
             score_type=ScoreType.continuous,
             min_score=0.0,
             max_score=100.0,
-            llm_scoring=LlmScoring(
-                judges=[JudgeConfig(model_info=judge_model_info)],
-                input_prompt=JUDGE_PROMPT_DESCRIPTION,
+            additional_details=llm_scoring_details(
+                [{'model_info': judge_model_info}],
+                JUDGE_PROMPT_DESCRIPTION,
             ),
         ),
         score_details=ScoreDetails(score=row.calibration_error),

@@ -62,6 +62,7 @@ from every_eval_ever.eval_types import (
     Format,
     HashAlgorithm,
     InferenceEngine,
+    ItemScoreType,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -600,7 +601,6 @@ def build_instance_logs(
                 ],
                 evaluation=Evaluation(
                     score=1.0 if decision.is_correct else 0.0,
-                    is_correct=decision.is_correct,
                 ),
                 performance=performance,
                 metadata=metadata,
@@ -701,7 +701,7 @@ def build_aggregate(
                         'dataset_note': variant_info['dataset_note'],
                     },
                 ),
-                evaluation_timestamp=f'{evaluation_timestamp:.3f}',
+                evaluation_results_timestamp=f'{evaluation_timestamp:.3f}',
                 metric_config=MetricConfig(
                     evaluation_description=(
                         f'Accuracy = agreement with the gold label over all '
@@ -720,7 +720,7 @@ def build_aggregate(
                 ),
                 score_details=ScoreDetails(
                     score=round(stats['accuracy'], 4),
-                    details=details,
+                    additional_details=details,
                 ),
             )
         ],
@@ -855,6 +855,7 @@ def run(args: argparse.Namespace) -> int:
                     MODEL_DEVELOPER,
                     sample_name,
                 ),
+                item_score_type=ItemScoreType.binary,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=hashlib.sha256(sample_bytes).hexdigest(),
                 total_rows=len(instances),

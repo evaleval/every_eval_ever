@@ -29,12 +29,10 @@ import time
 from pathlib import Path
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
-    GenerationArgs,
     GenerationConfig,
     MetricConfig,
     ModelInfo,
@@ -54,6 +52,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details
 from every_eval_ever.helpers.io import require_identity
 
 OUTPUT_DIR = 'data/exgentic'
@@ -165,7 +164,7 @@ def convert_result(result: dict, retrieved_timestamp: str) -> EvaluationLog:
             source_type='url',
             url=['https://github.com/Exgentic/exgentic'],
         ),
-        evaluation_timestamp=(
+        evaluation_results_timestamp=(
             str(source_eval_ts) if source_eval_ts not in (None, '') else None
         ),
         metric_config=MetricConfig(
@@ -179,16 +178,14 @@ def convert_result(result: dict, retrieved_timestamp: str) -> EvaluationLog:
         score_details=ScoreDetails(
             score=round(float(score), 4) if score is not None else 0.0,
             uncertainty=uncertainty,
-            details=details if details else None,
+            additional_details=details if details else None,
         ),
         generation_config=GenerationConfig(
-            generation_args=GenerationArgs(
-                agentic_eval_config=AgenticEvalConfig(
-                    additional_details={
-                        'agent_name': agent_name,
-                        'agent_framework': agent_framework,
-                    },
-                ),
+            additional_details=agentic_eval_details(
+                agentic_additional_details={
+                    'agent_name': agent_name,
+                    'agent_framework': agent_framework,
+                },
             ),
         ),
     )

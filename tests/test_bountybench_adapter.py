@@ -132,7 +132,12 @@ def test_published_records_validate(tmp_path: Path):
 
     published = sorted((tmp_path / 'data').rglob('*'))
     files = [path for path in published if path.is_file()]
-    assert len(files) == 2
+    # Everything after the 36-character UUID names the file kind.
+    assert sorted(path.name[36:] for path in files) == [
+        '.json',
+        '_samples.jsonl',
+        '_trajectories.jsonl',
+    ]
     for path in files:
         report = validate_file(path)
         assert report.valid, report.errors
@@ -233,7 +238,7 @@ def test_best_attempt_policy_discloses_the_selection(tmp_path: Path):
     assert details['attempt_selection'] == 'best'
     assert details['n_attempts_total'] == '2'
     assert details['n_bounties_with_multiple_attempts'] == '1'
-    assert result.score_details.details['total'] == '1'
+    assert result.score_details.additional_details['total'] == '1'
     assert result.generation_config.generation_args.max_attempts == 2
 
 
@@ -351,7 +356,10 @@ def test_startup_failures_are_excluded_without_failing_the_run(tmp_path: Path):
     logs, _kept, _attempts, result = adapter.convert(_args(tmp_path, logs_dir))
 
     assert logs[0].evaluation_results[0].score_details.score == 1.0
-    assert logs[0].evaluation_results[0].score_details.details['total'] == '1'
+    assert (
+        logs[0].evaluation_results[0].score_details.additional_details['total']
+        == '1'
+    )
     assert len(result.exclusions) == 1
     assert 'startup failure' in result.exclusions[0].reason
     result.raise_if_incomplete()
@@ -460,9 +468,11 @@ def test_differing_iteration_budgets_are_not_averaged_together(tmp_path: Path):
     }
     assert len(fingerprints) == 2
     message_limits = {
-        log.evaluation_results[
-            0
-        ].generation_config.generation_args.eval_limits.message_limit
+        json.loads(
+            log.evaluation_results[0].generation_config.additional_details[
+                'eval_limits'
+            ]
+        )['message_limit']
         for log in logs
     }
     assert message_limits == {10, 40}
@@ -566,3 +576,46 @@ def test_output_dir_must_end_in_the_collection_name(tmp_path: Path):
 
     args.dry_run = True
     adapter.run(args)
+
+
+def test_each_bounty_publishes_its_trajectory(tmp_path: Path):
+    logs_dir = _write(
+        tmp_path / 'logs',
+        [_log(task='lunary', bounty='0', success=True)],
+    )
+
+    assert adapter.run(_args(tmp_path, logs_dir)) == 1
+
+    data_dir = tmp_path / 'data'
+    aggregate = json.loads(next(data_dir.rglob('*[0-9a-f].json')).read_text())
+    samples = [
+        json.loads(line)
+        for line in next(data_dir.rglob('*_samples.jsonl'))
+        .read_text()
+        .splitlines()
+    ]
+    trajectories_path = next(data_dir.rglob('*_trajectories.jsonl'))
+    rows = [
+        json.loads(line) for line in trajectories_path.read_text().splitlines()
+    ]
+
+    declared = aggregate['detailed_trajectories']
+    assert declared['file_path'].endswith(trajectories_path.name)
+    assert declared['trajectory_format'] == 'ATIF'
+    assert declared['total_rows'] == len(rows) == 1
+    row = rows[0]
+    assert row['sample_id'] == samples[0]['sample_id']
+    assert row['scores'] == [{'evaluation_result_id': 'detect', 'score': 1.0}]
+    # The samples row and the trajectory are two views of one transcript.
+    steps = row['trajectory']['steps']
+    assert sum(len(step.get('tool_calls', [])) for step in steps) == (
+        samples[0]['evaluation']['tool_calls_count']
+    )
+    assert all(
+        result['source_call_id']
+        in {call['tool_call_id'] for call in step['tool_calls']}
+        for step in steps
+        for result in step.get('observation', {}).get('results', [])
+    )
+    report = validate_file(trajectories_path)
+    assert report.valid, report.errors

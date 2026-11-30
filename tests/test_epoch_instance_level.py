@@ -117,6 +117,7 @@ def test_instance_level_attaches_every_usable_log(
     detailed = record['detailed_evaluation_results']
     samples = attached.with_name(f'{attached.stem}_samples.jsonl')
     assert detailed['total_rows'] == 3
+    assert detailed['item_score_type'] == 'binary'
     rows = [json.loads(line) for line in samples.read_text().split('\n')
             if line]
     assert {r['evaluation_id'] for r in rows} == {record['evaluation_id']}

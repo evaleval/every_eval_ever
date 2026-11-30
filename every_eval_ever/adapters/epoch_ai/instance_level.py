@@ -37,6 +37,7 @@ from pathlib import Path
 
 import requests
 
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     EvaluationLog,
@@ -292,6 +293,14 @@ def write_companion(log_path: Path, record: EvaluationLog, scorer: str,
     return rows
 
 
+def _companion_scores(path: Path):
+    """Yield ``evaluation.score`` of every row of the companion at *path*."""
+    with path.open('rb') as handle:
+        for line in handle:
+            if line.strip():
+                yield json.loads(line)['evaluation']['score']
+
+
 def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
                collection: str, workdir: Path, *, max_bytes: int | None,
                user_agent: str,
@@ -355,6 +364,7 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
             format=Format.jsonl,
             file_path=datastore_repo_file_path(
                 collection, model_id, developer, name),
+            item_score_type=infer_item_score_type(_companion_scores(dest)),
             hash_algorithm=HashAlgorithm.sha256,
             checksum=hashlib.sha256(dest.read_bytes()).hexdigest(),
             total_rows=rows,

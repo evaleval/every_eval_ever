@@ -133,7 +133,7 @@ def test_exgentic_does_not_fabricate_eval_timestamp(
         .eval_log
     )
 
-    assert first.evaluation_results[0].evaluation_timestamp is None
+    assert first.evaluation_results[0].evaluation_results_timestamp is None
     assert normalized_hash(
         first.model_dump(mode='json', exclude_none=True)
     ) == normalized_hash(second.model_dump(mode='json', exclude_none=True))

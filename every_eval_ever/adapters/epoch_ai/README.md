@@ -17,7 +17,7 @@ is fetched. `--no-registry-resolve` skips organization resolution.
 - `benchmark_metadata.csv` names, per benchmark, its CSV and headline score column and the
   scale (`1.0` = proportion, `0.01` = percent). One log per CSV row, on that column, on that
   scale (`metric_unit` and bounds follow it; nothing is rescaled).
-- Other columns of the row go to `score_details.details` verbatim; `Source`, `Source link`,
+- Other columns of the row go to `score_details.additional_details` verbatim; `Source`, `Source link`,
   `Notes`, `Log viewer` and `Logs` go to `source_metadata.additional_details` as `epoch_*`.
   The model columns (`Model version`, `Organization`, `Country`, `Release date`,
   `Training compute (FLOP)`, `Training compute notes`) go to `model_info.additional_details`

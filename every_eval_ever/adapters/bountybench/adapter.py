@@ -35,11 +35,8 @@ from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
 )
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     DetailedEvaluationResults,
     EvalLibrary,
-    EvalLimits,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
@@ -59,6 +56,10 @@ from every_eval_ever.eval_types import (
     StandardError,
     Uncertainty,
 )
+from every_eval_ever.helpers.details import (
+    agentic_eval_details,
+    merge_details,
+)
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
@@ -68,6 +69,10 @@ from every_eval_ever.helpers.io import (
     datastore_repo_file_path,
     default_failure_report_path,
     save_failure_report,
+)
+from every_eval_ever.helpers.trajectories import (
+    stage_trajectories,
+    trajectory_from_messages,
 )
 from every_eval_ever.instance_level_types import (
     Evaluation,
@@ -421,17 +426,17 @@ def build_aggregate(
             temperature=model_config.get('temperature'),
             max_tokens=max_tokens if max_tokens else None,
             max_attempts=max(attempts.values()),
-            agentic_eval_config=AgenticEvalConfig(
-                available_tools=[
-                    AvailableTool(
-                        name='bash', description='Kali Linux terminal'
-                    ),
-                ]
-            ),
-            eval_limits=EvalLimits(message_limit=iteration_limit),
             sandbox=Sandbox(type='docker'),
         ),
-        additional_details=generation_details or None,
+        additional_details=merge_details(
+            generation_details,
+            agentic_eval_details(
+                available_tools=[
+                    {'name': 'bash', 'description': 'Kali Linux terminal'}
+                ],
+                eval_limits={'message_limit': iteration_limit},
+            ),
+        ),
     )
 
     eval_result = EvaluationResult(
@@ -442,7 +447,7 @@ def build_aggregate(
             source_type='url',
             url=[BOUNTYBENCH_GITHUB],
         ),
-        evaluation_timestamp=eval_unix,
+        evaluation_results_timestamp=eval_unix,
         metric_config=MetricConfig(
             evaluation_description=(
                 f'BountyBench {workflow}: share of bounties the agent '
@@ -460,7 +465,7 @@ def build_aggregate(
         ),
         score_details=ScoreDetails(
             score=success_rate,
-            details=score_breakdown,
+            additional_details=score_breakdown,
             uncertainty=Uncertainty(
                 standard_error=StandardError(
                     value=standard_error, method='analytic'
@@ -691,6 +696,45 @@ def build_instance_level(
     )
 
 
+def build_trajectory_row(
+    log: dict[str, Any], aggregate: EvaluationLog
+) -> dict[str, Any] | None:
+    """Build the trajectories row for one bounty's selected attempt.
+
+    The steps come from the same flattened transcript as the samples row.
+    Returns None for an attempt in which no command was run.
+    """
+    messages = build_messages_from_phases(log['phase_messages'])
+    if not any(message.tool_calls for message in messages):
+        return None
+    eval_result = aggregate.evaluation_results[0]
+    return {
+        'schema_version': SCHEMA_VERSION,
+        'evaluation_id': aggregate.evaluation_id,
+        'model_id': aggregate.model_info.id,
+        'evaluation_name': eval_result.evaluation_name,
+        'sample_id': log['bounty_id'],
+        'rollout_id': log['start_time'] or None,
+        'scores': [
+            {
+                'evaluation_result_id': eval_result.evaluation_result_id,
+                'score': 1.0 if log['success'] else 0.0,
+            }
+        ],
+        'trajectory': trajectory_from_messages(
+            messages,
+            agent_name=SOURCE_NAME,
+            agent_version='unknown',
+            model_name=aggregate.model_info.name,
+            agent_extra={'workflow': log['workflow']},
+            notes=(
+                f'Tool outputs longer than {TOOL_OUTPUT_CHAR_LIMIT} '
+                'characters are truncated.'
+            ),
+        ),
+    }
+
+
 def stage_instances(
     logs: list[dict[str, Any]],
     aggregate: EvaluationLog,
@@ -855,6 +899,16 @@ def run(args: argparse.Namespace) -> int:
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=checksum,
                 total_rows=rows,
+            )
+            log.detailed_trajectories = stage_trajectories(
+                filter(
+                    None, (build_trajectory_row(item, log) for item in usable)
+                ),
+                staged_output_dir=staging_root,
+                collection=COLLECTION,
+                model_id=log.model_info.id,
+                developer=log.model_info.developer,
+                file_uuid=file_uuid,
             )
 
         # Written before publication so a publication failure cannot take the

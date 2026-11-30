@@ -27,8 +27,6 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     ConfidenceInterval,
     EvalLibrary,
     EvaluationLog,
@@ -57,6 +55,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details
 from every_eval_ever.helpers.io import require_identity
 
 #: The endpoint tbench.ai's own leaderboard page reads.
@@ -449,7 +448,7 @@ def convert_entry(
             source_type='url',
             url=[leaderboard_url],
         ),
-        evaluation_timestamp=date,
+        evaluation_results_timestamp=date,
         metric_config=MetricConfig(
             evaluation_description=description,
             # Namespaced, not the registry's `accuracy`: this is a share of
@@ -466,20 +465,25 @@ def convert_entry(
         ),
         score_details=ScoreDetails(
             score=accuracy,
-            details=entry.get('details') or None,
+            additional_details=entry.get('details') or None,
             uncertainty=uncertainty,
         ),
         generation_config=GenerationConfig(
             generation_args=GenerationArgs(
-                agentic_eval_config=AgenticEvalConfig(
-                    available_tools=[
-                        AvailableTool(
-                            name='terminal',
-                            description='Full terminal/shell access',
-                        ),
-                    ],
-                ),
                 execution_command=execution_command,
+                reasoning_effort=(
+                    str(entry['reasoning_effort'])
+                    if entry.get('reasoning_effort')
+                    else None
+                ),
+            ),
+            additional_details=agentic_eval_details(
+                available_tools=[
+                    {
+                        'name': 'terminal',
+                        'description': 'Full terminal/shell access',
+                    },
+                ],
             ),
         ),
     )
@@ -545,7 +549,7 @@ def _pass_at_result(
             source_type='url',
             url=[leaderboard_url],
         ),
-        evaluation_timestamp=date,
+        evaluation_results_timestamp=date,
         metric_config=MetricConfig(
             evaluation_description=(
                 f'Share of tasks solved in at least one of {k} trials on '

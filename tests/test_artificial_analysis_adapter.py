@@ -113,7 +113,7 @@ def test_leaderboard_scores_map_to_evaluations(tmp_path, site_key, name, value):
     (metric,) = result.records[0].eval_log.evaluation_results
     assert metric.evaluation_name == f'artificial_analysis.{name}'
     assert metric.score_details.score == value
-    assert metric.score_details.details['raw_value_field'] == (
+    assert metric.score_details.additional_details['raw_value_field'] == (
         f'site_scores.{site_key}'
     )
     assert metric.source_data.url == [adapter.LEADERBOARD_URL]

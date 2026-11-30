@@ -477,7 +477,7 @@ def build_result(
         score_details=ScoreDetails(
             score=float(score),
             uncertainty=uncertainty,
-            details=_stringify({
+            additional_details=_stringify({
                 'evaluation_protocol': mode,
                 'source_block': mode,
                 'stderr_source': 'published' if stderr is not None else 'absent',

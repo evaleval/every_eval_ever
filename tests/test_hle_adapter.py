@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from every_eval_ever.adapters.hle import adapter
 from every_eval_ever.eval_types import EvaluationLog
 
@@ -155,8 +157,11 @@ def test_metric_config_uses_percent_scale_with_judge():
     assert accuracy.metric_config.max_score == 100.0
     assert accuracy.metric_config.metric_unit == 'percent'
     assert accuracy.metric_config.lower_is_better is False
-    judge = accuracy.metric_config.llm_scoring.judges[0]
-    assert judge.model_info.id == adapter.JUDGE_MODEL_ID
+    llm_scoring = json.loads(
+        accuracy.metric_config.additional_details['llm_scoring']
+    )
+    judge = llm_scoring['judges'][0]
+    assert judge['model_info']['id'] == adapter.JUDGE_MODEL_ID
 
 
 def test_generation_config_carries_model_temperature():
@@ -175,7 +180,7 @@ def test_generation_config_carries_model_temperature():
 def test_judge_and_temperature_not_duplicated_in_additional_details():
     """The same reviewer asked us not to scatter judge_model/temperature
     across multiple additional_details fields. Judge info now lives only
-    in metric_config.llm_scoring.judges; temperature lives only in
+    in metric_config.additional_details['llm_scoring']; temperature lives only in
     generation_config.generation_args.
     """
     bundles = adapter.make_logs(sample_rows(), retrieved_timestamp='123.0')

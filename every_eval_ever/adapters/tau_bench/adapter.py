@@ -36,8 +36,6 @@ from pathlib import Path
 from typing import Any
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
@@ -66,6 +64,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details, merge_details
 
 SOURCE_NAME = 'tau-bench Leaderboard'
 SOURCE_ORGANIZATION = 'Sierra'
@@ -764,13 +763,13 @@ def make_interaction_result(
         ),
         evaluation_name=f'tau_bench.{modality}.{domain}.{spec.key}',
         source_data=make_source_data(record, domain, panel),
-        evaluation_timestamp=evaluation_date(submission),
+        evaluation_results_timestamp=evaluation_date(submission),
         metric_config=make_interaction_metric_config(
             spec, domain=domain, version=version, config=config
         ),
         score_details=ScoreDetails(
             score=score,
-            details=_clean_details(
+            additional_details=_clean_details(
                 {
                     'submission_id': record.submission_id,
                     'model_id': model_id,
@@ -840,11 +839,11 @@ def make_result(
         ),
         evaluation_name=evaluation_name,
         source_data=make_source_data(record, domain, domain_results),
-        evaluation_timestamp=evaluation_date(submission),
+        evaluation_results_timestamp=evaluation_date(submission),
         metric_config=metric_config,
         score_details=ScoreDetails(
             score=score,
-            details=_clean_details(
+            additional_details=_clean_details(
                 {
                     'submission_id': record.submission_id,
                     'model_id': model_id,
@@ -1001,44 +1000,51 @@ def make_generation_config(
     methodology = _mapping(submission.get('methodology'))
     voice_config = _mapping(submission.get('voice_config'))
     pipeline = voice_config.get('pipeline')
+    reasoning_effort = submission.get('reasoning_effort')
     return GenerationConfig(
-        generation_args=GenerationArgs(
-            agentic_eval_config=AgenticEvalConfig(
+        generation_args=(
+            None
+            if reasoning_effort is None
+            else GenerationArgs(
+                reasoning_effort=_detail_value(reasoning_effort)
+            )
+        ),
+        additional_details=merge_details(
+            _clean_details(
+                {
+                    'evaluation_date': methodology.get('evaluation_date'),
+                    'tau2_bench_version': methodology.get('tau2_bench_version'),
+                    'user_simulator': methodology.get('user_simulator'),
+                    'methodology_notes': methodology.get('notes'),
+                    'verification': methodology.get('verification'),
+                    'submission_type': submission.get('submission_type'),
+                    'modality': submission.get('modality') or 'text',
+                    'voice_provider': voice_config.get('provider'),
+                    'voice_model': voice_config.get('model'),
+                    'voice_tick_duration_seconds': voice_config.get(
+                        'tick_duration_seconds'
+                    ),
+                    'voice_max_steps_seconds': voice_config.get(
+                        'max_steps_seconds'
+                    ),
+                    'voice_user_tts_provider': voice_config.get(
+                        'user_tts_provider'
+                    ),
+                    'voice_pipeline': pipeline,
+                }
+            ),
+            agentic_eval_details(
                 available_tools=[
-                    AvailableTool(
-                        name=f'tau-bench {domain} tools',
-                        description=(
+                    {
+                        'name': f'tau-bench {domain} tools',
+                        'description': (
                             'Domain-specific customer service tools exposed '
                             'by the tau-bench environment.'
                         ),
-                    )
+                    }
                 ],
-                additional_details=_clean_details({'domain': domain}),
-            )
-        ),
-        additional_details=_clean_details(
-            {
-                'evaluation_date': methodology.get('evaluation_date'),
-                'tau2_bench_version': methodology.get('tau2_bench_version'),
-                'user_simulator': methodology.get('user_simulator'),
-                'methodology_notes': methodology.get('notes'),
-                'verification': methodology.get('verification'),
-                'submission_type': submission.get('submission_type'),
-                'modality': submission.get('modality') or 'text',
-                'reasoning_effort': submission.get('reasoning_effort'),
-                'voice_provider': voice_config.get('provider'),
-                'voice_model': voice_config.get('model'),
-                'voice_tick_duration_seconds': voice_config.get(
-                    'tick_duration_seconds'
-                ),
-                'voice_max_steps_seconds': voice_config.get(
-                    'max_steps_seconds'
-                ),
-                'voice_user_tts_provider': voice_config.get(
-                    'user_tts_provider'
-                ),
-                'voice_pipeline': pipeline,
-            }
+                agentic_additional_details=_clean_details({'domain': domain}),
+            ),
         ),
     )
 

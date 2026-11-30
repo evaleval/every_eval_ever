@@ -98,21 +98,28 @@ def test_overall_and_five_domains_each_carry_their_own_n(payload, tmp_path):
     ]
 
     overall, *domains = log.evaluation_results
-    assert overall.score_details.details['aggregation_level'] == 'overall'
+    assert (
+        overall.score_details.additional_details['aggregation_level']
+        == 'overall'
+    )
     assert overall.score_details.uncertainty.num_samples == 210
     # The parts sum to the whole, so a consumer that took both would
     # double-count; each result says which level it is.
     assert (
-        sum(int(domain.score_details.details['trials']) for domain in domains)
+        sum(
+            int(domain.score_details.additional_details['trials'])
+            for domain in domains
+        )
         == 210
     )
     assert sum(
-        int(domain.score_details.details['trials_passed']) for domain in domains
-    ) == int(overall.score_details.details['trials_passed'])
+        int(domain.score_details.additional_details['trials_passed'])
+        for domain in domains
+    ) == int(overall.score_details.additional_details['trials_passed'])
     for domain in domains:
-        assert domain.score_details.details['aggregation_level'].startswith(
-            'domain:'
-        )
+        assert domain.score_details.additional_details[
+            'aggregation_level'
+        ].startswith('domain:')
 
 
 def test_published_standard_error_is_the_binomial_one(payload, tmp_path):
@@ -156,6 +163,25 @@ def test_the_metric_is_namespaced_on_the_leaderboards_percent_scale(
         assert metric.metric_unit == 'percent'
         assert (metric.min_score, metric.max_score) == (0.0, 100.0)
         assert metric.lower_is_better is False
+
+
+def test_generation_config_carries_the_effort_and_the_tool(payload, tmp_path):
+    log = _log(_convert(payload, tmp_path), 'Fable 5.1')
+
+    config = log.evaluation_results[0].generation_config
+    assert config.generation_args.reasoning is True
+    assert config.generation_args.reasoning_effort == 'max'
+    assert 'reasoning_effort' not in config.additional_details
+    assert json.loads(config.additional_details['agentic_eval_config']) == {
+        'available_tools': [
+            {
+                'name': 'terminal',
+                'description': (
+                    'Full terminal/shell access inside the task sandbox'
+                ),
+            }
+        ]
+    }
 
 
 def test_evaluation_id_is_stable_and_separates_scaffold_variants(

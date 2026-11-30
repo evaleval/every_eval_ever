@@ -1,5 +1,6 @@
 """Unit tests for the LEXam adapter."""
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from every_eval_ever.adapters.lexam.adapter import (
     OPEN_QUESTION_METRIC,
     OPEN_QUESTIONS_SAMPLES,
     OPEN_SECTION_TITLE,
+    REASONING_EFFORT,
     REASONING_EXTRA_DETAILS,
     REASONING_TEMPERATURE,
     REASONING_TOP_K,
@@ -41,6 +43,11 @@ def _gpt5_results() -> dict:
     logs = LEXamAdapter().fetch_leaderboard(html=FIXTURE_HTML)
     gpt5 = next(log for log in logs if log.model_info.name == 'GPT-5')
     return {r.evaluation_name: r for r in gpt5.evaluation_results}
+
+
+def _open_llm_scoring() -> dict:
+    details = _gpt5_results()[OPEN_EVAL_NAME].metric_config.additional_details
+    return json.loads(details['llm_scoring'])
 
 
 def test_clean_model_name_strips_medals() -> None:
@@ -136,7 +143,9 @@ def test_scores_are_emitted_on_each_metrics_canonical_scale() -> None:
     assert mcq_result.metric_config.max_score == 1.0
     assert mcq_result.metric_config.metric_unit == 'proportion'
     assert (
-        mcq_result.score_details.details['leaderboard_reported_percent']
+        mcq_result.score_details.additional_details[
+            'leaderboard_reported_percent'
+        ]
         == '62.65'
     )
 
@@ -204,11 +213,10 @@ def test_metric_ids_are_registry_canonical() -> None:
 
 
 def test_fetch_leaderboard_open_metric_has_llm_scoring() -> None:
-    llm_scoring = _gpt5_results()[OPEN_EVAL_NAME].metric_config.llm_scoring
+    llm_scoring = _open_llm_scoring()
 
-    assert llm_scoring is not None
-    assert len(llm_scoring.judges) == 3
-    assert {judge.model_info.id for judge in llm_scoring.judges} == {
+    assert len(llm_scoring['judges']) == 3
+    assert {judge['model_info']['id'] for judge in llm_scoring['judges']} == {
         'openai/gpt-4o-2024-11-20',
         'deepseek-ai/DeepSeek-V3',
         'Qwen/Qwen3-32B',
@@ -216,23 +224,25 @@ def test_fetch_leaderboard_open_metric_has_llm_scoring() -> None:
 
 
 def test_judge_scoring_records_the_published_prompt_template() -> None:
-    llm_scoring = _gpt5_results()[OPEN_EVAL_NAME].metric_config.llm_scoring
+    llm_scoring = _open_llm_scoring()
 
-    assert '{question_fact}' in llm_scoring.input_prompt
-    assert '{ref_answer}' in llm_scoring.input_prompt
-    assert '{model_answer}' in llm_scoring.input_prompt
+    assert '{question_fact}' in llm_scoring['input_prompt']
+    assert '{ref_answer}' in llm_scoring['input_prompt']
+    assert '{model_answer}' in llm_scoring['input_prompt']
     assert (
         'Act as a Judge'
-        in (llm_scoring.additional_details['judge_system_prompt'])
+        in (llm_scoring['additional_details']['judge_system_prompt'])
     )
 
 
 def test_judge_scoring_does_not_claim_average_aggregation() -> None:
-    """LEXam takes the pointwise minimum; the enum cannot express that."""
-    llm_scoring = _gpt5_results()[OPEN_EVAL_NAME].metric_config.llm_scoring
+    """LEXam takes the pointwise minimum of the three judges."""
+    llm_scoring = _open_llm_scoring()
 
-    assert llm_scoring.aggregation_method is None
-    assert llm_scoring.additional_details['aggregation'] == 'pointwise_minimum'
+    assert 'aggregation_method' not in llm_scoring
+    assert (
+        llm_scoring['additional_details']['aggregation'] == 'pointwise_minimum'
+    )
 
 
 def test_model_identities_are_resolved_not_invented() -> None:
@@ -367,7 +377,7 @@ def test_per_model_departures_from_appendix_f() -> None:
     assert ids['DeepSeek-R1'].group == 'reasoning'
     assert REASONING_TEMPERATURE['DeepSeek-R1'] == 0.6
     assert REASONING_TEMPERATURE['QwQ-32B'] == 0.6
-    assert REASONING_EXTRA_DETAILS['O3-mini'] == {'reasoning_effort': 'high'}
+    assert REASONING_EFFORT['O3-mini'] == 'high'
     assert REASONING_EXTRA_DETAILS['Claude-3.7-Sonnet'] == {
         'reasoning_budget_tokens': '4096'
     }
@@ -460,7 +470,7 @@ def test_standard_error_attached_only_when_score_still_matches() -> None:
     assert mcq_uncertainty.standard_error.value == 0.0117
     assert (
         'arXiv'
-        in results[OPEN_EVAL_NAME].score_details.details[
+        in results[OPEN_EVAL_NAME].score_details.additional_details[
             'standard_error_source'
         ]
     )
@@ -478,7 +488,10 @@ def test_standard_error_attached_only_when_score_still_matches() -> None:
     )
     assert open_result.score_details.score == 70.21
     assert open_result.score_details.uncertainty.standard_error is None
-    assert 'standard_error_source' not in open_result.score_details.details
+    assert (
+        'standard_error_source'
+        not in open_result.score_details.additional_details
+    )
 
 
 def test_unmapped_row_is_reported_not_fatal() -> None:

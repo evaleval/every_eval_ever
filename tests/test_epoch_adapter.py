@@ -61,7 +61,7 @@ def test_epoch_run_row(result):
     log = _by_version(result, 'gpqa-diamond')['grok-3-beta']
     res = log.evaluation_results[0]
     assert res.score_details.score == 0.7575757575757576  # Best score, not mean
-    assert res.score_details.details['mean_score'] == '0.6758207070707071'
+    assert res.score_details.additional_details['mean_score'] == '0.6758207070707071'
     assert res.metric_config.metric_name == 'Best score (across scorers)'
     assert (res.metric_config.min_score, res.metric_config.max_score) == (0, 1)
     assert res.metric_config.metric_unit == 'proportion'
@@ -104,7 +104,7 @@ def test_external_row_keeps_provenance_and_percent_scale(result):
     assert other.source_metadata.additional_details['epoch_source_link'] == (
         'https://aider.chat/docs/leaderboards/#polyglot-leaderboard'
     )
-    assert 'Source' not in res.score_details.details  # provenance not duplicated
+    assert 'Source' not in res.score_details.additional_details  # provenance not duplicated
     # external data keeps its original licence: no blanket CC BY claim
     assert 'license' not in meta.additional_details
     assert 'retains its original licensing' in (

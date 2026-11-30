@@ -87,21 +87,21 @@ def test_make_bundles_preserves_run_configuration():
 
     assert args.temperature == 1.0
     assert args.max_tokens == 65536
-    assert args.eval_limits.time_limit == 10800
-    assert args.eval_limits.message_limit == 250
-    assert (
-        args.agentic_eval_config.additional_details['agent_name']
-        == 'ReAct Toolbelt Agent'
-    )
-    assert (
-        args.agentic_eval_config.additional_details['agent_config_id']
-        == 'react_toolbelt_agent'
-    )
-    assert (
-        result.generation_config.additional_details['reasoning_effort']
-        == 'high'
-    )
-    assert result.generation_config.additional_details['verbosity'] == 'medium'
+    assert args.reasoning_effort == 'high'
+    assert args.verbosity == 'medium'
+    details = result.generation_config.additional_details
+    assert json.loads(details['eval_limits']) == {
+        'time_limit': 10800,
+        'message_limit': 250,
+    }
+    assert json.loads(details['agentic_eval_config']) == {
+        'additional_details': {
+            'agent_name': 'ReAct Toolbelt Agent',
+            'agent_config_id': 'react_toolbelt_agent',
+        }
+    }
+    assert 'reasoning_effort' not in details
+    assert 'verbosity' not in details
 
 
 def test_source_and_evaluation_metadata_are_preserved():

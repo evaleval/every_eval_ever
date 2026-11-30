@@ -27,13 +27,10 @@ from pathlib import Path
 
 from every_eval_ever.adapters.swe_helpers import parse_date_from_dir
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
-    GenerationArgs,
     GenerationConfig,
     MetricConfig,
     ModelInfo,
@@ -54,6 +51,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details
 from every_eval_ever.helpers.io import require_identity
 
 SWE_BENCH_REPO = 'https://github.com/swe-bench/experiments'
@@ -200,7 +198,7 @@ def convert_submission(
             source_type='url',
             url=['https://www.swebench.com'],
         ),
-        evaluation_timestamp=evaluation_timestamp,
+        evaluation_results_timestamp=evaluation_timestamp,
         metric_config=MetricConfig(
             evaluation_description=(
                 'Fraction of 500 verified GitHub issues resolved (0.0–1.0)'
@@ -212,13 +210,11 @@ def convert_submission(
         ),
         score_details=ScoreDetails(
             score=score,
-            details=score_details,
+            additional_details=score_details,
         ),
         generation_config=GenerationConfig(
-            generation_args=GenerationArgs(
-                agentic_eval_config=AgenticEvalConfig(
-                    available_tools=[AvailableTool(name='bash')],
-                ),
+            additional_details=agentic_eval_details(
+                available_tools=[{'name': 'bash'}],
             ),
         ),
     )

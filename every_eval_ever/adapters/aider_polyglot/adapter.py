@@ -159,7 +159,8 @@ def convert_rows(
                             max_score=100.0,
                         ),
                         score_details=ScoreDetails(
-                            score=score, details={'source_field': key}
+                            score=score,
+                            additional_details={'source_field': key},
                         ),
                         generation_config=GenerationConfig(
                             additional_details={'edit_format': edit_format}

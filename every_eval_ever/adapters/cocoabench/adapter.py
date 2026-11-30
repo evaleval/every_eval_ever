@@ -27,12 +27,10 @@ import time
 from pathlib import Path
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
-    GenerationArgs,
     GenerationConfig,
     MetricConfig,
     ModelInfo,
@@ -52,6 +50,10 @@ from every_eval_ever.helpers import (
     require_finite_number,
     save_evaluation_logs,
     save_failure_report,
+)
+from every_eval_ever.helpers.details import (
+    agentic_eval_details,
+    merge_details,
 )
 
 DEFAULT_OUTPUT_DIR = 'data/cocoabench'
@@ -393,15 +395,13 @@ def make_generation_config(
         agent_details['agent_version'] = row_meta['agent_version']
 
     return GenerationConfig(
-        generation_args=GenerationArgs(
-            agentic_eval_config=AgenticEvalConfig(
-                additional_details=agent_details,
-            ),
+        additional_details=merge_details(
+            {
+                'benchmark_name': 'CocoaBench',
+                'benchmark_version': benchmark_version,
+            },
+            agentic_eval_details(agentic_additional_details=agent_details),
         ),
-        additional_details={
-            'benchmark_name': 'CocoaBench',
-            'benchmark_version': benchmark_version,
-        },
     )
 
 
@@ -424,7 +424,7 @@ def make_accuracy_result(
             public_source_urls,
             benchmark_reference_urls,
         ),
-        evaluation_timestamp=evaluation_timestamp,
+        evaluation_results_timestamp=evaluation_timestamp,
         metric_config=MetricConfig(
             evaluation_description='Overall task success rate on CocoaBench aggregate release',
             metric_id='cocoabench.overall.accuracy_percent',
@@ -439,7 +439,7 @@ def make_accuracy_result(
             score=require_finite_number(
                 row['AccuracyPercent'], 'CocoaBench accuracy percent'
             ),
-            details=stringify_details(
+            additional_details=stringify_details(
                 {
                     'correct': parse_optional_int(row.get('Correct')),
                     'wrong': parse_optional_int(row.get('Wrong')),
@@ -489,7 +489,7 @@ def make_optional_metric_result(
             public_source_urls,
             benchmark_reference_urls,
         ),
-        evaluation_timestamp=evaluation_timestamp,
+        evaluation_results_timestamp=evaluation_timestamp,
         metric_config=MetricConfig(
             evaluation_description=evaluation_description,
             metric_id=metric_id,
@@ -502,7 +502,7 @@ def make_optional_metric_result(
         ),
         score_details=ScoreDetails(
             score=score,
-            details=stringify_details(
+            additional_details=stringify_details(
                 {
                     'agent_label': row['Agent'],
                     'agent_name': row_meta['agent_name'],

@@ -190,7 +190,7 @@ def convert_rows(
                         'registry_strategy': metric.strategy,
                     },
                 ),
-                score_details=ScoreDetails(score=score, details={'source_value': raw_score}),
+                score_details=ScoreDetails(score=score, additional_details={'source_value': raw_score}),
                 generation_config=generation,
             )
             log = EvaluationLog(

@@ -986,7 +986,7 @@ def make_result(
         ),
         score_details=ScoreDetails(
             score=score,
-            details=details,
+            additional_details=details,
             uncertainty=uncertainty,
         ),
         generation_config=make_generation_config(row.metrics),
@@ -998,6 +998,8 @@ def make_generation_config(metrics: dict[str, Any]) -> GenerationConfig | None:
         'temperature': _optional_float(metrics.get('temperature')),
         'top_p': _optional_float(metrics.get('top_p')),
         'max_tokens': _optional_positive_int(metrics.get('max_output_tokens')),
+        'reasoning_effort': _optional_str(metrics.get('reasoning_effort')),
+        'verbosity': _optional_str(metrics.get('verbosity')),
     }
     generation_args = None
     if any(value is not None for value in explicit_generation_args.values()):
@@ -1006,8 +1008,11 @@ def make_generation_config(metrics: dict[str, Any]) -> GenerationConfig | None:
     additional_details = _clean_details(
         {
             'reasoning': metrics.get('reasoning'),
-            'reasoning_effort': metrics.get('reasoning_effort'),
-            'verbosity': metrics.get('verbosity'),
+            **{
+                key: metrics.get(key)
+                for key in ('reasoning_effort', 'verbosity')
+                if explicit_generation_args[key] is None
+            },
             'compute_effort': metrics.get('compute_effort'),
             'harness': metrics.get('harness'),
             'harness_config': metrics.get('harness_config'),
@@ -1233,6 +1238,12 @@ def _optional_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _optional_str(value: Any) -> str | None:
+    if isinstance(value, str) and value:
+        return value
+    return None
 
 
 def _optional_int(value: Any) -> int | None:

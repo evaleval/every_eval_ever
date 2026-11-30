@@ -35,6 +35,10 @@ from urllib.request import Request, urlopen
 
 from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.helpers import SCHEMA_VERSION, raw_capture
+from every_eval_ever.helpers.details import (
+    agentic_eval_details,
+    merge_details,
+)
 from every_eval_ever.helpers.io import (
     EvaluationLogOutput,
     SourceConversionResult,
@@ -698,7 +702,7 @@ def build_evaluation_result(
         )
     score_details: dict = {'score': round(score, 6)}
     if details:
-        score_details['details'] = {
+        score_details['additional_details'] = {
             k: str(v) for k, v in details.items() if v is not None
         }
 
@@ -743,12 +747,10 @@ def build_evaluation_result(
         },
         'score_details': score_details,
         'generation_config': {
-            'generation_args': {
-                'agentic_eval_config': {
-                    'available_tools': available_tools,
-                },
-            },
-            'additional_details': generation_details,
+            'additional_details': merge_details(
+                generation_details,
+                agentic_eval_details(available_tools=available_tools),
+            ),
         },
     }
 

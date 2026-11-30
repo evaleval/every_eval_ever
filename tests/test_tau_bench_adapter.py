@@ -185,6 +185,22 @@ def test_text_submission_maps_domain_metrics_and_cost():
         pass_1.generation_config.additional_details['user_simulator']
         == 'gpt-5.2'
     )
+    assert pass_1.generation_config.generation_args.reasoning_effort == 'xhigh'
+    assert 'reasoning_effort' not in pass_1.generation_config.additional_details
+    assert json.loads(
+        pass_1.generation_config.additional_details['agentic_eval_config']
+    ) == {
+        'available_tools': [
+            {
+                'name': 'tau-bench banking_knowledge tools',
+                'description': (
+                    'Domain-specific customer service tools exposed by the '
+                    'tau-bench environment.'
+                ),
+            }
+        ],
+        'additional_details': {'domain': 'banking_knowledge'},
+    }
 
     cost = by_id['tau_bench:gpt-5-5_sierra_2026-05-05:banking_knowledge:cost']
     assert cost.metric_config.lower_is_better is True
@@ -251,7 +267,9 @@ def test_voice_interaction_metrics_are_emitted_with_units_and_direction():
     assert latency.metric_config.max_score == float('inf')
     assert latency.score_details.score == 1.23
     assert (
-        json.loads(latency.score_details.details['counts'])['n_simulations']
+        json.loads(latency.score_details.additional_details['counts'])[
+            'n_simulations'
+        ]
         == 50
     )
     assert (

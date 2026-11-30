@@ -705,7 +705,7 @@ def make_score_details(
 
     return ScoreDetails(
         score=score,
-        details=details,
+        additional_details=details,
         uncertainty=uncertainty,
     )
 
