@@ -544,11 +544,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument('--failure-report', type=Path)
     parser.add_argument('--no-registry-resolve', action='store_true')
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help='Print the pinned Claw-Eval commit and release identifier and exit.',
+    )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> list[Path]:
     """Fetch (or load) Claw-Eval bundle, convert, and write EEE logs."""
+    if args.emit_source_version:
+        print(f'{COLLECTION}:{args.commit}:{args.release}')
+        return []
+
     bundle_js = (
         args.input_js.read_text(encoding='utf-8')
         if args.input_js
