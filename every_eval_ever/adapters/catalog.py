@@ -672,6 +672,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='arena_hard_auto',
+        module='every_eval_ever.adapters.arena_hard_auto.adapter',
+        collections=('arena-hard-auto',),
+        runnable=False,
+        unrunnable_reason=(
+            'pinned-commit GitHub leaderboard converter; manual refresh by '
+            'default pending maintainer approval for scheduled cron ingestion'
+        ),
+        captures_raw=True,
+        notes=(
+            'Reads v0.1 CSV and v2.0 README tables plus judge prompt templates '
+            'from lmarena/arena-hard-auto at a pinned commit SHA.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
