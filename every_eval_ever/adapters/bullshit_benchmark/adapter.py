@@ -17,6 +17,8 @@ import csv
 import hashlib
 import io
 import json
+import os
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -176,19 +178,57 @@ def extract_judge_prompt(script_source: str) -> str:
     return f'[SYSTEM]\n{sys_prompt.strip()}\n\n[USER]\n{user_prompt.strip()}'
 
 
+def resolve_latest_commit(ref: str = 'main') -> str:
+    """Resolve ``petergpt/bullshit-benchmark@ref`` to a 40-char commit SHA."""
+    try:
+        resp = requests.get(
+            f'https://api.github.com/repos/{GITHUB_REPO}/commits/{ref}',
+            headers={'User-Agent': USER_AGENT},
+            timeout=15,
+        )
+        if resp.ok:
+            sha = str(resp.json().get('sha') or '').strip()
+            if len(sha) == 40:
+                return sha
+    except (requests.RequestException, ValueError, TypeError):
+        pass
+    env = dict(os.environ)
+    env['GIT_TERMINAL_PROMPT'] = '0'
+    proc = subprocess.run(
+        [
+            'git',
+            'ls-remote',
+            f'https://github.com/{GITHUB_REPO}.git',
+            f'refs/heads/{ref}',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if proc.returncode == 0:
+        for line in proc.stdout.splitlines():
+            parts = line.split()
+            if parts and len(parts[0]) == 40:
+                return parts[0]
+    raise RuntimeError(f'could not resolve {GITHUB_REPO}@{ref} to a commit SHA')
+
+
 def fetch_snapshot(
     *,
     commit: str = DEFAULT_COMMIT,
     versions: list[str] | None = None,
 ) -> dict[str, Any]:
     """Fetch pinned BullshitBench leaderboard CSVs, panel summaries, params, and prompt."""
+    resolved_commit = resolve_latest_commit() if commit == 'latest' else commit
     selected = versions or ['v1', 'v2']
     session = requests.Session()
     session.headers['User-Agent'] = USER_AGENT
 
     script_src = _fetch_text(
         session,
-        commit,
+        resolved_commit,
         'scripts/openrouter_benchmark.py',
         'text/x-python',
         f'{COLLECTION}_judge_script',
@@ -197,7 +237,7 @@ def fetch_snapshot(
 
     params_csv = _fetch_text(
         session,
-        commit,
+        resolved_commit,
         'data/model_metadata/model_params.csv',
         'text/csv',
         f'{COLLECTION}_model_params',
@@ -208,14 +248,14 @@ def fetch_snapshot(
         spec = VERSION_PATHS[ver]
         lb_csv = _fetch_text(
             session,
-            commit,
+            resolved_commit,
             spec['leaderboard'],
             'text/csv',
             f'{COLLECTION}_{ver}_leaderboard',
         )
         panel_text = _fetch_text(
             session,
-            commit,
+            resolved_commit,
             spec['panel_summary'],
             'application/json',
             f'{COLLECTION}_{ver}_panel_summary',
@@ -227,7 +267,7 @@ def fetch_snapshot(
 
     return {
         'github_repo': GITHUB_REPO,
-        'commit': commit,
+        'commit': resolved_commit,
         'judge_prompt': judge_prompt,
         'model_params_csv': params_csv,
         'versions': version_data,
@@ -507,9 +547,10 @@ def convert_snapshot(
                 },
             )
 
+            # Omit rank: rank shifts for every model when a new leader arrives,
+            # which would churn fingerprints on unchanged rows in cron.
             common_score_details: dict[str, str] = {}
             for col in (
-                'rank',
                 'refusal_rate',
                 'score_2',
                 'score_1',
@@ -683,11 +724,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument('--failure-report', type=Path)
     parser.add_argument('--no-registry-resolve', action='store_true')
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help='Print the resolved upstream commit SHA and exit.',
+    )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> list[Path]:
     """Fetch (or load) BullshitBench data, convert, and publish EEE logs."""
+    if args.emit_source_version:
+        sha = (
+            resolve_latest_commit()
+            if args.commit == 'latest'
+            else args.commit
+        )
+        print(f'{COLLECTION}:{sha}')
+        return []
+
+    output_dir = args.output_dir or Path('data') / COLLECTION
+    if args.save_snapshot and args.save_snapshot.resolve().is_relative_to(
+        output_dir.resolve()
+    ):
+        raise SystemExit(
+            '--save-snapshot must point outside --output-dir so the '
+            'validator cannot mistake raw snapshots for evaluation data'
+        )
+
     if args.snapshot_json:
         snapshot = json.loads(args.snapshot_json.read_text(encoding='utf-8'))
     else:
@@ -700,7 +764,6 @@ def run(args: argparse.Namespace) -> list[Path]:
                 encoding='utf-8',
             )
 
-    output_dir = args.output_dir or Path('data') / COLLECTION
     result = convert_snapshot(
         snapshot,
         output_dir,

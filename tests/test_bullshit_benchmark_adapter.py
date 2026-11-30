@@ -99,8 +99,36 @@ def test_convert_snapshot_separates_reasoning_variants_and_validates(
         llm_scoring = metrics['bullshit_benchmark.avg_score']['metric_config']['llm_scoring']
         assert len(llm_scoring['judges']) == 3
         assert llm_scoring['aggregation_method'] == 'average'
+        assert 'rank' not in metrics['bullshit_benchmark.avg_score']['score_details']['details']
 
     assert len(eval_ids) == 2
+
+
+def test_fingerprint_ignores_rank_and_retrieval_time(tmp_path: Path) -> None:
+    from every_eval_ever.validator.check_duplicate_entries import (
+        normalized_hash,
+    )
+
+    snap1 = _sample_snapshot()
+    snap2 = _sample_snapshot()
+    snap2['versions']['v2']['leaderboard_csv'] = SAMPLE_CSV.replace(
+        '\n1,', '\n42,'
+    ).replace('\n2,', '\n43,')
+    r1 = adapter.convert_snapshot(
+        snap1, tmp_path / 'r1' / 'data' / 'bullshit-benchmark', '1760000001.0', resolve=False
+    )
+    r2 = adapter.convert_snapshot(
+        snap2, tmp_path / 'r2' / 'data' / 'bullshit-benchmark', '1760000999.0', resolve=False
+    )
+    h1 = {
+        normalized_hash(rec.eval_log.model_dump(mode='json', exclude_none=True))
+        for rec in r1.records
+    }
+    h2 = {
+        normalized_hash(rec.eval_log.model_dump(mode='json', exclude_none=True))
+        for rec in r2.records
+    }
+    assert h1 == h2
 
 
 def test_convert_snapshot_reports_out_of_bounds_score_as_failure(
