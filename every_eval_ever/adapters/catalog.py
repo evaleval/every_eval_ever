@@ -672,6 +672,22 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='bullshit_benchmark',
+        module='every_eval_ever.adapters.bullshit_benchmark.adapter',
+        collections=('bullshit-benchmark',),
+        runnable=False,
+        unrunnable_reason=(
+            'pinned-commit GitHub converter; manual refresh by default '
+            'pending maintainer approval for scheduled cron ingestion'
+        ),
+        captures_raw=True,
+        notes=(
+            'Reads petergpt/bullshit-benchmark v1 and v2 leaderboards, '
+            '3-judge panel metadata, and model availability at a pinned '
+            'commit SHA.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
