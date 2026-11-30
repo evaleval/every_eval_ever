@@ -1,11 +1,12 @@
 """
-Post-codegen patches for every_eval_ever/eval_types.py and every_eval_ever/instance_level_types.py.
+Post-codegen patches for every_eval_ever/eval_types.py, every_eval_ever/instance_level_types.py and every_eval_ever/trajectory_types.py.
 
 Run after datamodel-codegen to re-apply model validators that codegen cannot generate.
 
 Usage:
     uv run datamodel-codegen --input every_eval_ever/schemas/eval.schema.json --output every_eval_ever/eval_types.py ...
     uv run datamodel-codegen --input every_eval_ever/schemas/instance_level_eval.schema.json --output every_eval_ever/instance_level_types.py ...
+    uv run datamodel-codegen --input every_eval_ever/schemas/trajectory.schema.json --output every_eval_ever/trajectory_types.py ...
     uv run python -m every_eval_ever.post_codegen
     uv run python -m every_eval_ever.post_codegen --repo-root /path/to/repository
 """
@@ -111,7 +112,12 @@ PATCHES = [
 
     @model_validator(mode="after")
     def validate_score_type_requirements(self):
-        if self.score_type == ScoreType.continuous:
+        if self.score_type == ScoreType.levels:
+            if self.level_names is None:
+                raise ValueError("score_type 'levels' requires level_names")
+            if self.has_unknown_level is None:
+                raise ValueError("score_type 'levels' requires has_unknown_level")
+        elif self.score_type == ScoreType.continuous:
             if self.min_score is None:
                 raise ValueError("score_type 'continuous' requires min_score")
             if self.max_score is None:
@@ -131,7 +137,162 @@ PATCHES = [
         return value
 """,
     },
+    {
+        'file': 'every_eval_ever/trajectory_types.py',
+        'import_add': 'model_validator',
+        'class_name': 'AtifSubagentTrajectoryRef',
+        'marker': 'def validate_is_resolvable',
+        'validator': """
+    # --- validator (added by every_eval_ever.post_codegen) ---
+
+    @model_validator(mode="after")
+    def validate_is_resolvable(self):
+        if self.trajectory_id is None and self.trajectory_path is None:
+            raise ValueError(
+                "subagent_trajectory_ref must set trajectory_id (embedded) "
+                "or trajectory_path (external file); session_id alone does "
+                "not resolve"
+            )
+        return self
+""",
+    },
+    {
+        'file': 'every_eval_ever/trajectory_types.py',
+        'import_add': 'model_validator',
+        'class_name': 'AtifContentPart',
+        'marker': 'def validate_content_type',
+        'validator': """
+    # --- validator (added by every_eval_ever.post_codegen) ---
+
+    @model_validator(mode="after")
+    def validate_content_type(self):
+        kind = self.type.value
+        if self.type == AtifContentType.text:
+            if self.text is None:
+                raise ValueError("'text' is required when type='text'")
+            if self.source is not None:
+                raise ValueError("'source' is not allowed when type='text'")
+            return self
+        if self.source is None:
+            raise ValueError(f"'source' is required when type='{kind}'")
+        if self.text is not None:
+            raise ValueError(f"'text' is not allowed when type='{kind}'")
+        expected = (
+            AtifImageSource
+            if self.type == AtifContentType.image
+            else AtifAudioSource
+        )
+        if not isinstance(self.source, expected):
+            raise ValueError(
+                f"type='{kind}' requires a matching source, but the source's "
+                f"media_type is {self.source.media_type.value!r}"
+            )
+        return self
+""",
+    },
+    {
+        'file': 'every_eval_ever/trajectory_types.py',
+        'import_add': ['model_validator', 'field_validator'],
+        'class_name': 'AtifStep',
+        'marker': 'def validate_agent_only_fields',
+        'validator': """
+    # --- validators (added by every_eval_ever.post_codegen) ---
+
+    @field_validator("timestamp")
+    @classmethod
+    def validate_timestamp(cls, value):
+        if value is not None:
+            try:
+                datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError(f"invalid ISO 8601 timestamp: {exc}") from exc
+        return value
+
+    @model_validator(mode="after")
+    def validate_agent_only_fields(self):
+        if self.source != AtifStepSource.agent:
+            for name in (
+                "model_name",
+                "reasoning_effort",
+                "reasoning_content",
+                "tool_calls",
+                "metrics",
+            ):
+                if getattr(self, name) is not None:
+                    raise ValueError(
+                        f"'{name}' is only applicable when source is 'agent', "
+                        f"but source is '{self.source.value}'"
+                    )
+        elif self.llm_call_count == 0:
+            for name in ("metrics", "reasoning_content"):
+                if getattr(self, name) is not None:
+                    raise ValueError(
+                        f"'{name}' must be absent when llm_call_count is 0 "
+                        "(deterministic dispatch on an agent step)"
+                    )
+        return self
+""",
+    },
+    {
+        'file': 'every_eval_ever/trajectory_types.py',
+        'import_add': 'model_validator',
+        'class_name': 'AtifTrajectory',
+        'marker': 'def validate_step_ids',
+        'validator': """
+    # --- validators (added by every_eval_ever.post_codegen) ---
+
+    @model_validator(mode="after")
+    def validate_step_ids(self):
+        for index, step in enumerate(self.steps):
+            if step.step_id != index + 1:
+                raise ValueError(
+                    f"steps[{index}].step_id: expected {index + 1} "
+                    f"(sequential from 1), got {step.step_id}"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def validate_tool_call_references(self):
+        for step in self.steps:
+            if step.observation is None:
+                continue
+            tool_call_ids = {call.tool_call_id for call in step.tool_calls or []}
+            for result in step.observation.results:
+                if (
+                    result.source_call_id is not None
+                    and result.source_call_id not in tool_call_ids
+                ):
+                    raise ValueError(
+                        "observation result references source_call_id "
+                        f"{result.source_call_id!r}, which is not among step "
+                        f"{step.step_id}'s tool_calls"
+                    )
+        return self
+
+    @model_validator(mode="after")
+    def validate_embedded_subagent_trajectory_ids(self):
+        seen = set()
+        for index, sub in enumerate(self.subagent_trajectories or []):
+            if sub.trajectory_id is None:
+                raise ValueError(
+                    f"subagent_trajectories[{index}].trajectory_id is "
+                    "required on an embedded subagent trajectory"
+                )
+            if sub.trajectory_id in seen:
+                raise ValueError(
+                    f"subagent_trajectories[{index}].trajectory_id "
+                    f"{sub.trajectory_id!r} is not unique within "
+                    "subagent_trajectories"
+                )
+            seen.add(sub.trajectory_id)
+        return self
+""",
+    },
 ]
+
+MODULE_IMPORT_PATCHES = {
+    'every_eval_ever/trajectory_types.py': 'from datetime import datetime',
+}
 
 GENERATED_FIELD_PATCHES = [
     {
@@ -416,6 +577,19 @@ def apply_discriminator_patch(patch: dict, repo_root: Path) -> None:
     print(f'  {patch["file"]}: patched source_data with Discriminator')
 
 
+def add_module_import(file: str, import_line: str, repo_root: Path) -> None:
+    """Add a module-level import the appended validators rely on."""
+    path = repository_path(repo_root, file)
+    content = path.read_text()
+    if re.search(rf'^{re.escape(import_line)}$', content, re.MULTILINE):
+        return
+    anchor = 'from enum import Enum\n'
+    if anchor not in content:
+        raise ValueError(f'import anchor not found in {file}')
+    path.write_text(content.replace(anchor, f'{import_line}\n{anchor}', 1))
+    print(f'  {file}: added {import_line!r}')
+
+
 def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> None:
     parser = argparse.ArgumentParser(
         description='Apply maintained patches to generated Pydantic models.'
@@ -437,6 +611,8 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> Non
         remove_generated_classes(file, class_names, root)
     for patch in PATCHES:
         patch_file(patch, root)
+    for file, import_line in MODULE_IMPORT_PATCHES.items():
+        add_module_import(file, import_line, root)
     apply_discriminator_patch(DISCRIMINATOR_PATCH, root)
     print('Done.')
 

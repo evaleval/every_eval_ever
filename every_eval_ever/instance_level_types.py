@@ -223,22 +223,22 @@ class InstanceLevelEvaluationLog(BaseModel):
 
     # --- validators (added by every_eval_ever.post_codegen) ---
 
-    @model_validator(mode="after")
+    @model_validator(mode='after')
     def validate_interaction_type_consistency(self):
         if self.interaction_type == InteractionType.single_turn:
             if self.output is None:
-                raise ValueError("single_turn interaction_type requires output")
+                raise ValueError('single_turn interaction_type requires output')
             if self.messages is not None:
                 raise ValueError(
-                    "single_turn interaction_type must not have messages"
+                    'single_turn interaction_type must not have messages'
                 )
         else:
             if self.messages is None:
                 raise ValueError(
-                    f"{self.interaction_type.value} interaction_type requires messages"
+                    f'{self.interaction_type.value} interaction_type requires messages'
                 )
             if self.output is not None:
                 raise ValueError(
-                    f"{self.interaction_type.value} interaction_type must not have output"
+                    f'{self.interaction_type.value} interaction_type must not have output'
                 )
         return self
