@@ -8,7 +8,7 @@ class ModelInfo:
     """Resolved EEE identity of one LTB translation system."""
 
     display_name: str          # as it appears in v1.json, e.g. "Gemini 3.1 Pro"
-    model_id: str              # HF-style id, e.g. "google/gemini-3.1-pro-preview"
+    model_id: str              # canonical HF-style id, e.g. "google/gemini-3.1-pro-preview"
     developer: str             # e.g. "Google"
     platform: str | None       # inference_platform, for remote APIs
     deployment_type: str       # self_deployed | externally_managed | unknown
@@ -19,15 +19,8 @@ class ModelInfo:
     prompt_note: str | None = None
     gen_args: dict | None = None   # decoding parameters actually used
     is_reference: bool = False     # True for non-model references such as human translations
-
-    @property
-    def developer_dir(self) -> str:
-        return self.model_id.split("/")[0]
-
-    @property
-    def model_dir(self) -> str:
-        parts = self.model_id.split("/", 1)
-        return parts[1] if len(parts) > 1 else parts[0]
+    source_model_id: str | None = None
+    resolution_details: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -47,7 +40,7 @@ class Outcome:
 
 @dataclass
 class Stats:
-    """Counters for the conversion report."""
+    """Counters for conversion logging."""
 
     examples_total: int = 0
     models_seen: int = 0

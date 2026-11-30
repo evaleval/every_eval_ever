@@ -6,7 +6,8 @@ Instance-level records follow instance_level_eval.schema.json and are written to
 Mapping decisions worth knowing:
   - interaction_type is "single_turn": one translation request, one response.
   - `input.raw` is the source text; `input.formatted` is the actual translation
-    prompt the system was given (scripts/20b), so the record is reproducible.
+    prompt the system was given (scripts/20b or scripts/22), so the record is
+    reproducible.
   - `input.reference` is the list of *verification rules*, not a reference
     translation. In LTB the rules are the gold scoring criterion; the human
     translation is kept in `metadata.human_translation`.
@@ -17,10 +18,20 @@ Mapping decisions worth knowing:
     only `metadata.has_media` / `metadata.media_type` are kept.
 """
 
+from __future__ import annotations
+
 import hashlib
 import json
 
 from every_eval_ever.helpers import SCHEMA_VERSION
+from every_eval_ever.instance_level_types import (
+    AnswerAttributionItem,
+    Evaluation,
+    Input,
+    InstanceLevelEvaluationLog,
+    InteractionType,
+    Output,
+)
 
 from .ltb_constants import (
     PROMPT_NOT_REPRODUCIBLE,
@@ -126,7 +137,7 @@ def build_instance_record(
     evaluation_id: str,
     evaluation_name: str,
     evaluation_result_id: str,
-) -> dict:
+) -> InstanceLevelEvaluationLog:
     example = outcome.example
     mtype = media_type(example.get("source_media"))
 
@@ -149,36 +160,36 @@ def build_instance_record(
     ]
     metadata = dict(p for p in metadata_pairs if p is not None)
 
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "evaluation_id": evaluation_id,
-        "evaluation_result_id": evaluation_result_id,
-        "model_id": model.model_id,
-        "evaluation_name": evaluation_name,
-        "sample_id": str(example.get("id")),
-        "sample_hash": sample_hash(example),
-        "interaction_type": "single_turn",
-        "input": {
-            "raw": example.get("source_text") or "",
-            "formatted": formatted_prompt(example, model),
-            "reference": list(example.get("verification_rules") or []),
-        },
-        "output": {"raw": [outcome.translation]},
-        "messages": None,
-        "answer_attribution": [
-            {
-                "turn_idx": 0,
-                "source": "output.raw",
-                "extracted_value": outcome.translation,
-                "extraction_method": "identity",
-                "is_terminal": True,
-            }
+    return InstanceLevelEvaluationLog(
+        schema_version=SCHEMA_VERSION,
+        evaluation_id=evaluation_id,
+        evaluation_result_id=evaluation_result_id,
+        model_id=model.model_id,
+        evaluation_name=evaluation_name,
+        sample_id=str(example.get("id")),
+        sample_hash=sample_hash(example),
+        interaction_type=InteractionType.single_turn,
+        input=Input(
+            raw=example.get("source_text") or "",
+            formatted=formatted_prompt(example, model),
+            reference=list(example.get("verification_rules") or []),
+        ),
+        output=Output(raw=[outcome.translation]),
+        messages=None,
+        answer_attribution=[
+            AnswerAttributionItem(
+                turn_idx=0,
+                source="output.raw",
+                extracted_value=outcome.translation,
+                extraction_method="identity",
+                is_terminal=True,
+            )
         ],
-        "evaluation": {
-            "score": 1.0 if outcome.passed else 0.0,
-            "is_correct": outcome.passed,
-            "num_turns": 1,
-        },
-        "error": None,
-        "metadata": metadata,
-    }
+        evaluation=Evaluation(
+            score=1.0 if outcome.passed else 0.0,
+            is_correct=outcome.passed,
+            num_turns=1,
+        ),
+        error=None,
+        metadata=metadata,
+    )
