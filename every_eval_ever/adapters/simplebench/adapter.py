@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import time
 from pathlib import Path
@@ -82,21 +83,35 @@ def _slugify(value: str) -> str:
     return _NON_SLUG_RE.sub('-', value.strip().lower()).strip('-') or 'unknown'
 
 
-def fetch_leaderboard_js() -> str:
-    """Fetch and raw-capture simple-bench.com/static/js/leaderboard-data.js."""
+def fetch_leaderboard_js(*, capture: bool = True) -> str:
+    """Fetch and optionally raw-capture simple-bench.com/static/js/leaderboard-data.js."""
     resp = requests.get(
         DATA_JS_URL,
         headers={'User-Agent': USER_AGENT},
         timeout=30,
     )
     resp.raise_for_status()
-    raw_capture.record(
-        url=DATA_JS_URL,
-        content=resp.content,
-        content_type='application/javascript',
-        label=COLLECTION,
-    )
+    if capture:
+        raw_capture.record(
+            url=DATA_JS_URL,
+            content=resp.content,
+            content_type='application/javascript',
+            label=COLLECTION,
+        )
     return resp.text
+
+
+def source_version(js_text: str) -> str:
+    """Return a deterministic digest of SimpleBench's published LLM scores."""
+    rows, _ = parse_leaderboard_js(js_text)
+    entries = sorted(
+        (r['suite'], r['model'], r['score'])
+        for r in rows
+        if r['rank'] != '-' and r['organization']
+    )
+    payload = json.dumps(entries, separators=(',', ':'))
+    digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()[:16]
+    return f'{COLLECTION}:{digest}'
 
 
 def parse_leaderboard_js(
@@ -309,10 +324,11 @@ def convert_leaderboard(
                 COLLECTION, model_id, developer
             )
 
+            # Omit rank: rank shifts for every existing model when a new leader
+            # arrives, which would churn fingerprints on unchanged scores.
             meta = extra_meta.get(raw_model, {})
             score_details_extra: dict[str, str] = {
                 'source_score_text': raw_score,
-                'rank': row['rank'],
                 'suite': suite,
             }
             if meta.get('cpr'):
@@ -362,8 +378,11 @@ def convert_leaderboard(
                 generation_config=gen_config,
             )
 
+            # SimpleBench evaluates via hosted provider APIs (LiteLLMModel in
+            # simple-bench/SimpleBench/run_benchmark.py); model_availability is
+            # not published by the leaderboard and stays unknown.
             model_details: dict[str, str] = {
-                'deployment_type': 'unknown',
+                'deployment_type': 'externally_managed',
                 'model_availability': 'unknown',
                 'source_model_label': raw_model,
                 **reg_prov,
@@ -434,11 +453,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument('--failure-report', type=Path)
     parser.add_argument('--no-registry-resolve', action='store_true')
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help='Print a digest of current SimpleBench published scores and exit.',
+    )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> list[Path]:
     """Fetch (or load) SimpleBench leaderboard JS, convert, and write EEE logs."""
+    if args.emit_source_version:
+        js_text = (
+            args.input_js.read_text(encoding='utf-8')
+            if args.input_js
+            else fetch_leaderboard_js(capture=False)
+        )
+        print(source_version(js_text))
+        return []
+
     js_text = (
         args.input_js.read_text(encoding='utf-8')
         if args.input_js

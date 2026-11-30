@@ -60,8 +60,34 @@ def test_convert_leaderboard_excludes_humans_and_validates_cleanly(
     assert ('simplebench.open_ended', 'Claude Fable 5.2') in by_key
     luna = by_key[('simplebench', 'GPT-5.6 Luna (xhigh)')]
     assert luna['evaluation_results'][0]['score_details']['details']['cost_per_run_usd'] == '0.16'
+    assert 'rank' not in luna['evaluation_results'][0]['score_details']['details']
+    assert luna['model_info']['additional_details']['deployment_type'] == 'externally_managed'
     assert luna['evaluation_results'][0]['generation_config']['additional_details']['source_variant'] == 'xhigh'
     assert by_key[('simplebench', 'Ox Alpha')]['model_info']['developer'] == 'unattributed'
+
+
+def test_source_version_and_fingerprint_ignore_rank(tmp_path: Path) -> None:
+    from every_eval_ever.validator.check_duplicate_entries import (
+        normalized_hash,
+    )
+
+    reranked = SAMPLE_JS.replace('"1st"', '"9th"').replace('"2nd"', '"10th"')
+    assert adapter.source_version(SAMPLE_JS) == adapter.source_version(reranked)
+    r1 = adapter.convert_leaderboard(
+        SAMPLE_JS, tmp_path / 'r1' / 'data' / 'simplebench', '1760000001.0', resolve=False
+    )
+    r2 = adapter.convert_leaderboard(
+        reranked, tmp_path / 'r2' / 'data' / 'simplebench', '1760000999.0', resolve=False
+    )
+    h1 = {
+        normalized_hash(rec.eval_log.model_dump(mode='json', exclude_none=True))
+        for rec in r1.records
+    }
+    h2 = {
+        normalized_hash(rec.eval_log.model_dump(mode='json', exclude_none=True))
+        for rec in r2.records
+    }
+    assert h1 == h2
 
 
 def test_convert_leaderboard_reports_invalid_score_as_failure(
