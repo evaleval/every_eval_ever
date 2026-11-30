@@ -216,6 +216,7 @@ def test_companion_rows_split_only_on_newlines(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
     }
     report = validate_data(
         tmp_path,
@@ -624,24 +625,82 @@ def test_model_info_objects_default_new_fields_to_unknown():
 
 def test_judge_models_require_raw_deployment_metadata(tmp_path):
     data = valid_aggregate()
-    data['evaluation_results'][0]['metric_config']['llm_scoring'] = {
-        'judges': [
+    data['evaluation_results'][0]['metric_config']['additional_details'] = {
+        'llm_scoring': json.dumps(
             {
-                'model_info': {
-                    'name': 'judge',
-                    'id': 'dev/judge',
-                    'developer': 'dev',
-                }
+                'judges': [
+                    {
+                        'model_info': {
+                            'name': 'judge',
+                            'id': 'dev/judge',
+                            'developer': 'dev',
+                        }
+                    }
+                ]
             }
-        ]
+        )
     }
 
     report = validate_data(tmp_path, data)
 
     assert report.valid is False
     assert any(
-        'judges[0].model_info.additional_details' in error['loc']
+        'llm_scoring.judges[0].model_info.additional_details' in error['loc']
         for error in report.errors
+    )
+
+
+def test_judge_configuration_must_be_a_json_object(tmp_path):
+    data = valid_aggregate()
+    data['evaluation_results'][0]['metric_config']['additional_details'] = {
+        'llm_scoring': 'gpt-4o with the default prompt'
+    }
+
+    report = validate_data(tmp_path, data)
+
+    assert report.valid is False
+    assert any('JSON-encoded object' in error['msg'] for error in report.errors)
+
+
+REMOVED_FIELDS = {
+    'evaluation_timestamp': lambda result: result.update(
+        evaluation_timestamp='123'
+    ),
+    'score_details.details': lambda result: result['score_details'].update(
+        details={'n': '1'}
+    ),
+    'metric_config.llm_scoring': lambda result: result['metric_config'].update(
+        llm_scoring={'judges': [], 'input_prompt': 'p'}
+    ),
+}
+
+
+@pytest.mark.parametrize('field', sorted(REMOVED_FIELDS))
+def test_a_removed_field_is_rejected_on_a_current_record(tmp_path, field):
+    data = valid_aggregate()
+    REMOVED_FIELDS[field](data['evaluation_results'][0])
+
+    report = validate_data(tmp_path, data)
+
+    assert report.valid is False
+    assert any(
+        field in error['loc'] and 'removed in schema 0.4.0' in error['msg']
+        for error in report.errors
+    ), report.errors
+
+
+def test_a_removed_field_is_left_alone_on_a_record_stamped_with_an_older_version(
+    tmp_path,
+):
+    data = valid_aggregate()
+    data['schema_version'] = '0.3.0'
+    for add_field in REMOVED_FIELDS.values():
+        add_field(data['evaluation_results'][0])
+
+    report = validate_data(tmp_path, data)
+
+    assert not any(
+        'removed in schema 0.4.0' in error['msg'] for error in report.errors
     )
 
 

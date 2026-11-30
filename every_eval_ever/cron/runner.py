@@ -38,6 +38,7 @@ from every_eval_ever.converters import SCHEMA_VERSION
 from every_eval_ever.cron.provenance import stamp_cron_provenance
 from every_eval_ever.helpers.raw_capture import CAPTURE_DIR_ENV
 from every_eval_ever.helpers.raw_capture import MANIFEST_NAME as RAW_MANIFEST
+from every_eval_ever.io import SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX
 from every_eval_ever.validator.check_duplicate_entries import normalized_hash
 from every_eval_ever.validator.json_utils import strict_json_loads
 
@@ -92,7 +93,19 @@ PUBLICATION_ENV = frozenset(
 
 _UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
 _AGGREGATE_NAME = re.compile(rf'^{_UUID}\.json$')
-_SAMPLES_NAME = re.compile(rf'^{_UUID}_samples\.jsonl$')
+#: The companion files a record may carry beside its aggregate, by the suffix
+#: that names each one after that aggregate.
+_COMPANION_SUFFIXES = {
+    'samples': SAMPLES_SUFFIX,
+    'trajectories': TRAJECTORIES_SUFFIX,
+}
+_COMPANION_NAMES = {
+    kind: re.compile(rf'^{_UUID}{re.escape(suffix)}$')
+    for kind, suffix in _COMPANION_SUFFIXES.items()
+}
+#: The aggregate fields that declare a companion. Each one's ``file_path``
+#: embeds the per-run UUID.
+_COMPANION_REFERENCES = ('detailed_evaluation_results', 'detailed_trajectories')
 
 #: Directories an adapter is allowed to create in its staging tree.
 #: ``adapter_reports/`` is where ``default_failure_report_path`` puts
@@ -127,7 +140,7 @@ class AdapterProcess:
 
 @dataclass(frozen=True)
 class StagedRecord:
-    """One aggregate record, its optional sidecar, and its identity."""
+    """One aggregate record, its optional companions, and its identity."""
 
     aggregate: Path
     repo_path: str
@@ -136,10 +149,24 @@ class StagedRecord:
     fingerprint: str
     samples: Path | None = None
     samples_repo_path: str | None = None
+    trajectories: Path | None = None
+    trajectories_repo_path: str | None = None
+
+    @property
+    def companions(self) -> list[tuple[Path, str]]:
+        """Return each staged companion file with its datastore path."""
+        return [
+            (path, repo_path)
+            for path, repo_path in (
+                (self.samples, self.samples_repo_path),
+                (self.trajectories, self.trajectories_repo_path),
+            )
+            if path is not None and repo_path
+        ]
 
     @property
     def paths(self) -> list[Path]:
-        return [self.aggregate] + ([self.samples] if self.samples else [])
+        return [self.aggregate, *(path for path, _ in self.companions)]
 
 
 @dataclass(frozen=True)
@@ -500,7 +527,9 @@ def discover_records(
         return []
 
     aggregates: dict[str, Path] = {}
-    samples: dict[str, Path] = {}
+    companions: dict[str, dict[str, Path]] = {
+        kind: {} for kind in _COMPANION_NAMES
+    }
     problems: list[str] = []
     for path in sorted(data_root.rglob('*')):
         if path.is_dir():
@@ -524,12 +553,13 @@ def discover_records(
         repo_path = PurePosixPath(*parts).as_posix()
         if _AGGREGATE_NAME.fullmatch(filename):
             aggregates[repo_path] = path
-        elif _SAMPLES_NAME.fullmatch(filename):
-            samples[repo_path] = path
+        elif (kind := _companion_kind(filename)) is not None:
+            companions[kind][repo_path] = path
         else:
             problems.append(
-                f'{relative.as_posix()}: filename is neither '
-                '{uuid4}.json nor {uuid4}_samples.jsonl'
+                f'{relative.as_posix()}: filename is not one of '
+                '{uuid4}.json, {uuid4}_samples.jsonl or '
+                '{uuid4}_trajectories.jsonl'
             )
 
     if problems:
@@ -545,8 +575,12 @@ def discover_records(
             raise StagingError(
                 f'{spec.key}: {repo_path} does not contain a JSON object'
             )
-        sample_repo_path = repo_path.removesuffix('.json') + '_samples.jsonl'
-        sample_path = samples.pop(sample_repo_path, None)
+        samples, samples_repo_path = _claim_companion(
+            companions, 'samples', repo_path
+        )
+        trajectories, trajectories_repo_path = _claim_companion(
+            companions, 'trajectories', repo_path
+        )
         model_info = payload.get('model_info')
         records.append(
             StagedRecord(
@@ -561,19 +595,44 @@ def discover_records(
                 # Fingerprint the record as the adapter produced it. Stamping
                 # adds the run date, which would make every record look new.
                 fingerprint=record_fingerprint(payload),
-                samples=sample_path,
-                samples_repo_path=(
-                    sample_repo_path if sample_path is not None else None
-                ),
+                samples=samples,
+                samples_repo_path=samples_repo_path,
+                trajectories=trajectories,
+                trajectories_repo_path=trajectories_repo_path,
             )
         )
 
-    if samples:
-        raise StagingError(
-            f'{spec.key}: samples files with no sibling aggregate: '
-            f'{", ".join(sorted(samples))}'
-        )
+    orphans = [
+        f'{kind} files with no sibling aggregate: {", ".join(sorted(left))}'
+        for kind, left in companions.items()
+        if left
+    ]
+    if orphans:
+        raise StagingError(f'{spec.key}: ' + '; '.join(orphans))
     return records
+
+
+def _companion_kind(filename: str) -> str | None:
+    """Return which kind of companion a staged filename is, if any."""
+    for kind, name in _COMPANION_NAMES.items():
+        if name.fullmatch(filename):
+            return kind
+    return None
+
+
+def _claim_companion(
+    staged: dict[str, dict[str, Path]], kind: str, aggregate_repo_path: str
+) -> tuple[Path | None, str | None]:
+    """Remove and return an aggregate's staged companion of one kind.
+
+    Returns the staged file and its datastore path, or ``(None, None)`` when
+    the aggregate has no companion of that kind.
+    """
+    repo_path = (
+        aggregate_repo_path.removesuffix('.json') + _COMPANION_SUFFIXES[kind]
+    )
+    path = staged[kind].pop(repo_path, None)
+    return path, (repo_path if path is not None else None)
 
 
 def record_fingerprint(payload: dict[str, Any]) -> str:
@@ -581,31 +640,30 @@ def record_fingerprint(payload: dict[str, Any]) -> str:
 
     ``normalized_hash`` already ignores ``evaluation_id`` and
     ``retrieved_timestamp``, which is what lets a re-scrape of an unchanged
-    leaderboard fingerprint identically. It cannot ignore
-    ``detailed_evaluation_results.file_path``, and should not: inside one
-    batch, two records naming different sample files are two records, and
-    ``check-duplicates`` has to keep seeing that.
+    leaderboard fingerprint identically. It cannot ignore a companion's
+    ``file_path`` (``detailed_evaluation_results.file_path`` for samples,
+    ``detailed_trajectories.file_path`` for trajectories), and should not:
+    inside one batch, two records naming different companion files are two
+    records, and ``check-duplicates`` has to keep seeing that.
 
-    Across runs it is the opposite. That path is written fresh with a new
+    Across runs it is the opposite. Those paths are written fresh with a new
     UUID4 on every conversion, so the same unchanged record fingerprints
-    differently every day, the ledger never matches, and anything with an
-    instance-level companion republishes daily, which is the flood the ledger
-    exists to stop. The companion's ``checksum`` stays in the hash, so a sidecar
-    whose contents actually changed still reads as a new record.
+    differently every day, the ledger never matches, and anything with a
+    companion republishes daily, which is the flood the ledger exists to
+    stop. So both paths are left out here. Each companion's ``checksum``
+    stays in the hash, so a companion whose contents actually changed still
+    reads as a new record.
     """
-    detailed = payload.get('detailed_evaluation_results')
-    if not isinstance(detailed, dict) or 'file_path' not in detailed:
-        return normalized_hash(payload)
-    return normalized_hash(
-        {
-            **payload,
-            'detailed_evaluation_results': {
+    stripped = dict(payload)
+    for reference in _COMPANION_REFERENCES:
+        detailed = payload.get(reference)
+        if isinstance(detailed, dict) and 'file_path' in detailed:
+            stripped[reference] = {
                 key: value
                 for key, value in detailed.items()
                 if key != 'file_path'
-            },
-        }
-    )
+            }
+    return normalized_hash(stripped)
 
 
 def _run_cli(argv: list[str]) -> tuple[int, str, str]:
@@ -795,12 +853,12 @@ def build_upload_tree(
             encoding='utf-8',
         )
         written.append(target)
-        if record.samples is not None and record.samples_repo_path:
+        for companion, companion_repo_path in record.companions:
             # Copied byte for byte: the aggregate's declared checksum is over
             # these bytes.
-            sample_target = upload_dir / record.samples_repo_path
-            shutil.copyfile(record.samples, sample_target)
-            written.append(sample_target)
+            companion_target = upload_dir / companion_repo_path
+            shutil.copyfile(companion, companion_target)
+            written.append(companion_target)
     return written
 
 

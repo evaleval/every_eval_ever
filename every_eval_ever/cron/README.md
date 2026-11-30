@@ -15,7 +15,8 @@ uv run python -m every_eval_ever.cron run --adapter hle --dry-run
 catalog  which adapters exist, their collections, argv, cadence and timeout
    ↓
 runner    run the adapter into a private staging tree, with a timeout
-          → only files at data/<collection>/<dev>/<model>/<uuid>.json count
+          → only files at data/<collection>/<dev>/<model>/<uuid>.json count,
+            with <uuid>_samples.jsonl / <uuid>_trajectories.jsonl beside them
           → the packaged validator must pass, with no warnings
           → fingerprint each record BEFORE stamping it
    ↓
@@ -30,6 +31,20 @@ submit    commit to the datastore, one commit series per run
 Nothing is shared between adapters. Each run stages into its own temporary
 directory and uploads only what it validated, so one adapter's failure cannot
 reach another adapter's records.
+
+A staged record is up to three files in one model directory, and nothing else
+may be staged under `data/`:
+
+| File | What it is | Declared in the aggregate by |
+|---|---|---|
+| `<uuid>.json` | the aggregate record | — |
+| `<uuid>_samples.jsonl` | optional samples companion, one row per scored sample | `detailed_evaluation_results.file_path` |
+| `<uuid>_trajectories.jsonl` | optional trajectories companion, one agent trajectory per row | `detailed_trajectories.file_path` |
+
+A companion with no aggregate of the same UUID beside it fails the run. The
+validator checks each companion and its pairing with the aggregate; the cron
+then copies companions byte for byte, stamps only the aggregate, and commits
+all of a record's files in one datastore commit.
 
 The scheduled workflow also removes the retired `data/benchpress/` collection
 from the datastore, if present, before ingestion. A successful ingestion triggers
@@ -82,14 +97,15 @@ record that omits one is saying the same thing as one that spells it out.
 
 Each record is fingerprinted with `normalized_hash`, which ignores
 `evaluation_id` and `retrieved_timestamp`, so a re-scrape of an unchanged
-leaderboard fingerprints identically. The cron drops one more field first:
-`detailed_evaluation_results.file_path` names the record's sample sidecar and
-is written with a fresh UUID4 every conversion, so a record with instance data
-would otherwise look new every day. Its `checksum` stays in the hash, so a
-sidecar whose contents really changed still counts as a new record.
-`normalized_hash` itself is untouched: inside a single batch, two records
-naming different sample files are two records, and `check-duplicates` has to
-keep seeing that.
+leaderboard fingerprints identically. The cron drops the companion paths
+first: `detailed_evaluation_results.file_path` names the record's samples
+companion and `detailed_trajectories.file_path` its trajectories companion,
+and both are written with a fresh UUID4 every conversion, so a record with
+either would otherwise look new every day. Each companion's `checksum` stays
+in the hash, so a companion whose contents really changed still counts as a
+new record. `normalized_hash` itself is untouched: inside a single batch, two
+records naming different companion files are two records, and
+`check-duplicates` has to keep seeing that.
 
 Fingerprints are kept in two files with different meanings, and both are
 skipped on later runs. `state/<adapter>.fingerprints` holds records that are

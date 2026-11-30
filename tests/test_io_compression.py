@@ -19,6 +19,8 @@ from every_eval_ever import io as eee_io
         ('abc.json.zst', 'aggregate', 'zst', 'abc'),
         ('abc.json.lz4', 'aggregate', 'lz4', 'abc'),
         ('abc_samples.jsonl.gz', 'samples', 'gz', 'abc'),
+        ('abc_trajectories.jsonl', 'trajectories', 'none', 'abc'),
+        ('abc_trajectories.jsonl.zst', 'trajectories', 'zst', 'abc'),
     ],
 )
 def test_result_shape(name, kind, codec, stem):
@@ -94,3 +96,16 @@ def test_zstd_reads_concatenated_frames(tmp_path: Path):
         {'row': 1},
         {'row': 2},
     ]
+
+
+def test_trajectories_variants_are_grouped_apart_from_samples(tmp_path: Path):
+    paths = [
+        tmp_path / 'x_samples.jsonl',
+        tmp_path / 'x_trajectories.jsonl',
+        tmp_path / 'x_trajectories.jsonl.gz',
+    ]
+    for path in paths:
+        path.write_bytes(b'')
+    assert list(eee_io.iter_eee_results([tmp_path])) == sorted(paths)
+    groups = eee_io.find_duplicate_variants(paths)
+    assert [group[1:3] for group in groups] == [('x', 'trajectories')]

@@ -20,6 +20,7 @@ from every_eval_ever.schema import (
     get_schema_fingerprint as get_schema_fingerprint,
 )
 from every_eval_ever.schema import get_schema_version as get_schema_version
+from every_eval_ever.trajectory_types import TrajectoryLog
 from every_eval_ever.validator.json_utils import (
     StrictJSONError,
     strict_json_loads,
@@ -33,6 +34,8 @@ _UUID_RE = (
 )
 _AGGREGATE_FILE_RE = re.compile(rf'{_UUID_RE}\.json$')
 _INSTANCE_FILE_RE = re.compile(rf'{_UUID_RE}_samples\.jsonl$')
+_TRAJECTORY_FILE_RE = re.compile(rf'{_UUID_RE}_trajectories\.jsonl$')
+_URL_RE = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*://')
 # Placeholder a secret or PII scrubber writes in place of what it matched,
 # e.g. <AWS-SECRET-KEY>, <REDACTED>, <EMAIL_ADDRESS>, <TOKEN>. Require either
 # a separator or at least 5 chars so short tokens/tags (<UNK>, <BOS>, <EOS>,
@@ -87,9 +90,25 @@ class InstanceFileSummary:
     non_binary_scores_by_result: tuple[tuple[str | None, str | None, float], ...] = ()
 
 
-CheckScope = Literal['aggregate', 'instance', 'file']
+@dataclass(frozen=True)
+class TrajectoryFileSummary:
+    """Cross-file values collected while validating a trajectories file."""
+
+    line_count: int
+    evaluation_ids: frozenset[str]
+    model_ids: frozenset[str]
+    sample_ids: frozenset[str]
+    content_valid: bool = True
+    redacted_sample_ids: frozenset[str] = frozenset()
+    duplicate_rollouts: tuple[tuple[str, str | None], ...] = ()
+    local_media_paths: tuple[str, ...] = ()
+
+
+CheckScope = Literal['aggregate', 'instance', 'trajectory', 'file']
 CheckSeverity = Literal['error', 'warning']
-ValidationPayload = dict[str, Any] | InstanceFileSummary | None
+ValidationPayload = (
+    dict[str, Any] | InstanceFileSummary | TrajectoryFileSummary | None
+)
 
 
 @dataclass(frozen=True)
@@ -190,8 +209,9 @@ def check_path_structure(repo_path: str) -> list[str]:
     if len(parts) != _EXPECTED_PATH_PARTS:
         return [
             'Unexpected path depth: expected '
-            "'data/benchmark/developer/model/uuid.json' or "
-            "'data/benchmark/developer/model/uuid_samples.jsonl', "
+            "'data/benchmark/developer/model/uuid.json', "
+            "'data/benchmark/developer/model/uuid_samples.jsonl' or "
+            "'data/benchmark/developer/model/uuid_trajectories.jsonl', "
             f"got {len(parts)} components in '{repo_path}'"
         ]
 
@@ -234,11 +254,13 @@ def check_path_structure(repo_path: str) -> list[str]:
     if not (
         _AGGREGATE_FILE_RE.fullmatch(logical_filename)
         or _INSTANCE_FILE_RE.fullmatch(logical_filename)
+        or _TRAJECTORY_FILE_RE.fullmatch(logical_filename)
     ):
         return [
-            f"Filename '{filename}' does not match '{{UUID4}}.json' or "
-            f"'{{UUID4}}_samples.jsonl', optionally followed by a supported "
-            f"compression suffix, in '{repo_path}'"
+            f"Filename '{filename}' does not match '{{UUID4}}.json', "
+            f"'{{UUID4}}_samples.jsonl' or '{{UUID4}}_trajectories.jsonl', "
+            f"optionally followed by a supported compression suffix, in "
+            f"'{repo_path}'"
         ]
 
     return []
@@ -550,7 +572,385 @@ def check_instance_companion(
     return errors
 
 
-def check_sample_id_redaction(samples: InstanceFileSummary) -> list[str]:
+def resolve_trajectories_repo_path(
+    repo_path: str, aggregate_data: dict[str, Any]
+) -> str | None:
+    """Return the declared physical trajectories path for an aggregate."""
+    detail = aggregate_data.get('detailed_trajectories')
+    if detail is None:
+        return None
+    if not isinstance(detail, dict):
+        raise ValueError('detailed_trajectories must be an object')
+
+    reference = detail.get('file_path')
+    if not isinstance(reference, str) or not reference.strip():
+        raise ValueError(
+            'detailed_trajectories.file_path: missing or blank companion path'
+        )
+
+    aggregate_path = PurePosixPath(
+        eee_io.strip_compression_suffix_text(repo_path)
+    )
+    expected_path = (
+        aggregate_path.parent
+        / f'{aggregate_path.stem}{eee_io.TRAJECTORIES_SUFFIX}'
+    ).as_posix()
+    normalized_reference = reference.strip()
+    if (
+        eee_io.strip_compression_suffix_text(normalized_reference)
+        != expected_path
+    ):
+        raise ValueError(
+            'detailed_trajectories.file_path: expected exactly '
+            f'{expected_path!r} plus at most one supported compression suffix '
+            'so the aggregate and trajectories share one UUID and folder, got '
+            f'{reference!r}'
+        )
+    return normalized_reference
+
+
+def _aggregate_repo_path_for_trajectories(repo_path: str) -> str | None:
+    logical_path = eee_io.strip_compression_suffix_text(repo_path)
+    if not logical_path.endswith(eee_io.TRAJECTORIES_SUFFIX):
+        return None
+    return f'{logical_path[: -len(eee_io.TRAJECTORIES_SUFFIX)]}.json'
+
+
+def _iter_jsonl_objects(content: str, label: str):
+    for source_line, line in enumerate(content.split('\n'), start=1):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            row = strict_json_loads(stripped)
+        except (json.JSONDecodeError, StrictJSONError) as exc:
+            _, message = _json_error_details(exc, line_num=source_line)
+            raise ValueError(
+                f'{label} line {source_line} is invalid JSON: {message}'
+            ) from exc
+        if not isinstance(row, dict):
+            raise ValueError(
+                f'{label} line {source_line} must contain a JSON object'
+            )
+        yield row
+
+
+def _summarize_trajectories_text(content: str) -> TrajectoryFileSummary:
+    evaluation_ids: set[str] = set()
+    model_ids: set[str] = set()
+    sample_ids: set[str] = set()
+    line_count = 0
+    for row in _iter_jsonl_objects(content, 'trajectories'):
+        line_count += 1
+        evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
+        model_ids.add(_summary_identifier(row.get('model_id')))
+        sample_ids.add(_summary_identifier(row.get('sample_id')))
+    return TrajectoryFileSummary(
+        line_count=line_count,
+        evaluation_ids=frozenset(evaluation_ids),
+        model_ids=frozenset(model_ids),
+        sample_ids=frozenset(sample_ids),
+    )
+
+
+def _sample_ids_in_samples_text(content: str) -> frozenset[str]:
+    return frozenset(
+        _summary_identifier(row.get('sample_id'))
+        for row in _iter_jsonl_objects(content, 'samples')
+    )
+
+
+def _compare_aggregate_and_trajectories(
+    aggregate_repo_path: str,
+    aggregate_data: dict[str, Any],
+    trajectories: TrajectoryFileSummary,
+    available_files: Container[str],
+    read_repo_file: Callable[[str], str] | None,
+) -> list[str]:
+    if not trajectories.content_valid:
+        return []
+
+    errors: list[str] = []
+    if trajectories.line_count == 0:
+        errors.append(
+            'trajectories companion must contain at least one JSONL row'
+        )
+    expected_evaluation_id = aggregate_data.get('evaluation_id')
+    unexpected_evaluation_ids = trajectories.evaluation_ids - {
+        _summary_identifier(expected_evaluation_id)
+    }
+    if unexpected_evaluation_ids:
+        errors.append(
+            'trajectories evaluation_id values must match the aggregate '
+            f'evaluation_id {expected_evaluation_id!r}; got '
+            f'{sorted(unexpected_evaluation_ids)!r}'
+        )
+
+    model_info = aggregate_data.get('model_info')
+    expected_model_id = (
+        model_info.get('id') if isinstance(model_info, dict) else None
+    )
+    unexpected_model_ids = trajectories.model_ids - {
+        _summary_identifier(expected_model_id)
+    }
+    if unexpected_model_ids:
+        errors.append(
+            'trajectories model_id values must match the aggregate '
+            f'model_info.id {expected_model_id!r}; got '
+            f'{sorted(unexpected_model_ids)!r}'
+        )
+
+    detail = aggregate_data.get('detailed_trajectories')
+    total_rows = detail.get('total_rows') if isinstance(detail, dict) else None
+    if isinstance(total_rows, int) and total_rows != trajectories.line_count:
+        errors.append(
+            'detailed_trajectories.total_rows does not match the companion '
+            f'file: declared {total_rows}, found {trajectories.line_count}'
+        )
+
+    # A trajectory is the trace behind a scored sample, so where the run
+    # publishes a samples file every trajectory must join to a row of it.
+    try:
+        samples_path = resolve_companion_repo_path(
+            aggregate_repo_path, aggregate_data
+        )
+    except ValueError:
+        samples_path = None  # reported by the samples companion check
+    if (
+        samples_path is not None
+        and samples_path in available_files
+        and read_repo_file is not None
+    ):
+        try:
+            known_sample_ids = _sample_ids_in_samples_text(
+                read_repo_file(samples_path)
+            )
+        except (OSError, ValueError):
+            known_sample_ids = None  # reported by the samples companion check
+        if known_sample_ids is not None:
+            unmatched = sorted(trajectories.sample_ids - known_sample_ids)
+            if unmatched:
+                errors.append(
+                    f'trajectories reference {len(unmatched)} sample_id(s) '
+                    f'absent from the samples file {samples_path!r}, e.g. '
+                    f'{unmatched[0]!r}; every trajectory must join to a '
+                    'samples row by sample_id'
+                )
+    return errors
+
+
+def check_trajectories_companion_exists(
+    repo_path: str,
+    aggregate_data: dict[str, Any],
+    available_files: Container[str],
+    read_repo_file: Callable[[str], str] | None = None,
+) -> list[str]:
+    """Enforce an aggregate's forward and reverse trajectories relationship."""
+    aggregate_path = PurePosixPath(
+        eee_io.strip_compression_suffix_text(repo_path)
+    )
+    expected_path = (
+        aggregate_path.parent
+        / f'{aggregate_path.stem}{eee_io.TRAJECTORIES_SUFFIX}'
+    ).as_posix()
+    physical_variants = eee_io.present_repo_variants(
+        expected_path, available_files
+    )
+    detail = aggregate_data.get('detailed_trajectories')
+    if detail is None:
+        if physical_variants:
+            return [
+                'detailed_trajectories is required because sibling '
+                f'trajectories file {physical_variants[0]!r} exists'
+            ]
+        return []
+
+    try:
+        resolved_text = resolve_trajectories_repo_path(
+            repo_path, aggregate_data
+        )
+    except ValueError as exc:
+        return [str(exc)]
+    if resolved_text is None:
+        return []
+
+    errors: list[str] = []
+    for path_error in check_path_structure(resolved_text):
+        errors.append(
+            'detailed_trajectories.file_path: declared companion has '
+            f'invalid datastore path: {path_error}'
+        )
+    if resolved_text not in available_files:
+        errors.append(
+            'detailed_trajectories.file_path: referenced companion '
+            f'{resolved_text!r} was not found in the dataset or this batch'
+        )
+        return errors
+    if read_repo_file is None:
+        errors.append(
+            'detailed_trajectories.file_path: companion contents could not '
+            'be checked because no repository file reader was provided'
+        )
+        return errors
+    try:
+        trajectories = _summarize_trajectories_text(
+            read_repo_file(resolved_text)
+        )
+    except (OSError, ValueError) as exc:
+        errors.append(
+            'detailed_trajectories.file_path: could not inspect companion '
+            f'{resolved_text!r}: {exc}'
+        )
+        return errors
+    errors.extend(
+        _compare_aggregate_and_trajectories(
+            repo_path,
+            aggregate_data,
+            trajectories,
+            available_files,
+            read_repo_file,
+        )
+    )
+    return errors
+
+
+def check_trajectories_aggregate(
+    repo_path: str,
+    trajectories: TrajectoryFileSummary,
+    available_files: Container[str],
+    read_repo_file: Callable[[str], str] | None = None,
+) -> list[str]:
+    """Require a trajectories file's aggregate to exist and point back to it."""
+    aggregate_logical_path = _aggregate_repo_path_for_trajectories(repo_path)
+    if aggregate_logical_path is None:
+        return []
+    aggregate_variants = eee_io.present_repo_variants(
+        aggregate_logical_path, available_files
+    )
+    if not aggregate_variants:
+        return [
+            'trajectories file requires sibling aggregate '
+            f'{aggregate_logical_path!r}'
+        ]
+    if len(aggregate_variants) > 1:
+        return [
+            'trajectories file has multiple physical variants of sibling '
+            'aggregate: ' + ', '.join(repr(path) for path in aggregate_variants)
+        ]
+    aggregate_path = aggregate_variants[0]
+    if read_repo_file is None:
+        return [
+            f'sibling aggregate {aggregate_path!r} could not be checked '
+            'because no repository file reader was provided'
+        ]
+    try:
+        aggregate_data = strict_json_loads(read_repo_file(aggregate_path))
+    except (OSError, json.JSONDecodeError, StrictJSONError) as exc:
+        return [
+            f'could not inspect sibling aggregate {aggregate_path!r}: {exc}'
+        ]
+    if not isinstance(aggregate_data, dict):
+        return [
+            f'sibling aggregate {aggregate_path!r} must contain a JSON object'
+        ]
+    if aggregate_data.get('detailed_trajectories') is None:
+        return [
+            f'sibling aggregate {aggregate_path!r} must declare '
+            'detailed_trajectories for this trajectories file'
+        ]
+    try:
+        declared = resolve_trajectories_repo_path(
+            aggregate_path, aggregate_data
+        )
+    except ValueError as exc:
+        return [str(exc)]
+    if declared != repo_path:
+        return [
+            f'sibling aggregate {aggregate_path!r} does not point to '
+            f'this trajectories file {repo_path!r}'
+        ]
+    return _compare_aggregate_and_trajectories(
+        aggregate_path,
+        aggregate_data,
+        trajectories,
+        available_files,
+        read_repo_file,
+    )
+
+
+def check_rollout_identity(trajectories: TrajectoryFileSummary) -> list[str]:
+    """Require (sample_id, rollout_id) to identify one row of a trajectories file."""
+    if not trajectories.duplicate_rollouts:
+        return []
+    sample_id, rollout_id = trajectories.duplicate_rollouts[0]
+    return [
+        f'{len(trajectories.duplicate_rollouts)} (sample_id, rollout_id) '
+        f'pair(s) occur on more than one row, e.g. sample_id {sample_id!r} '
+        f'with rollout_id {rollout_id!r}. Give each rollout of a sample its '
+        'own rollout_id.'
+    ]
+
+
+def check_trajectory_media_paths(
+    trajectories: TrajectoryFileSummary,
+) -> list[str]:
+    """Warn when a trajectory points at files the datastore does not hold."""
+    if not trajectories.local_media_paths:
+        return []
+    paths = trajectories.local_media_paths
+    return [
+        f'{len(paths)} distinct image, audio or trajectory reference(s) are '
+        f'file paths rather than URLs, e.g. {paths[0]!r}. The datastore '
+        'stores no files beside a trajectories file, so a reader cannot '
+        'resolve them; publish the files and reference them by URL.'
+    ]
+
+
+def _local_references_in_trajectory(trajectory: Any) -> set[str]:
+    """Return non-URL media and trajectory references inside one ATIF object."""
+    found: set[str] = set()
+    if not isinstance(trajectory, dict):
+        return found
+
+    def note(value: Any) -> None:
+        if isinstance(value, str) and value and not _URL_RE.match(value):
+            found.add(value)
+
+    def scan_content(content: Any) -> None:
+        if not isinstance(content, list):
+            return
+        for part in content:
+            source = part.get('source') if isinstance(part, dict) else None
+            if isinstance(source, dict):
+                note(source.get('path'))
+
+    note(trajectory.get('continued_trajectory_ref'))
+    steps = trajectory.get('steps')
+    for step in steps if isinstance(steps, list) else []:
+        if not isinstance(step, dict):
+            continue
+        scan_content(step.get('message'))
+        observation = step.get('observation')
+        results = (
+            observation.get('results') if isinstance(observation, dict) else None
+        )
+        for result in results if isinstance(results, list) else []:
+            if not isinstance(result, dict):
+                continue
+            scan_content(result.get('content'))
+            refs = result.get('subagent_trajectory_ref')
+            for ref in refs if isinstance(refs, list) else []:
+                if isinstance(ref, dict):
+                    note(ref.get('trajectory_path'))
+    subagents = trajectory.get('subagent_trajectories')
+    for subagent in subagents if isinstance(subagents, list) else []:
+        found |= _local_references_in_trajectory(subagent)
+    return found
+
+
+def check_sample_id_redaction(
+    samples: InstanceFileSummary | TrajectoryFileSummary,
+) -> list[str]:
     """Warn when sample_ids contain a scrubber's redaction placeholder."""
     if not samples.redacted_sample_ids:
         return []
@@ -793,12 +1193,33 @@ def check_model_deployment(data: dict[str, Any]) -> list[str]:
             if not isinstance(result, dict):
                 continue
             metric = result.get('metric_config')
-            scoring = (
-                metric.get('llm_scoring') if isinstance(metric, dict) else None
+            details = (
+                metric.get('additional_details')
+                if isinstance(metric, dict)
+                else None
             )
-            judges = (
-                scoring.get('judges') if isinstance(scoring, dict) else None
+            encoded = (
+                details.get('llm_scoring')
+                if isinstance(details, dict)
+                else None
             )
+            if encoded is None:
+                continue
+            location = (
+                f'evaluation_results[{result_index}].metric_config.'
+                'additional_details.llm_scoring'
+            )
+            try:
+                scoring = json.loads(encoded)
+            except (TypeError, ValueError):
+                scoring = None
+            if not isinstance(scoring, dict):
+                warnings.append(
+                    f'{location}: expected a JSON-encoded object describing '
+                    'the LLM judge'
+                )
+                continue
+            judges = scoring.get('judges')
             if not isinstance(judges, list):
                 continue
             for judge_index, judge in enumerate(judges):
@@ -806,11 +1227,73 @@ def check_model_deployment(data: dict[str, Any]) -> list[str]:
                     continue
                 check_one(
                     judge.get('model_info'),
-                    'evaluation_results'
-                    f'[{result_index}].metric_config.llm_scoring.judges'
-                    f'[{judge_index}].model_info',
+                    f'{location}.judges[{judge_index}].model_info',
                 )
     return warnings
+
+
+# Aggregate keys schema 0.4.0 removed, as paths below one evaluation result,
+# with where the value belongs now.
+_REMOVED_RESULT_FIELDS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        ('evaluation_timestamp',),
+        'renamed evaluation_results_timestamp',
+    ),
+    (
+        ('score_details', 'details'),
+        'renamed score_details.additional_details',
+    ),
+    (
+        ('metric_config', 'llm_scoring'),
+        "moved to metric_config.additional_details['llm_scoring'] as a "
+        'JSON string',
+    ),
+    *(
+        (
+            ('generation_config', 'generation_args', name),
+            f"moved to generation_config.additional_details['{name}'] as a "
+            'JSON string',
+        )
+        for name in ('agentic_eval_config', 'eval_plan', 'eval_limits')
+    ),
+)
+
+
+def _schema_version_tuple(value: Any) -> tuple[int, ...] | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return tuple(int(part) for part in value.strip().split('.'))
+    except ValueError:
+        return None
+
+
+def check_removed_fields(data: dict[str, Any]) -> list[str]:
+    """Reject keys schema 0.4.0 removed from a record that claims 0.4.0 or later.
+
+    Most aggregate objects accept unknown keys, so a record written in the
+    0.3.0 shape under a newer ``schema_version`` would otherwise validate
+    while its judge configuration, score details and result timestamps went
+    unread. A record still stamped with an earlier version is left alone.
+    """
+    version = _schema_version_tuple(data.get('schema_version'))
+    if version is not None and version < (0, 4, 0):
+        return []
+    results = data.get('evaluation_results')
+    errors: list[str] = []
+    for index, result in enumerate(results if isinstance(results, list) else []):
+        for path, replacement in _REMOVED_RESULT_FIELDS:
+            node: Any = result
+            for key in path:
+                node = node.get(key) if isinstance(node, dict) else None
+                if node is None:
+                    break
+            if node is not None:
+                errors.append(
+                    f'evaluation_results[{index}].{".".join(path)}: removed '
+                    f'in schema 0.4.0; {replacement}'
+                )
+    return errors
 
 
 def _file_check_path(
@@ -853,6 +1336,56 @@ def _instance_check_sample_id_redaction(
     return check_sample_id_redaction(data)
 
 
+def _aggregate_check_trajectories_companion(
+    context: ValidationContext, data: ValidationPayload
+) -> list[str]:
+    if not isinstance(data, dict):
+        return []
+    return check_trajectories_companion_exists(
+        context.repo_path,
+        data,
+        context.available_files,
+        context.read_repo_file,
+    )
+
+
+def _trajectory_check_aggregate(
+    context: ValidationContext, data: ValidationPayload
+) -> list[str]:
+    if not isinstance(data, TrajectoryFileSummary):
+        return []
+    return check_trajectories_aggregate(
+        context.repo_path,
+        data,
+        context.available_files,
+        context.read_repo_file,
+    )
+
+
+def _trajectory_check_rollout_identity(
+    context: ValidationContext, data: ValidationPayload
+) -> list[str]:
+    if not isinstance(data, TrajectoryFileSummary):
+        return []
+    return check_rollout_identity(data)
+
+
+def _trajectory_check_sample_id_redaction(
+    context: ValidationContext, data: ValidationPayload
+) -> list[str]:
+    if not isinstance(data, TrajectoryFileSummary):
+        return []
+    return check_sample_id_redaction(data)
+
+
+def _trajectory_check_media_paths(
+    context: ValidationContext, data: ValidationPayload
+) -> list[str]:
+    if not isinstance(data, TrajectoryFileSummary):
+        return []
+    return check_trajectory_media_paths(data)
+
+
 def _aggregate_check_score_metadata(
     context: ValidationContext, data: ValidationPayload
 ) -> list[str]:
@@ -867,6 +1400,14 @@ def _aggregate_check_model_deployment(
     if not isinstance(data, dict):
         return []
     return check_model_deployment(data)
+
+
+def _aggregate_check_removed_fields(
+    context: ValidationContext, data: ValidationPayload
+) -> list[str]:
+    if not isinstance(data, dict):
+        return []
+    return check_removed_fields(data)
 
 
 def _aggregate_check_model_identity_path(
@@ -892,6 +1433,33 @@ REGISTERED_CHECKS: tuple[ValidationCheck, ...] = (
         _instance_check_sample_id_redaction,
     ),
     ValidationCheck(
+        'trajectories file',
+        'aggregate',
+        'error',
+        _aggregate_check_trajectories_companion,
+    ),
+    ValidationCheck(
+        'aggregate file', 'trajectory', 'error', _trajectory_check_aggregate
+    ),
+    ValidationCheck(
+        'rollout identity',
+        'trajectory',
+        'error',
+        _trajectory_check_rollout_identity,
+    ),
+    ValidationCheck(
+        'sample id redaction',
+        'trajectory',
+        'warning',
+        _trajectory_check_sample_id_redaction,
+    ),
+    ValidationCheck(
+        'trajectory media paths',
+        'trajectory',
+        'warning',
+        _trajectory_check_media_paths,
+    ),
+    ValidationCheck(
         'score metadata', 'aggregate', 'error', _aggregate_check_score_metadata
     ),
     ValidationCheck(
@@ -899,6 +1467,9 @@ REGISTERED_CHECKS: tuple[ValidationCheck, ...] = (
         'aggregate',
         'error',
         _aggregate_check_model_deployment,
+    ),
+    ValidationCheck(
+        'removed fields', 'aggregate', 'error', _aggregate_check_removed_fields
     ),
     ValidationCheck(
         'model identity path',
@@ -912,7 +1483,7 @@ REGISTERED_CHECKS: tuple[ValidationCheck, ...] = (
 def run_registered_checks(
     context: ValidationContext,
     *,
-    file_type: Literal['aggregate', 'instance'],
+    file_type: Literal['aggregate', 'instance', 'trajectory'],
     data: ValidationPayload,
     checks: tuple[ValidationCheck, ...] = REGISTERED_CHECKS,
 ) -> SemanticCheckReport:
@@ -1240,6 +1811,162 @@ def validate_instance_file(
     return report
 
 
+def _validate_trajectory_line(
+    line: str, line_num: int
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    try:
+        data = strict_json_loads(line)
+    except (json.JSONDecodeError, StrictJSONError) as exc:
+        location, message = _json_error_details(exc, line_num=line_num)
+        return (
+            [{'loc': location, 'msg': message, 'type': 'json_parse_error'}],
+            None,
+        )
+    try:
+        TrajectoryLog.model_validate(data)
+    except ValidationError as exc:
+        errors = pydantic_errors_to_dicts(exc)
+        for error in errors:
+            error['loc'] = f'line {line_num} -> {error["loc"]}'
+        return errors, data if isinstance(data, dict) else None
+    return [], data if isinstance(data, dict) else None
+
+
+def validate_trajectory_file(
+    file_path: Path,
+    max_errors: int = DEFAULT_MAX_ERRORS,
+    *,
+    repo_path: str | None = None,
+    available_files: Container[str] | None = None,
+    read_repo_file: Callable[[str], str] | None = None,
+    run_semantic_checks: bool = False,
+) -> ValidationReport:
+    """Validate one trajectories JSONL file and its repository relationship."""
+    report = ValidationReport(
+        file_path=file_path, valid=True, file_type='trajectory'
+    )
+
+    evaluation_ids: set[str] = set()
+    model_ids: set[str] = set()
+    sample_ids: set[str] = set()
+    redacted_sample_ids: set[str] = set()
+    seen_rollouts: set[tuple[str, str | None]] = set()
+    duplicate_rollouts: set[tuple[str, str | None]] = set()
+    local_media_paths: set[str] = set()
+    content_valid = True
+    truncated = {
+        'loc': '(truncated)',
+        'msg': (
+            f'Error limit reached ({max_errors}). '
+            'Use --max-errors to increase.'
+        ),
+        'type': 'truncated',
+    }
+    try:
+        for line_num, line in enumerate(
+            eee_io.iter_eee_text_lines(file_path), start=1
+        ):
+            stripped = line.strip()
+            if not stripped:
+                continue
+
+            report.line_count += 1
+            line_errors, data = _validate_trajectory_line(stripped, line_num)
+            if data is not None:
+                evaluation_ids.add(
+                    _summary_identifier(data.get('evaluation_id'))
+                )
+                model_ids.add(_summary_identifier(data.get('model_id')))
+                sample_id = _summary_identifier(data.get('sample_id'))
+                sample_ids.add(sample_id)
+                if _REDACTION_PLACEHOLDER_RE.search(sample_id):
+                    redacted_sample_ids.add(sample_id)
+                rollout_id = data.get('rollout_id')
+                rollout = (
+                    sample_id,
+                    rollout_id if isinstance(rollout_id, str) else None,
+                )
+                if rollout in seen_rollouts:
+                    duplicate_rollouts.add(rollout)
+                seen_rollouts.add(rollout)
+                local_media_paths |= _local_references_in_trajectory(
+                    data.get('trajectory')
+                )
+            if not line_errors:
+                continue
+
+            report.valid = False
+            content_valid = False
+            remaining = max_errors - len(report.errors)
+            if remaining <= 0:
+                report.errors.append(truncated)
+                break
+            report.errors.extend(line_errors[:remaining])
+            if len(report.errors) >= max_errors:
+                report.errors.append(truncated)
+                break
+    except (
+        eee_io.CodecUnavailableError,
+        eee_io.CompressedReadError,
+        OSError,
+        UnicodeError,
+    ) as exc:
+        content_valid = False
+        _append_file_read_error(report, exc)
+
+    summary = TrajectoryFileSummary(
+        line_count=report.line_count,
+        evaluation_ids=frozenset(evaluation_ids),
+        model_ids=frozenset(model_ids),
+        sample_ids=frozenset(sample_ids),
+        content_valid=content_valid,
+        redacted_sample_ids=frozenset(redacted_sample_ids),
+        duplicate_rollouts=tuple(
+            sorted(duplicate_rollouts, key=lambda item: (item[0], item[1] or ''))
+        ),
+        local_media_paths=tuple(sorted(local_media_paths)),
+    )
+
+    if run_semantic_checks:
+        if repo_path is None:
+            report.valid = False
+            report.errors.append(
+                {
+                    'loc': '(semantic checks)',
+                    'msg': 'repo_path is required for repository validation',
+                    'type': 'semantic_check_error',
+                }
+            )
+            return report
+        if available_files is None:
+            available_files = frozenset({repo_path})
+        _append_duplicate_variant_error(report, repo_path, available_files)
+        context = ValidationContext(
+            repo_path=repo_path,
+            available_files=available_files,
+            read_repo_file=read_repo_file,
+        )
+        try:
+            semantic_report = run_registered_checks(
+                context, file_type='trajectory', data=summary
+            )
+            report.errors.extend(semantic_report.errors)
+            report.warnings.extend(semantic_report.warnings)
+            if semantic_report.errors:
+                report.valid = False
+        except SemanticCheckError as exc:
+            report.valid = False
+            report.errors.append(
+                {
+                    'loc': '(semantic checks)',
+                    'msg': str(exc),
+                    'type': 'semantic_check_error',
+                }
+            )
+
+    return report
+
+
 def validate_file(
     file_path: Path,
     max_errors: int = DEFAULT_MAX_ERRORS,
@@ -1261,6 +1988,15 @@ def validate_file(
         )
     if kind == 'samples':
         return validate_instance_file(
+            file_path,
+            max_errors=max_errors,
+            repo_path=repo_path,
+            available_files=available_files,
+            read_repo_file=read_repo_file,
+            run_semantic_checks=run_semantic_checks,
+        )
+    if kind == 'trajectories':
+        return validate_trajectory_file(
             file_path,
             max_errors=max_errors,
             repo_path=repo_path,

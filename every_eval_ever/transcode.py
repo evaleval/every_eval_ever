@@ -33,6 +33,28 @@ class TranscodeRollbackError(TranscodeError):
 
 
 @dataclass(frozen=True)
+class _CompanionKind:
+    """How one kind of JSONL companion is named and declared by its aggregate."""
+
+    name: eee_io.ResultKind
+    suffix: str
+    detail_field: str
+
+
+_SAMPLES = _CompanionKind(
+    name='samples',
+    suffix=eee_io.SAMPLES_SUFFIX,
+    detail_field='detailed_evaluation_results',
+)
+_TRAJECTORIES = _CompanionKind(
+    name='trajectories',
+    suffix=eee_io.TRAJECTORIES_SUFFIX,
+    detail_field='detailed_trajectories',
+)
+_COMPANION_KINDS = (_SAMPLES, _TRAJECTORIES)
+
+
+@dataclass(frozen=True)
 class TranscodePlan:
     """A validated physical-representation change for one logical result."""
 
@@ -46,12 +68,18 @@ class TranscodePlan:
     target_samples_repo_path: str | None
     compression: eee_io.Compression
     samples_hash_algorithm: str | None
+    trajectories_path: Path | None = None
+    trajectories_repo_path: str | None = None
+    target_trajectories_path: Path | None = None
+    target_trajectories_repo_path: str | None = None
+    trajectories_hash_algorithm: str | None = None
 
     @property
     def changed(self) -> bool:
         return (
             self.aggregate_path != self.target_aggregate_path
             or self.samples_path != self.target_samples_path
+            or self.trajectories_path != self.target_trajectories_path
         )
 
 
@@ -64,6 +92,63 @@ class TranscodeResult:
     source_samples_path: Path | None
     samples_path: Path | None
     changed: bool
+    source_trajectories_path: Path | None = None
+    trajectories_path: Path | None = None
+
+
+@dataclass(frozen=True)
+class _PlannedCompanion:
+    """One companion file a plan re-encodes alongside its aggregate."""
+
+    kind: _CompanionKind
+    path: Path
+    repo_path: str
+    target_path: Path
+    target_repo_path: str
+    hash_algorithm: str | None
+
+    @property
+    def changed(self) -> bool:
+        return self.path != self.target_path
+
+
+def _planned_companions(plan: TranscodePlan) -> list[_PlannedCompanion]:
+    """Return the companions a plan covers, in commit order."""
+    fields = (
+        (
+            _SAMPLES,
+            plan.samples_path,
+            plan.samples_repo_path,
+            plan.target_samples_path,
+            plan.target_samples_repo_path,
+            plan.samples_hash_algorithm,
+        ),
+        (
+            _TRAJECTORIES,
+            plan.trajectories_path,
+            plan.trajectories_repo_path,
+            plan.target_trajectories_path,
+            plan.target_trajectories_repo_path,
+            plan.trajectories_hash_algorithm,
+        ),
+    )
+    companions: list[_PlannedCompanion] = []
+    for kind, source, repo_path, target, target_repo_path, algorithm in fields:
+        if source is None:
+            continue
+        if repo_path is None or target is None or target_repo_path is None:
+            raise AssertionError(f'{kind.name} target path was not prepared')
+        companions.append(
+            _PlannedCompanion(
+                kind=kind,
+                path=source,
+                repo_path=repo_path,
+                target_path=target,
+                target_repo_path=target_repo_path,
+                hash_algorithm=algorithm,
+            )
+        )
+    return companions
 
 
 class _RepositoryFiles(Container[str]):
@@ -143,20 +228,25 @@ def _repo_path_under_data(path: Path) -> str | None:
     return absolute.relative_to(data_dir.parent).as_posix()
 
 
-def _logical_samples_path(aggregate_path: Path) -> Path:
+def _logical_companion_path(
+    aggregate_path: Path, kind: _CompanionKind
+) -> Path:
     logical = eee_io.strip_compression_suffix(aggregate_path)
     if not logical.name.lower().endswith('.json'):
         raise TranscodeError(f'not an aggregate EEE result: {aggregate_path}')
     stem = logical.name[: -len('.json')]
-    return logical.with_name(f'{stem}_samples.jsonl')
+    return logical.with_name(f'{stem}{kind.suffix}')
 
 
-def _logical_aggregate_path(samples_path: Path) -> Path:
-    logical = eee_io.strip_compression_suffix(samples_path)
-    suffix = '_samples.jsonl'
-    if not logical.name.lower().endswith(suffix):
-        raise TranscodeError(f'not an EEE samples result: {samples_path}')
-    stem = logical.name[: -len(suffix)]
+def _logical_aggregate_path(
+    companion_path: Path, kind: _CompanionKind
+) -> Path:
+    logical = eee_io.strip_compression_suffix(companion_path)
+    if not logical.name.lower().endswith(kind.suffix):
+        raise TranscodeError(
+            f'not an EEE {kind.name} result: {companion_path}'
+        )
+    stem = logical.name[: -len(kind.suffix)]
     return logical.with_name(f'{stem}.json')
 
 
@@ -186,8 +276,10 @@ def _load_aggregate(path: Path) -> dict[str, Any]:
     return data
 
 
-def _declared_samples_repo_path(data: dict[str, Any]) -> str | None:
-    detail = data.get('detailed_evaluation_results')
+def _declared_companion_repo_path(
+    data: dict[str, Any], kind: _CompanionKind
+) -> str | None:
+    detail = data.get(kind.detail_field)
     if not isinstance(detail, dict):
         return None
     path = detail.get('file_path')
@@ -198,69 +290,69 @@ def _declared_samples_repo_path(data: dict[str, Any]) -> str | None:
 
 def _derive_repository_paths(
     aggregate_path: Path,
-    samples_path: Path | None,
+    companion_paths: dict[_CompanionKind, Path],
     aggregate_data: dict[str, Any],
-) -> tuple[str, str | None]:
-    aggregate_repo = _repo_path_under_data(aggregate_path)
-    samples_repo = (
-        _repo_path_under_data(samples_path) if samples_path is not None else None
-    )
-    if aggregate_repo is not None:
-        if samples_path is not None and samples_repo is None:
-            logical = PurePosixPath(
-                eee_io.strip_compression_suffix_text(aggregate_repo)
-            )
-            samples_repo = (
-                logical.parent
-                / f'{logical.stem}_samples.jsonl'
-            ).as_posix()
-            samples_repo = eee_io.add_compression_suffix_text(
-                samples_repo, eee_io.detect_compression(samples_path)
-            )
-        return aggregate_repo, samples_repo
+) -> tuple[str, dict[_CompanionKind, str]]:
+    """Return repository paths for an aggregate and its present companions.
 
-    declared_samples = _declared_samples_repo_path(aggregate_data)
-    if declared_samples is not None:
-        logical_samples = eee_io.strip_compression_suffix_text(declared_samples)
-        logical_path = PurePosixPath(logical_samples)
-        suffix = '_samples.jsonl'
-        if logical_path.name.lower().endswith(suffix):
-            aggregate_name = f'{logical_path.name[: -len(suffix)]}.json'
-            logical_aggregate = (
-                logical_path.parent / aggregate_name
-            ).as_posix()
-            aggregate_repo = eee_io.add_compression_suffix_text(
-                logical_aggregate,
-                eee_io.detect_compression(aggregate_path),
+    The location under a ``data`` directory decides when there is one, then the
+    path a companion declaration implies, then a synthetic datastore folder.
+    """
+
+    def beside(logical_aggregate_repo: str) -> dict[_CompanionKind, str]:
+        logical = PurePosixPath(logical_aggregate_repo)
+        return {
+            kind: eee_io.add_compression_suffix_text(
+                (logical.parent / f'{logical.stem}{kind.suffix}').as_posix(),
+                eee_io.detect_compression(path),
             )
-            if samples_path is not None:
-                samples_repo = eee_io.add_compression_suffix_text(
-                    logical_samples,
-                    eee_io.detect_compression(samples_path),
-                )
-            return aggregate_repo, samples_repo
+            for kind, path in companion_paths.items()
+        }
+
+    aggregate_repo = _repo_path_under_data(aggregate_path)
+    if aggregate_repo is not None:
+        return aggregate_repo, beside(
+            eee_io.strip_compression_suffix_text(aggregate_repo)
+        )
+
+    for kind in _COMPANION_KINDS:
+        declared = _declared_companion_repo_path(aggregate_data, kind)
+        if declared is None:
+            continue
+        logical_path = PurePosixPath(
+            eee_io.strip_compression_suffix_text(declared)
+        )
+        if not logical_path.name.lower().endswith(kind.suffix):
+            continue
+        aggregate_name = f'{logical_path.name[: -len(kind.suffix)]}.json'
+        logical_aggregate = (logical_path.parent / aggregate_name).as_posix()
+        aggregate_repo = eee_io.add_compression_suffix_text(
+            logical_aggregate,
+            eee_io.detect_compression(aggregate_path),
+        )
+        return aggregate_repo, beside(logical_aggregate)
 
     synthetic_parent = PurePosixPath('data/local/local/local')
-    aggregate_repo = (synthetic_parent / aggregate_path.name).as_posix()
-    samples_repo = (
-        (synthetic_parent / samples_path.name).as_posix()
-        if samples_path is not None
-        else None
+    return (
+        (synthetic_parent / aggregate_path.name).as_posix(),
+        {
+            kind: (synthetic_parent / path.name).as_posix()
+            for kind, path in companion_paths.items()
+        },
     )
-    return aggregate_repo, samples_repo
 
 
-def _verify_samples_checksum(
+def _verify_companion_checksum(
     aggregate_path: Path,
     aggregate_data: dict[str, Any],
-    samples_path: Path | None,
+    kind: _CompanionKind,
+    companion_path: Path,
 ) -> str | None:
-    if samples_path is None:
-        return None
-    detail = aggregate_data.get('detailed_evaluation_results')
+    """Check a companion's declared stored-byte checksum; return its algorithm."""
+    detail = aggregate_data.get(kind.detail_field)
     if not isinstance(detail, dict):
         raise TranscodeError(
-            f'{aggregate_path} has samples but no detailed_evaluation_results'
+            f'{aggregate_path} has {kind.name} but no {kind.detail_field}'
         )
     algorithm = detail.get('hash_algorithm')
     expected = detail.get('checksum')
@@ -270,10 +362,10 @@ def _verify_samples_checksum(
         raise TranscodeError(
             f'{aggregate_path} must declare hash_algorithm and checksum together'
         )
-    actual = _stored_digest(samples_path, algorithm)
+    actual = _stored_digest(companion_path, algorithm)
     if expected != actual:
         raise TranscodeError(
-            f'{aggregate_path} samples checksum mismatch: declared '
+            f'{aggregate_path} {kind.name} checksum mismatch: declared '
             f'{expected!r}, stored bytes hash to {actual!r}'
         )
     return algorithm
@@ -305,93 +397,111 @@ def prepare_transcode(
             f'{aggregate_path} is not the unique physical aggregate variant'
         )
 
-    samples_logical = _logical_samples_path(aggregate_path)
-    samples_path = _single_variant(samples_logical, kind='samples result')
+    companion_logicals: dict[_CompanionKind, Path] = {}
+    companion_paths: dict[_CompanionKind, Path] = {}
+    for kind in _COMPANION_KINDS:
+        logical = _logical_companion_path(aggregate_path, kind)
+        existing = _single_variant(logical, kind=f'{kind.name} result')
+        if existing is not None:
+            companion_logicals[kind] = logical
+            companion_paths[kind] = existing
     aggregate_data = _load_aggregate(aggregate_path)
-    aggregate_repo_path, samples_repo_path = _derive_repository_paths(
-        aggregate_path, samples_path, aggregate_data
+    aggregate_repo_path, companion_repo_paths = _derive_repository_paths(
+        aggregate_path, companion_paths, aggregate_data
     )
 
     files = {aggregate_repo_path: aggregate_path}
-    if samples_path is not None and samples_repo_path is not None:
-        files[samples_repo_path] = samples_path
+    for kind, path in companion_paths.items():
+        files[companion_repo_paths[kind]] = path
     repository = _RepositoryFiles(files)
     _require_valid(
         aggregate_path,
         repo_path=aggregate_repo_path,
         repository=repository,
     )
-    if samples_path is not None:
-        if samples_repo_path is None:
-            raise TranscodeError(
-                f'could not determine repository path for {samples_path}'
-            )
+    for kind, path in companion_paths.items():
         _require_valid(
-            samples_path,
-            repo_path=samples_repo_path,
+            path,
+            repo_path=companion_repo_paths[kind],
             repository=repository,
         )
-    samples_hash_algorithm = _verify_samples_checksum(
-        aggregate_path, aggregate_data, samples_path
-    )
+    hash_algorithms = {
+        kind: _verify_companion_checksum(
+            aggregate_path, aggregate_data, kind, path
+        )
+        for kind, path in companion_paths.items()
+    }
 
-    target_aggregate_path = eee_io.add_compression_suffix(
-        aggregate_logical, compression
-    )
-    target_aggregate_repo_path = _target_repo_path(
-        aggregate_repo_path, compression
-    )
-    if samples_path is None:
-        target_samples_path = None
-        target_samples_repo_path = None
-    else:
-        target_samples_path = eee_io.add_compression_suffix(
-            samples_logical, compression
+    def target_path(kind: _CompanionKind) -> Path | None:
+        if kind not in companion_paths:
+            return None
+        return eee_io.add_compression_suffix(
+            companion_logicals[kind], compression
         )
-        assert samples_repo_path is not None
-        target_samples_repo_path = _target_repo_path(
-            samples_repo_path, compression
-        )
+
+    def target_repo_path(kind: _CompanionKind) -> str | None:
+        if kind not in companion_paths:
+            return None
+        return _target_repo_path(companion_repo_paths[kind], compression)
 
     return TranscodePlan(
         aggregate_path=aggregate_path,
         aggregate_repo_path=aggregate_repo_path,
-        target_aggregate_path=target_aggregate_path,
-        target_aggregate_repo_path=target_aggregate_repo_path,
-        samples_path=samples_path,
-        samples_repo_path=samples_repo_path,
-        target_samples_path=target_samples_path,
-        target_samples_repo_path=target_samples_repo_path,
+        target_aggregate_path=eee_io.add_compression_suffix(
+            aggregate_logical, compression
+        ),
+        target_aggregate_repo_path=_target_repo_path(
+            aggregate_repo_path, compression
+        ),
+        samples_path=companion_paths.get(_SAMPLES),
+        samples_repo_path=companion_repo_paths.get(_SAMPLES),
+        target_samples_path=target_path(_SAMPLES),
+        target_samples_repo_path=target_repo_path(_SAMPLES),
         compression=compression,
-        samples_hash_algorithm=samples_hash_algorithm,
+        samples_hash_algorithm=hash_algorithms.get(_SAMPLES),
+        trajectories_path=companion_paths.get(_TRAJECTORIES),
+        trajectories_repo_path=companion_repo_paths.get(_TRAJECTORIES),
+        target_trajectories_path=target_path(_TRAJECTORIES),
+        target_trajectories_repo_path=target_repo_path(_TRAJECTORIES),
+        trajectories_hash_algorithm=hash_algorithms.get(_TRAJECTORIES),
     )
 
 
 def _candidate_aggregate_bytes(
     plan: TranscodePlan,
-    samples_checksum: str | None,
+    checksums: dict[_CompanionKind, str],
 ) -> bytes:
+    """Return the aggregate payload that declares every re-encoded companion.
+
+    ``checksums`` holds the stored-byte digest of each re-encoded companion
+    whose aggregate declares a checksum.
+    """
     source_bytes = eee_io.read_eee_bytes(plan.aggregate_path)
-    if plan.samples_path == plan.target_samples_path:
+    changed = [
+        companion
+        for companion in _planned_companions(plan)
+        if companion.changed
+    ]
+    if not changed:
         return source_bytes
     data = strict_json_loads(source_bytes)
     if not isinstance(data, dict):
         raise TranscodeError(
             f'aggregate {plan.aggregate_path} must contain a JSON object'
         )
-    detail = data.get('detailed_evaluation_results')
-    if not isinstance(detail, dict):
-        raise TranscodeError(
-            f'{plan.aggregate_path} is missing detailed_evaluation_results'
-        )
-    if plan.target_samples_repo_path is None:
-        raise AssertionError('sample target path was not prepared')
-    detail['file_path'] = plan.target_samples_repo_path
-    if plan.samples_hash_algorithm is not None:
-        if samples_checksum is None:
-            raise AssertionError('sample checksum was not prepared')
-        detail['hash_algorithm'] = plan.samples_hash_algorithm
-        detail['checksum'] = samples_checksum
+    for companion in changed:
+        kind = companion.kind
+        detail = data.get(kind.detail_field)
+        if not isinstance(detail, dict):
+            raise TranscodeError(
+                f'{plan.aggregate_path} is missing {kind.detail_field}'
+            )
+        detail['file_path'] = companion.target_repo_path
+        if companion.hash_algorithm is not None:
+            if kind not in checksums:
+                raise AssertionError(f'{kind.name} checksum was not prepared')
+            detail['hash_algorithm'] = companion.hash_algorithm
+            detail['checksum'] = checksums[kind]
     return (
         json.dumps(
             data,
@@ -403,7 +513,7 @@ def _candidate_aggregate_bytes(
     ).encode('utf-8')
 
 
-def _write_sample_candidate(source: Path, target: Path) -> None:
+def _write_companion_candidate(source: Path, target: Path) -> None:
     logical_digest = hashlib.sha256()
     with eee_io.open_eee_binary(target, 'wb') as output:
         for chunk in eee_io.iter_eee_binary_chunks(source):
@@ -419,23 +529,28 @@ def _write_sample_candidate(source: Path, target: Path) -> None:
 def _validate_candidates(
     plan: TranscodePlan,
     aggregate_candidate: Path,
-    samples_candidate: Path | None,
+    companion_candidates: dict[_CompanionKind, Path],
 ) -> None:
+    companions = _planned_companions(plan)
     files = {plan.target_aggregate_repo_path: aggregate_candidate}
-    if plan.target_samples_repo_path is not None:
-        if samples_candidate is None:
-            raise AssertionError('sample candidate path is missing')
-        files[plan.target_samples_repo_path] = samples_candidate
+    for companion in companions:
+        if companion.kind not in companion_candidates:
+            raise AssertionError(
+                f'{companion.kind.name} candidate path is missing'
+            )
+        files[companion.target_repo_path] = companion_candidates[
+            companion.kind
+        ]
     repository = _RepositoryFiles(files)
     _require_valid(
         aggregate_candidate,
         repo_path=plan.target_aggregate_repo_path,
         repository=repository,
     )
-    if samples_candidate is not None and plan.target_samples_repo_path is not None:
+    for companion in companions:
         _require_valid(
-            samples_candidate,
-            repo_path=plan.target_samples_repo_path,
+            companion_candidates[companion.kind],
+            repo_path=companion.target_repo_path,
             repository=repository,
         )
 
@@ -443,21 +558,26 @@ def _validate_candidates(
 def _commit_candidates(
     plan: TranscodePlan,
     aggregate_candidate: Path,
-    samples_candidate: Path | None,
+    companion_candidates: dict[_CompanionKind, Path],
     staging_dir: Path,
 ) -> None:
+    """Swap every changed file for its candidate, restoring all on failure."""
     replacements: list[tuple[Path, Path, Path]] = []
-    if plan.samples_path is not None and plan.target_samples_path is not None:
-        if plan.samples_path != plan.target_samples_path:
-            if samples_candidate is None:
-                raise AssertionError('sample candidate was not prepared')
-            replacements.append(
-                (plan.samples_path, plan.target_samples_path, samples_candidate)
+    for companion in _planned_companions(plan):
+        if not companion.changed:
+            continue
+        if companion.kind not in companion_candidates:
+            raise AssertionError(
+                f'{companion.kind.name} candidate was not prepared'
             )
-    if (
-        plan.aggregate_path != plan.target_aggregate_path
-        or plan.samples_path != plan.target_samples_path
-    ):
+        replacements.append(
+            (
+                companion.path,
+                companion.target_path,
+                companion_candidates[companion.kind],
+            )
+        )
+    if plan.changed:
         replacements.append(
             (
                 plan.aggregate_path,
@@ -515,8 +635,11 @@ def execute_transcode(
             source_samples_path=plan.samples_path,
             samples_path=plan.samples_path,
             changed=False,
+            source_trajectories_path=plan.trajectories_path,
+            trajectories_path=plan.trajectories_path,
         )
 
+    companions = _planned_companions(plan)
     staging_dir = Path(
         tempfile.mkdtemp(
             prefix='.eee-transcode-',
@@ -525,24 +648,21 @@ def execute_transcode(
     )
     preserve_staging = False
     try:
-        samples_candidate: Path | None = None
-        samples_checksum: str | None = None
-        if plan.samples_path is not None:
-            if plan.target_samples_path is None:
-                raise AssertionError('sample target path is missing')
-            if plan.samples_path == plan.target_samples_path:
-                samples_candidate = plan.samples_path
-            else:
-                samples_candidate = staging_dir / plan.target_samples_path.name
-                _write_sample_candidate(plan.samples_path, samples_candidate)
-            if plan.samples_hash_algorithm is not None:
-                samples_checksum = _stored_digest(
-                    samples_candidate, plan.samples_hash_algorithm
+        companion_candidates: dict[_CompanionKind, Path] = {}
+        checksums: dict[_CompanionKind, str] = {}
+        for companion in companions:
+            if not companion.changed:
+                companion_candidates[companion.kind] = companion.path
+                continue
+            candidate = staging_dir / companion.target_path.name
+            _write_companion_candidate(companion.path, candidate)
+            companion_candidates[companion.kind] = candidate
+            if companion.hash_algorithm is not None:
+                checksums[companion.kind] = _stored_digest(
+                    candidate, companion.hash_algorithm
                 )
 
-        aggregate_payload = _candidate_aggregate_bytes(
-            plan, samples_checksum
-        )
+        aggregate_payload = _candidate_aggregate_bytes(plan, checksums)
         aggregate_candidate = staging_dir / plan.target_aggregate_path.name
         aggregate_candidate.write_bytes(
             eee_io.compress_bytes(aggregate_payload, plan.compression)
@@ -553,30 +673,23 @@ def execute_transcode(
                 f'{plan.aggregate_path}'
             )
 
-        candidate_samples_for_validation = samples_candidate
-        _validate_candidates(
-            plan,
-            aggregate_candidate,
-            candidate_samples_for_validation,
-        )
-        if samples_candidate is not None:
+        _validate_candidates(plan, aggregate_candidate, companion_candidates)
+        if companions:
             candidate_data = _load_aggregate(aggregate_candidate)
-            _verify_samples_checksum(
-                aggregate_candidate,
-                candidate_data,
-                samples_candidate,
-            )
+            for companion in companions:
+                _verify_companion_checksum(
+                    aggregate_candidate,
+                    candidate_data,
+                    companion.kind,
+                    companion_candidates[companion.kind],
+                )
 
         if not dry_run:
             try:
                 _commit_candidates(
                     plan,
                     aggregate_candidate,
-                    (
-                        samples_candidate
-                        if plan.samples_path != plan.target_samples_path
-                        else None
-                    ),
+                    companion_candidates,
                     staging_dir,
                 )
             except TranscodeRollbackError:
@@ -592,6 +705,8 @@ def execute_transcode(
         source_samples_path=plan.samples_path,
         samples_path=plan.target_samples_path,
         changed=True,
+        source_trajectories_path=plan.trajectories_path,
+        trajectories_path=plan.target_trajectories_path,
     )
 
 
@@ -635,23 +750,24 @@ def expand_transcode_inputs(values: Iterable[str]) -> list[Path]:
             + ', '.join(str(path) for path in variants)
         )
 
+    companion_kinds = {kind.name: kind for kind in _COMPANION_KINDS}
     aggregates: dict[Path, Path] = {}
-    samples: list[Path] = []
+    companions: list[tuple[_CompanionKind, Path]] = []
     for path in physical:
-        kind = eee_io.is_eee_result(path)
-        if kind == 'aggregate':
+        result_kind = eee_io.is_eee_result(path)
+        if result_kind == 'aggregate':
             aggregates[eee_io.strip_compression_suffix(path)] = path
-        elif kind == 'samples':
-            samples.append(path)
+        elif result_kind in companion_kinds:
+            companions.append((companion_kinds[result_kind], path))
 
-    for sample in samples:
-        aggregate_logical = _logical_aggregate_path(sample)
+    for kind, companion in companions:
+        aggregate_logical = _logical_aggregate_path(companion, kind)
         aggregate = _single_variant(
             aggregate_logical, kind='aggregate result'
         )
         if aggregate is None:
             raise TranscodeError(
-                f'samples file has no sibling aggregate: {sample}'
+                f'{kind.name} file has no sibling aggregate: {companion}'
             )
         aggregates[aggregate_logical] = aggregate
 

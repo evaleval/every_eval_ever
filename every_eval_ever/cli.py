@@ -31,6 +31,8 @@ def _resolved_compression(
         override = getattr(args, 'compress_aggregate', None)
     elif kind == 'samples':
         override = getattr(args, 'compress_samples', None)
+    elif kind == 'trajectories':
+        override = getattr(args, 'compress_trajectories', None)
     else:
         raise ValueError(f'unsupported result kind: {kind!r}')
 
@@ -49,10 +51,13 @@ def _publication_compression_kwargs(
     kwargs: dict[str, eee_io.Compression] = {}
     aggregate = _resolved_compression(args, 'aggregate')
     samples = _resolved_compression(args, 'samples')
+    trajectories = _resolved_compression(args, 'trajectories')
     if aggregate != eee_io.COMPRESSION_NONE:
         kwargs['aggregate_compression'] = aggregate
     if samples != eee_io.COMPRESSION_NONE:
         kwargs['samples_compression'] = samples
+    if trajectories != eee_io.COMPRESSION_NONE:
+        kwargs['trajectories_compression'] = trajectories
     return kwargs
 
 
@@ -752,16 +757,18 @@ def build_parser() -> argparse.ArgumentParser:
         'transcode',
         help='Change the physical compression of existing EEE results',
         description=(
-            'Transcode existing aggregate/sample result pairs while preserving '
-            'their logical contents and repository relationships.'
+            'Transcode existing aggregate results together with their sample '
+            'and trajectory companions while preserving their logical contents '
+            'and repository relationships.'
         ),
     )
     transcode_parser.add_argument(
         'paths',
         nargs='+',
         help=(
-            'Aggregate/sample files, directories, or glob patterns. Sample '
-            'paths are resolved back to their aggregate record.'
+            'Aggregate/sample/trajectory files, directories, or glob '
+            'patterns. Sample and trajectory paths are resolved back to their '
+            'aggregate record.'
         ),
     )
     transcode_parser.add_argument(
@@ -853,8 +860,8 @@ def build_parser() -> argparse.ArgumentParser:
             choices=eee_io.COMPRESSION_CHOICES,
             default=eee_io.COMPRESSION_NONE,
             help=(
-                'Compression for aggregate and sample output unless a '
-                'per-kind override is supplied (default: none).'
+                'Compression for aggregate, sample and trajectory output '
+                'unless a per-kind override is supplied (default: none).'
             ),
         )
         source_parser.add_argument(
@@ -870,6 +877,13 @@ def build_parser() -> argparse.ArgumentParser:
             choices=eee_io.COMPRESSION_CHOICES,
             default=None,
             help='Override --compress for instance-level JSONL output.',
+        )
+        source_parser.add_argument(
+            '--compress-trajectories',
+            '--compress_trajectories',
+            choices=eee_io.COMPRESSION_CHOICES,
+            default=None,
+            help='Override --compress for trajectories JSONL output.',
         )
 
         if source == 'alpaca_eval':
@@ -1058,6 +1072,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(
                     f'  {result.source_samples_path} -> '
                     f'{result.samples_path}'
+                )
+            if result.source_trajectories_path is not None:
+                print(
+                    f'  {result.source_trajectories_path} -> '
+                    f'{result.trajectories_path}'
                 )
         return 0
 

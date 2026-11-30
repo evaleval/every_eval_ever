@@ -17,6 +17,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from every_eval_ever.io import SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX
 from every_eval_ever.validator.json_utils import (
     StrictJSONError,
     strict_json_loads,
@@ -134,23 +135,29 @@ def _load_object(path: Path) -> dict[str, Any] | None:
     return loaded if isinstance(loaded, dict) else None
 
 
-def _declared_companion(data: dict[str, Any] | None) -> str | None:
+def _declared_companions(data: dict[str, Any] | None) -> list[str]:
+    """Return the samples and trajectories paths an aggregate declares."""
     if data is None:
-        return None
-    detail = data.get('detailed_evaluation_results')
-    if not isinstance(detail, dict):
-        return None
-    reference = detail.get('file_path')
-    if not isinstance(reference, str) or not reference.strip():
-        return None
-    return reference.strip()
+        return []
+    references: list[str] = []
+    for field in ('detailed_evaluation_results', 'detailed_trajectories'):
+        detail = data.get(field)
+        if not isinstance(detail, dict):
+            continue
+        reference = detail.get('file_path')
+        if isinstance(reference, str) and reference.strip():
+            references.append(reference.strip())
+    return references
 
 
-def _aggregate_sibling(sample_path: Path) -> Path | None:
-    suffix = '_samples.jsonl'
-    if not sample_path.name.endswith(suffix):
-        return None
-    return sample_path.with_name(f'{sample_path.name[: -len(suffix)]}.json')
+def _aggregate_sibling(companion_path: Path) -> Path | None:
+    """Return where a samples or trajectories file's aggregate would be."""
+    for suffix in (SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX):
+        if companion_path.name.endswith(suffix):
+            return companion_path.with_name(
+                f'{companion_path.name[: -len(suffix)]}.json'
+            )
+    return None
 
 
 def _logical_parent(path: Path, actual_repo_path: str | None) -> PurePosixPath:
@@ -165,9 +172,9 @@ def _logical_parent(path: Path, actual_repo_path: str | None) -> PurePosixPath:
         if aggregate_path is not None and aggregate_path.is_file():
             aggregate_data = _load_object(aggregate_path)
 
-    reference = _declared_companion(aggregate_data)
-    if reference is not None:
-        return PurePosixPath(reference).parent
+    references = _declared_companions(aggregate_data)
+    if references:
+        return PurePosixPath(references[0]).parent
     return _LOCAL_PARENT
 
 
@@ -200,8 +207,11 @@ def _repository_context(
 def _declared_path_findings(path: Path) -> list[str]:
     if path.suffix != '.json':
         return []
-    reference = _declared_companion(_load_object(path))
-    return check_path_structure(reference) if reference is not None else []
+    return [
+        finding
+        for reference in _declared_companions(_load_object(path))
+        for finding in check_path_structure(reference)
+    ]
 
 
 def _path_warning(message: str, *, location: str = '(path)') -> dict[str, Any]:

@@ -20,16 +20,23 @@ from every_eval_ever.validator.validation_core import (
     check_model_deployment,
     check_model_identity_path,
     check_path_structure,
+    check_removed_fields,
+    check_rollout_identity,
     check_sample_id_redaction,
     check_score_metadata,
+    check_trajectories_aggregate,
+    check_trajectories_companion_exists,
+    check_trajectory_media_paths,
     format_error,
     format_warning,
     get_schema_fingerprint,
     get_schema_version,
     resolve_companion_repo_path,
+    resolve_trajectories_repo_path,
     validate_aggregate,
     validate_file,
     validate_instance_file,
+    validate_trajectory_file,
 )
 
 __all__ = [
@@ -39,8 +46,13 @@ __all__ = [
     'check_model_deployment',
     'check_model_identity_path',
     'check_path_structure',
+    'check_removed_fields',
+    'check_rollout_identity',
     'check_sample_id_redaction',
     'check_score_metadata',
+    'check_trajectories_aggregate',
+    'check_trajectories_companion_exists',
+    'check_trajectory_media_paths',
     'expand_paths',
     'format_error',
     'format_warning',
@@ -52,9 +64,11 @@ __all__ = [
     'render_report_rich',
     'render_summary_rich',
     'resolve_companion_repo_path',
+    'resolve_trajectories_repo_path',
     'validate_aggregate',
     'validate_file',
     'validate_instance_file',
+    'validate_trajectory_file',
 ]
 
 
@@ -170,6 +184,8 @@ def render_report_rich(report: ValidationReport, console: Console) -> None:
             'Instance '
             f'(InstanceLevelEvaluationLog, {report.line_count} lines)'
         )
+    elif report.file_type == 'trajectory':
+        kind = f'Trajectories (TrajectoryLog, {report.line_count} lines)'
     else:
         kind = report.file_type or 'Unsupported'
 

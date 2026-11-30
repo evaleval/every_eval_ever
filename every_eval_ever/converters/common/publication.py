@@ -1,4 +1,4 @@
-"""Failure-safe publication for converter aggregate and sample artifacts."""
+"""Failure-safe publication for converter aggregate, sample and trajectory artifacts."""
 
 from __future__ import annotations
 
@@ -18,12 +18,43 @@ from every_eval_ever.helpers.io import (
     require_uuid4,
 )
 from every_eval_ever.instance_level_types import InstanceLevelEvaluationLog
+from every_eval_ever.trajectory_types import TrajectoryLog
 
 
 @dataclass(frozen=True)
 class _PreparedArtifact:
     path: Path
     content: bytes
+
+
+@dataclass(frozen=True)
+class _CompanionKind:
+    """How one kind of JSONL companion is named, referenced and validated."""
+
+    field: str
+    suffix: str
+    label: str
+    staged_as: str
+    hash_label: str
+    row_model: type[InstanceLevelEvaluationLog] | type[TrajectoryLog]
+
+
+_SAMPLES = _CompanionKind(
+    field='detailed_evaluation_results',
+    suffix=eee_io.SAMPLES_SUFFIX,
+    label='sample',
+    staged_as='instance-level data',
+    hash_label='detailed-results',
+    row_model=InstanceLevelEvaluationLog,
+)
+_TRAJECTORIES = _CompanionKind(
+    field='detailed_trajectories',
+    suffix=eee_io.TRAJECTORIES_SUFFIX,
+    label='trajectory',
+    staged_as='trajectories',
+    hash_label='detailed-trajectories',
+    row_model=TrajectoryLog,
+)
 
 
 def _output_dir(
@@ -77,7 +108,8 @@ def _reject_existing_variant(path: Path) -> None:
         )
 
 
-def _prepare_sample_artifact(
+def _prepare_companion_artifact(
+    kind: _CompanionKind,
     log: EvaluationLog,
     file_uuid: str,
     output_dir: Path,
@@ -85,25 +117,25 @@ def _prepare_sample_artifact(
     collection_override: str | None,
     compression: eee_io.Compression,
 ) -> _PreparedArtifact | None:
-    detailed = log.detailed_evaluation_results
+    detailed = getattr(log, kind.field)
     if detailed is None:
         return None
     if staged_output_dir is None:
         raise ValueError(
-            'staged_output_dir is required when publishing instance-level data'
+            f'staged_output_dir is required when publishing {kind.staged_as}'
         )
 
-    expected_name = f'{file_uuid}_samples.jsonl'
+    expected_name = f'{file_uuid}{kind.suffix}'
     if not log.evaluation_results:
         raise ValueError(
             'evaluation_results must contain at least one result so the '
-            'sample repository path can be determined'
+            f'{kind.label} repository path can be determined'
         )
     source_data = log.evaluation_results[0].source_data
     if source_data is None:
         raise ValueError(
-            'evaluation_results[0].source_data is required for the sample '
-            'repository path'
+            f'evaluation_results[0].source_data is required for the '
+            f'{kind.label} repository path'
         )
     expected_repo_path = datastore_repo_file_path(
         collection_override or source_data.dataset_name,
@@ -113,7 +145,7 @@ def _prepare_sample_artifact(
     )
     if detailed.file_path != expected_repo_path:
         raise ValueError(
-            'detailed_evaluation_results.file_path must match the aggregate '
+            f'{kind.field}.file_path must match the aggregate '
             'repository path and UUID before publication: expected '
             f'{expected_repo_path!r}, got {detailed.file_path!r}'
         )
@@ -122,30 +154,31 @@ def _prepare_sample_artifact(
     )
     if not source_path.is_file():
         raise FileNotFoundError(
-            f'converter sample artifact was not staged at {source_path}'
+            f'converter {kind.label} artifact was not staged at {source_path}'
         )
 
     uncompressed_content = source_path.read_bytes()
     lines = uncompressed_content.splitlines()
     if len(lines) != detailed.total_rows:
         raise ValueError(
-            f'staged sample row count is {len(lines)}, expected '
+            f'staged {kind.label} row count is {len(lines)}, expected '
             f'{detailed.total_rows}'
         )
     for line_number, line in enumerate(lines, start=1):
         if not line.strip():
             raise ValueError(
-                f'staged sample artifact contains a blank row at {line_number}'
+                f'staged {kind.label} artifact contains a blank row at '
+                f'{line_number}'
             )
-        row = InstanceLevelEvaluationLog.model_validate_json(line)
+        row = kind.row_model.model_validate_json(line)
         if row.evaluation_id != log.evaluation_id:
             raise ValueError(
-                f'sample row {line_number} evaluation_id does not match '
+                f'{kind.label} row {line_number} evaluation_id does not match '
                 'the aggregate'
             )
         if row.model_id != log.model_info.id:
             raise ValueError(
-                f'sample row {line_number} model_id does not match the '
+                f'{kind.label} row {line_number} model_id does not match the '
                 'aggregate'
             )
 
@@ -154,13 +187,13 @@ def _prepare_sample_artifact(
     )
     if algorithm != 'sha256':
         raise ValueError(
-            f'unsupported detailed-results hash algorithm: {algorithm!r}'
+            f'unsupported {kind.hash_label} hash algorithm: {algorithm!r}'
         )
     staged_checksum = hashlib.sha256(uncompressed_content).hexdigest()
     if staged_checksum != detailed.checksum:
         raise ValueError(
-            'staged sample checksum does not match '
-            'detailed_evaluation_results.checksum'
+            f'staged {kind.label} checksum does not match '
+            f'{kind.field}.checksum'
         )
 
     content = eee_io.compress_bytes(uncompressed_content, compression)
@@ -191,11 +224,12 @@ def publish_evaluation_logs(
     collection_override: str | None = None,
     aggregate_compression: eee_io.Compression = eee_io.COMPRESSION_NONE,
     samples_compression: eee_io.Compression = eee_io.COMPRESSION_NONE,
+    trajectories_compression: eee_io.Compression = eee_io.COMPRESSION_NONE,
 ) -> list[Path]:
     """Validate and atomically publish a converter batch.
 
-    All aggregate and instance-level artifacts are prepared and preflighted
-    before any destination file is created. Any publication failure removes
+    All aggregate, instance-level and trajectory artifacts are prepared and
+    preflighted before any destination file is created. Any publication failure removes
     only files successfully created by this call.
 
     ``base_output_dir`` is the **``data``** directory, not a collection
@@ -207,7 +241,7 @@ def publish_evaluation_logs(
 
     Converter adapters always stage ordinary UTF-8 JSON/JSONL. Compression is
     a publication concern: this function optionally compresses the final bytes,
-    updates the aggregate's companion path/checksum to describe those bytes,
+    updates the aggregate's companion paths/checksums to describe those bytes,
     then preflights and writes the whole batch atomically.
 
     Raises:
@@ -218,6 +252,9 @@ def publish_evaluation_logs(
         aggregate_compression
     )
     samples_compression = eee_io.normalize_compression(samples_compression)
+    trajectories_compression = eee_io.normalize_compression(
+        trajectories_compression
+    )
 
     logs = list(logs)
     file_uuids = [require_uuid4(value) for value in file_uuids]
@@ -253,14 +290,25 @@ def publish_evaluation_logs(
             )
         route_owners[output_dir] = route_owner
 
-        sample = _prepare_sample_artifact(
-            log,
-            file_uuid,
-            output_dir,
-            staged_root,
-            collection_override,
-            samples_compression,
-        )
+        companions = [
+            companion
+            for companion in (
+                _prepare_companion_artifact(
+                    kind,
+                    log,
+                    file_uuid,
+                    output_dir,
+                    staged_root,
+                    collection_override,
+                    compression,
+                )
+                for kind, compression in (
+                    (_SAMPLES, samples_compression),
+                    (_TRAJECTORIES, trajectories_compression),
+                )
+            )
+            if companion is not None
+        ]
         aggregate_base = output_dir / f'{file_uuid}.json'
         aggregate_path = eee_io.add_compression_suffix(
             aggregate_base, aggregate_compression
@@ -281,7 +329,7 @@ def publish_evaluation_logs(
             ),
         )
 
-        artifacts = [aggregate] if sample is None else [sample, aggregate]
+        artifacts = [*companions, aggregate]
         for artifact in artifacts:
             key = eee_io.logical_result_key(artifact.path)
             if key is None:

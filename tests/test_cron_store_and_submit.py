@@ -1136,6 +1136,57 @@ def test_a_record_and_its_sidecar_are_never_split_across_commits(
     assert len(hub.commits) == 4
 
 
+def test_a_trajectories_companion_stays_in_its_records_commit(
+    tmp_path,
+) -> None:
+    """A record with both companions is three files, and still one commit."""
+    upload = tmp_path / 'upload' / 'data' / 'hle' / 'org' / 'model'
+    upload.mkdir(parents=True)
+    for index in range(4):
+        (upload / f'{index}.json').write_text('{}', encoding='utf-8')
+        (upload / f'{index}_samples.jsonl').write_text('{}\n', encoding='utf-8')
+        (upload / f'{index}_trajectories.jsonl').write_text(
+            '{}\n', encoding='utf-8'
+        )
+    hub = FakeHub()
+    sub = submit.DatastoreSubmitter(hub, batch_size=4)
+
+    sub.publish(
+        operations=submit.upload_operations(tmp_path / 'upload'),
+        description='body',
+        message='hle 2026-08-10',
+    )
+
+    # Three files per record and a cap of four means one record per commit;
+    # chunking the flat list would have split every record after the first.
+    assert [
+        sorted(
+            operation.path_in_repo.rsplit('/', 1)[-1]
+            for operation in commit['operations']
+        )
+        for commit in hub.commits
+    ] == [
+        [
+            f'{index}.json',
+            f'{index}_samples.jsonl',
+            f'{index}_trajectories.jsonl',
+        ]
+        for index in range(4)
+    ]
+
+
+@pytest.mark.parametrize(
+    'path',
+    [
+        'data/hle/org/model/abc.json',
+        'data/hle/org/model/abc_samples.jsonl',
+        'data/hle/org/model/abc_trajectories.jsonl',
+    ],
+)
+def test_every_file_of_a_record_is_keyed_on_its_aggregate(path) -> None:
+    assert submit._record_key(path) == 'data/hle/org/model/abc.json'
+
+
 def test_a_failure_before_anything_landed_reports_nothing_committed(
     tmp_path,
 ) -> None:
