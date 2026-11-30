@@ -13,15 +13,6 @@ Sources for these values:
                          server/routers.py::MODEL_LIBRARY (live translate button)
 """
 
-# ---------------------------------------------------------------------------
-# Schema versions
-# ---------------------------------------------------------------------------
-# Bump these together with the schemas in evaleval/every_eval_ever.
-# 0.3.0 is a strict superset of 0.2.2 for everything this converter emits,
-# so output validates against both.
-SCHEMA_VERSION = "0.3.0"
-INSTANCE_SCHEMA_VERSION = f"instance_level_eval_{SCHEMA_VERSION}"
-
 # Folder name under data/ in the EEE datastore.
 BENCHMARK_NAME = "last-translation-benchmark"
 
@@ -156,7 +147,6 @@ NLLB_GEN_ARGS = {"max_tokens": 512}
 LLM_SCORING = {
     "judges": [{"model_info": JUDGE_MODEL_INFO, "weight": 1.0}],
     "input_prompt": VERIFY_PROMPT_TEMPLATE,
-    "aggregation_method": "majority_vote",
     "additional_details": {
         "verdict_parsing": "last whitespace token of the response; 'pass' -> True, 'fail' -> False, "
         "otherwise substring search, else False",
@@ -317,12 +307,19 @@ MODEL_REGISTRY: dict[str, dict] = {
         "id": "google/google-translate", "developer": "Google",
         "platform": "google-cloud-translation", "deployment": "externally_managed",
         "availability": "closed_weights",
+        "prompt": PROMPT_NOT_REPRODUCIBLE,
+        "prompt_note": "Google Cloud Translation API v2 / deep-translator: sends source text "
+                       "and language codes as structured API parameters rather than a text prompt",
         _R: "no HF repo; id is a stable stand-in for the Cloud Translation API",
     },
     "Lara": {
         "id": "translated/lara", "developer": "Translated",
         "platform": "translated-lara-api", "deployment": "externally_managed",
         "availability": "closed_weights",
+        "prompt": PROMPT_NOT_REPRODUCIBLE,
+        "prompt_note": "Translated Lara SDK: passes source text, language codes, and optional "
+                       "instructions as separate SDK arguments (or uses the image endpoint) "
+                       "rather than a text prompt",
         _R: "no HF repo; id is a stable stand-in for the Lara API",
     },
 
@@ -371,11 +368,13 @@ MODEL_REGISTRY: dict[str, dict] = {
         "id": "Unbabel/Tower-Plus-9B", "developer": "Unbabel",
         "engine": "vllm", "deployment": "self_deployed", "availability": "open_weights",
         "gen_args": VLLM_GEN_ARGS,
+        "prompt": TRANSLATE_PROMPT_TEMPLATE,
     },
     "HY-MT2": {
         "id": "tencent/Hy-MT2-30B-A3B", "developer": "Tencent",
         "engine": "vllm", "deployment": "self_deployed", "availability": "open_weights",
         "gen_args": VLLM_GEN_ARGS,
+        "prompt": TRANSLATE_PROMPT_TEMPLATE,
     },
     "Seed-X-PPO-7B": {
         "id": "ByteDance-Seed/Seed-X-PPO-7B", "developer": "ByteDance",
@@ -410,6 +409,7 @@ MODEL_REGISTRY: dict[str, dict] = {
         "id": "cohere/command-a-translate-08-2025", "developer": "Cohere",
         "platform": "cohere", "deployment": "externally_managed", "availability": "closed_weights",
         "gen_args": COHERE_GEN_ARGS,
+        "prompt": TRANSLATE_PROMPT_TEMPLATE,
     },
     "QwenMT": {
         "id": "qwen/qwen-mt-plus", "developer": "Alibaba",
@@ -427,6 +427,10 @@ MODEL_REGISTRY: dict[str, dict] = {
     "human": {
         "id": "ltb/human-reference", "developer": "Last Translation Benchmark",
         "platform": "human", "deployment": "unknown", "availability": "unknown",
+        "prompt": PROMPT_NOT_REPRODUCIBLE,
+        "prompt_note": "human contributor translation submitted via the LTB web interface; "
+                       "no model prompt",
+        "is_reference": True,
         _R: "not a model: human contributor translations, kept as a reference row",
     },
 }

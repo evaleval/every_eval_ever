@@ -45,6 +45,8 @@ import time
 import uuid as uuid_mod
 from pathlib import Path
 
+from every_eval_ever.helpers import SCHEMA_VERSION
+
 from .ltb_constants import (
     BENCHMARK_NAME,
     DATASET_VERSION,
@@ -58,7 +60,6 @@ from .ltb_constants import (
     MODEL_REGISTRY,
     NEEDS_REVIEW_KEY,
     PROMPT_NOT_REPRODUCIBLE,
-    SCHEMA_VERSION,
     SOURCE_METADATA,
     TAGS,
     TRANSLATE_PROMPT_TEMPLATE,
@@ -106,6 +107,7 @@ def resolve_model(display_name: str, stats: Stats) -> ModelInfo:
         prompt=entry.get("prompt"),
         prompt_note=entry.get("prompt_note"),
         gen_args=entry.get("gen_args"),
+        is_reference=bool(entry.get("is_reference", False)),
     )
 
 
@@ -189,6 +191,7 @@ def collect_outcomes(
                     translation=translation,
                     tags=tags,
                     lang_pair=pair,
+                    verified=tuple(bool(v) for v in verified),
                     example=example,
                 )
             )
@@ -291,6 +294,13 @@ def _result(
     metric_config["evaluation_description"] = description
     metric_config["llm_scoring"] = LLM_SCORING
 
+    if pair:
+        aggregation_level = "language_pair"
+    elif subset == TAGS[0]:
+        aggregation_level = "overall"
+    else:
+        aggregation_level = "subset"
+
     return {
         "evaluation_result_id": f"{BENCHMARK_NAME}/{subset}/{scope}/{metric['metric_id']}{suffix}",
         "evaluation_name": name,
@@ -300,6 +310,7 @@ def _result(
             "score": score,
             "uncertainty": _uncertainty(score, n),
             "details": {
+                "aggregation_level": aggregation_level,
                 "examples_scored": str(len(outcomes)),
                 "examples_passed": str(sum(1 for o in outcomes if o.passed)),
                 "rules_scored": str(sum(o.rules_total for o in outcomes)),
@@ -320,7 +331,9 @@ def _generation_config(model: ModelInfo | None) -> dict:
     gen_args: dict = {}
     details: dict[str, str] = {}
 
-    if model is not None and model.gen_args:
+    if model is not None and model.is_reference:
+        pass
+    elif model is not None and model.gen_args:
         gen_args.update(model.gen_args)
     else:
         details["decoding"] = (
@@ -336,7 +349,9 @@ def _generation_config(model: ModelInfo | None) -> dict:
     else:
         gen_args["prompt_template"] = TRANSLATE_PROMPT_TEMPLATE
 
-    config: dict = {"generation_args": gen_args}
+    config: dict = {}
+    if gen_args:
+        config["generation_args"] = gen_args
     if details:
         config["additional_details"] = details
     return config

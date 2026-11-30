@@ -18,6 +18,7 @@ class ModelInfo:
     prompt: object | None = None   # custom template, or PROMPT_NOT_REPRODUCIBLE
     prompt_note: str | None = None
     gen_args: dict | None = None   # decoding parameters actually used
+    is_reference: bool = False     # True for non-model references such as human translations
 
     @property
     def developer_dir(self) -> str:
@@ -40,6 +41,7 @@ class Outcome:
     translation: str
     tags: tuple[str, ...]
     lang_pair: str             # e.g. "eng-deu"
+    verified: tuple[bool, ...] = ()
     example: dict = field(repr=False, default_factory=dict)
 
 

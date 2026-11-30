@@ -18,9 +18,11 @@ Mapping decisions worth knowing:
 """
 
 import hashlib
+import json
+
+from every_eval_ever.helpers import SCHEMA_VERSION
 
 from .ltb_constants import (
-    INSTANCE_SCHEMA_VERSION,
     PROMPT_NOT_REPRODUCIBLE,
     TRANSLATE_PROMPT_TEMPLATE,
 )
@@ -40,12 +42,15 @@ def media_type(source_media: str | None) -> str | None:
 
 
 def sample_hash(example: dict) -> str:
-    """Stable hash over source text + verification rules.
-
-    Lets the same example be joined across models even if ids ever shift.
-    """
-    rules = example.get("verification_rules") or []
-    payload = (example.get("source_text") or "") + "\n" + "\n".join(rules)
+    """Stable cross-adapter hash over canonical JSON of input.raw and input.reference."""
+    payload = json.dumps(
+        {
+            "raw": example.get("source_text") or "",
+            "reference": list(example.get("verification_rules") or []),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -135,6 +140,7 @@ def build_instance_record(
         _meta("tags", list(outcome.tags)),
         _meta("linguistics", example.get("linguistics")),
         _meta("rules_passed", f"{outcome.rules_passed}/{outcome.rules_total}"),
+        _meta("rule_verdicts", json.dumps(list(outcome.verified))),
         _meta("has_media", bool(example.get("source_media"))),
         _meta("media_type", mtype),
         _meta("source_instructions", example.get("source_instructions")),
@@ -144,7 +150,7 @@ def build_instance_record(
     metadata = dict(p for p in metadata_pairs if p is not None)
 
     return {
-        "schema_version": INSTANCE_SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
         "evaluation_id": evaluation_id,
         "evaluation_result_id": evaluation_result_id,
         "model_id": model.model_id,
@@ -163,8 +169,8 @@ def build_instance_record(
             {
                 "turn_idx": 0,
                 "source": "output.raw",
-                "extracted_value": "pass" if outcome.passed else "fail",
-                "extraction_method": "llm_judge",
+                "extracted_value": outcome.translation,
+                "extraction_method": "identity",
                 "is_terminal": True,
             }
         ],
