@@ -23,7 +23,12 @@ def _workflow(path: str) -> dict:
 
 
 def _requirement_name(requirement: str) -> str:
-    return re.split(r'[<>=!~;\[]', requirement, maxsplit=1)[0].strip()
+    return _normalize(re.split(r'[<>=!~;\[]', requirement, maxsplit=1)[0])
+
+
+def _normalize(name: str) -> str:
+    # PEP 503, so a module probe like inspect_ai matches inspect-ai.
+    return re.sub(r'[-_.]+', '-', name.strip()).lower()
 
 
 def _shell_code(run: str) -> str:
@@ -64,7 +69,7 @@ def test_cron_optional_dependencies_are_locked_before_ingest() -> None:
         if spec.runnable
         for package in spec.with_packages
     }
-    assert required <= cron_packages
+    assert {_normalize(package) for package in required} <= cron_packages
 
     uv_lock = tomllib.loads((ROOT / 'uv.lock').read_text())
     project = next(
@@ -73,7 +78,8 @@ def test_cron_optional_dependencies_are_locked_before_ingest() -> None:
         if package['name'] == 'every-eval-ever'
     )
     locked = {
-        item['name'] for item in project['dev-dependencies']['cron']
+        _normalize(item['name'])
+        for item in project['dev-dependencies']['cron']
     }
     assert cron_packages <= locked
 

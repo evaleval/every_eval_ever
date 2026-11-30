@@ -175,7 +175,7 @@ def test_duplicate_rows_are_excluded_not_published_twice(zip_bytes):
     assert [e.source_ref for e in duplicates] == ['gpqa_diamond.csv:5']
 
 
-def test_catalog_entry_fetches_by_url_on_a_weekly_schedule():
+def test_catalog_entry_fetches_by_url_on_a_daily_schedule():
     from every_eval_ever.adapters import catalog
 
     spec = catalog.get('epoch_ai')
@@ -183,7 +183,9 @@ def test_catalog_entry_fetches_by_url_on_a_weekly_schedule():
     assert argv[argv.index('--url') + 1] == adapter.DATA_URL
     assert '--input' not in argv
     assert spec.collections == (adapter.COLLECTION,)
-    assert (spec.cadence, spec.weekday) == ('weekly', 5)
+    assert (spec.cadence, spec.weekday) == ('daily', None)
+    assert float(argv[argv.index('--max-download-gb') + 1]) > 0
+    assert '--skip-published' in argv
     assert spec.captures_raw
 
 

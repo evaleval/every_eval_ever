@@ -82,6 +82,7 @@ every_eval_ever = [
 [dependency-groups]
 cron = [
     "datasets>=3.6.0",
+    "inspect-ai>=0.3.160,<0.4.0",
     "pgdumplib>=4.0.0",
     "pyarrow>=14.0",
 ]
