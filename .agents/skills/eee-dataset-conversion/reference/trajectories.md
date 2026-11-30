@@ -55,9 +55,6 @@ Set `scores` only when the source scored the rollout itself.
 under `trajectory` as it is. Don't re-derive it from messages, and don't "upgrade" its
 `schema_version`.
 
-**The source has OpenTelemetry traces**: the trace has to be converted to ATIF; it does
-not go under `trajectory` as it is. This repository has no converter for that yet.
-
 **The source has a chat transcript**: build instance-level `messages` once (you need
 them for the agentic samples row anyway) and pass the same list to
 `every_eval_ever.helpers.trajectories.trajectory_from_messages(messages, agent_name=…,
