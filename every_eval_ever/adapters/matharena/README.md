@@ -29,4 +29,5 @@ uv run python -m every_eval_ever.adapters.matharena.adapter \
 - **IRT-imputed rows excluded:** Rows whose score cell carries MathArena's *"Includes estimated scores for questions we did not run"* note are recorded as `SourceRecordExclusion`s so every emitted `accuracy` score reflects 100% observed problems.
 - **Metrics:** Standard competitions emit `accuracy` (`0–100`, continuous, with 95% normal-approximation `confidence_interval` when published). `leanlean--oct26` emits `matharena.leanlean_compression_score` (`0–100`, continuous, higher is better).
 - **Provenance:** Competition `source_data` points to the verified `MathArena/*` Hugging Face dataset repo from `configs/competitions/*.yaml` (or the pinned GitHub data tree for `leanlean--oct26`).
+- **Cron readiness:** Supports `--emit-source-version` for no-op change detection and omits volatile leaderboard rank columns so `normalized_hash` stays stable across rerankings.
 - **Resolution:** Model ids are resolved live against `evaleval-entity-registry.hf.space` in `mode="exact"` (never creating drafts), with `--no-registry-resolve` opt-out and non-fatal fallback to `<org-prefix>/<endpoint-or-slug>`.

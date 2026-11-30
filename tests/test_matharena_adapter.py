@@ -185,6 +185,7 @@ def test_convert_snapshot_merges_by_model_slug_and_validates_cleanly(
     assert ci['upper'] == pytest.approx(99.79)
     assert ci['confidence_level'] == 0.95
     assert aime['score_details']['details']['contamination_warning'] == 'true'
+    assert 'rank' not in aime['score_details']['details']
     assert aime['source_data']['hf_repo'] == 'MathArena/aime_2026'
     assert aime['source_data']['samples_number'] == 30
 
@@ -192,6 +193,44 @@ def test_convert_snapshot_merges_by_model_slug_and_validates_cleanly(
     assert lean['metric_config']['metric_id'] == 'matharena.leanlean_compression_score'
     assert lean['score_details']['score'] == pytest.approx(58.97)
     assert lean['source_data']['source_type'] == 'url'
+
+
+def test_source_version_and_fingerprint_ignore_rank_and_retrieval_time(
+    tmp_path: Path,
+) -> None:
+    from every_eval_ever.validator.check_duplicate_entries import (
+        normalized_hash,
+    )
+
+    snap1 = _sample_snapshot()
+    snap2 = _sample_snapshot()
+    snap2['tables']['aime--aime_2026'] = AIME_TABLE_HTML.replace(
+        '<td class="rank">1</td>', '<td class="rank">7</td>'
+    ).replace('$0.16', 'N/A')
+    assert adapter.source_version(snap1) == adapter.source_version(snap2)
+
+    r1 = adapter.convert_snapshot(
+        snap1, tmp_path / 'r1' / 'data' / 'matharena', '1760000001.0', resolve=False
+    )
+    snap1_reranked = _sample_snapshot()
+    snap1_reranked['tables']['aime--aime_2026'] = AIME_TABLE_HTML.replace(
+        '<td class="rank">1</td>', '<td class="rank">9</td>'
+    )
+    r2 = adapter.convert_snapshot(
+        snap1_reranked, tmp_path / 'r2' / 'data' / 'matharena', '1760000999.0', resolve=False
+    )
+    d1 = r1.records[0].eval_log.model_dump(mode='json', exclude_none=True)
+    d2 = r2.records[0].eval_log.model_dump(mode='json', exclude_none=True)
+    assert normalized_hash(d1) == normalized_hash(d2)
+
+    r_na = adapter.convert_snapshot(
+        snap2, tmp_path / 'r3' / 'data' / 'matharena', '1760000002.0', resolve=False
+    )
+    aime_res = next(
+        res for res in r_na.records[0].eval_log.evaluation_results
+        if res.evaluation_name == 'aime-2026'
+    )
+    assert 'cost_usd_per_problem' not in (aime_res.score_details.details or {})
 
 
 def test_convert_snapshot_reports_invalid_score_as_failure(tmp_path: Path) -> None:

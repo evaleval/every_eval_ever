@@ -288,18 +288,21 @@ def fetch_live_snapshot(
     github_commit: str = DEFAULT_GITHUB_COMMIT,
     competitions: list[str] | None = None,
     delay_seconds: float = 0.05,
+    capture: bool = True,
+    fetch_configs: bool = True,
 ) -> dict[str, Any]:
     """Fetch MathArena homepage, competition tables, and pinned GitHub configs."""
     session = requests.Session()
     session.headers['User-Agent'] = USER_AGENT
 
     home_resp = _http_get(session, f'{SITE_URL}/')
-    raw_capture.record(
-        url=f'{SITE_URL}/',
-        content=home_resp.content,
-        content_type='text/html',
-        label=f'{COLLECTION}_home',
-    )
+    if capture:
+        raw_capture.record(
+            url=f'{SITE_URL}/',
+            content=home_resp.content,
+            content_type='text/html',
+            label=f'{COLLECTION}_home',
+        )
     all_comp_ids = parse_competition_ids(home_resp.text)
     if competitions:
         wanted = set(competitions)
@@ -310,7 +313,9 @@ def fetch_live_snapshot(
     else:
         selected_ids = all_comp_ids
 
-    comp_cfgs, model_cfgs = fetch_github_configs(session, github_commit)
+    comp_cfgs, model_cfgs = (
+        fetch_github_configs(session, github_commit) if fetch_configs else ({}, {})
+    )
 
     tables: dict[str, str] = {}
     for cid in selected_ids:
@@ -318,12 +323,13 @@ def fetch_live_snapshot(
             continue
         url = f'{SITE_URL}/competition_tables/{cid}'
         resp = _http_get(session, url)
-        raw_capture.record(
-            url=url,
-            content=resp.content,
-            content_type='application/json',
-            label=f'{COLLECTION}_table_{cid}',
-        )
+        if capture:
+            raw_capture.record(
+                url=url,
+                content=resp.content,
+                content_type='application/json',
+                label=f'{COLLECTION}_table_{cid}',
+            )
         payload = resp.json()
         if not isinstance(payload, dict) or not isinstance(payload.get('table'), str):
             raise ValueError(f'unexpected table JSON shape for {cid}')
@@ -340,6 +346,41 @@ def fetch_live_snapshot(
         'competition_configs': comp_cfgs,
         'model_configs': model_cfgs,
     }
+
+
+def source_version(snapshot: dict[str, Any]) -> str:
+    """Return a deterministic digest of MathArena's published scores."""
+    github_commit = str(snapshot.get('github_commit') or DEFAULT_GITHUB_COMMIT)
+    tables: dict[str, str] = dict(snapshot.get('tables') or {})
+    entries: list[tuple[str, str, str]] = []
+    for cid in sorted(tables):
+        if cid.startswith('overall--'):
+            continue
+        headers, rows = parse_competition_table(tables[cid])
+        score_idx = next(
+            (i for i, h in enumerate(headers) if 'Accuracy' in h or h == 'Score'),
+            None,
+        )
+        if score_idx is None:
+            continue
+        for row in rows:
+            cells = row['cells']
+            if len(cells) <= score_idx:
+                continue
+            href = (row.get('href') or '').strip()
+            slug = (
+                href.removeprefix('/models/').strip('/')
+                if href.startswith('/models/')
+                else (row['attrs'].get('data-config') or '').strip()
+            )
+            entries.append((cid, slug, cells[score_idx].strip()))
+    entries.sort()
+    payload = json.dumps(
+        {'github_commit': github_commit, 'entries': entries},
+        separators=(',', ':'),
+    )
+    digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()[:16]
+    return f'{COLLECTION}:{github_commit[:12]}:{digest}'
 
 
 def _slugify(value: str) -> str:
@@ -380,14 +421,22 @@ def _batch_resolve_models_exact(
             {'raw_value': q, 'entity_type': 'model', 'mode': 'exact'}
             for q in chunk
         ]
-        try:
-            resp = session.post(
-                REGISTRY_BATCH_RESOLVE_URL, json=payload, timeout=20
-            )
-            resp.raise_for_status()
-            items = resp.json()
-            if not isinstance(items, list) or len(items) != len(chunk):
-                raise ValueError('unexpected batch resolve response shape')
+        items = None
+        for attempt in range(2):
+            try:
+                resp = session.post(
+                    REGISTRY_BATCH_RESOLVE_URL, json=payload, timeout=30
+                )
+                resp.raise_for_status()
+                parsed = resp.json()
+                if not isinstance(parsed, list) or len(parsed) != len(chunk):
+                    raise ValueError('unexpected batch resolve response shape')
+                items = parsed
+                break
+            except (requests.RequestException, ValueError, TypeError):
+                if attempt == 0:
+                    time.sleep(1.5)
+        if items is not None:
             for query, data in zip(chunk, items):
                 if (
                     isinstance(data, dict)
@@ -414,7 +463,7 @@ def _batch_resolve_models_exact(
                         None,
                         {'model_registry_strategy': 'no_canonical'},
                     )
-        except (requests.RequestException, ValueError, TypeError):
+        else:
             for query in chunk:
                 results[query] = (
                     None,
@@ -751,8 +800,9 @@ def convert_snapshot(
                     'source_score_text': raw_score,
                     'benchmark_registry_strategy': bench_strategy,
                 }
+                # Omit Rank: rank shifts for every existing model when a new leader
+                # arrives, which would churn fingerprints on unchanged scores.
                 for header_name, detail_key in (
-                    ('Rank', 'rank'),
                     ('Cost', 'cost_usd_per_problem'),
                     ('Output Tokens', 'avg_output_tokens'),
                     ('Input Tokens', 'avg_input_tokens'),
@@ -763,7 +813,7 @@ def convert_snapshot(
                     idx = col_idx.get(header_name)
                     if idx is not None and idx < len(cells):
                         val = cells[idx].strip()
-                        if val and val != '—':
+                        if val and val not in ('—', '-', 'N/A', 'n/a'):
                             score_extra[detail_key] = val
                 if row.get('contamination_warning'):
                     score_extra['contamination_warning'] = 'true'
@@ -906,13 +956,16 @@ def convert_snapshot(
 
     resolved_map = _batch_resolve_models_exact(all_queries, enabled=resolve)
 
-    # Align fallback org-prefix casing with any resolved canonical prefix so a
-    # single HF namespace (e.g. 'Qwen' vs 'qwen') never splits across casings.
+    # Prefer HF-cased org prefixes (e.g. 'Qwen' over 'qwen') when the registry
+    # returns both casings, preventing case-split directories and macOS collisions.
     canonical_prefix_casing: dict[str, str] = {}
     for cid, _ in resolved_map.values():
         if cid and '/' in cid:
             pref = cid.split('/', 1)[0]
-            canonical_prefix_casing.setdefault(pref.lower(), pref)
+            key = pref.lower()
+            existing = canonical_prefix_casing.get(key)
+            if existing is None or (existing == key and pref != key):
+                canonical_prefix_casing[key] = pref
 
     for model_slug in sorted(grouped):
         entry = grouped[model_slug]
@@ -935,7 +988,9 @@ def convert_snapshot(
                 candidates, resolved_map, enabled=resolve
             )
             if canonical_id and '/' in canonical_id:
-                model_id = canonical_id
+                cpref, cleaf = canonical_id.split('/', 1)
+                aligned = canonical_prefix_casing.get(cpref.lower(), cpref)
+                model_id = f'{aligned}/{cleaf}'
             else:
                 if isinstance(endpoint_model, str) and endpoint_model.strip():
                     ep_clean = endpoint_model.strip().split('--', 1)[0]
@@ -960,9 +1015,9 @@ def convert_snapshot(
                 'matharena_configs': json.dumps(entry['data_configs']),
                 **reg_prov,
             }
-            if entry['params_cell'] and entry['params_cell'] != '—':
+            if entry['params_cell'] and entry['params_cell'] not in ('—', '-', 'N/A', 'n/a'):
                 model_details['parameters_billions'] = entry['params_cell']
-            if entry['active_params_cell'] and entry['active_params_cell'] != '—':
+            if entry['active_params_cell'] and entry['active_params_cell'] not in ('—', '-', 'N/A', 'n/a'):
                 model_details['active_parameters_billions'] = entry['active_params_cell']
             if isinstance(model_cfg.get('date'), str) and model_cfg['date'].strip():
                 model_details['model_release_date'] = model_cfg['date'].strip()
@@ -1057,11 +1112,39 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument('--failure-report', type=Path)
     parser.add_argument('--no-registry-resolve', action='store_true')
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help='Print a digest of current MathArena published scores and exit.',
+    )
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> list[Path]:
     """Fetch (or load) MathArena tables, convert them, and write EEE logs."""
+    if args.emit_source_version:
+        snapshot = (
+            json.loads(args.snapshot_json.read_text(encoding='utf-8'))
+            if args.snapshot_json
+            else fetch_live_snapshot(
+                github_commit=args.github_commit,
+                competitions=args.competitions,
+                capture=False,
+                fetch_configs=False,
+            )
+        )
+        print(source_version(snapshot))
+        return []
+
+    output_dir = args.output_dir or Path('data') / COLLECTION
+    if args.save_snapshot and args.save_snapshot.resolve().is_relative_to(
+        output_dir.resolve()
+    ):
+        raise SystemExit(
+            '--save-snapshot must point outside --output-dir so the '
+            'validator cannot mistake raw snapshots for evaluation data'
+        )
+
     if args.snapshot_json:
         snapshot = json.loads(args.snapshot_json.read_text(encoding='utf-8'))
     else:
@@ -1076,7 +1159,6 @@ def run(args: argparse.Namespace) -> list[Path]:
                 encoding='utf-8',
             )
 
-    output_dir = args.output_dir or Path('data') / COLLECTION
     result = convert_snapshot(
         snapshot,
         output_dir,
