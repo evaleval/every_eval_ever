@@ -672,6 +672,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='bigcodebench',
+        module='every_eval_ever.adapters.bigcodebench.adapter',
+        collections=('bigcodebench',),
+        runnable=False,
+        unrunnable_reason=(
+            'pinned-commit GitHub leaderboard converter; manual refresh by '
+            'default pending maintainer approval for scheduled cron ingestion'
+        ),
+        captures_raw=True,
+        notes=(
+            'Reads results.json (Full) and results-hard.json (Hard) from '
+            'bigcode-bench/bigcode-bench.github.io at a pinned commit SHA.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
