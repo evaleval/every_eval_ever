@@ -256,6 +256,10 @@ REJECTED_BY_BOTH = {
             'results': [{'subagent_trajectory_ref': [{'session_id': 's'}]}]
         },
     ),
+    'embedded subagent without an id': {
+        **atif_trajectory(),
+        'subagent_trajectories': [atif_trajectory()],
+    },
 }
 
 
@@ -278,9 +282,44 @@ def _dangling_call() -> dict:
 REJECTED_BY_TYPES = {
     'step ids that skip': (_with_step(2, step_id=7), 'sequential from 1'),
     'observation for an unknown call': (_dangling_call(), 'source_call_id'),
-    'embedded subagent without an id': (
-        {**atif_trajectory(), 'subagent_trajectories': [atif_trajectory()]},
-        'trajectory_id is required',
+    'embedded subagent reference that matches no embedded subagent': (
+        _with_step(
+            2,
+            observation={
+                'results': [
+                    {
+                        'content': 'done',
+                        'subagent_trajectory_ref': [{'trajectory_id': 'gone'}],
+                    }
+                ]
+            },
+        ),
+        "trajectory_id 'gone' matches no entry",
+    ),
+    'reference resolved only by a sibling subagent': (
+        {
+            **atif_trajectory(),
+            'subagent_trajectories': [
+                {
+                    **_with_step(
+                        2,
+                        observation={
+                            'results': [
+                                {
+                                    'content': 'done',
+                                    'subagent_trajectory_ref': [
+                                        {'trajectory_id': 'sibling'}
+                                    ],
+                                }
+                            ]
+                        },
+                    ),
+                    'trajectory_id': 'child',
+                },
+                {**atif_trajectory(), 'trajectory_id': 'sibling'},
+            ],
+        },
+        "trajectory_id 'sibling' matches no entry",
     ),
     'embedded subagents sharing an id': (
         {
@@ -653,6 +692,93 @@ def test_file_path_media_reference_warns_and_a_url_does_not(tmp_path):
     assert len(local.warnings) == 1
     assert 'images/step_1.png' in local.warnings[0]['msg']
     assert reports['https://example.org/step_1.png'].warnings == []
+
+
+def test_inline_data_images_are_not_file_paths(tmp_path):
+    row = trace_row()
+    row['trace']['steps'][0]['message'] = [
+        {
+            'type': 'image',
+            'source': {
+                'media_type': 'image/png',
+                'path': 'data:image/png;base64,iVBORw0KGgo=',
+            },
+        }
+    ]
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(aggregate()),
+        TRACES_REPO_PATH: jsonl([row]),
+    }
+
+    report = validate_traces(tmp_path, [row], repo_files)
+
+    assert report.valid is True, report.errors
+    assert report.warnings == []
+
+
+def summarized_rollout() -> dict:
+    """A Harbor Terminus-2 style rollout: context summarization wrote two more
+    trajectory files beside the main one, and the main one names them."""
+    trace = atif_trajectory()
+    trace['steps'].append(
+        {
+            'step_id': 4,
+            'source': 'system',
+            'message': 'Context summarization',
+            'observation': {
+                'results': [
+                    {
+                        'content': 'Summary handed to the next context.',
+                        'subagent_trajectory_ref': [
+                            {'trajectory_path': name}
+                            for name in (
+                                'trajectory.summarization-1-summary.json',
+                                'trajectory.summarization-1-answers.json',
+                            )
+                        ],
+                    }
+                ]
+            },
+        }
+    )
+    trace['continued_trajectory_ref'] = 'trajectory.cont-1.json'
+    return trace_row(
+        trace=trace,
+        linked_traces={
+            'trajectory.summarization-1-summary.json': atif_trajectory(),
+            'trajectory.summarization-1-answers.json': atif_trajectory(),
+            'trajectory.cont-1.json': atif_trajectory(),
+        },
+    )
+
+
+def test_trajectory_files_carried_in_linked_traces_resolve(tmp_path):
+    row = summarized_rollout()
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(aggregate()),
+        TRACES_REPO_PATH: jsonl([row]),
+    }
+
+    assert list(SCHEMA.iter_errors(row)) == []
+    report = validate_traces(tmp_path, [row], repo_files)
+    assert report.valid is True, report.errors
+    assert report.warnings == []
+
+    # Leave one file out and its reference is unresolved again.
+    del row['linked_traces']['trajectory.summarization-1-answers.json']
+    report = validate_traces(tmp_path, [row], repo_files)
+    assert report.valid is True, report.errors
+    assert len(report.warnings) == 1
+    assert 'summarization-1-answers' in report.warnings[0]['msg']
+
+
+def test_linked_traces_hold_valid_atif_only():
+    row = summarized_rollout()
+    row['linked_traces']['trajectory.cont-1.json'] = {'steps': []}
+
+    assert list(SCHEMA.iter_errors(row))
+    with pytest.raises(ValidationError):
+        TraceLog.model_validate(row)
 
 
 def test_rollout_scores_are_optional_and_typed():

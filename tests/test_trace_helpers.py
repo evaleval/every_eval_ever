@@ -109,6 +109,34 @@ def test_each_message_maps_to_the_step_that_holds_it():
     assert [step['step_id'] for step in steps] == [1, 2, 3, 4]
 
 
+@pytest.mark.parametrize(
+    ('arguments', 'expected', 'extra'),
+    [
+        ({'cmd': 'ls'}, {'cmd': 'ls'}, None),
+        ('{"cmd": "ls"}', {'cmd': 'ls'}, None),
+        (None, {}, None),
+        ('*** Begin Patch', {'input': '*** Begin Patch'}, True),
+        ('["a", "b"]', {'input': '["a", "b"]'}, True),
+    ],
+)
+def test_tool_arguments_become_an_object(arguments, expected, extra):
+    steps, _ = steps_from_messages(
+        [
+            {
+                'role': 'assistant',
+                'content': '',
+                'tool_calls': [
+                    {'id': 'c1', 'name': 'apply_patch', 'arguments': arguments}
+                ],
+            }
+        ]
+    )
+
+    (call,) = steps[0]['tool_calls']
+    assert call['arguments'] == expected
+    assert call.get('extra', {}).get('arguments_wrapped') is extra
+
+
 def test_chat_messages_become_an_atif_trajectory():
     trace = trace_from_messages(
         transcript(),

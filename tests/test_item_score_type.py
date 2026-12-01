@@ -61,6 +61,14 @@ def test_non_binary_item_metrics_rejected(name: str | None):
     assert is_binary_item_metric(name) is False
 
 
+def test_an_unscored_attempt_does_not_decide_the_score_type():
+    assert (
+        infer_item_score_type([1.0, None, 0.0], ['accuracy'] * 3)
+        is ItemScoreType.binary
+    )
+    assert infer_item_score_type([None]) is ItemScoreType.continuous
+
+
 def test_infer_item_score_type_requires_binary_scores_and_binary_metrics():
     assert (
         infer_item_score_type(

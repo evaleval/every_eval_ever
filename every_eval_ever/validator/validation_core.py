@@ -994,18 +994,44 @@ def check_trace_media_paths(
         f'{len(paths)} distinct image, audio or trace reference(s) are '
         f'file paths rather than URLs, e.g. {paths[0]!r}. The datastore '
         'stores no files beside a traces file, so a reader cannot '
-        'resolve them; publish the files and reference them by URL.'
+        'resolve them. Carry a trajectory file the source wrote beside '
+        'the main one in the row\'s linked_traces, keyed by the path as '
+        'written; publish media elsewhere and reference it by URL.'
     ]
 
 
+def _local_references_in_row(row: Any) -> set[str]:
+    """Return the references of a traces row that nothing in the row resolves.
+
+    The row's trace and every document in its ``linked_traces`` are
+    scanned; a reference that names a ``linked_traces`` key is resolved.
+    """
+    if not isinstance(row, dict):
+        return set()
+    linked = row.get('linked_traces')
+    linked = linked if isinstance(linked, dict) else {}
+    found = _local_references_in_trace(row.get('trace'))
+    for document in linked.values():
+        found |= _local_references_in_trace(document)
+    return found - set(linked)
+
+
 def _local_references_in_trace(trace: Any) -> set[str]:
-    """Return non-URL media and trace references inside one ATIF object."""
+    """Return non-URL media and trace references inside one ATIF object.
+
+    Inline ``data:`` URIs carry their content and are not references.
+    """
     found: set[str] = set()
     if not isinstance(trace, dict):
         return found
 
     def note(value: Any) -> None:
-        if isinstance(value, str) and value and not _URL_RE.match(value):
+        if (
+            isinstance(value, str)
+            and value
+            and not _URL_RE.match(value)
+            and not value.startswith('data:')
+        ):
             found.add(value)
 
     def scan_content(content: Any) -> None:
@@ -2007,9 +2033,7 @@ def validate_trace_file(
                 if rollout in seen_rollouts:
                     duplicate_rollouts.add(rollout)
                 seen_rollouts.add(rollout)
-                local_media_paths |= _local_references_in_trace(
-                    data.get('trace')
-                )
+                local_media_paths |= _local_references_in_row(data)
             if not line_errors:
                 continue
 

@@ -56,6 +56,13 @@ def _row(rollout, log, result_ids):
     # itself. Never copy the sample's reduced score (a mean or max over rollouts) here.
     if rollout.score is not None:
         row["scores"] = [{"evaluation_result_id": result_ids[name], "score": rollout.score}]
+    # The source wrote this rollout as SEVERAL ATIF files (Harbor's summarization or
+    # continuation files): the main one is `trace`, the others go here UNMODIFIED, keyed
+    # by the path the trace's trajectory_path / continued_trajectory_ref spells. One row
+    # per file is rejected. See reference/traces.md §One rollout, several ATIF files.
+    linked = getattr(rollout, "linked_traces", None)
+    if linked:
+        row["linked_traces"] = dict(linked)
     return row
 
 

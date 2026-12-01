@@ -22,7 +22,7 @@
         },
         "model_id": {
             "type": "string",
-            "description": "Identifier of the model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct). Must match model_info.id in the aggregate file."
+            "description": "Identifier of the evaluated model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct). Must match model_info.id in the aggregate file. It names the model the run is filed under: the model of the root agent. Other models that took part in the rollout (a sub-agent on a cheaper model, a grader or judge inside the run, a peer agent) are named inside the trace, in each trajectory's agent.model_name and each step's model_name."
         },
         "evaluation_name": {
             "type": [
@@ -61,6 +61,19 @@
         },
         "trace": {
             "$ref": "#/$defs/atif_trajectory"
+        },
+        "linked_traces": {
+            "type": [
+                "object",
+                "null"
+            ],
+            "description": "ATIF trajectories of this rollout that the source stored in files of their own, keyed by the path exactly as the trace spells it in a subagent_trajectory_ref.trajectory_path or a continued_trajectory_ref (e.g. Harbor's 'trajectory.summarization-1-summary.json' beside agent/trajectory.json). A file of the rollout that no reference names is keyed by its path relative to the main trajectory file. Each value is an ATIF trajectory carried unmodified; a reference in any of them that names a key here resolves to that value.",
+            "propertyNames": {
+                "minLength": 1
+            },
+            "additionalProperties": {
+                "$ref": "#/$defs/atif_trajectory"
+            }
         },
         "additional_details": {
             "type": "object",
@@ -167,9 +180,23 @@
                         "array",
                         "null"
                     ],
-                    "description": "Embedded subagent traces. Each is a complete ATIF trajectory with its own schema_version, agent and step_id sequence, and a trajectory_id unique within this array.",
+                    "description": "Embedded subagent traces. Each is a complete ATIF trajectory with its own schema_version, agent and step_id sequence, and a trajectory_id unique within this array; a subagent_trajectory_ref in the trajectory that holds this array resolves against it.",
                     "items": {
-                        "$ref": "#/$defs/atif_trajectory"
+                        "allOf": [
+                            {
+                                "$ref": "#/$defs/atif_trajectory"
+                            },
+                            {
+                                "required": [
+                                    "trajectory_id"
+                                ],
+                                "properties": {
+                                    "trajectory_id": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        ]
                     }
                 }
             }
@@ -624,7 +651,7 @@
                         "string",
                         "null"
                     ],
-                    "description": "trajectory_id of an entry in the parent's subagent_trajectories."
+                    "description": "trajectory_id of an entry in the subagent_trajectories of the trajectory that holds this reference."
                 },
                 "trajectory_path": {
                     "type": [

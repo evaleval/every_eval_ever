@@ -289,6 +289,20 @@ class TestInstanceLevelValidation:
         assert report.valid is False
         assert any('requires output' in e['msg'] for e in report.errors)
 
+    def test_an_unscored_attempt_records_why(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        data['evaluation']['score'] = None
+        data['answer_attribution'] = []
+        fp = _write_jsonl(tmp_path, 'unscored.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is False
+        assert any('error must say why' in e['msg'] for e in report.errors)
+
+        data['error'] = 'AgentTimeoutError: agent exceeded 900s'
+        fp = _write_jsonl(tmp_path, 'unscored_with_error.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is True, report.errors
+
     def test_multi_turn_without_a_final_output_passes(self, tmp_path: Path):
         data = json.loads(json.dumps(VALID_MULTI_TURN))
         del data['output']

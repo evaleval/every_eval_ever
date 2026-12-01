@@ -35,6 +35,39 @@ def _field(message: Any, name: str) -> Any:
     return getattr(message, name, None)
 
 
+def _tool_call(call: Any) -> dict[str, Any]:
+    """Build an ATIF tool call from a chat message's tool call.
+
+    ATIF requires ``arguments`` to be an object. A JSON string that decodes
+    to an object is decoded. Any other input that is not an object (plain
+    text such as a freeform patch, or JSON that is not an object) is kept as
+    written under ``arguments['input']``, and the tool call's ``extra`` says
+    so with ``{'arguments_wrapped': True}``.
+    """
+    arguments = _field(call, 'arguments')
+    tool_call: dict[str, Any] = {
+        'tool_call_id': _field(call, 'id'),
+        'function_name': _field(call, 'name'),
+    }
+    if arguments is None:
+        tool_call['arguments'] = {}
+    elif isinstance(arguments, Mapping):
+        tool_call['arguments'] = dict(arguments)
+    else:
+        decoded = arguments
+        if isinstance(arguments, str):
+            try:
+                decoded = json.loads(arguments)
+            except ValueError:
+                decoded = arguments
+        if isinstance(decoded, dict):
+            tool_call['arguments'] = decoded
+        else:
+            tool_call['arguments'] = {'input': arguments}
+            tool_call['extra'] = {'arguments_wrapped': True}
+    return tool_call
+
+
 def steps_from_messages(
     messages: Sequence[Any],
 ) -> tuple[list[dict[str, Any]], list[int]]:
@@ -45,11 +78,16 @@ def steps_from_messages(
 
     A message is a mapping or object with ``role`` and ``content`` and
     optionally ``reasoning_trace``, ``tool_calls`` (each with ``id``, ``name``
-    and ``arguments``) and ``tool_call_id``. System, user and assistant
-    messages become steps in order. A tool message becomes an observation
-    result on the agent step whose tool call its ``tool_call_id`` names; one
-    that names no recorded call becomes a system step of its own. A role ATIF
-    has no source for becomes a system step that keeps the role in ``extra``.
+    and ``arguments``) and ``tool_call_id``. ``arguments`` may be an object,
+    a JSON string or plain text; ATIF needs an object, so text that is not a
+    JSON object is kept as ``{'input': <text>}`` and the tool call's
+    ``extra`` holds ``{'arguments_wrapped': True}``.
+
+    System, user and assistant messages become steps in order. A tool message
+    becomes an observation result on the agent step whose tool call its
+    ``tool_call_id`` names; one that names no recorded call becomes a system
+    step of its own. A role ATIF has no source for becomes a system step that
+    keeps the role in ``extra``.
     """
     steps: list[dict[str, Any]] = []
     step_ids: list[int] = []
@@ -97,12 +135,7 @@ def steps_from_messages(
             if reasoning:
                 step['reasoning_content'] = reasoning
             tool_calls = [
-                {
-                    'tool_call_id': _field(call, 'id'),
-                    'function_name': _field(call, 'name'),
-                    'arguments': dict(_field(call, 'arguments') or {}),
-                }
-                for call in _field(message, 'tool_calls') or []
+                _tool_call(call) for call in _field(message, 'tool_calls') or []
             ]
             if tool_calls:
                 step['tool_calls'] = tool_calls

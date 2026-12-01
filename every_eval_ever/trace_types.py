@@ -13,6 +13,7 @@ from pydantic import (
     Field,
     confloat,
     conint,
+    constr,
     field_validator,
     model_validator,
 )
@@ -147,7 +148,7 @@ class AtifSubagentTrajectoryRef(BaseModel):
     )
     trajectory_id: str | None = Field(
         None,
-        description="trajectory_id of an entry in the parent's subagent_trajectories.",
+        description='trajectory_id of an entry in the subagent_trajectories of the trajectory that holds this reference.',
     )
     trajectory_path: str | None = Field(
         None,
@@ -415,6 +416,53 @@ class AtifStep(BaseModel):
         return self
 
 
+class TraceLog(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    schema_version: str = Field(
+        ...,
+        description='Version of the Every Eval Ever schema used for this trace row',
+    )
+    evaluation_id: str = Field(
+        ...,
+        description='Foreign key linking to the aggregate evaluation JSON. Must match the evaluation_id in the aggregate file.',
+    )
+    model_id: str = Field(
+        ...,
+        description="Identifier of the evaluated model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct). Must match model_info.id in the aggregate file. It names the model the run is filed under: the model of the root agent. Other models that took part in the rollout (a sub-agent on a cheaper model, a grader or judge inside the run, a peer agent) are named inside the trace, in each trajectory's agent.model_name and each step's model_name.",
+    )
+    evaluation_name: str | None = Field(
+        None,
+        description='The specific eval name the trace belongs to, as used in the samples file, when a run covers several benchmarks or splits. Omit when the trace serves every evaluation_name of the run.',
+    )
+    sample_id: str = Field(
+        ...,
+        description='Identifier of the sample (task) that was attempted. Joins this trace to the rows of the samples file that share (evaluation_id, sample_id) and, where both name one, rollout_id; several rollouts of one sample share it.',
+    )
+    sample_hash: str | None = Field(
+        None,
+        description='Hash of (input.raw + input.reference), as in the samples file, to match the same sample across evaluation runs',
+    )
+    rollout_id: str | None = Field(
+        None,
+        description='Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). May be null when the sample was attempted once. Matches rollout_id of the samples rows that grade this rollout. (sample_id, rollout_id) is unique within a traces file.',
+    )
+    scores: list[RolloutScore] | None = Field(
+        None,
+        description="This rollout's own score under each aggregate result, when the source scores rollouts individually. The samples file holds the per-sample score, which may reduce several rollouts to one value; per-rollout scores are what pass@k, pass^k and task-clustered uncertainty are computed from.",
+    )
+    trace: AtifTrajectory
+    linked_traces: dict[constr(min_length=1), AtifTrajectory] | None = Field(
+        None,
+        description="ATIF trajectories of this rollout that the source stored in files of their own, keyed by the path exactly as the trace spells it in a subagent_trajectory_ref.trajectory_path or a continued_trajectory_ref (e.g. Harbor's 'trajectory.summarization-1-summary.json' beside agent/trajectory.json). A file of the rollout that no reference names is keyed by its path relative to the main trajectory file. Each value is an ATIF trajectory carried unmodified; a reference in any of them that names a key here resolves to that value.",
+    )
+    additional_details: dict[str, str] | None = Field(
+        None,
+        description="Additional parameters about this row (key-value pairs, all values must be strings). Metadata about the agent run itself belongs in the trace's own extra fields.",
+    )
+
+
 class AtifTrajectory(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -448,9 +496,9 @@ class AtifTrajectory(BaseModel):
     extra: dict[str, Any] | None = Field(
         None, description='Custom root-level metadata not covered by ATIF.'
     )
-    subagent_trajectories: list[AtifTrajectory] | None = Field(
+    subagent_trajectories: list[SubagentTrajectory] | None = Field(
         None,
-        description='Embedded subagent traces. Each is a complete ATIF trajectory with its own schema_version, agent and step_id sequence, and a trajectory_id unique within this array.',
+        description='Embedded subagent traces. Each is a complete ATIF trajectory with its own schema_version, agent and step_id sequence, and a trajectory_id unique within this array; a subagent_trajectory_ref in the trajectory that holds this array resolves against it.',
     )
 
     # --- validators (added by every_eval_ever.post_codegen) ---
@@ -501,50 +549,29 @@ class AtifTrajectory(BaseModel):
                     'subagent_trajectories'
                 )
             seen.add(sub.trajectory_id)
+        for step in self.steps:
+            results = step.observation.results if step.observation else []
+            for result in results:
+                for ref in result.subagent_trajectory_ref or []:
+                    if (
+                        ref.trajectory_path is None
+                        and ref.trajectory_id not in seen
+                    ):
+                        raise ValueError(
+                            f'step {step.step_id}: subagent_trajectory_ref '
+                            f'trajectory_id {ref.trajectory_id!r} matches no '
+                            "entry of this trajectory's subagent_trajectories"
+                        )
         return self
 
 
-class TraceLog(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    schema_version: str = Field(
+class SubagentTrajectory(AtifTrajectory):
+    trajectory_id: str = Field(
         ...,
-        description='Version of the Every Eval Ever schema used for this trace row',
-    )
-    evaluation_id: str = Field(
-        ...,
-        description='Foreign key linking to the aggregate evaluation JSON. Must match the evaluation_id in the aggregate file.',
-    )
-    model_id: str = Field(
-        ...,
-        description='Identifier of the model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct). Must match model_info.id in the aggregate file.',
-    )
-    evaluation_name: str | None = Field(
-        None,
-        description='The specific eval name the trace belongs to, as used in the samples file, when a run covers several benchmarks or splits. Omit when the trace serves every evaluation_name of the run.',
-    )
-    sample_id: str = Field(
-        ...,
-        description='Identifier of the sample (task) that was attempted. Joins this trace to the rows of the samples file that share (evaluation_id, sample_id) and, where both name one, rollout_id; several rollouts of one sample share it.',
-    )
-    sample_hash: str | None = Field(
-        None,
-        description='Hash of (input.raw + input.reference), as in the samples file, to match the same sample across evaluation runs',
-    )
-    rollout_id: str | None = Field(
-        None,
-        description='Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). May be null when the sample was attempted once. Matches rollout_id of the samples rows that grade this rollout. (sample_id, rollout_id) is unique within a traces file.',
-    )
-    scores: list[RolloutScore] | None = Field(
-        None,
-        description="This rollout's own score under each aggregate result, when the source scores rollouts individually. The samples file holds the per-sample score, which may reduce several rollouts to one value; per-rollout scores are what pass@k, pass^k and task-clustered uncertainty are computed from.",
-    )
-    trace: AtifTrajectory
-    additional_details: dict[str, str] | None = Field(
-        None,
-        description="Additional parameters about this row (key-value pairs, all values must be strings). Metadata about the agent run itself belongs in the trace's own extra fields.",
+        description="Identifier of this trace object. Required on a trace embedded in a parent's subagent_trajectories, where it must be unique; it is the key a subagent_trajectory_ref resolves against.",
     )
 
 
+TraceLog.model_rebuild()
 AtifTrajectory.model_rebuild()
+SubagentTrajectory.model_rebuild()

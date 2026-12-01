@@ -343,16 +343,20 @@ def is_binary_item_metric(metric_name: str | None) -> bool:
 
 
 def infer_item_score_type(
-    scores: Iterable[float],
+    scores: Iterable[float | None],
     metric_names: Iterable[str | None] | None = None,
     *,
     ignore_dispersion_metrics: bool = False,
 ) -> ItemScoreType:
     """Return ``ItemScoreType.binary`` iff every emitted score is in ``{0, 1}``
     and (when supplied) every non-dispersion metric is a binary item metric.
+
+    A ``None`` score (an attempt that produced no score) is skipped.
     """
     saw_score = False
     for raw in scores:
+        if raw is None:
+            continue
         saw_score = True
         if (
             isinstance(raw, bool)

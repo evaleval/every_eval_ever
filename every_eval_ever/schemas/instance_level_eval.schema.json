@@ -25,7 +25,7 @@
         },
         "model_id": {
             "type": "string",
-            "description": "Identifier of the model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct)"
+            "description": "Identifier of the evaluated model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct): the model the run is filed under, i.e. the root agent's model when the sample was attempted by an agent. Other models that took part are named in the rollout's trace."
         },
         "evaluation_name": {
             "type": "string",
@@ -135,8 +135,8 @@
             "required": ["score"],
             "properties": {
                 "score": {
-                    "type": "number",
-                    "description": "Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config)"
+                    "type": ["number", "null"],
+                    "description": "Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config). Null only when the attempt produced no score (e.g. the run crashed before grading); `error` then says why."
                 },
                 "num_turns": {
                     "type": ["integer", "null"],
@@ -228,6 +228,28 @@
         }
     },
     "allOf": [
+        {
+            "if": {
+                "properties": {
+                    "evaluation": {
+                        "properties": {
+                            "score": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                }
+            },
+            "then": {
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                }
+            }
+        },
         {
             "if": {
                 "properties": {

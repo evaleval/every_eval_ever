@@ -73,9 +73,9 @@ class Evaluation(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    score: float = Field(
+    score: float | None = Field(
         ...,
-        description="Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config)",
+        description="Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config). Null only when the attempt produced no score (e.g. the run crashed before grading); `error` then says why.",
     )
     num_turns: conint(ge=1) | None = Field(
         None, description='Number of turns in the interaction'
@@ -133,7 +133,7 @@ class InstanceLevelEvaluationLog(BaseModel):
     )
     model_id: str = Field(
         ...,
-        description='Identifier of the model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct)',
+        description="Identifier of the evaluated model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct): the model the run is filed under, i.e. the root agent's model when the sample was attempted by an agent. Other models that took part are named in the rollout's trace.",
     )
     evaluation_name: str = Field(
         ...,
@@ -217,4 +217,13 @@ class InstanceLevelEvaluationLog(BaseModel):
             and self.output is None
         ):
             raise ValueError('single_turn interaction_type requires output')
+        return self
+
+    @model_validator(mode='after')
+    def validate_unscored_attempt_has_error(self):
+        if self.evaluation.score is None and not self.error:
+            raise ValueError(
+                'evaluation.score is null, so error must say why the attempt '
+                'produced no score'
+            )
         return self

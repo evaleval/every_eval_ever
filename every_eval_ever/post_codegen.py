@@ -56,6 +56,15 @@ PATCHES = [
         ):
             raise ValueError("single_turn interaction_type requires output")
         return self
+
+    @model_validator(mode="after")
+    def validate_unscored_attempt_has_error(self):
+        if self.evaluation.score is None and not self.error:
+            raise ValueError(
+                "evaluation.score is null, so error must say why the attempt "
+                "produced no score"
+            )
+        return self
 """,
     },
     {
@@ -293,6 +302,19 @@ PATCHES = [
                     "subagent_trajectories"
                 )
             seen.add(sub.trajectory_id)
+        for step in self.steps:
+            results = step.observation.results if step.observation else []
+            for result in results:
+                for ref in result.subagent_trajectory_ref or []:
+                    if (
+                        ref.trajectory_path is None
+                        and ref.trajectory_id not in seen
+                    ):
+                        raise ValueError(
+                            f"step {step.step_id}: subagent_trajectory_ref "
+                            f"trajectory_id {ref.trajectory_id!r} matches no "
+                            "entry of this trajectory's subagent_trajectories"
+                        )
         return self
 """,
     },
