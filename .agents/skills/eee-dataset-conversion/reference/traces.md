@@ -138,6 +138,12 @@ There are two forms; use the one that matches what the source wrote.
 - `helpers.traces.trace_from_messages` builds one trajectory. For a sub-agent, call it
   on the sub-agent's messages, set `trajectory_id`, and append the result to the
   parent's `subagent_trajectories`.
+- A sub-agent that shares its parent's conversation (an Inspect `handoff`) starts with
+  the parent's history. Keep those steps, and mark them `is_copied_context: true`, so
+  a reader can tell them apart from the sub-agent's own work.
+- Worked example: `converters/inspect/trace_adapter.py` (`build_trace`) splits every
+  Inspect agent span into an embedded trajectory, covering tool-started, handoff,
+  `run()`-started and nested agents.
 
 ## One rollout, several ATIF files
 

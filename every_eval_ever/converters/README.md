@@ -244,6 +244,17 @@ score when the eval reduced several epochs; the epoch's own values are the trace
 | step `timestamp`, `metrics` | the model call that generated the assistant message, when the log kept its events |
 | `trace.final_metrics` | sums of the step metrics |
 | `trace.session_id` | the sample's uuid |
+| `trace.subagent_trajectories` | one trajectory per other agent Inspect ran for the sample (`as_tool`, `handoff`, `run`), embedded in the agent that started it, with `trajectory_id` = its span id |
+
+**Sub-agents.** Inspect records every agent it runs as an `agent` span, and every event carries its span. The sample's messages are the root agent's. Each other agent span becomes an embedded trajectory:
+
+| How the agent was started | Its steps | Referenced from |
+|---|---|---|
+| `as_tool` (the parent sees one tool result) | its own model calls' messages, in order, plus a tool result recorded after its last call (its `submit`) | the result of the parent's tool call |
+| `handoff` (it shares the parent's conversation) | the same; the steps it inherited from the parent are marked `is_copied_context` | the result of the parent's `transfer_to_<name>` call |
+| `run()` from solver or agent code (no tool call) | the same | a dispatch step: an `agent` step with `llm_call_count: 0` and no metrics, placed before the first parent step timestamped after the agent started |
+
+A sub-agent's own sub-agents are embedded in its trajectory, not the root's. Its `agent.name` is the agent's name, `agent.version` is `unknown`, `agent.model_name` is the model of its model calls, and its `tool_definitions` are the tools it was offered. A handoff's filtered copy of its output in the parent's messages stays in the parent as Inspect recorded it. Agents that Inspect does not run itself are not spans and cannot be split out: for example, sub-agents an external agent starts inside a bridged run (Claude Code's own `Agent` tool under `sandbox_agent_bridge`). A log without agent spans gives the root trajectory alone, exactly as before.
 
 What the traces do not contain:
 

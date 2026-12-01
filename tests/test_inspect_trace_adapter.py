@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace as NS
+
+import pytest
 
 from every_eval_ever.converters.inspect.trace_adapter import (
     build_trace,
@@ -196,9 +199,15 @@ def test_a_log_without_events_reports_no_metrics():
 
 
 def test_reasoning_is_separated_and_redacted_reasoning_is_not_invented():
-    visible = NS(type='reasoning', reasoning='think', redacted=False, summary=None)
-    hidden = NS(type='reasoning', reasoning='ENCRYPTED', redacted=True, summary=None)
-    summarised = NS(type='reasoning', reasoning='ENC', redacted=True, summary='gist')
+    visible = NS(
+        type='reasoning', reasoning='think', redacted=False, summary=None
+    )
+    hidden = NS(
+        type='reasoning', reasoning='ENCRYPTED', redacted=True, summary=None
+    )
+    summarised = NS(
+        type='reasoning', reasoning='ENC', redacted=True, summary='gist'
+    )
     text = NS(type='text', text='answer')
 
     def assistant_step(*parts: NS) -> dict:
@@ -308,7 +317,9 @@ def conversation() -> NS:
 
 
 def test_only_samples_that_used_a_tool_are_agentic():
-    chat = sample([message('user', 'hi'), message('assistant', 'hello', id='m')])
+    chat = sample(
+        [message('user', 'hi'), message('assistant', 'hello', id='m')]
+    )
     unanswered_call = sample(
         [
             message('user', 'go'),
@@ -394,3 +405,136 @@ def test_an_unparseable_score_is_left_out_rather_than_guessed():
     )
 
     assert rows[0]['scores'] is None
+
+
+SUBAGENTS_LOG = (
+    Path(__file__).parent / 'data/inspect/data_subagents_mockllm.json'
+)
+
+
+def subagent_trace() -> dict:
+    """The trace of the fixture sample, built from Inspect's own log reader.
+
+    The fixture is written by tests/data/inspect/make_subagents_log.py: a
+    supervisor that calls `researcher` as a tool (which calls `fact_checker`
+    as a tool), hands off to `writer`, after the solver ran `planner` with
+    `run()`.
+    """
+    log_module = pytest.importorskip('inspect_ai.log')
+    log = log_module.read_eval_log(SUBAGENTS_LOG)
+    (row,) = trace_rows(
+        log.samples,
+        evaluation_id='bench/model/1',
+        evaluation_name='bench',
+        model_id='mock/model',
+        agent_name='supervisor',
+        agent_version='unknown',
+        default_model=log.eval.model,
+    )
+    TraceLog.model_validate(row)
+    return row['trace']
+
+
+def refs_by_call(trajectory: dict) -> dict:
+    """Map each tool call (or dispatch step) to the sub-agents it references."""
+    refs = {}
+    for step in trajectory['steps']:
+        calls = {
+            call['tool_call_id']: call['function_name']
+            for call in step.get('tool_calls', [])
+        }
+        for result in (step.get('observation') or {}).get('results', []):
+            ids = [
+                ref['trajectory_id']
+                for ref in result.get('subagent_trajectory_ref', [])
+            ]
+            if ids:
+                key = calls.get(result.get('source_call_id'), 'dispatch')
+                refs[key] = ids
+    return refs
+
+
+def embedded(trajectory: dict) -> dict:
+    return {
+        sub['agent']['name']: sub
+        for sub in trajectory.get('subagent_trajectories', [])
+    }
+
+
+def test_each_inspect_agent_becomes_an_embedded_trajectory():
+    trace = subagent_trace()
+
+    subagents = embedded(trace)
+    assert list(subagents) == ['planner', 'researcher', 'writer']
+    assert refs_by_call(trace) == {
+        'dispatch': [subagents['planner']['trajectory_id']],
+        'researcher': [subagents['researcher']['trajectory_id']],
+        'transfer_to_writer': [subagents['writer']['trajectory_id']],
+    }
+    # A sub-agent's own sub-agent is embedded in, and referenced from, it.
+    researcher = subagents['researcher']
+    (checker,) = researcher['subagent_trajectories']
+    assert checker['agent']['name'] == 'fact_checker'
+    assert refs_by_call(researcher) == {
+        'fact_checker': [checker['trajectory_id']]
+    }
+
+
+def test_a_subagent_holds_its_own_steps():
+    researcher = embedded(subagent_trace())['researcher']
+
+    assert [step['source'] for step in researcher['steps']] == [
+        'system',
+        'user',
+        'agent',
+        'agent',
+        'agent',
+    ]
+    assert researcher['steps'][1]['message'] == 'find the capital of France'
+    calls = [
+        call['function_name']
+        for step in researcher['steps']
+        for call in step.get('tool_calls', [])
+    ]
+    assert calls == ['lookup', 'fact_checker', 'submit']
+    # The submit result came after the agent's last model call.
+    assert researcher['steps'][-1]['observation']['results'][0]['content'] == (
+        'Paris'
+    )
+    assert [
+        tool['function']['name']
+        for tool in researcher['agent']['tool_definitions']
+    ] == ['lookup', 'fact_checker', 'submit']
+
+
+def test_a_handoff_marks_the_conversation_it_inherited():
+    writer = embedded(subagent_trace())['writer']
+
+    copied = [step.get('is_copied_context', False) for step in writer['steps']]
+    # Its own system prompt and its own answer are not inherited.
+    assert copied == [False, True, True, True, False]
+    assert 'The capital is Paris.' in writer['steps'][-1]['message']
+
+
+def test_an_agent_started_without_a_tool_call_hangs_off_a_dispatch_step():
+    trace = subagent_trace()
+
+    dispatch = next(
+        step for step in trace['steps'] if step.get('llm_call_count') == 0
+    )
+    assert dispatch['source'] == 'agent'
+    assert 'metrics' not in dispatch
+    first_call = next(step for step in trace['steps'] if step.get('tool_calls'))
+    # Placed by start time: the planner ran before the supervisor's first call.
+    assert dispatch['step_id'] < first_call['step_id']
+    assert [step['step_id'] for step in trace['steps']] == list(
+        range(1, len(trace['steps']) + 1)
+    )
+
+
+def test_root_tool_definitions_are_the_roots_own():
+    trace = subagent_trace()
+
+    assert [
+        tool['function']['name'] for tool in trace['agent']['tool_definitions']
+    ] == ['researcher', 'transfer_to_writer', 'submit']

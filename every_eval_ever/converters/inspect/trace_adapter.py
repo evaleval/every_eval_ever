@@ -14,6 +14,7 @@ from __future__ import annotations
 import mimetypes
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 from every_eval_ever.converters import SCHEMA_VERSION
@@ -246,15 +247,21 @@ def _sum_metric(
     return sum(values) if values else None
 
 
-def build_trace(
+def _build_agent_trajectory(
     sample: Any,
     *,
     agent_name: str,
     agent_version: str,
     default_model: str | None,
     agent_extra: dict[str, Any] | None = None,
+    copied_message_ids: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Build the ATIF trajectory of one Inspect sample.
+    """Build the ATIF trajectory of one agent's messages.
+
+    ``sample`` is an Inspect sample, or any object with the same
+    ``messages``, ``events``, ``attachments`` and ``uuid`` attributes. A
+    step made from a message whose id is in ``copied_message_ids`` is marked
+    ``is_copied_context``.
 
     System, user and assistant messages become steps in transcript order. A
     tool message becomes an observation result on the agent step whose tool
@@ -349,6 +356,8 @@ def build_trace(
             extra['reasoning'] = reasoning
         if extra:
             step['extra'] = extra
+        if getattr(message, 'id', None) in copied_message_ids:
+            step['is_copied_context'] = True
         add_step(step)
         for tool_call in step.get('tool_calls', []):
             step_by_call_id[tool_call['tool_call_id']] = step
@@ -382,6 +391,347 @@ def build_trace(
             'total_steps': len(steps),
             **{k: v for k, v in final_metrics.items() if v is not None},
         }
+    return trace
+
+
+def _flat_events(events: Iterable[Any]) -> list[Any]:
+    """Return a sample's events in order, with events nested in a tool or
+    subtask event (older Inspect versions) inlined after it."""
+    flat: list[Any] = []
+    for event in events or []:
+        flat.append(event)
+        nested = getattr(event, 'events', None)
+        if getattr(event, 'event', None) in ('tool', 'subtask') and nested:
+            flat.extend(_flat_events(nested))
+    return flat
+
+
+def _span_parents(events: Sequence[Any]) -> dict[str, tuple[str | None, Any]]:
+    """Map each span id to its parent span id and its ``span_begin`` event."""
+    spans: dict[str, tuple[str | None, Any]] = {}
+    for event in events:
+        if getattr(event, 'event', None) == 'span_begin':
+            spans[event.id] = (getattr(event, 'parent_id', None), event)
+    return spans
+
+
+def _agent_call_ids(
+    events: Sequence[Any], spans: dict[str, tuple[str | None, Any]]
+) -> dict[str, str]:
+    """Map each tool span, and each agent span a tool event names, to the
+    ``tool_call_id`` of the call that opened it.
+
+    Inspect opens a ``tool`` span named after the function under the calling
+    agent's span (under a ``handoff`` span for a handoff), then records the
+    call's tool event in the calling agent's span.
+    Newer versions also name the agent span on the event (``agent_span_id``).
+    """
+    pending: dict[tuple[str | None, str], list[str]] = {}
+    call_ids: dict[str, str] = {}
+    for event in events:
+        kind = getattr(event, 'event', None)
+        if kind == 'span_begin' and getattr(event, 'type', None) == 'tool':
+            # A handoff's tool span sits under a handoff span, not directly
+            # under the calling agent, so key it by that agent.
+            key = (_nearest_agent(event.id, spans)[0], event.name)
+            pending.setdefault(key, []).append(event.id)
+        elif kind == 'tool':
+            call_id = getattr(event, 'id', None)
+            if not call_id:
+                continue
+            agent_span = getattr(event, 'agent_span_id', None)
+            if agent_span:
+                call_ids[agent_span] = call_id
+            waiting = pending.get(
+                (
+                    getattr(event, 'span_id', None),
+                    getattr(event, 'function', None),
+                )
+            )
+            if waiting:
+                call_ids[waiting.pop(0)] = call_id
+    return call_ids
+
+
+def _nearest_agent(
+    span_id: str | None, spans: dict[str, tuple[str | None, Any]]
+) -> tuple[str | None, list[str]]:
+    """Return the nearest ``agent`` span above ``span_id`` and the spans
+    passed on the way up."""
+    passed: list[str] = []
+    current = spans.get(span_id, (None, None))[0] if span_id else None
+    while current is not None:
+        parent, begin = spans.get(current, (None, None))
+        if begin is not None and getattr(begin, 'type', None) == 'agent':
+            return current, passed
+        passed.append(current)
+        current = parent
+    return None, passed
+
+
+def _agent_messages(own_events: Sequence[Any]) -> list[Any]:
+    """Rebuild one agent's conversation from its own model and tool events.
+
+    Each model call's input and output messages are taken in order, once
+    each by message id; a tool result recorded after the agent's last model
+    call (for example its ``submit``) is added from the tool event.
+    """
+    messages: list[Any] = []
+    seen: set[str] = set()
+
+    def add(message: Any) -> None:
+        message_id = getattr(message, 'id', None)
+        if message_id and message_id in seen:
+            return
+        if message_id:
+            seen.add(message_id)
+        messages.append(message)
+
+    for event in own_events:
+        kind = getattr(event, 'event', None)
+        if kind == 'model':
+            for message in getattr(event, 'input', None) or []:
+                add(message)
+            choices = getattr(getattr(event, 'output', None), 'choices', None)
+            if choices:
+                add(choices[0].message)
+        elif kind == 'tool' and getattr(event, 'message_id', None):
+            if event.message_id in seen:
+                continue
+            add(
+                SimpleNamespace(
+                    id=event.message_id,
+                    role='tool',
+                    content=getattr(event, 'result', '') or '',
+                    tool_call_id=getattr(event, 'id', None),
+                    function=getattr(event, 'function', None),
+                    error=getattr(event, 'error', None),
+                )
+            )
+    return messages
+
+
+def _attach_subagent(
+    parent: dict[str, Any],
+    child: dict[str, Any],
+    call_id: str | None,
+    started: Any,
+) -> None:
+    """Embed ``child`` in ``parent`` and reference it from the step that
+    started it: the result of the tool call ``call_id``, or, for an agent
+    started without a tool call, a dispatch step (an agent step with
+    ``llm_call_count`` 0) placed before the first step timestamped after
+    ``started``."""
+    reference = {'trajectory_id': child['trajectory_id']}
+    steps = parent['steps']
+    owner = (
+        next(
+            (
+                step
+                for step in steps
+                if any(
+                    call['tool_call_id'] == call_id
+                    for call in step.get('tool_calls', [])
+                )
+            ),
+            None,
+        )
+        if call_id
+        else None
+    )
+    if owner is not None:
+        results = owner.setdefault('observation', {'results': []})['results']
+        result = next(
+            (r for r in results if r.get('source_call_id') == call_id), None
+        )
+        if result is None:
+            result = {'source_call_id': call_id}
+            results.append(result)
+        result.setdefault('subagent_trajectory_ref', []).append(reference)
+    else:
+        dispatch = {
+            'source': 'agent',
+            'message': '',
+            'llm_call_count': 0,
+            'observation': {
+                'results': [{'subagent_trajectory_ref': [reference]}]
+            },
+        }
+        started_at = _timestamp(started)
+        index = next(
+            (
+                position
+                for position, step in enumerate(steps)
+                if started_at
+                and step.get('timestamp')
+                and step['timestamp'] > started_at
+            ),
+            len(steps),
+        )
+        steps.insert(index, dispatch)
+        for number, step in enumerate(steps, start=1):
+            step['step_id'] = number
+        if 'final_metrics' in parent:
+            parent['final_metrics']['total_steps'] = len(steps)
+    parent.setdefault('subagent_trajectories', []).append(child)
+
+
+def build_trace(
+    sample: Any,
+    *,
+    agent_name: str,
+    agent_version: str,
+    default_model: str | None,
+    agent_extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the ATIF trajectory of one Inspect sample, with its sub-agents.
+
+    The sample's messages are the root trajectory. Every other agent Inspect
+    ran for the sample (an ``agent`` span: ``as_tool``, ``handoff``, ``run``)
+    becomes an embedded trajectory in the ``subagent_trajectories`` of the
+    agent that started it, with ``trajectory_id`` its span id. Its steps come
+    from its own model and tool events; steps it inherited from the agent
+    that started it (a handoff shares the conversation) are marked
+    ``is_copied_context``. The step that started it holds the reference: the
+    result of the tool call that opened it, or a dispatch step when no tool
+    call did. A log without agent spans gives the root trajectory alone.
+    """
+    attachments = getattr(sample, 'attachments', None) or {}
+    events = _flat_events(getattr(sample, 'events', None) or [])
+    spans = _span_parents(events)
+    agent_spans = [
+        span_id
+        for span_id, (_, begin) in spans.items()
+        if getattr(begin, 'type', None) == 'agent'
+    ]
+    own_events: dict[str, list[Any]] = {span_id: [] for span_id in agent_spans}
+    for event in events:
+        span_id = getattr(event, 'span_id', None)
+        if span_id in own_events and getattr(event, 'event', None) in (
+            'model',
+            'tool',
+        ):
+            own_events[span_id].append(event)
+
+    root_message_ids = {
+        getattr(message, 'id', None)
+        for message in getattr(sample, 'messages', None) or []
+    } - {None}
+    root_span = next(
+        (
+            span_id
+            for span_id in agent_spans
+            if _nearest_agent(span_id, spans)[0] is None
+            and any(
+                getattr(choices[0].message, 'id', None) in root_message_ids
+                for event in own_events[span_id]
+                if getattr(event, 'event', None) == 'model'
+                and (choices := getattr(event.output, 'choices', None))
+            )
+        ),
+        None,
+    )
+    root_events = own_events[root_span] if root_span else events
+    trace = _build_agent_trajectory(
+        SimpleNamespace(
+            messages=getattr(sample, 'messages', None),
+            events=root_events,
+            attachments=attachments,
+            uuid=getattr(sample, 'uuid', None),
+        ),
+        agent_name=agent_name,
+        agent_version=agent_version,
+        default_model=default_model,
+        agent_extra=agent_extra,
+    )
+    if not agent_spans:
+        return trace
+
+    call_ids = _agent_call_ids(events, spans)
+    children: dict[str | None, list[str]] = {}
+    for span_id in agent_spans:
+        if span_id == root_span:
+            continue
+        parent, _ = _nearest_agent(span_id, spans)
+        children.setdefault(parent, []).append(span_id)
+
+    root_messages = list(getattr(sample, 'messages', None) or [])
+    messages_of: dict[str | None, list[Any]] = {root_span: root_messages}
+    messages_of[None] = root_messages
+
+    def subagent(span_id: str) -> dict[str, Any]:
+        begin = spans[span_id][1]
+        messages = _agent_messages(own_events[span_id])
+        messages_of[span_id] = messages
+        parent_ids = {
+            getattr(message, 'id', None)
+            for message in messages_of.get(
+                _nearest_agent(span_id, spans)[0], root_messages
+            )
+        } - {None}
+        # A handoff's own output is copied back to its parent under the same
+        # id; what the agent produced itself is never inherited context.
+        produced = {
+            message_id
+            for event in own_events[span_id]
+            for message_id in (
+                [getattr(event.output.choices[0].message, 'id', None)]
+                if getattr(event, 'event', None) == 'model'
+                and getattr(event.output, 'choices', None)
+                else [getattr(event, 'message_id', None)]
+            )
+        }
+        models = [
+            event.model
+            for event in own_events[span_id]
+            if getattr(event, 'event', None) == 'model'
+            and getattr(event, 'model', None)
+        ]
+        child = _build_agent_trajectory(
+            SimpleNamespace(
+                messages=messages,
+                events=own_events[span_id],
+                attachments=attachments,
+                uuid=None,
+            ),
+            agent_name=str(getattr(begin, 'name', None) or 'unknown'),
+            agent_version='unknown',
+            default_model=models[0] if models else default_model,
+            # A handoff shares the conversation: what it inherited is context.
+            copied_message_ids=frozenset(parent_ids - produced),
+        )
+        child = {'trajectory_id': span_id, **child}
+        attach_children(child, span_id)
+        return child
+
+    def attach_children(
+        parent: dict[str, Any], *parent_spans: str | None
+    ) -> None:
+        spans_below = [
+            span_id
+            for parent_span in parent_spans
+            for span_id in children.get(parent_span, [])
+        ]
+        for span_id in sorted(
+            spans_below,
+            key=lambda span: (
+                _timestamp(getattr(spans[span][1], 'timestamp', None)) or ''
+            ),
+        ):
+            _, passed = _nearest_agent(span_id, spans)
+            call_id = next(
+                (call_ids[span] for span in passed if span in call_ids),
+                call_ids.get(span_id),
+            )
+            _attach_subagent(
+                parent,
+                subagent(span_id),
+                call_id,
+                getattr(spans[span_id][1], 'timestamp', None),
+            )
+
+    # Agents with no agent above them, other than the root, hang off the root.
+    attach_children(trace, *dict.fromkeys((root_span, None)))
     return trace
 
 
