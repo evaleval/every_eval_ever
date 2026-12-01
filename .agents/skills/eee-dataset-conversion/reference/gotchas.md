@@ -1,7 +1,7 @@
 # Gotchas that cost real time (with fixes)
 
 *Scope: failure modes and mechanisms. What each field means → `fields.md` /
-`instance-level.md` / `trajectories.md`.*
+`instance-level.md` / `traces.md`.*
 
 - **A pre-0.4.0 field name can vanish without an error.** Most aggregate models
   ignore unknown keyword arguments, so `ScoreDetails(details=…)`,
@@ -29,7 +29,7 @@
   with its `n` → both derivable downstream.
 - **`additional_details` non-strings** → validation fail. Applies to instance
   string-maps too (`metadata`, `tool_calls[].arguments`, `performance.additional_details`)
-  and to a trajectories row's `additional_details` — but not to ATIF's own `extra`
+  and to a traces row's `additional_details` — but not to ATIF's own `extra`
   objects or a tool call's `arguments`, which take any JSON.
   Trap: `validate` is pydantic (`dict[str, Any]`), so it will **not** flag non-strings
   that break the JSON schema.
@@ -90,11 +90,11 @@
   `# noqa: E402` on an import that has to follow the skip guard.
 - **Stale helpers** — `helpers.make_evaluation_log`/`make_evaluation_result` miss the
   now-required `eval_library`/per-result `source_data`; build the models by hand.
-- **A trajectory with one giant step.** Dumping a whole transcript into one `message`
+- **A trace with one giant step.** Dumping a whole transcript into one `message`
   validates. The value of the file is the step structure — one step per turn, tool
   calls and their results attached to the step that made them — which
-  `trajectory_from_messages` produces from role-tagged messages (`trajectories.md`).
-- **Trajectories files are large and the smoke run hides it.** A slice of ten rollouts
-  is small; the full run may not be. Publish with `trajectories_compression=` rather
+  `trace_from_messages` produces from role-tagged messages (`traces.md`).
+- **Traces files are large and the smoke run hides it.** A slice of ten rollouts
+  is small; the full run may not be. Publish with `traces_compression=` rather
   than truncating transcripts to fit, and if you do truncate, say so in the
-  trajectory's `notes`.
+  trace's `notes`.

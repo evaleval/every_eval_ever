@@ -7,7 +7,7 @@ on:
     paths:
       - "every_eval_ever/schemas/eval.schema.json"
       - "every_eval_ever/schemas/instance_level_eval.schema.json"
-      - "every_eval_ever/schemas/trajectory.schema.json"
+      - "every_eval_ever/schemas/trace.schema.json"
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
             tests/test_validation_scope.py \
             tests/test_inf_serialization.py \
             tests/test_check_duplicate_entries.py \
-            tests/test_trajectory_schema.py
+            tests/test_trace_schema.py
 
       - name: Create or update PR
         uses: peter-evans/create-pull-request@v7
@@ -39,7 +39,7 @@ jobs:
           add-paths: |
             every_eval_ever/eval_types.py
             every_eval_ever/instance_level_types.py
-            every_eval_ever/trajectory_types.py
+            every_eval_ever/trace_types.py
           base: main
           branch: auto/regenerate-types
           commit-message: "chore: regenerate Pydantic types from updated schema"

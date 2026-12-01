@@ -12,7 +12,7 @@ def test_compression_parser_defaults():
     )
     assert cli._resolved_compression(args, 'aggregate') == 'none'
     assert cli._resolved_compression(args, 'samples') == 'none'
-    assert cli._resolved_compression(args, 'trajectories') == 'none'
+    assert cli._resolved_compression(args, 'traces') == 'none'
 
 
 def test_compression_parser_overrides():
@@ -28,24 +28,24 @@ def test_compression_parser_overrides():
             'none',
             '--compress-samples',
             'xz',
-            '--compress-trajectories',
+            '--compress-traces',
             'bz2',
         ]
     )
     assert cli._resolved_compression(args, 'aggregate') == 'none'
     assert cli._resolved_compression(args, 'samples') == 'xz'
-    assert cli._resolved_compression(args, 'trajectories') == 'bz2'
+    assert cli._resolved_compression(args, 'traces') == 'bz2'
 
 
-def test_trajectories_compression_falls_back_to_compress():
+def test_traces_compression_falls_back_to_compress():
     args = cli.build_parser().parse_args(
         ['convert', 'inspect', '--log-path', 'input.eval', '--compress', 'gz']
     )
-    assert cli._resolved_compression(args, 'trajectories') == 'gz'
+    assert cli._resolved_compression(args, 'traces') == 'gz'
     assert cli._publication_compression_kwargs(args) == {
         'aggregate_compression': 'gz',
         'samples_compression': 'gz',
-        'trajectories_compression': 'gz',
+        'traces_compression': 'gz',
     }
 
 
@@ -53,21 +53,19 @@ def test_trajectories_compression_falls_back_to_compress():
     'source',
     ['lm_eval', 'inspect', 'helm', 'alpaca_eval', 'sayf_eval', 'deepeval'],
 )
-def test_every_convert_source_accepts_compress_trajectories(source):
+def test_every_convert_source_accepts_compress_traces(source):
     argv = ['convert', source, '--log-path', 'input', '--model-id', 'dev/m']
     if source != 'deepeval':
         argv = argv[:4]
-    args = cli.build_parser().parse_args(
-        [*argv, '--compress_trajectories', 'xz']
-    )
-    assert args.compress_trajectories == 'xz'
+    args = cli.build_parser().parse_args([*argv, '--compress_traces', 'xz'])
+    assert args.compress_traces == 'xz'
 
 
 def test_compression_resolution_accepts_legacy_namespace():
     args = Namespace()
     assert cli._resolved_compression(args, 'aggregate') == 'none'
     assert cli._resolved_compression(args, 'samples') == 'none'
-    assert cli._resolved_compression(args, 'trajectories') == 'none'
+    assert cli._resolved_compression(args, 'traces') == 'none'
     assert cli._publication_compression_kwargs(args) == {}
 
 
@@ -76,20 +74,20 @@ def test_publication_kwargs_omit_default_compression():
         compress='gz',
         compress_aggregate='none',
         compress_samples='xz',
-        compress_trajectories='none',
+        compress_traces='none',
     )
     assert cli._publication_compression_kwargs(args) == {
         'samples_compression': 'xz',
     }
 
 
-def test_publication_kwargs_carry_trajectories_override():
+def test_publication_kwargs_carry_traces_override():
     args = Namespace(
         compress='none',
-        compress_trajectories='zst',
+        compress_traces='zst',
     )
     assert cli._publication_compression_kwargs(args) == {
-        'trajectories_compression': 'zst',
+        'traces_compression': 'zst',
     }
 
 
@@ -115,27 +113,25 @@ def test_transcode_parser():
 
 
 def test_transcode_command_reports_every_file_of_a_result(tmp_path, capsys):
-    aggregate, samples, trajectories, _, _ = _write_triple(tmp_path)
+    aggregate, samples, traces, _, _ = _write_triple(tmp_path)
 
-    assert cli.main(['transcode', str(trajectories), '--to', 'gz']) == 0
+    assert cli.main(['transcode', str(traces), '--to', 'gz']) == 0
 
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         'Transcoded 1 of 1 logical result(s) to gz.',
         f'  {aggregate} -> {aggregate}.gz',
         f'  {samples} -> {samples}.gz',
-        f'  {trajectories} -> {trajectories}.gz',
+        f'  {traces} -> {traces}.gz',
     ]
-    assert not trajectories.exists()
+    assert not traces.exists()
 
 
-def test_transcode_command_fails_for_orphan_trajectories(tmp_path, capsys):
-    orphan = tmp_path / 'x_trajectories.jsonl'
+def test_transcode_command_fails_for_orphan_traces(tmp_path, capsys):
+    orphan = tmp_path / 'x_traces.jsonl'
     orphan.write_text('{}\n', encoding='utf-8')
 
     assert cli.main(['transcode', str(orphan), '--to', 'gz']) == 1
 
-    assert 'trajectories file has no sibling aggregate' in (
-        capsys.readouterr().err
-    )
+    assert 'traces file has no sibling aggregate' in (capsys.readouterr().err)
     assert orphan.is_file()

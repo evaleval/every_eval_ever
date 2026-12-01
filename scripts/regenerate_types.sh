@@ -11,7 +11,7 @@ project=(--project .github/ci-types)
 types=(
     every_eval_ever/eval_types.py
     every_eval_ever/instance_level_types.py
-    every_eval_ever/trajectory_types.py
+    every_eval_ever/trace_types.py
 )
 
 generate() {
@@ -27,7 +27,7 @@ generate() {
 
 generate eval.schema.json eval_types.py EvaluationLog
 generate instance_level_eval.schema.json instance_level_types.py InstanceLevelEvaluationLog
-generate trajectory.schema.json trajectory_types.py TrajectoryLog
+generate trace.schema.json trace_types.py TraceLog
 uv run "${project[@]}" python -m every_eval_ever.post_codegen
 uv run "${project[@]}" ruff check --fix "${types[@]}"
 uv run "${project[@]}" ruff format "${types[@]}"

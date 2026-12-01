@@ -17,7 +17,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from every_eval_ever.io import SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX
+from every_eval_ever.io import SAMPLES_SUFFIX, TRACES_SUFFIX
 from every_eval_ever.validator.json_utils import (
     StrictJSONError,
     strict_json_loads,
@@ -136,11 +136,11 @@ def _load_object(path: Path) -> dict[str, Any] | None:
 
 
 def _declared_companions(data: dict[str, Any] | None) -> list[str]:
-    """Return the samples and trajectories paths an aggregate declares."""
+    """Return the samples and traces paths an aggregate declares."""
     if data is None:
         return []
     references: list[str] = []
-    for field in ('detailed_evaluation_results', 'detailed_trajectories'):
+    for field in ('detailed_evaluation_results', 'detailed_traces'):
         detail = data.get(field)
         if not isinstance(detail, dict):
             continue
@@ -151,8 +151,8 @@ def _declared_companions(data: dict[str, Any] | None) -> list[str]:
 
 
 def _aggregate_sibling(companion_path: Path) -> Path | None:
-    """Return where a samples or trajectories file's aggregate would be."""
-    for suffix in (SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX):
+    """Return where a samples or traces file's aggregate would be."""
+    for suffix in (SAMPLES_SUFFIX, TRACES_SUFFIX):
         if companion_path.name.endswith(suffix):
             return companion_path.with_name(
                 f'{companion_path.name[: -len(suffix)]}.json'

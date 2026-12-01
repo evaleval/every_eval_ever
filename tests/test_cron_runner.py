@@ -112,12 +112,12 @@ if __name__ == '__main__':
 
 
 def reference_record() -> dict:
-    """The fixture's aggregate, without the trajectories file it declares.
+    """The fixture's aggregate, without the traces file it declares.
 
-    Tests that want a trajectories companion add one with `with_trajectories`.
+    Tests that want a traces companion add one with `with_traces`.
     """
     record = json.loads((FIXTURE_DIR / f'{UUID_A}.json').read_text('utf-8'))
-    record.pop('detailed_trajectories', None)
+    record.pop('detailed_traces', None)
     return record
 
 
@@ -156,10 +156,10 @@ def record_with_samples(uuid: str = UUID_A) -> tuple[dict, bytes]:
     return record, payload
 
 
-def with_trajectories(
+def with_traces(
     record: dict, uuid: str = UUID_A, *, final_message: str = 'done'
 ) -> tuple[dict, bytes]:
-    """Declare a one-row trajectories companion on ``record``.
+    """Declare a one-row traces companion on ``record``.
 
     Returns the aggregate and the companion's bytes, whose checksum and row
     count agree with the declaration. The row joins the fixture's one sample.
@@ -169,7 +169,7 @@ def with_trajectories(
         'evaluation_id': record['evaluation_id'],
         'model_id': record['model_info']['id'],
         'sample_id': 'demo_0001',
-        'trajectory': {
+        'trace': {
             'schema_version': 'ATIF-v1.8',
             'agent': {'name': 'a', 'version': '1'},
             'steps': [
@@ -179,12 +179,12 @@ def with_trajectories(
         },
     }
     payload = (json.dumps(row) + '\n').encode('utf-8')
-    record['detailed_trajectories'] = {
+    record['detailed_traces'] = {
         'format': 'jsonl',
         'file_path': (
-            f'data/{COLLECTION}/demo-org/demo-model/{uuid}_trajectories.jsonl'
+            f'data/{COLLECTION}/demo-org/demo-model/{uuid}_traces.jsonl'
         ),
-        'trajectory_format': 'ATIF',
+        'trace_format': 'ATIF',
         'hash_algorithm': 'sha256',
         'checksum': hashlib.sha256(payload).hexdigest(),
         'total_rows': 1,
@@ -367,15 +367,15 @@ def test_a_samples_sidecar_is_published_byte_for_byte(pipeline) -> None:
     )
 
 
-def test_a_trajectories_companion_is_published_byte_for_byte(pipeline) -> None:
+def test_a_traces_companion_is_published_byte_for_byte(pipeline) -> None:
     record, samples = record_with_samples()
-    record, trajectories = with_trajectories(record)
+    record, traces = with_traces(record)
 
     outcome = pipeline(
         {
             f'demo-org/demo-model/{UUID_A}.json': record,
             f'demo-org/demo-model/{UUID_A}_samples.jsonl': samples,
-            f'demo-org/demo-model/{UUID_A}_trajectories.jsonl': trajectories,
+            f'demo-org/demo-model/{UUID_A}_traces.jsonl': traces,
         }
     )
 
@@ -383,19 +383,19 @@ def test_a_trajectories_companion_is_published_byte_for_byte(pipeline) -> None:
     # The validator saw the companion too, not only the files beside it.
     assert (outcome.validation.valid, outcome.validation.invalid) == (3, 0)
     staged = outcome.records[0]
-    assert staged.trajectories_repo_path == (
-        f'data/{COLLECTION}/demo-org/demo-model/{UUID_A}_trajectories.jsonl'
+    assert staged.traces_repo_path == (
+        f'data/{COLLECTION}/demo-org/demo-model/{UUID_A}_traces.jsonl'
     )
     assert [path.name for path in staged.paths] == [
         f'{UUID_A}.json',
         f'{UUID_A}_samples.jsonl',
-        f'{UUID_A}_trajectories.jsonl',
+        f'{UUID_A}_traces.jsonl',
     ]
     assert (
         published(
-            outcome, 'demo-org', 'demo-model', f'{UUID_A}_trajectories.jsonl'
+            outcome, 'demo-org', 'demo-model', f'{UUID_A}_traces.jsonl'
         ).read_bytes()
-        == trajectories
+        == traces
     )
     assert (
         published(
@@ -405,13 +405,13 @@ def test_a_trajectories_companion_is_published_byte_for_byte(pipeline) -> None:
     )
 
 
-def test_a_trajectories_companion_needs_no_samples_file(pipeline) -> None:
-    record, trajectories = with_trajectories(record_without_samples())
+def test_a_traces_companion_needs_no_samples_file(pipeline) -> None:
+    record, traces = with_traces(record_without_samples())
 
     outcome = pipeline(
         {
             f'demo-org/demo-model/{UUID_A}.json': record,
-            f'demo-org/demo-model/{UUID_A}_trajectories.jsonl': trajectories,
+            f'demo-org/demo-model/{UUID_A}_traces.jsonl': traces,
         }
     )
 
@@ -420,7 +420,7 @@ def test_a_trajectories_companion_needs_no_samples_file(pipeline) -> None:
     assert staged.samples is None and staged.samples_repo_path is None
     assert sorted(
         path.name for path in outcome.upload_dir.rglob('*') if path.is_file()
-    ) == [f'{UUID_A}.json', f'{UUID_A}_trajectories.jsonl']
+    ) == [f'{UUID_A}.json', f'{UUID_A}_traces.jsonl']
 
 
 # --- raw capture is a precondition, not a side effect --------------------
@@ -637,36 +637,28 @@ def test_a_changed_sample_file_is_still_a_new_record() -> None:
     )
 
 
-def test_a_records_trajectories_uuid_does_not_change_its_fingerprint(
+def test_a_records_traces_uuid_does_not_change_its_fingerprint(
     pipeline,
 ) -> None:
-    """``detailed_trajectories.file_path`` carries the same per-run UUID."""
-    first, first_trajectories = with_trajectories(
-        record_without_samples(), UUID_A
-    )
-    second, second_trajectories = with_trajectories(
-        record_without_samples(), UUID_B
-    )
+    """``detailed_traces.file_path`` carries the same per-run UUID."""
+    first, first_traces = with_traces(record_without_samples(), UUID_A)
+    second, second_traces = with_traces(record_without_samples(), UUID_B)
     assert (
-        first['detailed_trajectories']['file_path']
-        != second['detailed_trajectories']['file_path']
+        first['detailed_traces']['file_path']
+        != second['detailed_traces']['file_path']
     )
-    assert first_trajectories == second_trajectories
+    assert first_traces == second_traces
 
     yesterday = pipeline(
         {
             f'demo-org/demo-model/{UUID_A}.json': first,
-            f'demo-org/demo-model/{UUID_A}_trajectories.jsonl': (
-                first_trajectories
-            ),
+            f'demo-org/demo-model/{UUID_A}_traces.jsonl': (first_traces),
         }
     )
     today = pipeline(
         {
             f'demo-org/demo-model/{UUID_B}.json': second,
-            f'demo-org/demo-model/{UUID_B}_trajectories.jsonl': (
-                second_trajectories
-            ),
+            f'demo-org/demo-model/{UUID_B}_traces.jsonl': (second_traces),
         },
         run_kwargs={'known_fingerprints': {yesterday.records[0].fingerprint}},
     )
@@ -679,8 +671,8 @@ def test_a_records_trajectories_uuid_does_not_change_its_fingerprint(
 
 
 def test_both_companion_uuids_are_left_out_of_the_fingerprint() -> None:
-    first, _ = with_trajectories(record_with_samples(UUID_A)[0], UUID_A)
-    second, _ = with_trajectories(record_with_samples(UUID_B)[0], UUID_B)
+    first, _ = with_traces(record_with_samples(UUID_A)[0], UUID_A)
+    second, _ = with_traces(record_with_samples(UUID_B)[0], UUID_B)
 
     assert runner.record_fingerprint(first) == runner.record_fingerprint(second)
     # Only the cron's ledger identity ignores the paths; inside one batch
@@ -688,16 +680,16 @@ def test_both_companion_uuids_are_left_out_of_the_fingerprint() -> None:
     assert normalized_hash(first) != normalized_hash(second)
 
 
-def test_a_changed_trajectories_file_is_still_a_new_record() -> None:
+def test_a_changed_traces_file_is_still_a_new_record() -> None:
     """Dropping the path must not also drop the companion's checksum."""
-    record, trajectories = with_trajectories(record_without_samples())
-    edited, edited_trajectories = with_trajectories(
+    record, traces = with_traces(record_without_samples())
+    edited, edited_traces = with_traces(
         record_without_samples(), final_message='done, after a retry'
     )
-    assert trajectories != edited_trajectories
+    assert traces != edited_traces
     assert (
-        record['detailed_trajectories']['file_path']
-        == edited['detailed_trajectories']['file_path']
+        record['detailed_traces']['file_path']
+        == edited['detailed_traces']['file_path']
     )
 
     assert runner.record_fingerprint(record) != runner.record_fingerprint(
@@ -967,20 +959,20 @@ def test_a_samples_file_with_no_aggregate_is_refused(pipeline) -> None:
     )
 
 
-def test_a_trajectories_file_with_no_aggregate_is_refused(pipeline) -> None:
-    _, payload = with_trajectories(record_without_samples())
+def test_a_traces_file_with_no_aggregate_is_refused(pipeline) -> None:
+    _, payload = with_traces(record_without_samples())
 
     outcome = pipeline(
         {
-            f'demo-org/demo-model/{UUID_A}_trajectories.jsonl': payload,
+            f'demo-org/demo-model/{UUID_A}_traces.jsonl': payload,
             f'demo-org/demo-model/{UUID_B}.json': record_without_samples(),
         }
     )
 
     assert outcome.status == 'failed'
     assert any(
-        'trajectories files with no sibling aggregate' in message
-        and f'{UUID_A}_trajectories.jsonl' in message
+        'traces files with no sibling aggregate' in message
+        and f'{UUID_A}_traces.jsonl' in message
         for message in outcome.messages
     )
     assert not list(outcome.upload_dir.rglob('*.json*'))

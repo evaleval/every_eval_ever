@@ -5,7 +5,7 @@ description: >-
   dataset. Use when given an EEE_datastore discussion or PR URL, asked to run
   or reproduce `/eee validate changed`, resolve EEE validator errors or
   warnings, research model deployment_type or model_availability, review
-  submitted `_samples.jsonl` or `_trajectories.jsonl` (agent transcript) files,
+  submitted `_samples.jsonl` or `_traces.jsonl` (agent transcript) files,
   migrate stored 0.3.0 records to 0.4.0, edit the changed datastore records,
   rerun the bot, or prepare canonical-registry follow-ups.
 ---
@@ -47,9 +47,9 @@ Before editing, read these sibling references:
 - `../eee-dataset-conversion/reference/verification.md`
 
 Read `reference/model-deployment.md` whenever either model deployment axis is
-missing, stale, invalid, or suspicious. Read `reference/trajectories.md` whenever
-the PR adds or changes a `_trajectories.jsonl` file, and
-`../eee-dataset-conversion/reference/trajectories.md` for what such a row is. Read
+missing, stale, invalid, or suspicious. Read `reference/traces.md` whenever
+the PR adds or changes a `_traces.jsonl` file, and
+`../eee-dataset-conversion/reference/traces.md` for what such a row is. Read
 `../eee-dataset-conversion/reference/registry.md` when an id is unresolved or a
 registry update is requested. Load the full `eee-dataset-conversion` skill when the
 repair also changes an adapter or regenerated output.
@@ -72,7 +72,7 @@ and old bot comments may use obsolete vocabularies.
    Preserve the contributor's branch and unrelated changes.
 5. Diff the PR head from its merge base with `main`. Inventory added, modified,
    renamed, and deleted paths. One evaluation run is up to three files sharing a UUID
-   and a folder — `<uuid>.json`, `<uuid>_samples.jsonl`, `<uuid>_trajectories.jsonl`,
+   and a folder — `<uuid>.json`, `<uuid>_samples.jsonl`, `<uuid>_traces.jsonl`,
    each possibly with a compression suffix — so include every sibling even if only one
    appears in the diff.
 
@@ -82,7 +82,7 @@ investigate it explicitly.
 
 ### 2. Reproduce the gate locally
 
-Run the current EEE CLI against changed aggregate, samples and trajectories files at
+Run the current EEE CLI against changed aggregate, samples and traces files at
 their final `data/<collection>/<developer>/<model>/...` paths. Pass files or a quoted
 glob, never a directory. Include companion files required by semantic validation.
 
@@ -141,10 +141,10 @@ rather than a paraphrase. A samples file must come with
 items — the validator rejects `binary` over a score that is not 0 or 1, but accepts
 `continuous` over a file of nothing but 0s and 1s.
 
-**Read the trajectories.** A `_trajectories.jsonl` file holds one agent transcript per
+**Read the traces.** A `_traces.jsonl` file holds one agent transcript per
 row and is the most likely place in a PR for leaked secrets and mismatched data. The
 validator checks its shape and its joins, not its content — apply
-`reference/trajectories.md` to a sample of rows from every changed file.
+`reference/traces.md` to a sample of rows from every changed file.
 
 #### Migrating 0.3.0 records
 
@@ -157,14 +157,14 @@ globs in the datastore layout (not directories) and reports what it would change
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json'
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report report.json
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
-uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-trajectories
+uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-traces
 ```
 
 For each result it renames the fields in the table above, drops `evaluation.is_correct`
 from samples rows and recomputes the samples checksum and row count, adds a missing
 `item_score_type`, turns a relative `detailed_evaluation_results.file_path` into the
-repository path, and — unless `--no-trajectories` — derives a
-`<uuid>_trajectories.jsonl` from the `messages` of agentic samples rows. Every
+repository path, and — unless `--no-traces` — derives a
+`<uuid>_traces.jsonl` from the `messages` of agentic samples rows. Every
 rewritten result is validated with the semantic checks before any file is replaced; one
 that fails is reported `FAILED` with the validator's messages and left untouched, and
 the command exits `1`.
@@ -175,7 +175,7 @@ Review a migration PR for what the tool had to decide, not for the renames:
   the result's metric name is one the library recognises as a binary item metric;
   anything else becomes `continuous`. Check the value against how the source scores
   items.
-- **Derived trajectories.** They are built from stored messages, so they carry no
+- **Derived traces.** They are built from stored messages, so they carry no
   timestamps, token metrics or per-rollout `scores`, give `unknown` as the agent's name
   and version, and are marked `additional_details.derived_from`. A rollout is a `sample_id` plus the samples row's
   `metadata.epoch`; rows without that key collapse to one rollout per sample. Where
@@ -271,7 +271,7 @@ Return:
 - PR URL, starting head, final head, and matching bot run/version;
 - files changed, grouped by root cause;
 - local validation and duplicate-check results;
-- content spot-checks performed, including which trajectories rows were read and
+- content spot-checks performed, including which traces rows were read and
   what was searched for;
 - deployment/availability evidence table, including researched `unknown` values;
 - registry and adapter follow-ups with cross-links or candidate tables;

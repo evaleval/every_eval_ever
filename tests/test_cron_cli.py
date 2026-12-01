@@ -799,8 +799,8 @@ def record_with_both_companions(tmp_path) -> runner.StagedRecord:
         fingerprint='fingerprint-0',
         samples=tmp_path / 'record_samples.jsonl',
         samples_repo_path=f'{stem}_samples.jsonl',
-        trajectories=tmp_path / 'record_trajectories.jsonl',
-        trajectories_repo_path=f'{stem}_trajectories.jsonl',
+        traces=tmp_path / 'record_traces.jsonl',
+        traces_repo_path=f'{stem}_traces.jsonl',
     )
 
 
@@ -810,14 +810,14 @@ def test_a_records_paths_include_both_companions(tmp_path) -> None:
     assert cli._record_paths(record) == [
         record.repo_path,
         record.samples_repo_path,
-        record.trajectories_repo_path,
+        record.traces_repo_path,
     ]
 
 
-def test_a_record_missing_its_trajectories_file_is_not_remembered(
+def test_a_record_missing_its_traces_file_is_not_remembered(
     tmp_path,
 ) -> None:
-    """Every file has to have landed, the trajectories companion included."""
+    """Every file has to have landed, the traces companion included."""
     record = record_with_both_companions(tmp_path)
     outcome = make_outcome(tmp_path, uploaded=0)
     outcome.uploaded = [record]

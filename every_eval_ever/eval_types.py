@@ -341,31 +341,30 @@ class DetailedEvaluationResults(BaseModel):
     )
 
 
-class TrajectoryFormat(Enum):
+class TraceFormat(Enum):
     ATIF = 'ATIF'
 
 
-class DetailedTrajectories(BaseModel):
+class DetailedTraces(BaseModel):
     format: Format = Field(
-        ..., description='Container format of the trajectories file'
+        ..., description='Container format of the traces file'
     )
     file_path: constr(
-        pattern=r'^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_trajectories\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
+        pattern=r'^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_traces\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
     ) = Field(
         ...,
-        description='Canonical repository-relative path to the trajectories file, rooted at data/',
+        description='Canonical repository-relative path to the traces file, rooted at data/',
     )
-    trajectory_format: TrajectoryFormat = Field(
+    trace_format: TraceFormat = Field(
         ...,
-        description="Format of the object under each row's `trajectory` key. 'ATIF' is Harbor's Agent Trajectory Interchange Format; the ATIF version is the trajectory's own schema_version.",
+        description="Format of the object under each row's `trace` key. 'ATIF' is Harbor's Agent Trajectory Interchange Format; the ATIF version is the trace's own schema_version.",
     )
     hash_algorithm: HashAlgorithm | None = Field(
         None, description='Hash algorithm used for checksum'
     )
     checksum: str | None = Field(None, description='Checksum value of the file')
     total_rows: int | None = Field(
-        None,
-        description='Total number of rows (trajectories) in the trajectories file',
+        None, description='Total number of rows (traces) in the traces file'
     )
     additional_details: dict[str, str] | None = Field(
         None,
@@ -564,7 +563,7 @@ class EvaluationLog(BaseModel):
         None,
         description='Reference to the evaluation results for all individual samples in the evaluation',
     )
-    detailed_trajectories: DetailedTrajectories | None = Field(
+    detailed_traces: DetailedTraces | None = Field(
         None,
-        description='Reference to the companion file holding one agent trajectory per row (trajectory.schema.json). Present only when the source recorded the step-by-step interaction history; a row joins to the samples file by sample_id.',
+        description='Reference to the companion file holding one agent trace per row (trace.schema.json). Present only when the source recorded the step-by-step interaction history; a row joins to the samples file by sample_id.',
     )

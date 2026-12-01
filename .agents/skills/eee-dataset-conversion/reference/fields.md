@@ -1,7 +1,7 @@
 # Aggregate fields — what each holds, what confuses people, the fix
 
 *Scope: aggregate `EvaluationLog` field semantics. Samples rows →
-`instance-level.md`; trajectories rows → `trajectories.md`; deeper failure modes →
+`instance-level.md`; traces rows → `traces.md`; deeper failure modes →
 `gotchas.md`.*
 
 Two collision clusters cause most of the mistakes:
@@ -53,7 +53,7 @@ repo that actually exists, not just a name in a table.
 2. **Aggregate-only, item-level, transcripts?** headline per (model, benchmark) →
    aggregate `.json` (always); per-example too → instance `_samples.jsonl` (see
    `instance-level.md`); the agent's step-by-step transcript too →
-   `_trajectories.jsonl` (see `trajectories.md`). The two sidecars are independent.
+   `_traces.jsonl` (see `traces.md`). The two sidecars are independent.
 3. **Grain?** default = one log per model, all benchmarks in
    `evaluation_results[]`; use one log per (model, benchmark) only when a
    benchmark has many subtasks and/or its own per-benchmark instance sidecar.
@@ -125,8 +125,8 @@ comes from **`evaluation_results[0].source_data.dataset_name`** unless you pass
 - `evaluation_name` — the eval, a namespaced dotted id (`wild.<task>.<subtask>`),
   not a free-text title.
 - `evaluation_result_id` — optional stable per-result id; set it if you emit
-  a samples or trajectories sidecar (the join key each samples line, and each
-  trajectory's per-rollout `scores[]` entry, points at).
+  a samples or traces sidecar (the join key each samples line, and each
+  trace's per-rollout `scores[]` entry, points at).
 - `evaluation_run_location` — optional: where *this run or its artifacts* can be
   found, as `{location_type: "url", location}`, `{location_type: "hf_repo", hf_repo}`
   or `{location_type: "other"}` (private or intentionally omitted). It is not
@@ -237,7 +237,7 @@ comes from **`evaluation_results[0].source_data.dataset_name`** unless you pass
   nothing set produces no key — and `merge_details` the result with your other details.
   `sandbox`, `max_attempts` and `incorrect_attempt_feedback` are still typed
   `generation_args`. This is the run's *configuration*; what the agent actually did is
-  the trajectories file.
+  the traces file.
 
 ## timestamps
 - `retrieved_timestamp` — required string epoch = when this record was created

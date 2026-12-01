@@ -47,6 +47,6 @@ real time. What makes a record valid is `datastore-gate.md`; what a field means 
   an admission of failure.
 - **Instances** — if you shipped `_samples.jsonl`, say why (and if you deliberately did
   not re-host public raw data, say that too).
-- **Trajectories** — if you shipped `_trajectories.jsonl`, say what was scrubbed,
+- **Traces** — if you shipped `_traces.jsonl`, say what was scrubbed,
   truncated or left out of the transcripts, and whether the per-rollout `scores` come
   from the source.

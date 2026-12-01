@@ -59,12 +59,12 @@
     "checksum": "c509dd247d7d638b989a42d145db50ade01528697cae4fa109ca2ad8df960e6d",
     "total_rows": 1
   },
-  "detailed_trajectories": {
+  "detailed_traces": {
     "format": "jsonl",
-    "file_path": "data/demo-source/demo-org/demo-model/f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_trajectories.jsonl",
-    "trajectory_format": "ATIF",
+    "file_path": "data/demo-source/demo-org/demo-model/f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_traces.jsonl",
+    "trace_format": "ATIF",
     "hash_algorithm": "sha256",
-    "checksum": "85794104f34ebac3d7feabce89c274c111c6d683cff0ef5945f6a8daa95c4295",
+    "checksum": "c59d7a2b3427a20f46f7573ae5ff1892021ad4d01e0b89de1831217fc23ae35e",
     "total_rows": 1
   }
 }

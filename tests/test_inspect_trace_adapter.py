@@ -5,12 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from types import SimpleNamespace as NS
 
-from every_eval_ever.converters.inspect.trajectory_adapter import (
-    build_trajectory,
+from every_eval_ever.converters.inspect.trace_adapter import (
+    build_trace,
     is_agentic_sample,
-    trajectory_rows,
+    trace_rows,
 )
-from every_eval_ever.trajectory_types import AtifTrajectory, TrajectoryLog
+from every_eval_ever.trace_types import AtifTrajectory, TraceLog
 
 
 def message(role: str, content='', **fields) -> NS:
@@ -45,14 +45,14 @@ def sample(messages: list[NS], **fields) -> NS:
 
 
 def build(agentic_sample: NS) -> dict:
-    trajectory = build_trajectory(
+    trace = build_trace(
         agentic_sample,
         agent_name='react',
         agent_version='unknown',
         default_model='openai/gpt-x',
     )
-    AtifTrajectory.model_validate(trajectory)
-    return trajectory
+    AtifTrajectory.model_validate(trace)
+    return trace
 
 
 def tool_using_sample(**fields) -> NS:
@@ -75,9 +75,9 @@ def tool_using_sample(**fields) -> NS:
 
 
 def test_messages_become_steps_and_tool_results_become_observations():
-    trajectory = build(tool_using_sample())
+    trace = build(tool_using_sample())
 
-    steps = trajectory['steps']
+    steps = trace['steps']
     assert [step['source'] for step in steps] == [
         'system',
         'user',
@@ -96,13 +96,13 @@ def test_messages_become_steps_and_tool_results_become_observations():
         'results': [{'content': 'a.txt', 'source_call_id': 'c1'}]
     }
     assert steps[3]['message'] == 'One.'
-    assert trajectory['agent']['name'] == 'react'
-    assert trajectory['agent']['model_name'] == 'openai/gpt-x'
+    assert trace['agent']['name'] == 'react'
+    assert trace['agent']['model_name'] == 'openai/gpt-x'
     assert steps[2]['model_name'] == 'gpt-x-2026'
 
 
 def test_a_tool_result_for_an_unrecorded_call_keeps_its_ids_on_a_system_step():
-    trajectory = build(
+    trace = build(
         sample(
             [
                 message('user', 'go'),
@@ -111,7 +111,7 @@ def test_a_tool_result_for_an_unrecorded_call_keeps_its_ids_on_a_system_step():
         )
     )
 
-    orphan = trajectory['steps'][1]
+    orphan = trace['steps'][1]
     assert orphan['source'] == 'system'
     assert orphan['observation']['results'] == [
         {
@@ -133,7 +133,7 @@ def test_a_tool_error_is_kept_beside_the_result():
 
 
 def test_step_metrics_and_tool_definitions_come_from_the_model_call():
-    trajectory = build(
+    trace = build(
         tool_using_sample(
             events=[
                 model_event(
@@ -152,7 +152,7 @@ def test_step_metrics_and_tool_definitions_come_from_the_model_call():
         )
     )
 
-    first, second = trajectory['steps'][2], trajectory['steps'][3]
+    first, second = trace['steps'][2], trace['steps'][3]
     # The prompt is everything that was not output, whichever way the provider
     # counts cached tokens; Inspect's own figures stay in `extra`.
     assert first['metrics'] == {
@@ -167,13 +167,13 @@ def test_step_metrics_and_tool_definitions_come_from_the_model_call():
     }
     assert first['timestamp'] == '2026-02-07T11:27:00+00:00'
     assert second['metrics']['prompt_tokens'] == 200
-    assert trajectory['final_metrics'] == {
+    assert trace['final_metrics'] == {
         'total_steps': 4,
         'total_prompt_tokens': 330,
         'total_completion_tokens': 15,
         'total_cached_tokens': 30,
     }
-    assert trajectory['agent']['tool_definitions'] == [
+    assert trace['agent']['tool_definitions'] == [
         {
             'type': 'function',
             'function': {
@@ -186,11 +186,11 @@ def test_step_metrics_and_tool_definitions_come_from_the_model_call():
 
 
 def test_a_log_without_events_reports_no_metrics():
-    trajectory = build(tool_using_sample())
+    trace = build(tool_using_sample())
 
-    assert 'final_metrics' not in trajectory
-    assert all('metrics' not in step for step in trajectory['steps'])
-    assert 'tool_definitions' not in trajectory['agent']
+    assert 'final_metrics' not in trace
+    assert all('metrics' not in step for step in trace['steps'])
+    assert 'tool_definitions' not in trace['agent']
 
 
 def test_reasoning_is_separated_and_redacted_reasoning_is_not_invented():
@@ -268,7 +268,7 @@ def test_images_are_referenced_by_url_and_inline_data_is_not_embedded():
 
 
 def test_attachment_references_are_resolved():
-    trajectory = build(
+    trace = build(
         sample(
             [
                 message('user', 'attachment://abc'),
@@ -285,10 +285,10 @@ def test_attachment_references_are_resolved():
         )
     )
 
-    assert trajectory['steps'][0]['message'] == 'the long prompt'
+    assert trace['steps'][0]['message'] == 'the long prompt'
     # A reference the log does not hold is kept as written, not dropped.
     assert (
-        trajectory['steps'][1]['observation']['results'][0]['content']
+        trace['steps'][1]['observation']['results'][0]['content']
         == 'attachment://missing'
     )
 
@@ -307,7 +307,7 @@ def test_rows_carry_the_epoch_and_the_epochs_own_scores():
     ]
     chat = sample([message('user', 'hi'), message('assistant', 'yo', id='m')])
 
-    rows = trajectory_rows(
+    rows = trace_rows(
         [*epochs, chat],
         evaluation_id='bench/model/1',
         evaluation_name='bench',
@@ -328,11 +328,11 @@ def test_rows_carry_the_epoch_and_the_epochs_own_scores():
         [{'evaluation_result_id': 'match:accuracy', 'score': 0.0}],
     ]
     for row in rows:
-        TrajectoryLog.model_validate(row)
+        TraceLog.model_validate(row)
 
 
 def test_an_unparseable_score_is_left_out_rather_than_guessed():
-    rows = trajectory_rows(
+    rows = trace_rows(
         [tool_using_sample(scores={'judge': NS(value='partially')})],
         evaluation_id='bench/model/1',
         evaluation_name='bench',

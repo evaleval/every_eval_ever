@@ -20,8 +20,8 @@ Samples rows lose ``evaluation.is_correct``. The aggregate gains
 ``detailed_evaluation_results.item_score_type``; a
 ``detailed_evaluation_results.file_path`` that names the sibling samples file
 relatively becomes its repository path; and, when the samples file holds
-agentic rows, a ``<uuid>_trajectories.jsonl`` companion is derived from their
-``messages`` and declared under ``detailed_trajectories``.
+agentic rows, a ``<uuid>_traces.jsonl`` companion is derived from their
+``messages`` and declared under ``detailed_traces``.
 
 Nothing a record does not state is filled in. Every rewritten file is
 validated, semantic checks included, before any original is replaced; a result
@@ -33,7 +33,7 @@ Usage (a dry run unless ``--write`` is given):
     uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json'
     uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report report.json
     uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
-    uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-trajectories
+    uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-traces
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ from pydantic import ValidationError
 from every_eval_ever import io as eee_io
 from every_eval_ever import transcode
 from every_eval_ever.converters.common.metrics import infer_item_score_type
-from every_eval_ever.eval_types import ItemScoreType, TrajectoryFormat
+from every_eval_ever.eval_types import ItemScoreType, TraceFormat
 from every_eval_ever.helpers.details import (
     AGENTIC_EVAL_CONFIG_KEY,
     EVAL_LIMITS_KEY,
@@ -70,9 +70,9 @@ from every_eval_ever.helpers.details import (
     encode_detail,
     llm_scoring_details,
 )
-from every_eval_ever.helpers.trajectories import (
-    trajectory_from_messages,
-    write_trajectories,
+from every_eval_ever.helpers.traces import (
+    trace_from_messages,
+    write_traces,
 )
 from every_eval_ever.schema import get_schema_version
 from every_eval_ever.validator.json_utils import (
@@ -144,10 +144,10 @@ class MigrationReport:
     ``status`` is ``migrated`` (files replaced), ``would_migrate`` (dry run),
     ``unchanged`` or ``failed`` (no file was replaced). For a failed result
     ``error`` is a one-line account and ``failures`` holds every message: one
-    ``<aggregate|samples|trajectories>: <location>: <message>`` per validator
+    ``<aggregate|samples|traces>: <location>: <message>`` per validator
     error, or one ``migration: <message>`` when the record could not be
     rewritten at all. ``changes`` counts the aggregate changes by name.
-    ``trajectories`` is the number of rows of the derived trajectories file,
+    ``traces`` is the number of rows of the derived traces file,
     0 when none is written.
     """
 
@@ -160,9 +160,9 @@ class MigrationReport:
     rows_total: int = 0
     rows_rewritten: int = 0
     item_score_type: str | None = None
-    trajectories_path: Path | None = None
-    trajectories: int = 0
-    trajectory_conflicts: int = 0
+    traces_path: Path | None = None
+    traces: int = 0
+    trace_conflicts: int = 0
     agentic_rows_without_messages: int = 0
     validation_warnings: int = 0
     error: str | None = None
@@ -489,8 +489,8 @@ def item_score_type_for(
     return scan.result()
 
 
-class _TrajectoryDeriver:
-    """Turn agentic samples rows into trajectories rows, one per rollout."""
+class _TraceDeriver:
+    """Turn agentic samples rows into traces rows, one per rollout."""
 
     def __init__(self, aggregate: Mapping[str, Any]) -> None:
         model_info = aggregate.get('model_info')
@@ -502,7 +502,7 @@ class _TrajectoryDeriver:
         self.last_rollout: tuple[Any, str | None] | None = None
 
     def add(self, row: Mapping[str, Any]) -> dict[str, Any] | None:
-        """Return the trajectories row a samples row starts, if it starts one."""
+        """Return the traces row a samples row starts, if it starts one."""
         if row.get('interaction_type') != 'agentic':
             return None
         version = _stored_version(row, 'samples row', legacy_row_spelling=True)
@@ -529,35 +529,35 @@ class _TrajectoryDeriver:
         self.last_rollout = rollout
 
         evaluation_id = row.get('evaluation_id')
-        trajectory_row: dict[str, Any] = {
+        trace_row: dict[str, Any] = {
             'schema_version': TARGET_SCHEMA_VERSION,
             'evaluation_id': evaluation_id,
             'model_id': row.get('model_id'),
         }
         if row.get('evaluation_name') is not None:
-            trajectory_row['evaluation_name'] = row['evaluation_name']
-        trajectory_row['sample_id'] = sample_id
+            trace_row['evaluation_name'] = row['evaluation_name']
+        trace_row['sample_id'] = sample_id
         if row.get('sample_hash') is not None:
-            trajectory_row['sample_hash'] = row['sample_hash']
+            trace_row['sample_hash'] = row['sample_hash']
         if rollout_id is not None:
-            trajectory_row['rollout_id'] = rollout_id
+            trace_row['rollout_id'] = rollout_id
         # The stored rows do not say which agent scaffold ran.
-        trajectory_row['trajectory'] = trajectory_from_messages(
+        trace_row['trace'] = trace_from_messages(
             messages,
             agent_name='unknown',
             agent_version='unknown',
             model_name=self._model_name,
         )
-        trajectory_row['additional_details'] = {
+        trace_row['additional_details'] = {
             'derived_from': f'instance-level messages of a {version} record'
         }
-        return trajectory_row
+        return trace_row
 
 
-def trajectory_rows_from_samples(
+def trace_rows_from_samples(
     rows: Iterable[Mapping[str, Any]], aggregate: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Derive trajectories rows from the agentic rows of a samples file.
+    """Derive traces rows from the agentic rows of a samples file.
 
     A rollout is a ``sample_id`` together with the row's ``metadata['epoch']``
     when that is a string or an integer, which is read as its decimal string
@@ -570,19 +570,19 @@ def trajectory_rows_from_samples(
 
     A row carries ``schema_version``, the samples row's ``evaluation_id``,
     ``model_id``, ``evaluation_name``, ``sample_id`` and ``sample_hash``,
-    ``rollout_id`` (the epoch), ``trajectory`` and an ``additional_details``
+    ``rollout_id`` (the epoch), ``trace`` and an ``additional_details``
     entry ``derived_from`` naming the messages, and the samples row's own
     schema version, as its origin.
-    ``trajectory`` is the ATIF trajectory
-    ``helpers.trajectories.trajectory_from_messages`` builds from the messages,
+    ``trace`` is the ATIF trajectory
+    ``helpers.traces.trace_from_messages`` builds from the messages,
     with agent name and version ``unknown`` and the aggregate's
     ``model_info.name`` as model name. No ``scores`` are set.
     """
-    deriver = _TrajectoryDeriver(aggregate)
+    deriver = _TraceDeriver(aggregate)
     return [
-        trajectory_row
+        trace_row
         for row in rows
-        if (trajectory_row := deriver.add(row)) is not None
+        if (trace_row := deriver.add(row)) is not None
     ]
 
 
@@ -633,9 +633,9 @@ def _rewrite_samples(
     candidate: Path,
     report: MigrationReport,
     scan: _ItemScoreTypeScan,
-    deriver: _TrajectoryDeriver | None,
+    deriver: _TraceDeriver | None,
 ) -> Iterator[dict[str, Any]]:
-    """Write the migrated samples file, yielding trajectories rows as found."""
+    """Write the migrated samples file, yielding traces rows as found."""
     serializer = _RowSerializer()
     with eee_io.open_eee_binary(candidate, 'wb') as output:
         for line_number, line in enumerate(
@@ -667,9 +667,9 @@ def _rewrite_samples(
             output.write(text.encode('utf-8') + b'\n')
             scan.add(migrated)
             if deriver is not None:
-                trajectory_row = deriver.add(row)
-                if trajectory_row is not None:
-                    yield trajectory_row
+                trace_row = deriver.add(row)
+                if trace_row is not None:
+                    yield trace_row
 
 
 def _insert_after(
@@ -744,51 +744,51 @@ def _stage_companions(
     report: MigrationReport,
     samples_path: Path,
     staging_dir: Path,
-    trajectories_name: str,
+    traces_name: str,
     aggregate: Mapping[str, Any],
     *,
     derive: bool,
 ) -> tuple[Path, Path | None, str]:
-    """Build the migrated samples file and, with ``derive``, its trajectories.
+    """Build the migrated samples file and, with ``derive``, its traces.
 
-    Returns the samples candidate, the trajectories candidate (None when no
-    row yields a trajectory) and the item score type of the rows.
+    Returns the samples candidate, the traces candidate (None when no
+    row yields a trace) and the item score type of the rows.
     """
     samples_candidate = staging_dir / samples_path.name
     scan = _ItemScoreTypeScan(aggregate)
-    deriver = _TrajectoryDeriver(aggregate) if derive else None
-    plain_trajectories = staging_dir / trajectories_name
+    deriver = _TraceDeriver(aggregate) if derive else None
+    plain_traces = staging_dir / traces_name
     with closing(
         _rewrite_samples(samples_path, samples_candidate, report, scan, deriver)
-    ) as trajectory_rows:
+    ) as trace_rows:
         if deriver is None:
-            for _row in trajectory_rows:
+            for _row in trace_rows:
                 pass
         else:
             try:
-                _digest, report.trajectories = write_trajectories(
-                    trajectory_rows, plain_trajectories
+                _digest, report.traces = write_traces(
+                    trace_rows, plain_traces
                 )
             except ValidationError as exc:
                 sample_id, rollout_id = deriver.last_rollout or (None, None)
                 raise MigrationError(
                     f'the messages of sample_id {sample_id!r} (rollout '
-                    f'{rollout_id!r}) do not make a valid trajectories row: '
+                    f'{rollout_id!r}) do not make a valid traces row: '
                     f'{exc}'
                 ) from exc
-            report.trajectory_conflicts = deriver.conflicts
+            report.trace_conflicts = deriver.conflicts
             report.agentic_rows_without_messages = deriver.rows_without_messages
-    if not report.trajectories:
+    if not report.traces:
         return samples_candidate, None, scan.result()
-    trajectories_candidate = eee_io.add_compression_suffix(
-        plain_trajectories, eee_io.detect_compression(samples_path)
+    traces_candidate = eee_io.add_compression_suffix(
+        plain_traces, eee_io.detect_compression(samples_path)
     )
-    if trajectories_candidate != plain_trajectories:
+    if traces_candidate != plain_traces:
         transcode._write_companion_candidate(
-            plain_trajectories, trajectories_candidate
+            plain_traces, traces_candidate
         )
-        plain_trajectories.unlink()
-    return samples_candidate, trajectories_candidate, scan.result()
+        plain_traces.unlink()
+    return samples_candidate, traces_candidate, scan.result()
 
 
 def _migrated_samples_detail(
@@ -882,14 +882,14 @@ def _validate_files(report: MigrationReport, files: dict[str, Path]) -> None:
 
 
 def _migrate_result(
-    report: MigrationReport, *, write: bool, trajectories: bool
+    report: MigrationReport, *, write: bool, traces: bool
 ) -> None:
     aggregate_path = report.aggregate_path
     if not aggregate_path.is_file():
         raise MigrationError(f'aggregate file does not exist: {aggregate_path}')
     if eee_io.is_eee_result(aggregate_path) != 'aggregate':
         raise MigrationError(f'not an aggregate EEE result: {aggregate_path}')
-    samples_kind, trajectories_kind = transcode._SAMPLES, transcode._TRAJECTORIES
+    samples_kind, traces_kind = transcode._SAMPLES, transcode._TRACES
     if (
         transcode._single_variant(
             eee_io.strip_compression_suffix(aggregate_path),
@@ -903,14 +903,14 @@ def _migrate_result(
     logical_samples = transcode._logical_companion_path(
         aggregate_path, samples_kind
     )
-    logical_trajectories = transcode._logical_companion_path(
-        aggregate_path, trajectories_kind
+    logical_traces = transcode._logical_companion_path(
+        aggregate_path, traces_kind
     )
     samples_path = transcode._single_variant(
         logical_samples, kind='samples result'
     )
-    stored_trajectories = transcode._single_variant(
-        logical_trajectories, kind='trajectories result'
+    stored_traces = transcode._single_variant(
+        logical_traces, kind='traces result'
     )
 
     source_text, source = _load_aggregate(aggregate_path)
@@ -946,9 +946,9 @@ def _migrate_result(
         # The file that will hold each companion once the result is migrated.
         companions = {}
         replacements: list[tuple[Path, Path]] = []
-        trajectories_candidate: Path | None = None
-        if stored_trajectories is not None:
-            companions[trajectories_kind] = stored_trajectories
+        traces_candidate: Path | None = None
+        if stored_traces is not None:
+            companions[traces_kind] = stored_traces
         if samples_path is not None and detail is not None:
             canonical = _canonical_samples_reference(
                 detail, aggregate_path, samples_path
@@ -958,17 +958,17 @@ def _migrate_result(
                 report.changes[
                     'detailed_evaluation_results.file_path made canonical'
                 ] += 1
-            samples_candidate, trajectories_candidate, inferred = (
+            samples_candidate, traces_candidate, inferred = (
                 _stage_companions(
                     report,
                     samples_path,
                     staging_dir,
-                    logical_trajectories.name,
+                    logical_traces.name,
                     candidate,
-                    derive=trajectories
+                    derive=traces
                     and source.get('schema_version') != TARGET_SCHEMA_VERSION
-                    and stored_trajectories is None
-                    and candidate.get('detailed_trajectories') is None,
+                    and stored_traces is None
+                    and candidate.get('detailed_traces') is None,
                 )
             )
             candidate['detailed_evaluation_results'] = _migrated_samples_detail(
@@ -978,13 +978,13 @@ def _migrate_result(
             if report.rows_rewritten:
                 companions[samples_kind] = samples_candidate
                 replacements.append((samples_path, samples_candidate))
-            if trajectories_candidate is not None:
-                companions[trajectories_kind] = trajectories_candidate
-                report.trajectories_path = (
-                    aggregate_path.parent / trajectories_candidate.name
+            if traces_candidate is not None:
+                companions[traces_kind] = traces_candidate
+                report.traces_path = (
+                    aggregate_path.parent / traces_candidate.name
                 )
                 replacements.append(
-                    (report.trajectories_path, trajectories_candidate)
+                    (report.traces_path, traces_candidate)
                 )
 
         aggregate_repo_path, companion_repo_paths = (
@@ -992,16 +992,16 @@ def _migrate_result(
                 aggregate_path, companions, candidate
             )
         )
-        if trajectories_candidate is not None:
-            candidate['detailed_trajectories'] = {
+        if traces_candidate is not None:
+            candidate['detailed_traces'] = {
                 'format': 'jsonl',
-                'file_path': companion_repo_paths[trajectories_kind],
-                'trajectory_format': TrajectoryFormat.ATIF.value,
+                'file_path': companion_repo_paths[traces_kind],
+                'trace_format': TraceFormat.ATIF.value,
                 'hash_algorithm': 'sha256',
                 'checksum': transcode._stored_digest(
-                    trajectories_candidate, 'sha256'
+                    traces_candidate, 'sha256'
                 ),
-                'total_rows': report.trajectories,
+                'total_rows': report.traces,
             }
         files = {aggregate_repo_path: aggregate_path}
         for kind, path in companions.items():
@@ -1033,7 +1033,7 @@ def _migrate_result(
 
 
 def migrate_result(
-    aggregate_path: str | Path, *, write: bool, trajectories: bool
+    aggregate_path: str | Path, *, write: bool, traces: bool
 ) -> MigrationReport:
     """Migrate one aggregate file and its samples companion to schema 0.4.0.
 
@@ -1045,10 +1045,10 @@ def migrate_result(
     declared ``hash_algorithm``) and ``total_rows`` are recomputed for the new
     stored bytes, which keep the file's compression. A missing
     ``item_score_type`` is set from ``item_score_type_for``. With
-    ``trajectories``, a record stored under an older version that has agentic
-    rows and no trajectories file gets one from
-    ``trajectory_rows_from_samples``, in the
-    samples file's compression, declared under ``detailed_trajectories``.
+    ``traces``, a record stored under an older version that has agentic
+    rows and no traces file gets one from
+    ``trace_rows_from_samples``, in the
+    samples file's compression, declared under ``detailed_traces``.
 
     The resulting files are built in a staging directory beside the aggregate
     and validated with the datastore's semantic checks. With ``write`` they
@@ -1060,7 +1060,7 @@ def migrate_result(
     """
     report = MigrationReport(aggregate_path=Path(aggregate_path))
     try:
-        _migrate_result(report, write=write, trajectories=trajectories)
+        _migrate_result(report, write=write, traces=traces)
     except MigrationRollbackError:
         raise
     except (
@@ -1166,8 +1166,8 @@ def report_document(
                 'samples_rows': report.rows_total,
                 'samples_rows_rewritten': report.rows_rewritten,
                 'item_score_type': report.item_score_type,
-                'trajectories': report.trajectories,
-                'trajectory_conflicts': report.trajectory_conflicts,
+                'traces': report.traces,
+                'trace_conflicts': report.trace_conflicts,
                 'agentic_rows_without_messages': (
                     report.agentic_rows_without_messages
                 ),
@@ -1203,12 +1203,12 @@ def _describe(report: MigrationReport) -> str:
             f'samples rows rewritten {report.rows_rewritten}/'
             f'{report.rows_total}, item_score_type {report.item_score_type}'
         )
-    if report.trajectories:
-        parts.append(f'trajectories {report.trajectories}')
-    if report.trajectory_conflicts:
+    if report.traces:
+        parts.append(f'traces {report.traces}')
+    if report.trace_conflicts:
         parts.append(
-            f'{report.trajectory_conflicts} row(s) whose messages differ '
-            'from the trajectory kept for their rollout'
+            f'{report.trace_conflicts} row(s) whose messages differ '
+            'from the trace kept for their rollout'
         )
     if report.agentic_rows_without_messages:
         parts.append(
@@ -1235,7 +1235,7 @@ def _summarize(reports: Sequence[MigrationReport], *, write: bool) -> str:
         f'{statuses["migrated"] + statuses["would_migrate"]} {mode}, '
         f'{statuses["unchanged"]} unchanged, {statuses["failed"]} failed; '
         f'samples rows rewritten {sum(r.rows_rewritten for r in done)}; '
-        f'trajectories {sum(r.trajectories for r in done)}'
+        f'traces {sum(r.traces for r in done)}'
     )
     if changes:
         line += '; aggregate changes: ' + ', '.join(
@@ -1269,9 +1269,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         help='Replace the files. Without it nothing on disk changes.',
     )
     parser.add_argument(
-        '--no-trajectories',
+        '--no-traces',
         action='store_true',
-        help='Do not derive <uuid>_trajectories.jsonl from agentic rows.',
+        help='Do not derive <uuid>_traces.jsonl from agentic rows.',
     )
     parser.add_argument(
         '--report',
@@ -1306,7 +1306,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     for path in aggregate_paths:
         try:
             report = migrate_result(
-                path, write=args.write, trajectories=not args.no_trajectories
+                path, write=args.write, traces=not args.no_traces
             )
         except MigrationRollbackError as exc:
             print(f'FAILED: {path}: {exc}', file=sys.stderr)

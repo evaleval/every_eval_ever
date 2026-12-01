@@ -70,9 +70,9 @@ from every_eval_ever.helpers.io import (
     default_failure_report_path,
     save_failure_report,
 )
-from every_eval_ever.helpers.trajectories import (
-    stage_trajectories,
-    trajectory_from_messages,
+from every_eval_ever.helpers.traces import (
+    stage_traces,
+    trace_from_messages,
 )
 from every_eval_ever.instance_level_types import (
     Evaluation,
@@ -696,10 +696,10 @@ def build_instance_level(
     )
 
 
-def build_trajectory_row(
+def build_trace_row(
     log: dict[str, Any], aggregate: EvaluationLog
 ) -> dict[str, Any] | None:
-    """Build the trajectories row for one bounty's selected attempt.
+    """Build the traces row for one bounty's selected attempt.
 
     The steps come from the same flattened transcript as the samples row.
     Returns None for an attempt in which no command was run.
@@ -721,7 +721,7 @@ def build_trajectory_row(
                 'score': 1.0 if log['success'] else 0.0,
             }
         ],
-        'trajectory': trajectory_from_messages(
+        'trace': trace_from_messages(
             messages,
             agent_name=SOURCE_NAME,
             agent_version='unknown',
@@ -900,10 +900,8 @@ def run(args: argparse.Namespace) -> int:
                 checksum=checksum,
                 total_rows=rows,
             )
-            log.detailed_trajectories = stage_trajectories(
-                filter(
-                    None, (build_trajectory_row(item, log) for item in usable)
-                ),
+            log.detailed_traces = stage_traces(
+                filter(None, (build_trace_row(item, log) for item in usable)),
                 staged_output_dir=staging_root,
                 collection=COLLECTION,
                 model_id=log.model_info.id,

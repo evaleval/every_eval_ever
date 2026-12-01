@@ -16,7 +16,7 @@ catalog  which adapters exist, their collections, argv, cadence and timeout
    ↓
 runner    run the adapter into a private staging tree, with a timeout
           → only files at data/<collection>/<dev>/<model>/<uuid>.json count,
-            with <uuid>_samples.jsonl / <uuid>_trajectories.jsonl beside them
+            with <uuid>_samples.jsonl / <uuid>_traces.jsonl beside them
           → the packaged validator must pass, with no warnings
           → fingerprint each record BEFORE stamping it
    ↓
@@ -39,7 +39,7 @@ may be staged under `data/`:
 |---|---|---|
 | `<uuid>.json` | the aggregate record | — |
 | `<uuid>_samples.jsonl` | optional samples companion, one row per scored sample | `detailed_evaluation_results.file_path` |
-| `<uuid>_trajectories.jsonl` | optional trajectories companion, one agent trajectory per row | `detailed_trajectories.file_path` |
+| `<uuid>_traces.jsonl` | optional traces companion, one agent trace per row | `detailed_traces.file_path` |
 
 A companion with no aggregate of the same UUID beside it fails the run. The
 validator checks each companion and its pairing with the aggregate; the cron
@@ -99,7 +99,7 @@ Each record is fingerprinted with `normalized_hash`, which ignores
 `evaluation_id` and `retrieved_timestamp`, so a re-scrape of an unchanged
 leaderboard fingerprints identically. The cron drops the companion paths
 first: `detailed_evaluation_results.file_path` names the record's samples
-companion and `detailed_trajectories.file_path` its trajectories companion,
+companion and `detailed_traces.file_path` its traces companion,
 and both are written with a fresh UUID4 every conversion, so a record with
 either would otherwise look new every day. Each companion's `checksum` stays
 in the hash, so a companion whose contents really changed still counts as a

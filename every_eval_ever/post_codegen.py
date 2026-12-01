@@ -1,12 +1,12 @@
 """
-Post-codegen patches for every_eval_ever/eval_types.py, every_eval_ever/instance_level_types.py and every_eval_ever/trajectory_types.py.
+Post-codegen patches for every_eval_ever/eval_types.py, every_eval_ever/instance_level_types.py and every_eval_ever/trace_types.py.
 
 Run after datamodel-codegen to re-apply model validators that codegen cannot generate.
 
 Usage:
     uv run datamodel-codegen --input every_eval_ever/schemas/eval.schema.json --output every_eval_ever/eval_types.py ...
     uv run datamodel-codegen --input every_eval_ever/schemas/instance_level_eval.schema.json --output every_eval_ever/instance_level_types.py ...
-    uv run datamodel-codegen --input every_eval_ever/schemas/trajectory.schema.json --output every_eval_ever/trajectory_types.py ...
+    uv run datamodel-codegen --input every_eval_ever/schemas/trace.schema.json --output every_eval_ever/trace_types.py ...
     uv run python -m every_eval_ever.post_codegen
     uv run python -m every_eval_ever.post_codegen --repo-root /path/to/repository
 """
@@ -138,7 +138,7 @@ PATCHES = [
 """,
     },
     {
-        'file': 'every_eval_ever/trajectory_types.py',
+        'file': 'every_eval_ever/trace_types.py',
         'import_add': 'model_validator',
         'class_name': 'AtifSubagentTrajectoryRef',
         'marker': 'def validate_is_resolvable',
@@ -157,7 +157,7 @@ PATCHES = [
 """,
     },
     {
-        'file': 'every_eval_ever/trajectory_types.py',
+        'file': 'every_eval_ever/trace_types.py',
         'import_add': 'model_validator',
         'class_name': 'AtifContentPart',
         'marker': 'def validate_content_type',
@@ -191,7 +191,7 @@ PATCHES = [
 """,
     },
     {
-        'file': 'every_eval_ever/trajectory_types.py',
+        'file': 'every_eval_ever/trace_types.py',
         'import_add': ['model_validator', 'field_validator'],
         'class_name': 'AtifStep',
         'marker': 'def validate_agent_only_fields',
@@ -234,7 +234,7 @@ PATCHES = [
 """,
     },
     {
-        'file': 'every_eval_ever/trajectory_types.py',
+        'file': 'every_eval_ever/trace_types.py',
         'import_add': 'model_validator',
         'class_name': 'AtifTrajectory',
         'marker': 'def validate_step_ids',
@@ -276,7 +276,7 @@ PATCHES = [
             if sub.trajectory_id is None:
                 raise ValueError(
                     f"subagent_trajectories[{index}].trajectory_id is "
-                    "required on an embedded subagent trajectory"
+                    "required on an embedded subagent trace"
                 )
             if sub.trajectory_id in seen:
                 raise ValueError(
@@ -291,7 +291,7 @@ PATCHES = [
 ]
 
 MODULE_IMPORT_PATCHES = {
-    'every_eval_ever/trajectory_types.py': 'from datetime import datetime',
+    'every_eval_ever/trace_types.py': 'from datetime import datetime',
 }
 
 GENERATED_FIELD_PATCHES = [

@@ -1,4 +1,4 @@
-"""The trajectory schema, its generated types, and trajectories-file validation."""
+"""The trace schema, its generated types, and traces-file validation."""
 
 from __future__ import annotations
 
@@ -11,21 +11,21 @@ from jsonschema import Draft7Validator
 from pydantic import ValidationError
 
 from every_eval_ever.schema import get_schema_version, schema_json
-from every_eval_ever.trajectory_types import TrajectoryLog
+from every_eval_ever.trace_types import TraceLog
 from every_eval_ever.validate import (
     check_path_structure,
     validate_aggregate,
     validate_file,
-    validate_trajectory_file,
+    validate_trace_file,
 )
 
 UUID = '550e8400-e29b-41d4-a716-446655440000'
 FOLDER = 'data/bench/dev/model'
 AGGREGATE_REPO_PATH = f'{FOLDER}/{UUID}.json'
 SAMPLES_REPO_PATH = f'{FOLDER}/{UUID}_samples.jsonl'
-TRAJECTORIES_REPO_PATH = f'{FOLDER}/{UUID}_trajectories.jsonl'
-RFC_EXAMPLE = Path(__file__).parent / 'data/trajectories/atif_rfc_example.json'
-SCHEMA = Draft7Validator(schema_json('trajectory.schema.json'))
+TRACES_REPO_PATH = f'{FOLDER}/{UUID}_traces.jsonl'
+RFC_EXAMPLE = Path(__file__).parent / 'data/traces/atif_rfc_example.json'
+SCHEMA = Draft7Validator(schema_json('trace.schema.json'))
 
 
 def atif_trajectory() -> dict:
@@ -57,13 +57,13 @@ def atif_trajectory() -> dict:
     }
 
 
-def trajectory_row(**overrides) -> dict:
+def trace_row(**overrides) -> dict:
     row = {
         'schema_version': get_schema_version(),
         'evaluation_id': 'bench/dev_model/123',
         'model_id': 'dev/model',
         'sample_id': 'sample-1',
-        'trajectory': atif_trajectory(),
+        'trace': atif_trajectory(),
     }
     row.update(overrides)
     return row
@@ -96,14 +96,14 @@ def aggregate(*, samples: bool = False, total_rows: int | None = 1) -> dict:
                 'score_details': {'score': 1.0},
             }
         ],
-        'detailed_trajectories': {
+        'detailed_traces': {
             'format': 'jsonl',
-            'file_path': TRAJECTORIES_REPO_PATH,
-            'trajectory_format': 'ATIF',
+            'file_path': TRACES_REPO_PATH,
+            'trace_format': 'ATIF',
         },
     }
     if total_rows is not None:
-        data['detailed_trajectories']['total_rows'] = total_rows
+        data['detailed_traces']['total_rows'] = total_rows
     if samples:
         data['detailed_evaluation_results'] = {
             'format': 'jsonl',
@@ -140,15 +140,15 @@ def write(tmp_path: Path, name: str, text: str) -> Path:
     return path
 
 
-def validate_trajectories(
+def validate_traces(
     tmp_path: Path,
     rows: list[dict],
     repo_files: dict[str, str],
 ):
-    return validate_trajectory_file(
-        write(tmp_path, f'{UUID}_trajectories.jsonl', jsonl(rows)),
-        repo_path=TRAJECTORIES_REPO_PATH,
-        available_files={TRAJECTORIES_REPO_PATH, *repo_files},
+    return validate_trace_file(
+        write(tmp_path, f'{UUID}_traces.jsonl', jsonl(rows)),
+        repo_path=TRACES_REPO_PATH,
+        available_files={TRACES_REPO_PATH, *repo_files},
         read_repo_file=repo_files.__getitem__,
         run_semantic_checks=True,
     )
@@ -170,22 +170,22 @@ def messages(report) -> list[str]:
     return [error['msg'] for error in report.errors]
 
 
-def test_trajectory_schema_version_matches_the_aggregate_schema():
-    assert schema_json('trajectory.schema.json')['version'] == get_schema_version()
+def test_trace_schema_version_matches_the_aggregate_schema():
+    assert schema_json('trace.schema.json')['version'] == get_schema_version()
 
 
 def test_the_atif_rfc_example_validates_unmodified():
-    row = trajectory_row(trajectory=json.loads(RFC_EXAMPLE.read_text()))
+    row = trace_row(trace=json.loads(RFC_EXAMPLE.read_text()))
 
     assert list(SCHEMA.iter_errors(row)) == []
-    parsed = TrajectoryLog.model_validate(row)
-    assert parsed.trajectory.schema_version.value == 'ATIF-v1.5'
-    assert len(parsed.trajectory.steps[1].tool_calls) == 2
+    parsed = TraceLog.model_validate(row)
+    assert parsed.trace.schema_version.value == 'ATIF-v1.5'
+    assert len(parsed.trace.steps[1].tool_calls) == 2
 
 
 def test_null_optional_fields_validate_as_atif_writes_them():
-    trajectory = atif_trajectory()
-    trajectory['steps'].append(
+    trace = atif_trajectory()
+    trace['steps'].append(
         {
             'step_id': 4,
             'source': 'system',
@@ -205,19 +205,19 @@ def test_null_optional_fields_validate_as_atif_writes_them():
             },
         }
     )
-    trajectory['subagent_trajectories'] = [
+    trace['subagent_trajectories'] = [
         {**atif_trajectory(), 'trajectory_id': 'compact-1'}
     ]
-    row = trajectory_row(trajectory=trajectory, rollout_id=None, scores=None)
+    row = trace_row(trace=trace, rollout_id=None, scores=None)
 
     assert list(SCHEMA.iter_errors(row)) == []
-    TrajectoryLog.model_validate(row)
+    TraceLog.model_validate(row)
 
 
 def _with_step(index: int, **changes) -> dict:
-    trajectory = atif_trajectory()
-    trajectory['steps'][index].update(changes)
-    return trajectory
+    trace = atif_trajectory()
+    trace['steps'][index].update(changes)
+    return trace
 
 
 def _with_message_part(part: dict) -> dict:
@@ -245,18 +245,18 @@ REJECTED_BY_BOTH = {
 
 
 @pytest.mark.parametrize('name', sorted(REJECTED_BY_BOTH))
-def test_schema_and_types_reject_the_same_trajectories(name):
-    row = trajectory_row(trajectory=REJECTED_BY_BOTH[name])
+def test_schema_and_types_reject_the_same_traces(name):
+    row = trace_row(trace=REJECTED_BY_BOTH[name])
 
     assert list(SCHEMA.iter_errors(row)), name
     with pytest.raises(ValidationError):
-        TrajectoryLog.model_validate(row)
+        TraceLog.model_validate(row)
 
 
 def _dangling_call() -> dict:
-    trajectory = atif_trajectory()
-    trajectory['steps'][1]['observation']['results'][0]['source_call_id'] = 'x'
-    return trajectory
+    trace = atif_trajectory()
+    trace['steps'][1]['observation']['results'][0]['source_call_id'] = 'x'
+    return trace
 
 
 # Cross-field rules JSON Schema cannot express; the generated types carry them.
@@ -286,44 +286,44 @@ REJECTED_BY_TYPES = {
 
 @pytest.mark.parametrize('name', sorted(REJECTED_BY_TYPES))
 def test_types_enforce_atif_cross_field_rules(name):
-    trajectory, expected = REJECTED_BY_TYPES[name]
+    trace, expected = REJECTED_BY_TYPES[name]
 
     with pytest.raises(ValidationError, match=expected):
-        TrajectoryLog.model_validate(trajectory_row(trajectory=trajectory))
+        TraceLog.model_validate(trace_row(trace=trace))
 
 
 def test_row_rejects_keys_outside_the_envelope():
-    row = trajectory_row(is_correct=True)
+    row = trace_row(is_correct=True)
 
     assert list(SCHEMA.iter_errors(row))
     with pytest.raises(ValidationError):
-        TrajectoryLog.model_validate(row)
+        TraceLog.model_validate(row)
 
 
-def test_path_structure_accepts_a_trajectories_file():
-    assert check_path_structure(TRAJECTORIES_REPO_PATH) == []
-    assert check_path_structure(f'{TRAJECTORIES_REPO_PATH}.zst') == []
-    assert check_path_structure(f'{FOLDER}/{UUID}_traces.jsonl') != []
+def test_path_structure_accepts_a_traces_file():
+    assert check_path_structure(TRACES_REPO_PATH) == []
+    assert check_path_structure(f'{TRACES_REPO_PATH}.zst') == []
+    assert check_path_structure(f'{FOLDER}/{UUID}_trajectories.jsonl') != []
 
 
-def test_validate_file_reads_a_trajectories_file_as_trajectories(tmp_path):
+def test_validate_file_reads_a_traces_file_as_traces(tmp_path):
     path = write(
         tmp_path,
-        f'{UUID}_trajectories.jsonl',
-        jsonl([trajectory_row(), trajectory_row(sample_id='sample-2')]),
+        f'{UUID}_traces.jsonl',
+        jsonl([trace_row(), trace_row(sample_id='sample-2')]),
     )
 
     report = validate_file(path)
 
     assert report.valid is True, report.errors
-    assert report.file_type == 'trajectory'
+    assert report.file_type == 'trace'
     assert report.line_count == 2
 
 
 def test_invalid_row_is_reported_with_its_line(tmp_path):
-    bad = trajectory_row(trajectory=_with_step(2, step_id=7))
+    bad = trace_row(trace=_with_step(2, step_id=7))
     path = write(
-        tmp_path, f'{UUID}_trajectories.jsonl', jsonl([trajectory_row(), bad])
+        tmp_path, f'{UUID}_traces.jsonl', jsonl([trace_row(), bad])
     )
 
     report = validate_file(path)
@@ -332,67 +332,67 @@ def test_invalid_row_is_reported_with_its_line(tmp_path):
     assert report.errors[0]['loc'].startswith('line 2')
 
 
-def test_trajectory_rows_split_only_on_newlines(tmp_path):
+def test_trace_rows_split_only_on_newlines(tmp_path):
     # JSON allows a raw U+2028 inside strings; it must not end a JSONL row.
-    row = trajectory_row()
-    row['trajectory']['steps'][2]['message'] = 'line one line two'
-    repo_files = {TRAJECTORIES_REPO_PATH: jsonl([row])}
+    row = trace_row()
+    row['trace']['steps'][2]['message'] = 'line one line two'
+    repo_files = {TRACES_REPO_PATH: jsonl([row])}
 
     assert validate_file(
-        write(tmp_path, f'{UUID}_trajectories.jsonl', jsonl([row]))
+        write(tmp_path, f'{UUID}_traces.jsonl', jsonl([row]))
     ).line_count == 1
     report = validate_aggregate_with(tmp_path, aggregate(), repo_files)
     assert report.valid is True, report.errors
 
 
-def test_trajectories_and_aggregate_validate_together(tmp_path):
-    rows = [trajectory_row(rollout_id='1'), trajectory_row(rollout_id='2')]
+def test_traces_and_aggregate_validate_together(tmp_path):
+    rows = [trace_row(rollout_id='1'), trace_row(rollout_id='2')]
     data = aggregate(samples=True, total_rows=2)
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
         SAMPLES_REPO_PATH: jsonl([sample_row()]),
-        TRAJECTORIES_REPO_PATH: jsonl(rows),
+        TRACES_REPO_PATH: jsonl(rows),
     }
 
-    trajectories_report = validate_trajectories(tmp_path, rows, repo_files)
+    traces_report = validate_traces(tmp_path, rows, repo_files)
     aggregate_report = validate_aggregate_with(tmp_path, data, repo_files)
 
-    assert trajectories_report.valid is True, trajectories_report.errors
-    assert trajectories_report.warnings == []
+    assert traces_report.valid is True, traces_report.errors
+    assert traces_report.warnings == []
     assert aggregate_report.valid is True, aggregate_report.errors
 
 
-def test_trajectories_file_requires_its_aggregate(tmp_path):
-    report = validate_trajectories(tmp_path, [trajectory_row()], {})
+def test_traces_file_requires_its_aggregate(tmp_path):
+    report = validate_traces(tmp_path, [trace_row()], {})
 
     assert report.valid is False
     assert any('requires sibling aggregate' in m for m in messages(report))
 
 
-def test_aggregate_must_declare_a_sibling_trajectories_file(tmp_path):
+def test_aggregate_must_declare_a_sibling_traces_file(tmp_path):
     data = aggregate()
-    del data['detailed_trajectories']
-    rows = [trajectory_row()]
+    del data['detailed_traces']
+    rows = [trace_row()]
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
-        TRAJECTORIES_REPO_PATH: jsonl(rows),
+        TRACES_REPO_PATH: jsonl(rows),
     }
 
     assert any(
-        'detailed_trajectories is required' in m
+        'detailed_traces is required' in m
         for m in messages(validate_aggregate_with(tmp_path, data, repo_files))
     )
     assert any(
-        'must declare detailed_trajectories' in m
-        for m in messages(validate_trajectories(tmp_path, rows, repo_files))
+        'must declare detailed_traces' in m
+        for m in messages(validate_traces(tmp_path, rows, repo_files))
     )
 
 
-def test_declared_trajectories_file_must_exist_beside_the_aggregate(tmp_path):
+def test_declared_traces_file_must_exist_beside_the_aggregate(tmp_path):
     missing = validate_aggregate_with(tmp_path, aggregate(), {})
     elsewhere = aggregate()
-    elsewhere['detailed_trajectories']['file_path'] = (
-        f'data/bench/dev/other/{UUID}_trajectories.jsonl'
+    elsewhere['detailed_traces']['file_path'] = (
+        f'data/bench/dev/other/{UUID}_traces.jsonl'
     )
     moved = validate_aggregate_with(tmp_path, elsewhere, {})
 
@@ -407,28 +407,28 @@ def test_declared_trajectories_file_must_exist_beside_the_aggregate(tmp_path):
         ({'model_id': 'dev/other'}, 'model_id values must match'),
     ],
 )
-def test_trajectory_rows_must_belong_to_the_aggregate(tmp_path, change, expected):
-    rows = [trajectory_row(**change)]
+def test_trace_rows_must_belong_to_the_aggregate(tmp_path, change, expected):
+    rows = [trace_row(**change)]
     data = aggregate()
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
-        TRAJECTORIES_REPO_PATH: jsonl(rows),
+        TRACES_REPO_PATH: jsonl(rows),
     }
 
     for report in (
-        validate_trajectories(tmp_path, rows, repo_files),
+        validate_traces(tmp_path, rows, repo_files),
         validate_aggregate_with(tmp_path, data, repo_files),
     ):
         assert report.valid is False
         assert any(expected in m for m in messages(report))
 
 
-def test_total_rows_must_match_the_trajectories_file(tmp_path):
-    rows = [trajectory_row()]
+def test_total_rows_must_match_the_traces_file(tmp_path):
+    rows = [trace_row()]
     data = aggregate(total_rows=5)
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
-        TRAJECTORIES_REPO_PATH: jsonl(rows),
+        TRACES_REPO_PATH: jsonl(rows),
     }
 
     report = validate_aggregate_with(tmp_path, data, repo_files)
@@ -436,45 +436,45 @@ def test_total_rows_must_match_the_trajectories_file(tmp_path):
     assert any('declared 5, found 1' in m for m in messages(report))
 
 
-def test_every_trajectory_joins_to_a_samples_row(tmp_path):
-    rows = [trajectory_row(), trajectory_row(sample_id='never-scored')]
+def test_every_trace_joins_to_a_samples_row(tmp_path):
+    rows = [trace_row(), trace_row(sample_id='never-scored')]
     data = aggregate(samples=True, total_rows=2)
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
         SAMPLES_REPO_PATH: jsonl([sample_row()]),
-        TRAJECTORIES_REPO_PATH: jsonl(rows),
+        TRACES_REPO_PATH: jsonl(rows),
     }
 
     for report in (
-        validate_trajectories(tmp_path, rows, repo_files),
+        validate_traces(tmp_path, rows, repo_files),
         validate_aggregate_with(tmp_path, data, repo_files),
     ):
         assert report.valid is False
         assert any("'never-scored'" in m for m in messages(report))
 
 
-def test_trajectories_need_no_samples_file(tmp_path):
-    rows = [trajectory_row()]
+def test_traces_need_no_samples_file(tmp_path):
+    rows = [trace_row()]
     data = aggregate()
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
-        TRAJECTORIES_REPO_PATH: jsonl(rows),
+        TRACES_REPO_PATH: jsonl(rows),
     }
 
-    report = validate_trajectories(tmp_path, rows, repo_files)
+    report = validate_traces(tmp_path, rows, repo_files)
 
     assert report.valid is True, report.errors
 
 
 def test_rollouts_of_a_sample_need_distinct_rollout_ids(tmp_path):
-    rows = [trajectory_row(rollout_id='1'), trajectory_row(rollout_id='1')]
+    rows = [trace_row(rollout_id='1'), trace_row(rollout_id='1')]
     data = aggregate(total_rows=2)
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
-        TRAJECTORIES_REPO_PATH: jsonl(rows),
+        TRACES_REPO_PATH: jsonl(rows),
     }
 
-    report = validate_trajectories(tmp_path, rows, repo_files)
+    report = validate_traces(tmp_path, rows, repo_files)
 
     assert report.valid is False
     assert any('rollout_id' in m for m in messages(report))
@@ -482,8 +482,8 @@ def test_rollouts_of_a_sample_need_distinct_rollout_ids(tmp_path):
 
 def test_file_path_media_reference_warns_and_a_url_does_not(tmp_path):
     def row_with_image(path: str) -> dict:
-        row = trajectory_row()
-        row['trajectory']['steps'][0]['message'] = [
+        row = trace_row()
+        row['trace']['steps'][0]['message'] = [
             {'type': 'text', 'text': 'What is this?'},
             {'type': 'image', 'source': {'media_type': 'image/png', 'path': path}},
         ]
@@ -495,9 +495,9 @@ def test_file_path_media_reference_warns_and_a_url_does_not(tmp_path):
         rows = [row_with_image(path)]
         repo_files = {
             AGGREGATE_REPO_PATH: json.dumps(data),
-            TRAJECTORIES_REPO_PATH: jsonl(rows),
+            TRACES_REPO_PATH: jsonl(rows),
         }
-        reports[path] = validate_trajectories(tmp_path, rows, repo_files)
+        reports[path] = validate_traces(tmp_path, rows, repo_files)
 
     local = reports['images/step_1.png']
     assert local.valid is True, local.errors
@@ -507,15 +507,15 @@ def test_file_path_media_reference_warns_and_a_url_does_not(tmp_path):
 
 
 def test_rollout_scores_are_optional_and_typed():
-    row = trajectory_row(
+    row = trace_row(
         rollout_id='2',
         scores=[{'evaluation_result_id': 'scorer:accuracy', 'score': 0.0}],
     )
     assert list(SCHEMA.iter_errors(row)) == []
-    assert TrajectoryLog.model_validate(row).scores[0].score == 0.0
+    assert TraceLog.model_validate(row).scores[0].score == 0.0
 
     bad = copy.deepcopy(row)
     bad['scores'][0]['score'] = 'pass'
     assert list(SCHEMA.iter_errors(bad))
     with pytest.raises(ValidationError):
-        TrajectoryLog.model_validate(bad)
+        TraceLog.model_validate(bad)

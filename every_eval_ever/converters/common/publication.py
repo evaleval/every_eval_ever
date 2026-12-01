@@ -1,4 +1,4 @@
-"""Failure-safe publication for converter aggregate, sample and trajectory artifacts."""
+"""Failure-safe publication for converter aggregate, sample and trace artifacts."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from every_eval_ever.helpers.io import (
     require_uuid4,
 )
 from every_eval_ever.instance_level_types import InstanceLevelEvaluationLog
-from every_eval_ever.trajectory_types import TrajectoryLog
+from every_eval_ever.trace_types import TraceLog
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ class _CompanionKind:
     label: str
     staged_as: str
     hash_label: str
-    row_model: type[InstanceLevelEvaluationLog] | type[TrajectoryLog]
+    row_model: type[InstanceLevelEvaluationLog] | type[TraceLog]
 
 
 _SAMPLES = _CompanionKind(
@@ -47,13 +47,13 @@ _SAMPLES = _CompanionKind(
     hash_label='detailed-results',
     row_model=InstanceLevelEvaluationLog,
 )
-_TRAJECTORIES = _CompanionKind(
-    field='detailed_trajectories',
-    suffix=eee_io.TRAJECTORIES_SUFFIX,
-    label='trajectory',
-    staged_as='trajectories',
-    hash_label='detailed-trajectories',
-    row_model=TrajectoryLog,
+_TRACES = _CompanionKind(
+    field='detailed_traces',
+    suffix=eee_io.TRACES_SUFFIX,
+    label='trace',
+    staged_as='traces',
+    hash_label='detailed-traces',
+    row_model=TraceLog,
 )
 
 
@@ -224,11 +224,11 @@ def publish_evaluation_logs(
     collection_override: str | None = None,
     aggregate_compression: eee_io.Compression = eee_io.COMPRESSION_NONE,
     samples_compression: eee_io.Compression = eee_io.COMPRESSION_NONE,
-    trajectories_compression: eee_io.Compression = eee_io.COMPRESSION_NONE,
+    traces_compression: eee_io.Compression = eee_io.COMPRESSION_NONE,
 ) -> list[Path]:
     """Validate and atomically publish a converter batch.
 
-    All aggregate, instance-level and trajectory artifacts are prepared and
+    All aggregate, instance-level and trace artifacts are prepared and
     preflighted before any destination file is created. Any publication failure removes
     only files successfully created by this call.
 
@@ -252,8 +252,8 @@ def publish_evaluation_logs(
         aggregate_compression
     )
     samples_compression = eee_io.normalize_compression(samples_compression)
-    trajectories_compression = eee_io.normalize_compression(
-        trajectories_compression
+    traces_compression = eee_io.normalize_compression(
+        traces_compression
     )
 
     logs = list(logs)
@@ -304,7 +304,7 @@ def publish_evaluation_logs(
                 )
                 for kind, compression in (
                     (_SAMPLES, samples_compression),
-                    (_TRAJECTORIES, trajectories_compression),
+                    (_TRACES, traces_compression),
                 )
             )
             if companion is not None

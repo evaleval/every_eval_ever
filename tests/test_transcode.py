@@ -421,14 +421,14 @@ def test_directory_transcode_synthetic_datastore_tree_end_to_end(tmp_path):
     assert not list(data_root.rglob('.eee-transcode-*'))
 
 
-def _trajectory_row(sample_id: str = 'sample-1') -> dict:
+def _trace_row(sample_id: str = 'sample-1') -> dict:
     aggregate = valid_aggregate()
     return {
         'schema_version': aggregate['schema_version'],
         'evaluation_id': aggregate['evaluation_id'],
         'model_id': aggregate['model_info']['id'],
         'sample_id': sample_id,
-        'trajectory': {
+        'trace': {
             'schema_version': 'ATIF-v1.8',
             'agent': {'name': 'a', 'version': '1'},
             'steps': [
@@ -439,37 +439,37 @@ def _trajectory_row(sample_id: str = 'sample-1') -> dict:
     }
 
 
-def _add_trajectories(
+def _add_traces(
     aggregate_path: Path,
     *,
     hash_algorithm: str | None = 'sha256',
     repo_folder: str = 'data/bench/dev/model',
 ) -> tuple[Path, bytes]:
-    """Write a trajectories companion and declare it in a plain aggregate."""
+    """Write a traces companion and declare it in a plain aggregate."""
     file_uuid = aggregate_path.name[: -len('.json')]
-    trajectories_path = aggregate_path.with_name(
-        f'{file_uuid}_trajectories.jsonl'
+    traces_path = aggregate_path.with_name(
+        f'{file_uuid}_traces.jsonl'
     )
-    trajectories_bytes = json.dumps(_trajectory_row()).encode('utf-8') + b'\n'
-    trajectories_path.write_bytes(trajectories_bytes)
+    traces_bytes = json.dumps(_trace_row()).encode('utf-8') + b'\n'
+    traces_path.write_bytes(traces_bytes)
 
     aggregate = json.loads(aggregate_path.read_text(encoding='utf-8'))
     detail: dict[str, object] = {
         'format': 'jsonl',
-        'file_path': f'{repo_folder}/{file_uuid}_trajectories.jsonl',
-        'trajectory_format': 'ATIF',
+        'file_path': f'{repo_folder}/{file_uuid}_traces.jsonl',
+        'trace_format': 'ATIF',
         'total_rows': 1,
     }
     if hash_algorithm is not None:
         detail['hash_algorithm'] = hash_algorithm
         detail['checksum'] = hashlib.new(
-            hash_algorithm, trajectories_bytes
+            hash_algorithm, traces_bytes
         ).hexdigest()
-    aggregate['detailed_trajectories'] = detail
+    aggregate['detailed_traces'] = detail
     aggregate_path.write_text(
         json.dumps(aggregate, indent=2) + '\n', encoding='utf-8'
     )
-    return trajectories_path, trajectories_bytes
+    return traces_path, traces_bytes
 
 
 def _write_aggregate_only(folder: Path, file_uuid: str = UUID) -> Path:
@@ -482,13 +482,13 @@ def _write_aggregate_only(folder: Path, file_uuid: str = UUID) -> Path:
 
 
 def _write_triple(
-    tmp_path: Path, **trajectories_kwargs
+    tmp_path: Path, **traces_kwargs
 ) -> tuple[Path, Path, Path, bytes, bytes]:
     aggregate, samples, sample_bytes, _ = _write_pair(tmp_path)
-    trajectories, trajectories_bytes = _add_trajectories(
-        aggregate, **trajectories_kwargs
+    traces, traces_bytes = _add_traces(
+        aggregate, **traces_kwargs
     )
-    return aggregate, samples, trajectories, sample_bytes, trajectories_bytes
+    return aggregate, samples, traces, sample_bytes, traces_bytes
 
 
 def _gz(path: Path) -> Path:
@@ -496,7 +496,7 @@ def _gz(path: Path) -> Path:
 
 
 def test_transcode_both_companions_to_gzip_and_back(tmp_path):
-    aggregate, samples, trajectories, sample_bytes, trajectories_bytes = (
+    aggregate, samples, traces, sample_bytes, traces_bytes = (
         _write_triple(tmp_path)
     )
     original_aggregate = _read_aggregate(aggregate)
@@ -506,33 +506,33 @@ def test_transcode_both_companions_to_gzip_and_back(tmp_path):
     assert compressed.changed is True
     assert compressed.source_aggregate_path == aggregate
     assert compressed.source_samples_path == samples
-    assert compressed.source_trajectories_path == trajectories
+    assert compressed.source_traces_path == traces
     assert compressed.aggregate_path == _gz(aggregate)
     assert compressed.samples_path == _gz(samples)
-    assert compressed.trajectories_path == _gz(trajectories)
-    for source in (aggregate, samples, trajectories):
+    assert compressed.traces_path == _gz(traces)
+    for source in (aggregate, samples, traces):
         assert not source.exists()
         assert _gz(source).is_file()
     assert eee_io.read_eee_bytes(_gz(samples)) == sample_bytes
-    assert eee_io.read_eee_bytes(_gz(trajectories)) == trajectories_bytes
+    assert eee_io.read_eee_bytes(_gz(traces)) == traces_bytes
 
     data = _read_aggregate(_gz(aggregate))
     results_detail = data['detailed_evaluation_results']
-    trajectories_detail = data['detailed_trajectories']
+    traces_detail = data['detailed_traces']
     assert results_detail['file_path'] == (
         f'data/bench/dev/model/{UUID}_samples.jsonl.gz'
     )
     assert results_detail['checksum'] == _stored_digest(_gz(samples))
     assert results_detail['total_rows'] == 1
-    assert trajectories_detail['file_path'] == (
-        f'data/bench/dev/model/{UUID}_trajectories.jsonl.gz'
+    assert traces_detail['file_path'] == (
+        f'data/bench/dev/model/{UUID}_traces.jsonl.gz'
     )
-    assert trajectories_detail['hash_algorithm'] == 'sha256'
-    assert trajectories_detail['checksum'] == _stored_digest(
-        _gz(trajectories)
+    assert traces_detail['hash_algorithm'] == 'sha256'
+    assert traces_detail['checksum'] == _stored_digest(
+        _gz(traces)
     )
-    assert trajectories_detail['total_rows'] == 1
-    assert trajectories_detail['trajectory_format'] == 'ATIF'
+    assert traces_detail['total_rows'] == 1
+    assert traces_detail['trace_format'] == 'ATIF'
     assert len(_validate_tree(tmp_path, tmp_path / 'data')) == 3
     assert prepare_transcode(_gz(aggregate), 'gz').changed is False
 
@@ -540,66 +540,66 @@ def test_transcode_both_companions_to_gzip_and_back(tmp_path):
 
     assert restored.aggregate_path == aggregate
     assert restored.samples_path == samples
-    assert restored.trajectories_path == trajectories
+    assert restored.traces_path == traces
     assert samples.read_bytes() == sample_bytes
-    assert trajectories.read_bytes() == trajectories_bytes
-    for source in (aggregate, samples, trajectories):
+    assert traces.read_bytes() == traces_bytes
+    for source in (aggregate, samples, traces):
         assert not _gz(source).exists()
     restored_data = _read_aggregate(aggregate)
     assert restored_data == original_aggregate
-    assert restored_data['detailed_trajectories']['checksum'] == (
-        _stored_digest(trajectories)
+    assert restored_data['detailed_traces']['checksum'] == (
+        _stored_digest(traces)
     )
     assert len(_validate_tree(tmp_path, tmp_path / 'data')) == 3
     assert not list(aggregate.parent.glob('.eee-transcode-*'))
 
 
-def test_transcode_trajectories_only_result(tmp_path):
+def test_transcode_traces_only_result(tmp_path):
     aggregate = _write_aggregate_only(
         tmp_path / 'data' / 'bench' / 'dev' / 'model'
     )
-    trajectories, trajectories_bytes = _add_trajectories(aggregate)
+    traces, traces_bytes = _add_traces(aggregate)
 
     [result] = transcode_paths([str(aggregate)], 'xz')
 
     assert result.samples_path is None
     assert result.source_samples_path is None
-    assert result.source_trajectories_path == trajectories
-    assert result.trajectories_path == trajectories.with_name(
-        f'{trajectories.name}.xz'
+    assert result.source_traces_path == traces
+    assert result.traces_path == traces.with_name(
+        f'{traces.name}.xz'
     )
-    assert not trajectories.exists()
-    assert eee_io.read_eee_bytes(result.trajectories_path) == (
-        trajectories_bytes
+    assert not traces.exists()
+    assert eee_io.read_eee_bytes(result.traces_path) == (
+        traces_bytes
     )
     data = _read_aggregate(result.aggregate_path)
     assert 'detailed_evaluation_results' not in data
-    detail = data['detailed_trajectories']
-    assert detail['file_path'].endswith(f'{UUID}_trajectories.jsonl.xz')
-    assert detail['checksum'] == _stored_digest(result.trajectories_path)
+    detail = data['detailed_traces']
+    assert detail['file_path'].endswith(f'{UUID}_traces.jsonl.xz')
+    assert detail['checksum'] == _stored_digest(result.traces_path)
     assert detail['total_rows'] == 1
     assert len(_validate_tree(tmp_path, tmp_path / 'data')) == 2
 
 
-def test_trajectories_only_result_outside_data_tree_uses_declared_path(
+def test_traces_only_result_outside_data_tree_uses_declared_path(
     tmp_path,
 ):
     aggregate = _write_aggregate_only(tmp_path / 'elsewhere')
     assert 'data' not in aggregate.absolute().parts
-    trajectories, _ = _add_trajectories(aggregate)
+    traces, _ = _add_traces(aggregate)
 
     [result] = transcode_paths([str(aggregate)], 'gz')
 
-    assert result.trajectories_path == _gz(trajectories)
-    detail = _read_aggregate(result.aggregate_path)['detailed_trajectories']
+    assert result.traces_path == _gz(traces)
+    detail = _read_aggregate(result.aggregate_path)['detailed_traces']
     assert detail['file_path'] == (
-        f'data/bench/dev/model/{UUID}_trajectories.jsonl.gz'
+        f'data/bench/dev/model/{UUID}_traces.jsonl.gz'
     )
-    assert detail['checksum'] == _stored_digest(_gz(trajectories))
+    assert detail['checksum'] == _stored_digest(_gz(traces))
 
 
 def test_each_companion_keeps_its_own_checksum_metadata(tmp_path):
-    aggregate, _samples, _trajectories, _, _ = _write_triple(
+    aggregate, _samples, _traces, _, _ = _write_triple(
         tmp_path, hash_algorithm='md5'
     )
 
@@ -610,22 +610,22 @@ def test_each_companion_keeps_its_own_checksum_metadata(tmp_path):
     assert data['detailed_evaluation_results']['checksum'] == (
         _stored_digest(result.samples_path)
     )
-    assert data['detailed_trajectories']['hash_algorithm'] == 'md5'
-    assert data['detailed_trajectories']['checksum'] == _stored_digest(
-        result.trajectories_path, 'md5'
+    assert data['detailed_traces']['hash_algorithm'] == 'md5'
+    assert data['detailed_traces']['checksum'] == _stored_digest(
+        result.traces_path, 'md5'
     )
 
 
-def test_transcode_preserves_absent_trajectories_checksum(tmp_path):
-    aggregate, _samples, _trajectories, _, _ = _write_triple(
+def test_transcode_preserves_absent_traces_checksum(tmp_path):
+    aggregate, _samples, _traces, _, _ = _write_triple(
         tmp_path, hash_algorithm=None
     )
 
     [result] = transcode_paths([str(aggregate)], 'gz')
 
     data = _read_aggregate(result.aggregate_path)
-    detail = data['detailed_trajectories']
-    assert detail['file_path'].endswith('_trajectories.jsonl.gz')
+    detail = data['detailed_traces']
+    assert detail['file_path'].endswith('_traces.jsonl.gz')
     assert 'hash_algorithm' not in detail
     assert 'checksum' not in detail
     assert data['detailed_evaluation_results']['checksum'] == (
@@ -634,69 +634,69 @@ def test_transcode_preserves_absent_trajectories_checksum(tmp_path):
 
 
 def test_only_companions_that_change_are_rewritten(tmp_path):
-    aggregate, samples, trajectories, _, trajectories_bytes = _write_triple(
+    aggregate, samples, traces, _, traces_bytes = _write_triple(
         tmp_path
     )
-    stored = eee_io.compress_bytes(trajectories_bytes, 'gz')
-    _gz(trajectories).write_bytes(stored)
-    trajectories.unlink()
+    stored = eee_io.compress_bytes(traces_bytes, 'gz')
+    _gz(traces).write_bytes(stored)
+    traces.unlink()
     mixed = _read_aggregate(aggregate)
-    mixed['detailed_trajectories']['file_path'] += '.gz'
-    mixed['detailed_trajectories']['checksum'] = hashlib.sha256(
+    mixed['detailed_traces']['file_path'] += '.gz'
+    mixed['detailed_traces']['checksum'] = hashlib.sha256(
         stored
     ).hexdigest()
     aggregate.write_text(json.dumps(mixed), encoding='utf-8')
 
     plan = prepare_transcode(aggregate, 'gz')
     assert plan.changed is True
-    assert plan.trajectories_path == plan.target_trajectories_path
+    assert plan.traces_path == plan.target_traces_path
 
     [result] = transcode_paths([str(aggregate)], 'gz')
 
-    assert result.trajectories_path == _gz(trajectories)
-    assert _gz(trajectories).read_bytes() == stored
+    assert result.traces_path == _gz(traces)
+    assert _gz(traces).read_bytes() == stored
     assert result.samples_path == _gz(samples)
     data = _read_aggregate(result.aggregate_path)
-    assert data['detailed_trajectories'] == mixed['detailed_trajectories']
+    assert data['detailed_traces'] == mixed['detailed_traces']
     assert data['detailed_evaluation_results']['checksum'] == (
         _stored_digest(_gz(samples))
     )
     assert len(_validate_tree(tmp_path, tmp_path / 'data')) == 3
 
 
-def test_trajectories_input_resolves_and_transcodes_whole_record(tmp_path):
-    aggregate, samples, trajectories, _, _ = _write_triple(tmp_path)
+def test_traces_input_resolves_and_transcodes_whole_record(tmp_path):
+    aggregate, samples, traces, _, _ = _write_triple(tmp_path)
 
-    [result] = transcode_paths([str(trajectories)], 'gz')
+    [result] = transcode_paths([str(traces)], 'gz')
 
     assert result.source_aggregate_path == aggregate
     assert result.source_samples_path == samples
-    assert result.source_trajectories_path == trajectories
+    assert result.source_traces_path == traces
     assert result.aggregate_path == _gz(aggregate)
     assert result.samples_path == _gz(samples)
-    assert result.trajectories_path == _gz(trajectories)
+    assert result.traces_path == _gz(traces)
 
 
 def test_aggregate_and_both_companions_transcode_the_result_once(tmp_path):
-    aggregate, samples, trajectories, _, _ = _write_triple(tmp_path)
+    aggregate, samples, traces, _, _ = _write_triple(tmp_path)
 
     results = transcode_paths(
-        [str(trajectories), str(aggregate), str(samples)], 'gz'
+        [str(traces), str(aggregate), str(samples)], 'gz'
     )
 
     assert [result.aggregate_path for result in results] == [_gz(aggregate)]
     assert _gz(samples).is_file()
-    assert _gz(trajectories).is_file()
+    assert _gz(traces).is_file()
 
 
-def test_trajectories_input_without_aggregate_is_rejected(tmp_path):
+def test_traces_input_without_aggregate_is_rejected(tmp_path):
     folder = tmp_path / 'data' / 'bench' / 'dev' / 'model'
     folder.mkdir(parents=True)
-    orphan = folder / f'{UUID}_trajectories.jsonl'
-    orphan.write_text(json.dumps(_trajectory_row()) + '\n', encoding='utf-8')
+    orphan = folder / f'{UUID}_traces.jsonl'
+    orphan.write_text(json.dumps(_trace_row()) + '\n', encoding='utf-8')
 
     with pytest.raises(
-        TranscodeError, match='trajectories file has no sibling aggregate'
+        TranscodeError, match='traces file has no sibling aggregate'
     ):
         transcode_paths([str(orphan)], 'gz')
 
@@ -704,25 +704,25 @@ def test_trajectories_input_without_aggregate_is_rejected(tmp_path):
     assert not _gz(orphan).exists()
 
 
-@pytest.mark.parametrize('selected', ['aggregate', 'trajectories'])
-def test_undeclared_trajectories_file_is_rejected(tmp_path, selected):
+@pytest.mark.parametrize('selected', ['aggregate', 'traces'])
+def test_undeclared_traces_file_is_rejected(tmp_path, selected):
     aggregate, samples, _, _ = _write_pair(tmp_path)
-    stray = aggregate.with_name(f'{UUID}_trajectories.jsonl')
-    stray.write_text(json.dumps(_trajectory_row()) + '\n', encoding='utf-8')
+    stray = aggregate.with_name(f'{UUID}_traces.jsonl')
+    stray.write_text(json.dumps(_trace_row()) + '\n', encoding='utf-8')
     before = _snapshot_tree(tmp_path)
-    chosen = {'aggregate': aggregate, 'trajectories': stray}[selected]
+    chosen = {'aggregate': aggregate, 'traces': stray}[selected]
 
     with pytest.raises(
-        TranscodeError, match='detailed_trajectories is required'
+        TranscodeError, match='detailed_traces is required'
     ):
         transcode_paths([str(chosen)], 'gz')
 
     assert _snapshot_tree(tmp_path) == before
 
 
-def test_declared_trajectories_file_that_is_missing_is_rejected(tmp_path):
-    aggregate, _samples, trajectories, _, _ = _write_triple(tmp_path)
-    trajectories.unlink()
+def test_declared_traces_file_that_is_missing_is_rejected(tmp_path):
+    aggregate, _samples, traces, _, _ = _write_triple(tmp_path)
+    traces.unlink()
     before = _snapshot_tree(tmp_path)
 
     with pytest.raises(TranscodeError, match='was not found'):
@@ -731,17 +731,17 @@ def test_declared_trajectories_file_that_is_missing_is_rejected(tmp_path):
     assert _snapshot_tree(tmp_path) == before
 
 
-def test_trajectories_checksum_mismatch_blocks_the_whole_batch(tmp_path):
+def test_traces_checksum_mismatch_blocks_the_whole_batch(tmp_path):
     aggregate1, samples1, _, _ = _write_pair(tmp_path, file_uuid=UUID)
     aggregate2, _samples2, _, _ = _write_pair(tmp_path, file_uuid=UUID2)
-    _add_trajectories(aggregate2)
+    _add_traces(aggregate2)
     broken = _read_aggregate(aggregate2)
-    broken['detailed_trajectories']['checksum'] = 'not-the-real-checksum'
+    broken['detailed_traces']['checksum'] = 'not-the-real-checksum'
     aggregate2.write_text(json.dumps(broken), encoding='utf-8')
     before = _snapshot_tree(tmp_path)
 
     with pytest.raises(
-        TranscodeError, match='trajectories checksum mismatch'
+        TranscodeError, match='traces checksum mismatch'
     ):
         transcode_paths([str(tmp_path / 'data')], 'gz')
 
@@ -750,10 +750,10 @@ def test_trajectories_checksum_mismatch_blocks_the_whole_batch(tmp_path):
     assert samples1.is_file()
 
 
-def test_duplicate_trajectories_variant_is_rejected_without_changes(tmp_path):
-    aggregate, _samples, trajectories, _, _ = _write_triple(tmp_path)
-    _gz(trajectories).write_bytes(
-        eee_io.compress_bytes(trajectories.read_bytes(), 'gz')
+def test_duplicate_traces_variant_is_rejected_without_changes(tmp_path):
+    aggregate, _samples, traces, _, _ = _write_triple(tmp_path)
+    _gz(traces).write_bytes(
+        eee_io.compress_bytes(traces.read_bytes(), 'gz')
     )
     before = _snapshot_tree(tmp_path)
 
@@ -763,26 +763,26 @@ def test_duplicate_trajectories_variant_is_rejected_without_changes(tmp_path):
     assert _snapshot_tree(tmp_path) == before
 
 
-def test_dry_run_with_trajectories_writes_nothing(tmp_path):
-    aggregate, _samples, trajectories, _, _ = _write_triple(tmp_path)
+def test_dry_run_with_traces_writes_nothing(tmp_path):
+    aggregate, _samples, traces, _, _ = _write_triple(tmp_path)
     before = _snapshot_tree(tmp_path)
 
     [result] = transcode_paths([str(aggregate)], 'gz', dry_run=True)
 
     assert result.changed is True
-    assert result.trajectories_path == _gz(trajectories)
+    assert result.traces_path == _gz(traces)
     assert _snapshot_tree(tmp_path) == before
 
 
-def test_invalid_trajectories_candidate_blocks_commit(tmp_path, monkeypatch):
-    aggregate, _samples, _trajectories, _, _ = _write_triple(tmp_path)
+def test_invalid_traces_candidate_blocks_commit(tmp_path, monkeypatch):
+    aggregate, _samples, _traces, _, _ = _write_triple(tmp_path)
     before = _snapshot_tree(tmp_path)
     real_write = transcode_mod._write_companion_candidate
 
     def corrupting_write(source, target):
-        if eee_io.is_eee_result(target) != 'trajectories':
+        if eee_io.is_eee_result(target) != 'traces':
             return real_write(source, target)
-        row = json.dumps(_trajectory_row(sample_id='not-in-samples')) + '\n'
+        row = json.dumps(_trace_row(sample_id='not-in-samples')) + '\n'
         with eee_io.open_eee_text(target, 'w') as handle:
             handle.write(row)
 
@@ -800,8 +800,8 @@ def test_invalid_trajectories_candidate_blocks_commit(tmp_path, monkeypatch):
 def test_commit_failure_rolls_back_all_three_files(
     tmp_path, monkeypatch, failing_call
 ):
-    """Fail each backup and install step: samples, trajectories, aggregate."""
-    aggregate, _samples, _trajectories, _, _ = _write_triple(tmp_path)
+    """Fail each backup and install step: samples, traces, aggregate."""
+    aggregate, _samples, _traces, _, _ = _write_triple(tmp_path)
     before = _snapshot_tree(tmp_path)
     real_replace = transcode_mod.os.replace
     calls = 0
@@ -822,10 +822,10 @@ def test_commit_failure_rolls_back_all_three_files(
     assert _snapshot_tree(tmp_path) == before
 
 
-def test_incomplete_rollback_preserves_the_trajectories_backup(
+def test_incomplete_rollback_preserves_the_traces_backup(
     tmp_path, monkeypatch
 ):
-    aggregate, samples, trajectories, _, trajectories_bytes = _write_triple(
+    aggregate, samples, traces, _, traces_bytes = _write_triple(
         tmp_path
     )
     real_replace = transcode_mod.os.replace
@@ -834,8 +834,8 @@ def test_incomplete_rollback_preserves_the_trajectories_backup(
         source, destination = Path(source), Path(destination)
         if destination == _gz(aggregate):
             raise OSError('injected aggregate install failure')
-        if destination == trajectories:
-            raise OSError('injected trajectories restore failure')
+        if destination == traces:
+            raise OSError('injected traces restore failure')
         return real_replace(source, destination)
 
     monkeypatch.setattr(transcode_mod.os, 'replace', flaky_replace)
@@ -848,7 +848,7 @@ def test_incomplete_rollback_preserves_the_trajectories_backup(
     assert aggregate.is_file()
     assert samples.is_file()
     assert not _gz(samples).exists()
-    assert not _gz(trajectories).exists()
+    assert not _gz(traces).exists()
     [staging] = aggregate.parent.glob('.eee-transcode-*')
-    [backup] = staging.glob(f'backup-*-{trajectories.name}')
-    assert backup.read_bytes() == trajectories_bytes
+    [backup] = staging.glob(f'backup-*-{traces.name}')
+    assert backup.read_bytes() == traces_bytes

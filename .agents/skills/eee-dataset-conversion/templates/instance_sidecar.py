@@ -7,8 +7,8 @@ mint-uuid -> stage samples -> publish sequence that the repo's publisher enforce
 
 `stage_instances` writes the samples file and links it from the aggregate;
 `export_with_instances` wraps it with the uuid mint and the publish call. A source that
-also has agent transcripts stages a trajectories file under the SAME uuid before that
-one publish call -- see templates/trajectory_sidecar.py.
+also has agent transcripts stages a traces file under the SAME uuid before that
+one publish call -- see templates/trace_sidecar.py.
 """
 import hashlib
 import json

@@ -28,10 +28,10 @@ class ConverterCase:
     # silently dropped score, task, or sidecar fails, without restating the whole record.
     aggregates: int
     sidecars: int = 0
-    # Trajectories files (`<uuid>_trajectories.jsonl`), and the rows across them:
+    # Traces files (`<uuid>_traces.jsonl`), and the rows across them:
     # one per rollout the source recorded an agent transcript for.
-    trajectories: int = 0
-    trajectory_rows: int | None = None
+    traces: int = 0
+    trace_rows: int | None = None
     # Total `evaluation_results` across every aggregate. For a converter that emits more
     # results than are worth listing in `scores`, this is what catches one going missing.
     results: int | None = None
@@ -143,7 +143,7 @@ CASES: tuple[ConverterCase, ...] = (
         source='inspect',
         name='inspect-agentic',
         # A GAIA run in which the model drives a browser and a shell, so every
-        # sample has a tool-use transcript to publish as a trajectory.
+        # sample has a tool-use transcript to publish as a trace.
         log_path=REPO_ROOT
         / 'tests/data/inspect'
         / '2026-02-07T11-26-57+00-00_gaia_4V8zHbbRKpU5Yv2BMoBcjE.json',
@@ -152,9 +152,9 @@ CASES: tuple[ConverterCase, ...] = (
         results=1,
         # Two samples under one result.
         sidecar_rows=2,
-        trajectories=1,
+        traces=1,
         # One epoch per sample, so one rollout each.
-        trajectory_rows=2,
+        trace_rows=2,
         model_id='openai/gpt-4.1-mini-2025-04-14',
         metric_names=frozenset({'accuracy'}),
         metric_ids=frozenset({'accuracy'}),

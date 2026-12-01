@@ -1,7 +1,7 @@
-"""Build and stage trajectories files (``<uuid>_trajectories.jsonl``).
+"""Build and stage traces files (``<uuid>_traces.jsonl``).
 
-A trajectories file holds one row per rollout: an Every Eval Ever envelope
-around an ATIF trajectory (``every_eval_ever/schemas/trajectory.schema.json``).
+A traces file holds one row per rollout: an Every Eval Ever envelope
+around an ATIF trajectory (``every_eval_ever/schemas/trace.schema.json``).
 """
 
 from __future__ import annotations
@@ -14,16 +14,16 @@ from typing import Any
 
 from every_eval_ever import io as eee_io
 from every_eval_ever.eval_types import (
-    DetailedTrajectories,
+    DetailedTraces,
     Format,
     HashAlgorithm,
-    TrajectoryFormat,
+    TraceFormat,
 )
 from every_eval_ever.helpers.io import (
     datastore_output_dir,
     datastore_repo_file_path,
 )
-from every_eval_ever.trajectory_types import TrajectoryLog
+from every_eval_ever.trace_types import TraceLog
 
 ATIF_VERSION = 'ATIF-v1.8'
 _ROLE_SOURCES = {'system': 'system', 'user': 'user', 'assistant': 'agent'}
@@ -35,7 +35,7 @@ def _field(message: Any, name: str) -> Any:
     return getattr(message, name, None)
 
 
-def trajectory_from_messages(
+def trace_from_messages(
     messages: Sequence[Any],
     *,
     agent_name: str,
@@ -123,18 +123,18 @@ def trajectory_from_messages(
     if agent_extra:
         agent['extra'] = dict(agent_extra)
 
-    trajectory: dict[str, Any] = {
+    trace: dict[str, Any] = {
         'schema_version': ATIF_VERSION,
         'agent': agent,
         'steps': steps,
     }
     if notes:
-        trajectory['notes'] = notes
-    return trajectory
+        trace['notes'] = notes
+    return trace
 
 
-def write_trajectories(
-    rows: Iterable[TrajectoryLog | Mapping[str, Any]], path: str | Path
+def write_traces(
+    rows: Iterable[TraceLog | Mapping[str, Any]], path: str | Path
 ) -> tuple[str, int]:
     """Validate rows and write them as JSONL; return ``(sha256, row count)``."""
     digest = hashlib.sha256()
@@ -143,9 +143,9 @@ def write_trajectories(
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('wb') as handle:
         for row in rows:
-            validated = TrajectoryLog.model_validate(
+            validated = TraceLog.model_validate(
                 row.model_dump(mode='json')
-                if isinstance(row, TrajectoryLog)
+                if isinstance(row, TraceLog)
                 else row
             )
             payload = (
@@ -162,39 +162,39 @@ def write_trajectories(
     return digest.hexdigest(), count
 
 
-def stage_trajectories(
-    rows: Iterable[TrajectoryLog | Mapping[str, Any]],
+def stage_traces(
+    rows: Iterable[TraceLog | Mapping[str, Any]],
     *,
     staged_output_dir: str | Path,
     collection: str,
     model_id: str,
     developer: str | None,
     file_uuid: str,
-) -> DetailedTrajectories | None:
-    """Stage a trajectories file for ``publish_evaluation_logs``.
+) -> DetailedTraces | None:
+    """Stage a traces file for ``publish_evaluation_logs``.
 
-    Writes ``<file_uuid>_trajectories.jsonl`` where the publisher looks for
-    it under ``staged_output_dir`` and returns the ``detailed_trajectories``
+    Writes ``<file_uuid>_traces.jsonl`` where the publisher looks for
+    it under ``staged_output_dir`` and returns the ``detailed_traces``
     block to set on the aggregate. Returns None, leaving no file, when there
     are no rows.
     """
-    filename = f'{file_uuid}{eee_io.TRAJECTORIES_SUFFIX}'
+    filename = f'{file_uuid}{eee_io.TRACES_SUFFIX}'
     path = (
         datastore_output_dir(
             Path(staged_output_dir), collection, model_id, developer
         )
         / filename
     )
-    checksum, total_rows = write_trajectories(rows, path)
+    checksum, total_rows = write_traces(rows, path)
     if total_rows == 0:
         path.unlink()
         return None
-    return DetailedTrajectories(
+    return DetailedTraces(
         format=Format.jsonl,
         file_path=datastore_repo_file_path(
             collection, model_id, developer, filename
         ),
-        trajectory_format=TrajectoryFormat.ATIF,
+        trace_format=TraceFormat.ATIF,
         hash_algorithm=HashAlgorithm.sha256,
         checksum=checksum,
         total_rows=total_rows,

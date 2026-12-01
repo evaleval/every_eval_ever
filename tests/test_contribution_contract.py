@@ -15,12 +15,12 @@ import pytest
 from pydantic import BaseModel
 
 import every_eval_ever
-from every_eval_ever import eval_types, instance_level_types, trajectory_types
+from every_eval_ever import eval_types, instance_level_types, trace_types
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = Path(every_eval_ever.__file__).resolve().parent
 TESTS_DIR = REPO_ROOT / 'tests'
-GENERATED_MODULES = (eval_types, instance_level_types, trajectory_types)
+GENERATED_MODULES = (eval_types, instance_level_types, trace_types)
 GENERATED_FILES = {Path(module.__file__).resolve() for module in GENERATED_MODULES}
 SCHEMA_MODELS: dict[str, dict[str, type[BaseModel]]] = {
     module.__name__: {

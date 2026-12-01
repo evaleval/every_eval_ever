@@ -136,7 +136,7 @@ def test_published_records_validate(tmp_path: Path):
     assert sorted(path.name[36:] for path in files) == [
         '.json',
         '_samples.jsonl',
-        '_trajectories.jsonl',
+        '_traces.jsonl',
     ]
     for path in files:
         report = validate_file(path)
@@ -578,7 +578,7 @@ def test_output_dir_must_end_in_the_collection_name(tmp_path: Path):
     adapter.run(args)
 
 
-def test_each_bounty_publishes_its_trajectory(tmp_path: Path):
+def test_each_bounty_publishes_its_trace(tmp_path: Path):
     logs_dir = _write(
         tmp_path / 'logs',
         [_log(task='lunary', bounty='0', success=True)],
@@ -594,20 +594,20 @@ def test_each_bounty_publishes_its_trajectory(tmp_path: Path):
         .read_text()
         .splitlines()
     ]
-    trajectories_path = next(data_dir.rglob('*_trajectories.jsonl'))
+    traces_path = next(data_dir.rglob('*_traces.jsonl'))
     rows = [
-        json.loads(line) for line in trajectories_path.read_text().splitlines()
+        json.loads(line) for line in traces_path.read_text().splitlines()
     ]
 
-    declared = aggregate['detailed_trajectories']
-    assert declared['file_path'].endswith(trajectories_path.name)
-    assert declared['trajectory_format'] == 'ATIF'
+    declared = aggregate['detailed_traces']
+    assert declared['file_path'].endswith(traces_path.name)
+    assert declared['trace_format'] == 'ATIF'
     assert declared['total_rows'] == len(rows) == 1
     row = rows[0]
     assert row['sample_id'] == samples[0]['sample_id']
     assert row['scores'] == [{'evaluation_result_id': 'detect', 'score': 1.0}]
-    # The samples row and the trajectory are two views of one transcript.
-    steps = row['trajectory']['steps']
+    # The samples row and the trace are two views of one transcript.
+    steps = row['trace']['steps']
     assert sum(len(step.get('tool_calls', [])) for step in steps) == (
         samples[0]['evaluation']['tool_calls_count']
     )
@@ -617,5 +617,5 @@ def test_each_bounty_publishes_its_trajectory(tmp_path: Path):
         for step in steps
         for result in step.get('observation', {}).get('results', [])
     )
-    report = validate_file(trajectories_path)
+    report = validate_file(traces_path)
     assert report.valid, report.errors

@@ -1,4 +1,4 @@
-"""Building, staging and publishing a trajectories file."""
+"""Building, staging and publishing a traces file."""
 
 from __future__ import annotations
 
@@ -18,14 +18,14 @@ from every_eval_ever.helpers.details import (
     llm_scoring_details,
     merge_details,
 )
-from every_eval_ever.helpers.trajectories import (
-    stage_trajectories,
-    trajectory_from_messages,
-    write_trajectories,
+from every_eval_ever.helpers.traces import (
+    stage_traces,
+    trace_from_messages,
+    write_traces,
 )
 from every_eval_ever.instance_level_types import Message, ToolCall
 from every_eval_ever.schema import get_schema_version
-from every_eval_ever.trajectory_types import AtifTrajectory
+from every_eval_ever.trace_types import AtifTrajectory
 from every_eval_ever.validate import validate_file
 
 UUID = '5cd3f6ca-2fd0-4f88-8f19-9d53089641df'
@@ -94,14 +94,14 @@ def row(sample_id: str = 'sample-1') -> dict:
         'evaluation_id': 'bench/dev_model/123',
         'model_id': MODEL_ID,
         'sample_id': sample_id,
-        'trajectory': trajectory_from_messages(
+        'trace': trace_from_messages(
             transcript(), agent_name='agent', agent_version='1.0'
         ),
     }
 
 
 def test_instance_messages_become_an_atif_trajectory():
-    trajectory = trajectory_from_messages(
+    trace = trace_from_messages(
         transcript(),
         agent_name='agent',
         agent_version='1.0',
@@ -109,8 +109,8 @@ def test_instance_messages_become_an_atif_trajectory():
         notes='Tool outputs are truncated.',
     )
 
-    AtifTrajectory.model_validate(trajectory)
-    steps = trajectory['steps']
+    AtifTrajectory.model_validate(trace)
+    steps = trace['steps']
     assert [step['source'] for step in steps] == [
         'system',
         'user',
@@ -133,16 +133,16 @@ def test_instance_messages_become_an_atif_trajectory():
             'results': [{'content': 'a.txt', 'source_call_id': 'c1'}]
         },
     }
-    assert trajectory['agent'] == {
+    assert trace['agent'] == {
         'name': 'agent',
         'version': '1.0',
         'model_name': 'model',
     }
-    assert trajectory['notes'] == 'Tool outputs are truncated.'
+    assert trace['notes'] == 'Tool outputs are truncated.'
 
 
 def test_the_dict_form_of_messages_and_unknown_roles_are_accepted():
-    trajectory = trajectory_from_messages(
+    trace = trace_from_messages(
         [
             {'role': 'developer', 'content': 'Be brief.'},
             {'role': 'user', 'content': 'hi'},
@@ -152,28 +152,28 @@ def test_the_dict_form_of_messages_and_unknown_roles_are_accepted():
         agent_version='1.0',
     )
 
-    AtifTrajectory.model_validate(trajectory)
-    assert trajectory['steps'][0] == {
+    AtifTrajectory.model_validate(trace)
+    assert trace['steps'][0] == {
         'step_id': 1,
         'source': 'system',
         'message': 'Be brief.',
         'extra': {'role': 'developer'},
     }
-    assert trajectory['steps'][2]['observation']['results'] == [
+    assert trace['steps'][2]['observation']['results'] == [
         {'content': 'stray', 'extra': {'tool_call_id': ['zz']}}
     ]
 
 
 def test_writing_rejects_a_row_the_schema_would_reject(tmp_path: Path):
     bad = row()
-    bad['trajectory']['steps'][1]['step_id'] = 9
+    bad['trace']['steps'][1]['step_id'] = 9
 
     with pytest.raises(ValueError, match='sequential from 1'):
-        write_trajectories([bad], tmp_path / f'{UUID}_trajectories.jsonl')
+        write_traces([bad], tmp_path / f'{UUID}_traces.jsonl')
 
 
 def test_staging_with_no_rows_leaves_no_file(tmp_path: Path):
-    declared = stage_trajectories(
+    declared = stage_traces(
         [],
         staged_output_dir=tmp_path,
         collection=COLLECTION,
@@ -183,16 +183,16 @@ def test_staging_with_no_rows_leaves_no_file(tmp_path: Path):
     )
 
     assert declared is None
-    assert not list(tmp_path.rglob('*_trajectories.jsonl'))
+    assert not list(tmp_path.rglob('*_traces.jsonl'))
 
 
 @pytest.mark.parametrize('compression', ['none', 'gz'])
-def test_staged_trajectories_publish_with_their_aggregate(
+def test_staged_traces_publish_with_their_aggregate(
     tmp_path: Path, compression: str
 ):
     log = aggregate()
     staging = tmp_path / 'staging'
-    log.detailed_trajectories = stage_trajectories(
+    log.detailed_traces = stage_traces(
         [row('sample-1'), row('sample-2')],
         staged_output_dir=staging,
         collection=COLLECTION,
@@ -206,34 +206,34 @@ def test_staged_trajectories_publish_with_their_aggregate(
         tmp_path / 'data',
         [UUID],
         staged_output_dir=staging,
-        trajectories_compression=compression,
+        traces_compression=compression,
     )
 
     suffix = '' if compression == 'none' else f'.{compression}'
-    trajectories_path = aggregate_path.with_name(
-        f'{UUID}_trajectories.jsonl{suffix}'
+    traces_path = aggregate_path.with_name(
+        f'{UUID}_traces.jsonl{suffix}'
     )
-    declared = json.loads(aggregate_path.read_text())['detailed_trajectories']
+    declared = json.loads(aggregate_path.read_text())['detailed_traces']
     assert declared['file_path'] == (
-        f'data/{COLLECTION}/dev/model/{trajectories_path.name}'
+        f'data/{COLLECTION}/dev/model/{traces_path.name}'
     )
     assert declared['total_rows'] == 2
     assert (
         declared['checksum']
-        == hashlib.sha256(trajectories_path.read_bytes()).hexdigest()
+        == hashlib.sha256(traces_path.read_bytes()).hexdigest()
     )
     opener = gzip.open if compression == 'gz' else open
-    with opener(trajectories_path, 'rt', encoding='utf-8') as handle:
+    with opener(traces_path, 'rt', encoding='utf-8') as handle:
         assert len([line for line in handle if line.strip()]) == 2
-    for path in (aggregate_path, trajectories_path):
+    for path in (aggregate_path, traces_path):
         report = validate_file(path)
         assert report.valid, report.errors
 
 
-def test_publication_refuses_trajectories_that_were_not_staged(tmp_path: Path):
+def test_publication_refuses_traces_that_were_not_staged(tmp_path: Path):
     log = aggregate()
     staging = tmp_path / 'staging'
-    log.detailed_trajectories = stage_trajectories(
+    log.detailed_traces = stage_traces(
         [row()],
         staged_output_dir=staging,
         collection=COLLECTION,
@@ -241,9 +241,9 @@ def test_publication_refuses_trajectories_that_were_not_staged(tmp_path: Path):
         developer='dev',
         file_uuid=UUID,
     )
-    next(staging.rglob('*_trajectories.jsonl')).unlink()
+    next(staging.rglob('*_traces.jsonl')).unlink()
 
-    with pytest.raises(FileNotFoundError, match='trajectory artifact'):
+    with pytest.raises(FileNotFoundError, match='trace artifact'):
         publish_evaluation_logs(
             [log], tmp_path / 'data', [UUID], staged_output_dir=staging
         )

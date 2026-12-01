@@ -56,13 +56,9 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
     """Guard against a conversion that validates but quietly loses data."""
     paths = convert(case, tmp_path)
     aggregates = [path for path in paths if path.suffix == '.json']
-    trajectories = [
-        path for path in paths if path.name.endswith('_trajectories.jsonl')
-    ]
+    traces = [path for path in paths if path.name.endswith('_traces.jsonl')]
     sidecars = [
-        path
-        for path in paths
-        if path.suffix == '.jsonl' and path not in trajectories
+        path for path in paths if path.suffix == '.jsonl' and path not in traces
     ]
 
     assert len(aggregates) == case.aggregates, (
@@ -74,9 +70,9 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
         f'expected {case.sidecars}'
     )
 
-    assert len(trajectories) == case.trajectories, (
-        f'{case.source} produced {len(trajectories)} trajectories file(s), '
-        f'expected {case.trajectories}'
+    assert len(traces) == case.traces, (
+        f'{case.source} produced {len(traces)} traces file(s), '
+        f'expected {case.traces}'
     )
 
     logs = [json.loads(path.read_text(encoding='utf-8')) for path in aggregates]
@@ -194,27 +190,27 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
             f'{case.source} wrote {written} row(s) but reported {declared}'
         )
 
-    if case.trajectory_rows is not None:
+    if case.trace_rows is not None:
         declared = sum(
-            log['detailed_trajectories']['total_rows']
+            log['detailed_traces']['total_rows']
             for log in logs
-            if log.get('detailed_trajectories')
+            if log.get('detailed_traces')
         )
         rows = [
             json.loads(line)
-            for path in trajectories
+            for path in traces
             for line in path.read_text(encoding='utf-8').split('\n')
             if line.strip()
         ]
-        assert declared == len(rows) == case.trajectory_rows, (
-            f'{case.source} wrote {len(rows)} trajectory row(s) and reported '
-            f'{declared}, expected {case.trajectory_rows}. A row is owed per '
+        assert declared == len(rows) == case.trace_rows, (
+            f'{case.source} wrote {len(rows)} trace row(s) and reported '
+            f'{declared}, expected {case.trace_rows}. A row is owed per '
             'rollout with an agent transcript.'
         )
-        # A trajectory without a tool call or a per-step token count is the
+        # A trace without a tool call or a per-step token count is the
         # shape a silently degraded transcript mapping would produce.
         for row in rows:
-            steps = row['trajectory']['steps']
+            steps = row['trace']['steps']
             assert any(step.get('tool_calls') for step in steps)
             assert any(step.get('metrics') for step in steps)
 

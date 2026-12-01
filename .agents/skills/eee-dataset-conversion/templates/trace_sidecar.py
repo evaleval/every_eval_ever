@@ -1,13 +1,13 @@
-"""Template: `_trajectories.jsonl` sidecar -- one row per ROLLOUT (one attempt at one sample).
+"""Template: `_traces.jsonl` sidecar -- one row per ROLLOUT (one attempt at one sample).
 
 Use it when the source kept the agent's transcript (its messages, tool calls and what
 each tool returned). A row is an EEE envelope around an ATIF trajectory
-(trajectory.schema.json; reference/trajectories.md). Verified against
+(trace.schema.json; reference/traces.md). Verified against
 every_eval_ever/adapters/bountybench, which builds its rows the same way.
 
-The repo's helpers do the writing: `trajectory_from_messages` builds the ATIF object
-from the SAME `messages` an agentic samples row carries, and `stage_trajectories`
-validates every row, writes the staged file and returns the `detailed_trajectories`
+The repo's helpers do the writing: `trace_from_messages` builds the ATIF object
+from the SAME `messages` an agentic samples row carries, and `stage_traces`
+validates every row, writes the staged file and returns the `detailed_traces`
 block for the aggregate.
 """
 import uuid
@@ -16,9 +16,9 @@ from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
 )
 from every_eval_ever.helpers import SCHEMA_VERSION
-from every_eval_ever.helpers.trajectories import (
-    stage_trajectories,
-    trajectory_from_messages,
+from every_eval_ever.helpers.traces import (
+    stage_traces,
+    trace_from_messages,
 )
 
 SRC = "<src>"
@@ -41,7 +41,7 @@ def _row(rollout, log, result_ids):
         # (sample_id, rollout_id) must be unique in the file; None only when the sample was
         # attempted once.
         "rollout_id": rollout.rollout_id,
-        "trajectory": trajectory_from_messages(
+        "trace": trace_from_messages(
             rollout.messages,                              # instance-level Message objects or dicts
             agent_name=rollout.agent_name,                 # the agent/scaffold that ran, NOT the model
             agent_version=rollout.agent_version,           # "unknown" when the source does not state it
@@ -59,23 +59,23 @@ def _row(rollout, log, result_ids):
 
 def stage_rollouts(log, developer, rollouts, staged_root, file_uuid,
                    collection=COLLECTION):
-    """Write `<file_uuid>_trajectories.jsonl` under `staged_root` and link it from `log`.
+    """Write `<file_uuid>_traces.jsonl` under `staged_root` and link it from `log`.
 
-    `staged_root` is a `.../data` directory. Sets `log.detailed_trajectories`, which stays
+    `staged_root` is a `.../data` directory. Sets `log.detailed_traces`, which stays
     None (and no file is left behind) when there are no rollouts.
     """
     result_ids = {r.evaluation_name: r.evaluation_result_id for r in log.evaluation_results}
-    log.detailed_trajectories = stage_trajectories(
+    log.detailed_traces = stage_traces(
         (_row(rollout, log, result_ids) for rollout in rollouts),
         staged_output_dir=staged_root, collection=collection,
         model_id=log.model_info.id, developer=developer, file_uuid=file_uuid)
 
 
-def export_with_trajectories(log, developer, rollouts, out_root, staged_root,
+def export_with_traces(log, developer, rollouts, out_root, staged_root,
                              collection=COLLECTION, file_uuid=None):
-    """Stage the trajectories file, then let the publisher write it with the aggregate.
+    """Stage the traces file, then let the publisher write it with the aggregate.
 
-    `out_root` and `staged_root` are both `.../data` directories. A trajectories file
+    `out_root` and `staged_root` are both `.../data` directories. A traces file
     needs no samples file. When the run has both, mint ONE uuid, call the samples
     template's `stage_instances` with it first, and pass the same `file_uuid` here: all
     three files must share the uuid and the folder, and the publisher writes them (or

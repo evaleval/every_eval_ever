@@ -245,7 +245,7 @@ def _landed_fingerprints(
 ) -> list[str]:
     """Return fingerprints for records whose every file reached the Hub.
 
-    A record with a samples or trajectories companion spans several files.
+    A record with a samples or traces companion spans several files.
     ``submit`` commits them in the same batch, so in practice they land
     together or not at all; this still checks every file rather than trusting
     that, because remembering a record on the strength of part of it would

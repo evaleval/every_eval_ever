@@ -46,12 +46,12 @@ _SAMPLES = _CompanionKind(
     suffix=eee_io.SAMPLES_SUFFIX,
     detail_field='detailed_evaluation_results',
 )
-_TRAJECTORIES = _CompanionKind(
-    name='trajectories',
-    suffix=eee_io.TRAJECTORIES_SUFFIX,
-    detail_field='detailed_trajectories',
+_TRACES = _CompanionKind(
+    name='traces',
+    suffix=eee_io.TRACES_SUFFIX,
+    detail_field='detailed_traces',
 )
-_COMPANION_KINDS = (_SAMPLES, _TRAJECTORIES)
+_COMPANION_KINDS = (_SAMPLES, _TRACES)
 
 
 @dataclass(frozen=True)
@@ -68,18 +68,18 @@ class TranscodePlan:
     target_samples_repo_path: str | None
     compression: eee_io.Compression
     samples_hash_algorithm: str | None
-    trajectories_path: Path | None = None
-    trajectories_repo_path: str | None = None
-    target_trajectories_path: Path | None = None
-    target_trajectories_repo_path: str | None = None
-    trajectories_hash_algorithm: str | None = None
+    traces_path: Path | None = None
+    traces_repo_path: str | None = None
+    target_traces_path: Path | None = None
+    target_traces_repo_path: str | None = None
+    traces_hash_algorithm: str | None = None
 
     @property
     def changed(self) -> bool:
         return (
             self.aggregate_path != self.target_aggregate_path
             or self.samples_path != self.target_samples_path
-            or self.trajectories_path != self.target_trajectories_path
+            or self.traces_path != self.target_traces_path
         )
 
 
@@ -92,8 +92,8 @@ class TranscodeResult:
     source_samples_path: Path | None
     samples_path: Path | None
     changed: bool
-    source_trajectories_path: Path | None = None
-    trajectories_path: Path | None = None
+    source_traces_path: Path | None = None
+    traces_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -124,12 +124,12 @@ def _planned_companions(plan: TranscodePlan) -> list[_PlannedCompanion]:
             plan.samples_hash_algorithm,
         ),
         (
-            _TRAJECTORIES,
-            plan.trajectories_path,
-            plan.trajectories_repo_path,
-            plan.target_trajectories_path,
-            plan.target_trajectories_repo_path,
-            plan.trajectories_hash_algorithm,
+            _TRACES,
+            plan.traces_path,
+            plan.traces_repo_path,
+            plan.target_traces_path,
+            plan.target_traces_repo_path,
+            plan.traces_hash_algorithm,
         ),
     )
     companions: list[_PlannedCompanion] = []
@@ -459,11 +459,11 @@ def prepare_transcode(
         target_samples_repo_path=target_repo_path(_SAMPLES),
         compression=compression,
         samples_hash_algorithm=hash_algorithms.get(_SAMPLES),
-        trajectories_path=companion_paths.get(_TRAJECTORIES),
-        trajectories_repo_path=companion_repo_paths.get(_TRAJECTORIES),
-        target_trajectories_path=target_path(_TRAJECTORIES),
-        target_trajectories_repo_path=target_repo_path(_TRAJECTORIES),
-        trajectories_hash_algorithm=hash_algorithms.get(_TRAJECTORIES),
+        traces_path=companion_paths.get(_TRACES),
+        traces_repo_path=companion_repo_paths.get(_TRACES),
+        target_traces_path=target_path(_TRACES),
+        target_traces_repo_path=target_repo_path(_TRACES),
+        traces_hash_algorithm=hash_algorithms.get(_TRACES),
     )
 
 
@@ -635,8 +635,8 @@ def execute_transcode(
             source_samples_path=plan.samples_path,
             samples_path=plan.samples_path,
             changed=False,
-            source_trajectories_path=plan.trajectories_path,
-            trajectories_path=plan.trajectories_path,
+            source_traces_path=plan.traces_path,
+            traces_path=plan.traces_path,
         )
 
     companions = _planned_companions(plan)
@@ -705,8 +705,8 @@ def execute_transcode(
         source_samples_path=plan.samples_path,
         samples_path=plan.target_samples_path,
         changed=True,
-        source_trajectories_path=plan.trajectories_path,
-        trajectories_path=plan.target_trajectories_path,
+        source_traces_path=plan.traces_path,
+        traces_path=plan.target_traces_path,
     )
 
 

@@ -20,7 +20,7 @@ from every_eval_ever.schema import (
     get_schema_fingerprint as get_schema_fingerprint,
 )
 from every_eval_ever.schema import get_schema_version as get_schema_version
-from every_eval_ever.trajectory_types import TrajectoryLog
+from every_eval_ever.trace_types import TraceLog
 from every_eval_ever.validator.json_utils import (
     StrictJSONError,
     strict_json_loads,
@@ -34,7 +34,7 @@ _UUID_RE = (
 )
 _AGGREGATE_FILE_RE = re.compile(rf'{_UUID_RE}\.json$')
 _INSTANCE_FILE_RE = re.compile(rf'{_UUID_RE}_samples\.jsonl$')
-_TRAJECTORY_FILE_RE = re.compile(rf'{_UUID_RE}_trajectories\.jsonl$')
+_TRACE_FILE_RE = re.compile(rf'{_UUID_RE}_traces\.jsonl$')
 _URL_RE = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*://')
 # Placeholder a secret or PII scrubber writes in place of what it matched,
 # e.g. <AWS-SECRET-KEY>, <REDACTED>, <EMAIL_ADDRESS>, <TOKEN>. Require either
@@ -91,8 +91,8 @@ class InstanceFileSummary:
 
 
 @dataclass(frozen=True)
-class TrajectoryFileSummary:
-    """Cross-file values collected while validating a trajectories file."""
+class TraceFileSummary:
+    """Cross-file values collected while validating a traces file."""
 
     line_count: int
     evaluation_ids: frozenset[str]
@@ -104,10 +104,10 @@ class TrajectoryFileSummary:
     local_media_paths: tuple[str, ...] = ()
 
 
-CheckScope = Literal['aggregate', 'instance', 'trajectory', 'file']
+CheckScope = Literal['aggregate', 'instance', 'trace', 'file']
 CheckSeverity = Literal['error', 'warning']
 ValidationPayload = (
-    dict[str, Any] | InstanceFileSummary | TrajectoryFileSummary | None
+    dict[str, Any] | InstanceFileSummary | TraceFileSummary | None
 )
 
 
@@ -211,7 +211,7 @@ def check_path_structure(repo_path: str) -> list[str]:
             'Unexpected path depth: expected '
             "'data/benchmark/developer/model/uuid.json', "
             "'data/benchmark/developer/model/uuid_samples.jsonl' or "
-            "'data/benchmark/developer/model/uuid_trajectories.jsonl', "
+            "'data/benchmark/developer/model/uuid_traces.jsonl', "
             f"got {len(parts)} components in '{repo_path}'"
         ]
 
@@ -254,11 +254,11 @@ def check_path_structure(repo_path: str) -> list[str]:
     if not (
         _AGGREGATE_FILE_RE.fullmatch(logical_filename)
         or _INSTANCE_FILE_RE.fullmatch(logical_filename)
-        or _TRAJECTORY_FILE_RE.fullmatch(logical_filename)
+        or _TRACE_FILE_RE.fullmatch(logical_filename)
     ):
         return [
             f"Filename '{filename}' does not match '{{UUID4}}.json', "
-            f"'{{UUID4}}_samples.jsonl' or '{{UUID4}}_trajectories.jsonl', "
+            f"'{{UUID4}}_samples.jsonl' or '{{UUID4}}_traces.jsonl', "
             f"optionally followed by a supported compression suffix, in "
             f"'{repo_path}'"
         ]
@@ -572,20 +572,20 @@ def check_instance_companion(
     return errors
 
 
-def resolve_trajectories_repo_path(
+def resolve_traces_repo_path(
     repo_path: str, aggregate_data: dict[str, Any]
 ) -> str | None:
-    """Return the declared physical trajectories path for an aggregate."""
-    detail = aggregate_data.get('detailed_trajectories')
+    """Return the declared physical traces path for an aggregate."""
+    detail = aggregate_data.get('detailed_traces')
     if detail is None:
         return None
     if not isinstance(detail, dict):
-        raise ValueError('detailed_trajectories must be an object')
+        raise ValueError('detailed_traces must be an object')
 
     reference = detail.get('file_path')
     if not isinstance(reference, str) or not reference.strip():
         raise ValueError(
-            'detailed_trajectories.file_path: missing or blank companion path'
+            'detailed_traces.file_path: missing or blank companion path'
         )
 
     aggregate_path = PurePosixPath(
@@ -593,7 +593,7 @@ def resolve_trajectories_repo_path(
     )
     expected_path = (
         aggregate_path.parent
-        / f'{aggregate_path.stem}{eee_io.TRAJECTORIES_SUFFIX}'
+        / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
     ).as_posix()
     normalized_reference = reference.strip()
     if (
@@ -601,19 +601,19 @@ def resolve_trajectories_repo_path(
         != expected_path
     ):
         raise ValueError(
-            'detailed_trajectories.file_path: expected exactly '
+            'detailed_traces.file_path: expected exactly '
             f'{expected_path!r} plus at most one supported compression suffix '
-            'so the aggregate and trajectories share one UUID and folder, got '
+            'so the aggregate and traces share one UUID and folder, got '
             f'{reference!r}'
         )
     return normalized_reference
 
 
-def _aggregate_repo_path_for_trajectories(repo_path: str) -> str | None:
+def _aggregate_repo_path_for_traces(repo_path: str) -> str | None:
     logical_path = eee_io.strip_compression_suffix_text(repo_path)
-    if not logical_path.endswith(eee_io.TRAJECTORIES_SUFFIX):
+    if not logical_path.endswith(eee_io.TRACES_SUFFIX):
         return None
-    return f'{logical_path[: -len(eee_io.TRAJECTORIES_SUFFIX)]}.json'
+    return f'{logical_path[: -len(eee_io.TRACES_SUFFIX)]}.json'
 
 
 def _iter_jsonl_objects(content: str, label: str):
@@ -635,17 +635,17 @@ def _iter_jsonl_objects(content: str, label: str):
         yield row
 
 
-def _summarize_trajectories_text(content: str) -> TrajectoryFileSummary:
+def _summarize_traces_text(content: str) -> TraceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
     sample_ids: set[str] = set()
     line_count = 0
-    for row in _iter_jsonl_objects(content, 'trajectories'):
+    for row in _iter_jsonl_objects(content, 'traces'):
         line_count += 1
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
         sample_ids.add(_summary_identifier(row.get('sample_id')))
-    return TrajectoryFileSummary(
+    return TraceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
@@ -660,28 +660,28 @@ def _sample_ids_in_samples_text(content: str) -> frozenset[str]:
     )
 
 
-def _compare_aggregate_and_trajectories(
+def _compare_aggregate_and_traces(
     aggregate_repo_path: str,
     aggregate_data: dict[str, Any],
-    trajectories: TrajectoryFileSummary,
+    traces: TraceFileSummary,
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None,
 ) -> list[str]:
-    if not trajectories.content_valid:
+    if not traces.content_valid:
         return []
 
     errors: list[str] = []
-    if trajectories.line_count == 0:
+    if traces.line_count == 0:
         errors.append(
-            'trajectories companion must contain at least one JSONL row'
+            'traces companion must contain at least one JSONL row'
         )
     expected_evaluation_id = aggregate_data.get('evaluation_id')
-    unexpected_evaluation_ids = trajectories.evaluation_ids - {
+    unexpected_evaluation_ids = traces.evaluation_ids - {
         _summary_identifier(expected_evaluation_id)
     }
     if unexpected_evaluation_ids:
         errors.append(
-            'trajectories evaluation_id values must match the aggregate '
+            'traces evaluation_id values must match the aggregate '
             f'evaluation_id {expected_evaluation_id!r}; got '
             f'{sorted(unexpected_evaluation_ids)!r}'
         )
@@ -690,26 +690,26 @@ def _compare_aggregate_and_trajectories(
     expected_model_id = (
         model_info.get('id') if isinstance(model_info, dict) else None
     )
-    unexpected_model_ids = trajectories.model_ids - {
+    unexpected_model_ids = traces.model_ids - {
         _summary_identifier(expected_model_id)
     }
     if unexpected_model_ids:
         errors.append(
-            'trajectories model_id values must match the aggregate '
+            'traces model_id values must match the aggregate '
             f'model_info.id {expected_model_id!r}; got '
             f'{sorted(unexpected_model_ids)!r}'
         )
 
-    detail = aggregate_data.get('detailed_trajectories')
+    detail = aggregate_data.get('detailed_traces')
     total_rows = detail.get('total_rows') if isinstance(detail, dict) else None
-    if isinstance(total_rows, int) and total_rows != trajectories.line_count:
+    if isinstance(total_rows, int) and total_rows != traces.line_count:
         errors.append(
-            'detailed_trajectories.total_rows does not match the companion '
-            f'file: declared {total_rows}, found {trajectories.line_count}'
+            'detailed_traces.total_rows does not match the companion '
+            f'file: declared {total_rows}, found {traces.line_count}'
         )
 
-    # A trajectory is the trace behind a scored sample, so where the run
-    # publishes a samples file every trajectory must join to a row of it.
+    # A trace is the trace behind a scored sample, so where the run
+    # publishes a samples file every trace must join to a row of it.
     try:
         samples_path = resolve_companion_repo_path(
             aggregate_repo_path, aggregate_data
@@ -728,45 +728,45 @@ def _compare_aggregate_and_trajectories(
         except (OSError, ValueError):
             known_sample_ids = None  # reported by the samples companion check
         if known_sample_ids is not None:
-            unmatched = sorted(trajectories.sample_ids - known_sample_ids)
+            unmatched = sorted(traces.sample_ids - known_sample_ids)
             if unmatched:
                 errors.append(
-                    f'trajectories reference {len(unmatched)} sample_id(s) '
+                    f'traces reference {len(unmatched)} sample_id(s) '
                     f'absent from the samples file {samples_path!r}, e.g. '
-                    f'{unmatched[0]!r}; every trajectory must join to a '
+                    f'{unmatched[0]!r}; every trace must join to a '
                     'samples row by sample_id'
                 )
     return errors
 
 
-def check_trajectories_companion_exists(
+def check_traces_companion_exists(
     repo_path: str,
     aggregate_data: dict[str, Any],
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None = None,
 ) -> list[str]:
-    """Enforce an aggregate's forward and reverse trajectories relationship."""
+    """Enforce an aggregate's forward and reverse traces relationship."""
     aggregate_path = PurePosixPath(
         eee_io.strip_compression_suffix_text(repo_path)
     )
     expected_path = (
         aggregate_path.parent
-        / f'{aggregate_path.stem}{eee_io.TRAJECTORIES_SUFFIX}'
+        / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
     ).as_posix()
     physical_variants = eee_io.present_repo_variants(
         expected_path, available_files
     )
-    detail = aggregate_data.get('detailed_trajectories')
+    detail = aggregate_data.get('detailed_traces')
     if detail is None:
         if physical_variants:
             return [
-                'detailed_trajectories is required because sibling '
-                f'trajectories file {physical_variants[0]!r} exists'
+                'detailed_traces is required because sibling '
+                f'traces file {physical_variants[0]!r} exists'
             ]
         return []
 
     try:
-        resolved_text = resolve_trajectories_repo_path(
+        resolved_text = resolve_traces_repo_path(
             repo_path, aggregate_data
         )
     except ValueError as exc:
@@ -777,36 +777,36 @@ def check_trajectories_companion_exists(
     errors: list[str] = []
     for path_error in check_path_structure(resolved_text):
         errors.append(
-            'detailed_trajectories.file_path: declared companion has '
+            'detailed_traces.file_path: declared companion has '
             f'invalid datastore path: {path_error}'
         )
     if resolved_text not in available_files:
         errors.append(
-            'detailed_trajectories.file_path: referenced companion '
+            'detailed_traces.file_path: referenced companion '
             f'{resolved_text!r} was not found in the dataset or this batch'
         )
         return errors
     if read_repo_file is None:
         errors.append(
-            'detailed_trajectories.file_path: companion contents could not '
+            'detailed_traces.file_path: companion contents could not '
             'be checked because no repository file reader was provided'
         )
         return errors
     try:
-        trajectories = _summarize_trajectories_text(
+        traces = _summarize_traces_text(
             read_repo_file(resolved_text)
         )
     except (OSError, ValueError) as exc:
         errors.append(
-            'detailed_trajectories.file_path: could not inspect companion '
+            'detailed_traces.file_path: could not inspect companion '
             f'{resolved_text!r}: {exc}'
         )
         return errors
     errors.extend(
-        _compare_aggregate_and_trajectories(
+        _compare_aggregate_and_traces(
             repo_path,
             aggregate_data,
-            trajectories,
+            traces,
             available_files,
             read_repo_file,
         )
@@ -814,14 +814,14 @@ def check_trajectories_companion_exists(
     return errors
 
 
-def check_trajectories_aggregate(
+def check_traces_aggregate(
     repo_path: str,
-    trajectories: TrajectoryFileSummary,
+    traces: TraceFileSummary,
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None = None,
 ) -> list[str]:
-    """Require a trajectories file's aggregate to exist and point back to it."""
-    aggregate_logical_path = _aggregate_repo_path_for_trajectories(repo_path)
+    """Require a traces file's aggregate to exist and point back to it."""
+    aggregate_logical_path = _aggregate_repo_path_for_traces(repo_path)
     if aggregate_logical_path is None:
         return []
     aggregate_variants = eee_io.present_repo_variants(
@@ -829,12 +829,12 @@ def check_trajectories_aggregate(
     )
     if not aggregate_variants:
         return [
-            'trajectories file requires sibling aggregate '
+            'traces file requires sibling aggregate '
             f'{aggregate_logical_path!r}'
         ]
     if len(aggregate_variants) > 1:
         return [
-            'trajectories file has multiple physical variants of sibling '
+            'traces file has multiple physical variants of sibling '
             'aggregate: ' + ', '.join(repr(path) for path in aggregate_variants)
         ]
     aggregate_path = aggregate_variants[0]
@@ -853,13 +853,13 @@ def check_trajectories_aggregate(
         return [
             f'sibling aggregate {aggregate_path!r} must contain a JSON object'
         ]
-    if aggregate_data.get('detailed_trajectories') is None:
+    if aggregate_data.get('detailed_traces') is None:
         return [
             f'sibling aggregate {aggregate_path!r} must declare '
-            'detailed_trajectories for this trajectories file'
+            'detailed_traces for this traces file'
         ]
     try:
-        declared = resolve_trajectories_repo_path(
+        declared = resolve_traces_repo_path(
             aggregate_path, aggregate_data
         )
     except ValueError as exc:
@@ -867,49 +867,49 @@ def check_trajectories_aggregate(
     if declared != repo_path:
         return [
             f'sibling aggregate {aggregate_path!r} does not point to '
-            f'this trajectories file {repo_path!r}'
+            f'this traces file {repo_path!r}'
         ]
-    return _compare_aggregate_and_trajectories(
+    return _compare_aggregate_and_traces(
         aggregate_path,
         aggregate_data,
-        trajectories,
+        traces,
         available_files,
         read_repo_file,
     )
 
 
-def check_rollout_identity(trajectories: TrajectoryFileSummary) -> list[str]:
-    """Require (sample_id, rollout_id) to identify one row of a trajectories file."""
-    if not trajectories.duplicate_rollouts:
+def check_rollout_identity(traces: TraceFileSummary) -> list[str]:
+    """Require (sample_id, rollout_id) to identify one row of a traces file."""
+    if not traces.duplicate_rollouts:
         return []
-    sample_id, rollout_id = trajectories.duplicate_rollouts[0]
+    sample_id, rollout_id = traces.duplicate_rollouts[0]
     return [
-        f'{len(trajectories.duplicate_rollouts)} (sample_id, rollout_id) '
+        f'{len(traces.duplicate_rollouts)} (sample_id, rollout_id) '
         f'pair(s) occur on more than one row, e.g. sample_id {sample_id!r} '
         f'with rollout_id {rollout_id!r}. Give each rollout of a sample its '
         'own rollout_id.'
     ]
 
 
-def check_trajectory_media_paths(
-    trajectories: TrajectoryFileSummary,
+def check_trace_media_paths(
+    traces: TraceFileSummary,
 ) -> list[str]:
-    """Warn when a trajectory points at files the datastore does not hold."""
-    if not trajectories.local_media_paths:
+    """Warn when a trace points at files the datastore does not hold."""
+    if not traces.local_media_paths:
         return []
-    paths = trajectories.local_media_paths
+    paths = traces.local_media_paths
     return [
-        f'{len(paths)} distinct image, audio or trajectory reference(s) are '
+        f'{len(paths)} distinct image, audio or trace reference(s) are '
         f'file paths rather than URLs, e.g. {paths[0]!r}. The datastore '
-        'stores no files beside a trajectories file, so a reader cannot '
+        'stores no files beside a traces file, so a reader cannot '
         'resolve them; publish the files and reference them by URL.'
     ]
 
 
-def _local_references_in_trajectory(trajectory: Any) -> set[str]:
-    """Return non-URL media and trajectory references inside one ATIF object."""
+def _local_references_in_trace(trace: Any) -> set[str]:
+    """Return non-URL media and trace references inside one ATIF object."""
     found: set[str] = set()
-    if not isinstance(trajectory, dict):
+    if not isinstance(trace, dict):
         return found
 
     def note(value: Any) -> None:
@@ -924,8 +924,8 @@ def _local_references_in_trajectory(trajectory: Any) -> set[str]:
             if isinstance(source, dict):
                 note(source.get('path'))
 
-    note(trajectory.get('continued_trajectory_ref'))
-    steps = trajectory.get('steps')
+    note(trace.get('continued_trajectory_ref'))
+    steps = trace.get('steps')
     for step in steps if isinstance(steps, list) else []:
         if not isinstance(step, dict):
             continue
@@ -942,14 +942,14 @@ def _local_references_in_trajectory(trajectory: Any) -> set[str]:
             for ref in refs if isinstance(refs, list) else []:
                 if isinstance(ref, dict):
                     note(ref.get('trajectory_path'))
-    subagents = trajectory.get('subagent_trajectories')
+    subagents = trace.get('subagent_trajectories')
     for subagent in subagents if isinstance(subagents, list) else []:
-        found |= _local_references_in_trajectory(subagent)
+        found |= _local_references_in_trace(subagent)
     return found
 
 
 def check_sample_id_redaction(
-    samples: InstanceFileSummary | TrajectoryFileSummary,
+    samples: InstanceFileSummary | TraceFileSummary,
 ) -> list[str]:
     """Warn when sample_ids contain a scrubber's redaction placeholder."""
     if not samples.redacted_sample_ids:
@@ -1336,12 +1336,12 @@ def _instance_check_sample_id_redaction(
     return check_sample_id_redaction(data)
 
 
-def _aggregate_check_trajectories_companion(
+def _aggregate_check_traces_companion(
     context: ValidationContext, data: ValidationPayload
 ) -> list[str]:
     if not isinstance(data, dict):
         return []
-    return check_trajectories_companion_exists(
+    return check_traces_companion_exists(
         context.repo_path,
         data,
         context.available_files,
@@ -1349,12 +1349,12 @@ def _aggregate_check_trajectories_companion(
     )
 
 
-def _trajectory_check_aggregate(
+def _trace_check_aggregate(
     context: ValidationContext, data: ValidationPayload
 ) -> list[str]:
-    if not isinstance(data, TrajectoryFileSummary):
+    if not isinstance(data, TraceFileSummary):
         return []
-    return check_trajectories_aggregate(
+    return check_traces_aggregate(
         context.repo_path,
         data,
         context.available_files,
@@ -1362,28 +1362,28 @@ def _trajectory_check_aggregate(
     )
 
 
-def _trajectory_check_rollout_identity(
+def _trace_check_rollout_identity(
     context: ValidationContext, data: ValidationPayload
 ) -> list[str]:
-    if not isinstance(data, TrajectoryFileSummary):
+    if not isinstance(data, TraceFileSummary):
         return []
     return check_rollout_identity(data)
 
 
-def _trajectory_check_sample_id_redaction(
+def _trace_check_sample_id_redaction(
     context: ValidationContext, data: ValidationPayload
 ) -> list[str]:
-    if not isinstance(data, TrajectoryFileSummary):
+    if not isinstance(data, TraceFileSummary):
         return []
     return check_sample_id_redaction(data)
 
 
-def _trajectory_check_media_paths(
+def _trace_check_media_paths(
     context: ValidationContext, data: ValidationPayload
 ) -> list[str]:
-    if not isinstance(data, TrajectoryFileSummary):
+    if not isinstance(data, TraceFileSummary):
         return []
-    return check_trajectory_media_paths(data)
+    return check_trace_media_paths(data)
 
 
 def _aggregate_check_score_metadata(
@@ -1433,31 +1433,31 @@ REGISTERED_CHECKS: tuple[ValidationCheck, ...] = (
         _instance_check_sample_id_redaction,
     ),
     ValidationCheck(
-        'trajectories file',
+        'traces file',
         'aggregate',
         'error',
-        _aggregate_check_trajectories_companion,
+        _aggregate_check_traces_companion,
     ),
     ValidationCheck(
-        'aggregate file', 'trajectory', 'error', _trajectory_check_aggregate
+        'aggregate file', 'trace', 'error', _trace_check_aggregate
     ),
     ValidationCheck(
         'rollout identity',
-        'trajectory',
+        'trace',
         'error',
-        _trajectory_check_rollout_identity,
+        _trace_check_rollout_identity,
     ),
     ValidationCheck(
         'sample id redaction',
-        'trajectory',
+        'trace',
         'warning',
-        _trajectory_check_sample_id_redaction,
+        _trace_check_sample_id_redaction,
     ),
     ValidationCheck(
-        'trajectory media paths',
-        'trajectory',
+        'trace media paths',
+        'trace',
         'warning',
-        _trajectory_check_media_paths,
+        _trace_check_media_paths,
     ),
     ValidationCheck(
         'score metadata', 'aggregate', 'error', _aggregate_check_score_metadata
@@ -1483,7 +1483,7 @@ REGISTERED_CHECKS: tuple[ValidationCheck, ...] = (
 def run_registered_checks(
     context: ValidationContext,
     *,
-    file_type: Literal['aggregate', 'instance', 'trajectory'],
+    file_type: Literal['aggregate', 'instance', 'trace'],
     data: ValidationPayload,
     checks: tuple[ValidationCheck, ...] = REGISTERED_CHECKS,
 ) -> SemanticCheckReport:
@@ -1811,7 +1811,7 @@ def validate_instance_file(
     return report
 
 
-def _validate_trajectory_line(
+def _validate_trace_line(
     line: str, line_num: int
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     try:
@@ -1823,7 +1823,7 @@ def _validate_trajectory_line(
             None,
         )
     try:
-        TrajectoryLog.model_validate(data)
+        TraceLog.model_validate(data)
     except ValidationError as exc:
         errors = pydantic_errors_to_dicts(exc)
         for error in errors:
@@ -1832,7 +1832,7 @@ def _validate_trajectory_line(
     return [], data if isinstance(data, dict) else None
 
 
-def validate_trajectory_file(
+def validate_trace_file(
     file_path: Path,
     max_errors: int = DEFAULT_MAX_ERRORS,
     *,
@@ -1841,9 +1841,9 @@ def validate_trajectory_file(
     read_repo_file: Callable[[str], str] | None = None,
     run_semantic_checks: bool = False,
 ) -> ValidationReport:
-    """Validate one trajectories JSONL file and its repository relationship."""
+    """Validate one traces JSONL file and its repository relationship."""
     report = ValidationReport(
-        file_path=file_path, valid=True, file_type='trajectory'
+        file_path=file_path, valid=True, file_type='trace'
     )
 
     evaluation_ids: set[str] = set()
@@ -1871,7 +1871,7 @@ def validate_trajectory_file(
                 continue
 
             report.line_count += 1
-            line_errors, data = _validate_trajectory_line(stripped, line_num)
+            line_errors, data = _validate_trace_line(stripped, line_num)
             if data is not None:
                 evaluation_ids.add(
                     _summary_identifier(data.get('evaluation_id'))
@@ -1889,8 +1889,8 @@ def validate_trajectory_file(
                 if rollout in seen_rollouts:
                     duplicate_rollouts.add(rollout)
                 seen_rollouts.add(rollout)
-                local_media_paths |= _local_references_in_trajectory(
-                    data.get('trajectory')
+                local_media_paths |= _local_references_in_trace(
+                    data.get('trace')
                 )
             if not line_errors:
                 continue
@@ -1914,7 +1914,7 @@ def validate_trajectory_file(
         content_valid = False
         _append_file_read_error(report, exc)
 
-    summary = TrajectoryFileSummary(
+    summary = TraceFileSummary(
         line_count=report.line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
@@ -1948,7 +1948,7 @@ def validate_trajectory_file(
         )
         try:
             semantic_report = run_registered_checks(
-                context, file_type='trajectory', data=summary
+                context, file_type='trace', data=summary
             )
             report.errors.extend(semantic_report.errors)
             report.warnings.extend(semantic_report.warnings)
@@ -1995,8 +1995,8 @@ def validate_file(
             read_repo_file=read_repo_file,
             run_semantic_checks=run_semantic_checks,
         )
-    if kind == 'trajectories':
-        return validate_trajectory_file(
+    if kind == 'traces':
+        return validate_trace_file(
             file_path,
             max_errors=max_errors,
             repo_path=repo_path,

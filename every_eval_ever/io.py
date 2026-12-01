@@ -1,4 +1,4 @@
-"""Transparent I/O for EEE aggregate, instance-level and trajectory result files."""
+"""Transparent I/O for EEE aggregate, instance-level and trace result files."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import BinaryIO, Literal, TextIO, cast
 
 Compression = Literal['none', 'gz', 'zst', 'bz2', 'xz', 'lz4']
-ResultKind = Literal['aggregate', 'samples', 'trajectories']
+ResultKind = Literal['aggregate', 'samples', 'traces']
 SAMPLES_SUFFIX = '_samples.jsonl'
-TRAJECTORIES_SUFFIX = '_trajectories.jsonl'
+TRACES_SUFFIX = '_traces.jsonl'
 ResultKey = tuple[Path, str, ResultKind]
 
 COMPRESSION_NONE: Compression = 'none'
@@ -121,8 +121,8 @@ def add_compression_suffix_text(path: str, compression: str) -> str:
 def is_eee_result(path: str | Path) -> ResultKind | None:
     """Classify a plain or compressed EEE result by logical extension."""
     name = strip_compression_suffix(path).name.lower()
-    if name.endswith(TRAJECTORIES_SUFFIX):
-        return 'trajectories'
+    if name.endswith(TRACES_SUFFIX):
+        return 'traces'
     if name.endswith('.jsonl'):
         return 'samples'
     if name.endswith('.json'):
@@ -134,7 +134,7 @@ def eee_uuid_stem(path: str | Path) -> str | None:
     """Return the logical filename stem shared by compression variants."""
     name = strip_compression_suffix(path).name
     lower = name.lower()
-    for suffix in (TRAJECTORIES_SUFFIX, SAMPLES_SUFFIX, '.jsonl', '.json'):
+    for suffix in (TRACES_SUFFIX, SAMPLES_SUFFIX, '.jsonl', '.json'):
         if lower.endswith(suffix):
             return name[: -len(suffix)]
     return None

@@ -38,7 +38,7 @@ from every_eval_ever.converters import SCHEMA_VERSION
 from every_eval_ever.cron.provenance import stamp_cron_provenance
 from every_eval_ever.helpers.raw_capture import CAPTURE_DIR_ENV
 from every_eval_ever.helpers.raw_capture import MANIFEST_NAME as RAW_MANIFEST
-from every_eval_ever.io import SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX
+from every_eval_ever.io import SAMPLES_SUFFIX, TRACES_SUFFIX
 from every_eval_ever.validator.check_duplicate_entries import normalized_hash
 from every_eval_ever.validator.json_utils import strict_json_loads
 
@@ -97,7 +97,7 @@ _AGGREGATE_NAME = re.compile(rf'^{_UUID}\.json$')
 #: that names each one after that aggregate.
 _COMPANION_SUFFIXES = {
     'samples': SAMPLES_SUFFIX,
-    'trajectories': TRAJECTORIES_SUFFIX,
+    'traces': TRACES_SUFFIX,
 }
 _COMPANION_NAMES = {
     kind: re.compile(rf'^{_UUID}{re.escape(suffix)}$')
@@ -105,7 +105,7 @@ _COMPANION_NAMES = {
 }
 #: The aggregate fields that declare a companion. Each one's ``file_path``
 #: embeds the per-run UUID.
-_COMPANION_REFERENCES = ('detailed_evaluation_results', 'detailed_trajectories')
+_COMPANION_REFERENCES = ('detailed_evaluation_results', 'detailed_traces')
 
 #: Directories an adapter is allowed to create in its staging tree.
 #: ``adapter_reports/`` is where ``default_failure_report_path`` puts
@@ -149,8 +149,8 @@ class StagedRecord:
     fingerprint: str
     samples: Path | None = None
     samples_repo_path: str | None = None
-    trajectories: Path | None = None
-    trajectories_repo_path: str | None = None
+    traces: Path | None = None
+    traces_repo_path: str | None = None
 
     @property
     def companions(self) -> list[tuple[Path, str]]:
@@ -159,7 +159,7 @@ class StagedRecord:
             (path, repo_path)
             for path, repo_path in (
                 (self.samples, self.samples_repo_path),
-                (self.trajectories, self.trajectories_repo_path),
+                (self.traces, self.traces_repo_path),
             )
             if path is not None and repo_path
         ]
@@ -559,7 +559,7 @@ def discover_records(
             problems.append(
                 f'{relative.as_posix()}: filename is not one of '
                 '{uuid4}.json, {uuid4}_samples.jsonl or '
-                '{uuid4}_trajectories.jsonl'
+                '{uuid4}_traces.jsonl'
             )
 
     if problems:
@@ -578,8 +578,8 @@ def discover_records(
         samples, samples_repo_path = _claim_companion(
             companions, 'samples', repo_path
         )
-        trajectories, trajectories_repo_path = _claim_companion(
-            companions, 'trajectories', repo_path
+        traces, traces_repo_path = _claim_companion(
+            companions, 'traces', repo_path
         )
         model_info = payload.get('model_info')
         records.append(
@@ -597,8 +597,8 @@ def discover_records(
                 fingerprint=record_fingerprint(payload),
                 samples=samples,
                 samples_repo_path=samples_repo_path,
-                trajectories=trajectories,
-                trajectories_repo_path=trajectories_repo_path,
+                traces=traces,
+                traces_repo_path=traces_repo_path,
             )
         )
 
@@ -642,7 +642,7 @@ def record_fingerprint(payload: dict[str, Any]) -> str:
     ``retrieved_timestamp``, which is what lets a re-scrape of an unchanged
     leaderboard fingerprint identically. It cannot ignore a companion's
     ``file_path`` (``detailed_evaluation_results.file_path`` for samples,
-    ``detailed_trajectories.file_path`` for trajectories), and should not:
+    ``detailed_traces.file_path`` for traces), and should not:
     inside one batch, two records naming different companion files are two
     records, and ``check-duplicates`` has to keep seeing that.
 

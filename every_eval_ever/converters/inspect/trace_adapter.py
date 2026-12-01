@@ -1,7 +1,7 @@
 """Write an Inspect log's agentic samples as ATIF trajectory rows.
 
 Each Inspect sample is one rollout: one epoch of one dataset sample. A sample
-whose transcript contains tool use becomes one row of the trajectories file,
+whose transcript contains tool use becomes one row of the traces file,
 carrying its messages, tool calls and tool results as ATIF steps.
 
 Inspect types are read by attribute so the module works across Inspect
@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from every_eval_ever.converters import SCHEMA_VERSION
-from every_eval_ever.helpers.trajectories import ATIF_VERSION
+from every_eval_ever.helpers.traces import ATIF_VERSION
 
 _ATTACHMENT_PREFIX = 'attachment://'
 _ROLE_SOURCES = {'system': 'system', 'user': 'user', 'assistant': 'agent'}
@@ -222,7 +222,7 @@ def _sum_metric(
     return sum(values) if values else None
 
 
-def build_trajectory(
+def build_trace(
     sample: Any,
     *,
     agent_name: str,
@@ -338,14 +338,14 @@ def build_trajectory(
     if agent_extra:
         agent['extra'] = agent_extra
 
-    trajectory: dict[str, Any] = {
+    trace: dict[str, Any] = {
         'schema_version': ATIF_VERSION,
         'agent': agent,
         'steps': steps,
     }
     session_id = getattr(sample, 'uuid', None)
     if session_id:
-        trajectory['session_id'] = str(session_id)
+        trace['session_id'] = str(session_id)
 
     final_metrics = {
         'total_prompt_tokens': _sum_metric(steps, 'prompt_tokens'),
@@ -354,14 +354,14 @@ def build_trajectory(
         'total_cost_usd': _sum_metric(steps, 'cost_usd'),
     }
     if any(value is not None for value in final_metrics.values()):
-        trajectory['final_metrics'] = {
+        trace['final_metrics'] = {
             'total_steps': len(steps),
             **{k: v for k, v in final_metrics.items() if v is not None},
         }
-    return trajectory
+    return trace
 
 
-def trajectory_rows(
+def trace_rows(
     samples: Sequence[Any],
     *,
     evaluation_id: str,
@@ -374,7 +374,7 @@ def trajectory_rows(
     scorer_emissions: ScorerEmissions | None = None,
     parse_score: ScoreParser | None = None,
 ) -> list[dict[str, Any]]:
-    """Build one trajectories row per agentic sample of an Inspect log.
+    """Build one traces row per agentic sample of an Inspect log.
 
     ``rollout_id`` is the sample's epoch. ``scores`` holds the epoch's own
     value under each scorer, before Inspect reduces epochs to one score.
@@ -403,7 +403,7 @@ def trajectory_rows(
                 'sample_id': str(sample.id),
                 'rollout_id': str(epoch) if epoch is not None else None,
                 'scores': scores or None,
-                'trajectory': build_trajectory(
+                'trace': build_trace(
                     sample,
                     agent_name=agent_name,
                     agent_version=agent_version,

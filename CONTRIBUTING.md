@@ -2,9 +2,9 @@
 
 Thanks for contributing! This repo defines the **Every Eval Ever (EEE)** schema and hosts the tooling around it — validation, converters, and adapters. The evaluation data itself lives in the [Hugging Face datastore](https://huggingface.co/datasets/evaleval/EEE_datastore), split into files by individual model and stored using [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json) under `data/{benchmark_name}/{developer_name}/{model_name}/`.
 
-For what the schema *is* and how to read a record, start with the [README](README.md) — [The Schema in Practice](README.md#-the-schema-in-practice), [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files), [Instance-Level Data](README.md#-instance-level-data), [Agentic Evaluations](README.md#-agentic-evaluations) (trajectories), and the schemas under [`every_eval_ever/schemas/`](every_eval_ever/schemas/) themselves. This guide covers authoring and submitting: how your PR gets reviewed, how to submit data, and what to do when you change the schema or the tooling.
+For what the schema *is* and how to read a record, start with the [README](README.md) — [The Schema in Practice](README.md#-the-schema-in-practice), [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files), [Instance-Level Data](README.md#-instance-level-data), [Agentic Evaluations](README.md#-agentic-evaluations) (traces), and the schemas under [`every_eval_ever/schemas/`](every_eval_ever/schemas/) themselves. This guide covers authoring and submitting: how your PR gets reviewed, how to submit data, and what to do when you change the schema or the tooling.
 
-> **Using an AI coding agent?** This repo ships an `eee-dataset-conversion` skill ([`.agents/skills/eee-dataset-conversion/`](.agents/skills/eee-dataset-conversion/), indexed from [AGENTS.md](AGENTS.md)) that walks an agent through a conversion — schema field traps, aggregate + instance + trajectory records, verification, and a decision log to paste into the PR. The rules below apply to agent-authored PRs too, and the agent is expected to follow them.
+> **Using an AI coding agent?** This repo ships an `eee-dataset-conversion` skill ([`.agents/skills/eee-dataset-conversion/`](.agents/skills/eee-dataset-conversion/), indexed from [AGENTS.md](AGENTS.md)) that walks an agent through a conversion — schema field traps, aggregate + instance + trace records, verification, and a decision log to paste into the PR. The rules below apply to agent-authored PRs too, and the agent is expected to follow them.
 
 ## 🔍 How your PR gets reviewed
 
@@ -16,7 +16,7 @@ Which lane you land in depends on the change, not on who wrote it.
 
 **Planning something structural? Agree the approach before opening a PR.** Open an issue or raise it with a maintainer. We don't have the capacity to review a large structural PR that arrives cold, so one opened ahead of that agreement will sit — which wastes your work, not ours.
 
-*Hand-written lines* excludes the generated types (`every_eval_ever/eval_types.py`, `instance_level_types.py`, `trajectory_types.py`) and fixtures under `tests/data/`. Generated files anywhere else count in full: bulk output landing in the package is itself a thing to review, not a line-count technicality. And the threshold triages — don't split one coherent change into three to duck under it.
+*Hand-written lines* excludes the generated types (`every_eval_ever/eval_types.py`, `instance_level_types.py`, `trace_types.py`) and fixtures under `tests/data/`. Generated files anywhere else count in full: bulk output landing in the package is itself a thing to review, not a line-count technicality. And the threshold triages — don't split one coherent change into three to duck under it.
 
 ## 📥 Submitting evaluation data
 
@@ -24,7 +24,7 @@ New data is contributed to the [Hugging Face datastore](https://huggingface.co/d
 
 ### TL;DR
 
-1. Data must conform to [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json), and any companion files to [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) (samples) and [`trajectory.schema.json`](every_eval_ever/schemas/trajectory.schema.json) (agent trajectories). The current version is `0.4.0`, exported as `every_eval_ever.helpers.SCHEMA_VERSION` — read it from there rather than hardcoding. The README lists [what changed in 0.4.0](README.md#what-changed-in-040).
+1. Data must conform to [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json), and any companion files to [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) (samples) and [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) (agent traces). The current version is `0.4.0`, exported as `every_eval_ever.helpers.SCHEMA_VERSION` — read it from there rather than hardcoding. The README lists [what changed in 0.4.0](README.md#what-changed-in-040).
 2. The validation pipeline verifies data submitted in a pull request automatically, and can also be triggered manually by commenting ```/eee validate changed``` on the HF PR. Run [validation](README.md#-data-validation) locally first.
 3. An EvalEval member will review and merge your submission.
 
@@ -54,13 +54,13 @@ Each JSON file is named with a **UUID (Universally Unique Identifier)** in the f
 
 Note: each file can contain multiple individual results related to one model. See [examples in the datastore](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data).
 
-Companion files reuse the aggregate's UUID and sit in the same folder: `{uuid}_samples.jsonl` for per-sample results and `{uuid}_trajectories.jsonl` for agent trajectories. See [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files).
+Companion files reuse the aggregate's UUID and sit in the same folder: `{uuid}_samples.jsonl` for per-sample results and `{uuid}_traces.jsonl` for agent traces. See [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files).
 
 ### How to add a new eval
 
 1. Add a new folder under [`data/`](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data) on the Hugging Face datastore with a codename for your eval.
 2. For each model, use the Hugging Face (`developer_name/model_name`) naming convention to create a 2-tier folder structure.
-3. Add a JSON file with results for each model and name it `{uuid}.json`. If you have per-sample results or agent trajectories, add them beside it as `{uuid}_samples.jsonl` and `{uuid}_trajectories.jsonl`, and declare each in the aggregate (`detailed_evaluation_results`, `detailed_trajectories`).
+3. Add a JSON file with results for each model and name it `{uuid}.json`. If you have per-sample results or agent traces, add them beside it as `{uuid}_samples.jsonl` and `{uuid}_traces.jsonl`, and declare each in the aggregate (`detailed_evaluation_results`, `detailed_traces`).
 4. [Optional] Add scripts used to generate the data under [`every_eval_ever/adapters/`](every_eval_ever/adapters/) in this repository (see e.g. [`every_eval_ever/adapters/global_mmlu_lite/adapter.py`](every_eval_ever/adapters/global_mmlu_lite/adapter.py)).
 5. [Submit] Two ways to submit your evaluation data:
    - **Option A: Drag & drop via Hugging Face** — Go to [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore) → click "Files and versions" → "Contribute" → "Upload files" → drag and drop your data → select "Open as a pull request to the main branch". See [step-by-step screenshots](https://docs.google.com/document/d/1dxTQF8ncGCzaAOIj0RX7E9Hg4THmUBzezDOYUp_XdCY/edit?usp=sharing).
@@ -104,13 +104,13 @@ uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report
 # Replace the files
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
 
-# One result, without deriving a trajectories file
-uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-trajectories
+# One result, without deriving a traces file
+uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-traces
 ```
 
-For each result it applies the renames listed under [What changed in 0.4.0](README.md#what-changed-in-040), drops `evaluation.is_correct` from the samples rows (recomputing the declared checksum and row count), sets a missing `item_score_type`, turns a samples `file_path` given relative to the aggregate's folder into its full repository path, and — for a result whose samples file has agentic rows — derives a `{uuid}_trajectories.jsonl` from their `messages`. Every migrated result is validated before any file is replaced; a result that does not validate is reported `FAILED` with the validator's messages and left as it was, and the command then exits non-zero. A result that needs no change is reported `unchanged`.
+For each result it applies the renames listed under [What changed in 0.4.0](README.md#what-changed-in-040), drops `evaluation.is_correct` from the samples rows (recomputing the declared checksum and row count), sets a missing `item_score_type`, turns a samples `file_path` given relative to the aggregate's folder into its full repository path, and — for a result whose samples file has agentic rows — derives a `{uuid}_traces.jsonl` from their `messages`. Every migrated result is validated before any file is replaced; a result that does not validate is reported `FAILED` with the validator's messages and left as it was, and the command then exits non-zero. A result that needs no change is reported `unchanged`.
 
-Two things in the output deserve a look before you open the PR: the `item_score_type` the tool chose (it writes `binary` only for all-0/1 scores under a metric it recognises as binary, and `continuous` otherwise), and any derived trajectories — they are rebuilt from stored messages, so they have no timestamps, token counts or per-rollout scores, give `unknown` as the agent's name and version, and each row says so in `additional_details.derived_from`. Details are in [`every_eval_ever/tools/README.md`](every_eval_ever/tools/README.md#migrating-stored-030-results-to-040).
+Two things in the output deserve a look before you open the PR: the `item_score_type` the tool chose (it writes `binary` only for all-0/1 scores under a metric it recognises as binary, and `continuous` otherwise), and any derived traces — they are rebuilt from stored messages, so they have no timestamps, token counts or per-rollout scores, give `unknown` as the agent's name and version, and each row says so in `additional_details.derived_from`. Details are in [`every_eval_ever/tools/README.md`](every_eval_ever/tools/README.md#migrating-stored-030-results-to-040).
 
 ### Automated (cron) submissions
 
@@ -184,7 +184,7 @@ Every `additional_details` value is a string. Two kinds of structured configurat
 | LLM judge(s): model, prompt template, aggregation | `metric_config.additional_details` | `llm_scoring` | `llm_scoring_details` |
 | Agent tools, solver plan, run limits | `generation_config.additional_details` | `agentic_eval_config`, `eval_plan`, `eval_limits` | `agentic_eval_details` |
 
-9. **Per-sample results and agent trajectories** go in the companion files, not in the aggregate. A samples file must come with `detailed_evaluation_results.item_score_type`: `binary` when every row's `evaluation.score` is 0 or 1, `continuous` otherwise. Publish a trajectories file only for transcripts the source actually recorded, review tool outputs for secrets and personal data before submitting, and reference any images or audio by URL — the datastore stores no media files.
+9. **Per-sample results and agent traces** go in the companion files, not in the aggregate. A samples file must come with `detailed_evaluation_results.item_score_type`: `binary` when every row's `evaluation.score` is 0 or 1, `continuous` otherwise. Publish a traces file only for transcripts the source actually recorded, review tool outputs for secrets and personal data before submitting, and reference any images or audio by URL — the datastore stores no media files.
 
 ## 🔧 Changing the schema, the validator, or the publisher
 

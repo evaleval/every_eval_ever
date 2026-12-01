@@ -1136,7 +1136,7 @@ def test_a_record_and_its_sidecar_are_never_split_across_commits(
     assert len(hub.commits) == 4
 
 
-def test_a_trajectories_companion_stays_in_its_records_commit(
+def test_a_traces_companion_stays_in_its_records_commit(
     tmp_path,
 ) -> None:
     """A record with both companions is three files, and still one commit."""
@@ -1145,7 +1145,7 @@ def test_a_trajectories_companion_stays_in_its_records_commit(
     for index in range(4):
         (upload / f'{index}.json').write_text('{}', encoding='utf-8')
         (upload / f'{index}_samples.jsonl').write_text('{}\n', encoding='utf-8')
-        (upload / f'{index}_trajectories.jsonl').write_text(
+        (upload / f'{index}_traces.jsonl').write_text(
             '{}\n', encoding='utf-8'
         )
     hub = FakeHub()
@@ -1169,7 +1169,7 @@ def test_a_trajectories_companion_stays_in_its_records_commit(
         [
             f'{index}.json',
             f'{index}_samples.jsonl',
-            f'{index}_trajectories.jsonl',
+            f'{index}_traces.jsonl',
         ]
         for index in range(4)
     ]
@@ -1180,7 +1180,7 @@ def test_a_trajectories_companion_stays_in_its_records_commit(
     [
         'data/hle/org/model/abc.json',
         'data/hle/org/model/abc_samples.jsonl',
-        'data/hle/org/model/abc_trajectories.jsonl',
+        'data/hle/org/model/abc_traces.jsonl',
     ],
 )
 def test_every_file_of_a_record_is_keyed_on_its_aggregate(path) -> None:

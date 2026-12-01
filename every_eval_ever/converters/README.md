@@ -17,9 +17,9 @@ uv sync --extra all       # + all
 One converted evaluation is up to three files in one folder, sharing one UUID (see
 [One Evaluation Run, Up to Three Files](../../README.md#-one-evaluation-run-up-to-three-files)):
 
-| Converter | `<uuid>.json` (aggregate) | `<uuid>_samples.jsonl` (per sample) | `<uuid>_trajectories.jsonl` (per rollout) |
+| Converter | `<uuid>.json` (aggregate) | `<uuid>_samples.jsonl` (per sample) | `<uuid>_traces.jsonl` (per rollout) |
 |---|---|---|---|
-| Inspect | always | when the log has samples | when a sample's transcript has tool use — see [Inspect trajectories](#inspect-trajectories) |
+| Inspect | always | when the log has samples | when a sample's transcript has tool use — see [Inspect traces](#inspect-traces) |
 | HELM | always | always | no |
 | lm-eval-harness | always | with `--include_samples` | no |
 | DeepEval | always | always | no |
@@ -27,7 +27,7 @@ One converted evaluation is up to three files in one folder, sharing one UUID (s
 | sayf-eval | always | no | no |
 
 Only Inspect logs record a multi-step agent transcript, so only the Inspect converter
-writes trajectories.
+writes traces.
 
 Every `convert` source takes the same compression options. Compression is applied when
 the files are published, and the aggregate's companion paths and checksums describe the
@@ -38,16 +38,16 @@ compressed files:
 | `--compress {none,gz,zst,bz2,xz,lz4}` | all output (default `none`) |
 | `--compress-aggregate` | the aggregate JSON, overriding `--compress` |
 | `--compress-samples` | the samples JSONL, overriding `--compress` |
-| `--compress-trajectories` | the trajectories JSONL, overriding `--compress` |
+| `--compress-traces` | the traces JSONL, overriding `--compress` |
 
-Trajectories are usually the largest of the three, so compressing only them is a common
+Traces are usually the largest of the three, so compressing only them is a common
 choice:
 
 ```bash
 uv run --extra inspect every_eval_ever convert inspect \
   --log_path tests/data/inspect/2026-02-07T11-26-57+00-00_gaia_4V8zHbbRKpU5Yv2BMoBcjE.json \
   --output_dir /tmp/eee-inspect-demo/data \
-  --compress-trajectories gz
+  --compress-traces gz
 ```
 
 To change the compression of results that already exist, use `transcode`, which
@@ -212,13 +212,13 @@ are written to each result's `generation_config.additional_details` as JSON stri
 under the keys `agentic_eval_config`, `eval_plan` and `eval_limits`. The sandbox stays a
 typed field, `generation_config.generation_args.sandbox`.
 
-#### Inspect trajectories
+#### Inspect traces
 
 A *rollout* is one attempt by the agent at one sample; in Inspect that is one *epoch*
-of one dataset sample. Its *trajectory* is the full record of that attempt — messages,
+of one dataset sample. Its *trace* is the full record of that attempt — messages,
 tool calls and tool results. For every sample whose transcript contains a tool call or
-a tool result, the converter writes one row to `<uuid>_trajectories.jsonl`: an Every
-Eval Ever envelope around a trajectory in ATIF, the
+a tool result, the converter writes one row to `<uuid>_traces.jsonl`: an Every
+Eval Ever envelope around a trace in ATIF, the
 [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md)
 from the Harbor project. Inspect does not export ATIF itself, so the converter builds it
 from the log. The row format is described in the
@@ -229,16 +229,16 @@ from the log. The row format is described in the
 | `sample_id` | the Inspect sample id — the same id the samples file uses |
 | `rollout_id` | the sample's epoch |
 | `scores` | that epoch's own value under each scorer, before Inspect reduces epochs to one score per sample |
-| `trajectory.agent` | `name`: the eval's solver (or the plan name); `version`: `unknown`; `model_name`: the eval's model; `tool_definitions`: the tools offered in the sample's model calls; `extra`: the eval library name and version |
-| `trajectory.steps` | `sample.messages`, in order: system, user and assistant messages become steps; a tool message becomes an observation result on the agent step that issued the call |
+| `trace.agent` | `name`: the eval's solver (or the plan name); `version`: `unknown`; `model_name`: the eval's model; `tool_definitions`: the tools offered in the sample's model calls; `extra`: the eval library name and version |
+| `trace.steps` | `sample.messages`, in order: system, user and assistant messages become steps; a tool message becomes an observation result on the agent step that issued the call |
 | step `timestamp`, `metrics` | the model call that generated the assistant message, when the log kept its events |
-| `trajectory.final_metrics` | sums of the step metrics |
-| `trajectory.session_id` | the sample's uuid |
+| `trace.final_metrics` | sums of the step metrics |
+| `trace.session_id` | the sample's uuid |
 
-What the trajectories do not contain:
+What the traces do not contain:
 
 - **Samples without tool use.** They get no row, and a log with no such sample gets no
-  trajectories file. Their transcript is still in the samples file.
+  traces file. Their transcript is still in the samples file.
 - **Embedded media.** ATIF references media by location, and the datastore stores no
   media files. An image the log references by an `http(s)` URL (JPEG, PNG, GIF or WebP)
   is kept as an image part pointing at that URL. Inline (base64) images, audio, video

@@ -2,7 +2,7 @@
 
 *Scope: everything about the per-item instance record and its link to the aggregate.
 The agent's step-by-step transcript, one row per rollout, is a separate file →
-`trajectories.md`.*
+`traces.md`.*
 
 ## json vs jsonl
 | | Aggregate `.json` | Instance `<uuid>_samples.jsonl` |
@@ -108,10 +108,10 @@ sample_hash = hashlib.sha256(
 - **multi_turn/agentic:** build ordered `messages=[Message(turn_idx, role, content,
   tool_calls, tool_call_id)]`; each `ToolCall` needs `id`+`name` and string-only
   `arguments`; `tool_call_id` is a list; set `evaluation.num_turns`/`tool_calls_count`.
-- **An agentic source usually warrants a trajectories file as well.** The samples row
+- **An agentic source usually warrants a traces file as well.** The samples row
   keeps its `messages`; the same list feeds
-  `helpers.trajectories.trajectory_from_messages` to build one trajectories row per
-  rollout, staged under the same uuid before the one publish call (`trajectories.md`).
+  `helpers.traces.trace_from_messages` to build one traces row per
+  rollout, staged under the same uuid before the one publish call (`traces.md`).
 
 ## Write-order — stage, then publish (do NOT hand-roll it)
 The apparent chicken-and-egg (you need the uuid to name the sidecar, and the sidecar's

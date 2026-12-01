@@ -4,9 +4,9 @@ description: >-
   Convert an evaluation dataset or leaderboard into the Every Eval Ever (EEE)
   schema — aggregate `.json` logs (eval.schema.json), optional instance
   `_samples.jsonl` sidecars (instance_level_eval.schema.json) and optional
-  agent-transcript `_trajectories.jsonl` sidecars (trajectory.schema.json). Use
+  agent-transcript `_traces.jsonl` sidecars (trace.schema.json). Use
   when asked to write an EEE adapter, add a dataset/leaderboard to the EEE
-  datastore, map benchmark results or agent trajectories into EEE, or debug why
+  datastore, map benchmark results or agent traces into EEE, or debug why
   an EEE record won't validate.
 license: MIT
 metadata:
@@ -44,7 +44,7 @@ sharing one UUID4 and one folder:
   holding the headline scores. Always produced.
 - **Instance `<uuid>_samples.jsonl`** — one record per example × aggregate result:
   what was graded. Only if you have per-item data and want it.
-- **Trajectories `<uuid>_trajectories.jsonl`** — one row per *rollout* (one attempt
+- **Traces `<uuid>_traces.jsonl`** — one row per *rollout* (one attempt
   by an agent at one sample): how that attempt got there, as its messages, tool
   calls and tool results. Only if the source kept the agent's transcript.
 
@@ -75,28 +75,28 @@ it never manufactures information the source lacks.
 2. **Decide the shape** — `source_type` is set by the artifact you hold, not who
    ran the compute: raw per-item outputs → `evaluation_run` (even if a third party ran
    them); only-aggregate reported numbers → `documentation` (a leaderboard scrape stays
-   `documentation`). Then: aggregate-only vs +instances vs +trajectories; grain (one
+   `documentation`). Then: aggregate-only vs +instances vs +traces; grain (one
    log per model = default, or per model×benchmark when a benchmark has its own
    sidecars). See `reference/fields.md` §shape.
 3. **Copy a template / reference adapter** — `templates/aggregate_adapter.py`
    (always), `templates/instance_sidecar.py` for per-item data and
-   `templates/trajectory_sidecar.py` for agent transcripts (runnable
+   `templates/trace_sidecar.py` for agent transcripts (runnable
    skeletons verified against the live validator). For a fuller real example,
    mirror `every_eval_ever/adapters/llm_stats` (aggregate/documentation),
    `.../hfopenllm_v2` (documentation, many models), `.../openeval` (aggregate +
    instance sidecars), or `.../bountybench` (aggregate + instances +
-   trajectories). Adapters live at
+   traces). Adapters live at
    `every_eval_ever/adapters/<name>/adapter.py` and run as
    `uv run python -m every_eval_ever.adapters.<name>.adapter`; `__init__.py` just
    marks the package. Don't hand-roll the write path or the drop path — the repo
    owns both: publish through `save_evaluation_logs` (aggregate-only) or
    `converters.common.publication.publish_evaluation_logs` (with a samples or
-   trajectories sidecar), and
+   traces sidecar), and
    account for every rejected row via `SourceConversionResult` + `save_failure_report` +
    a non-zero exit. See `reference/datastore-gate.md` §publish.
 4. **Fill fields carefully** — the field traps are the whole game. Load
    `reference/fields.md` (aggregate), `reference/instance-level.md` (samples) and
-   `reference/trajectories.md` (trajectories).
+   `reference/traces.md` (traces).
 5. **Canonicalize ids** — model + benchmark ids must resolve in the
    eval-card-registry (else they fragment the data). Default: resolve live against
    the hosted resolver and use `canonical_id` for the join-key fields, with an opt-out
@@ -136,7 +136,7 @@ it never manufactures information the source lacks.
 |---|---|
 | `reference/fields.md` | Filling any aggregate field; "which of the 3 `source_*` / 3 `*_name` fields?" |
 | `reference/instance-level.md` | Emitting `_samples.jsonl`: required fields, the `interaction_type` XOR, `sample_hash`, `answer_attribution`, the sidecar write-order |
-| `reference/trajectories.md` | The source has agent transcripts: rollout vs sample, the row envelope, mapping a transcript onto ATIF steps, staging and publishing, media that cannot be stored |
+| `reference/traces.md` | The source has agent transcripts: rollout vs sample, the row envelope, mapping a transcript onto ATIF steps, staging and publishing, media that cannot be stored |
 | `reference/gotchas.md` | Something validates but looks wrong; `inf`, double-counting, CI optional-deps, big-parquet reads |
 | `reference/registry.md` | Model/benchmark ids won't resolve; adding aliases |
 | `reference/datastore-gate.md` | What the CLI/bot enforce beyond the schema: paths, UUID4 names, companion pairing, score bounds, deployment axes, publishing |
@@ -157,4 +157,4 @@ open the code PR even when the conversion was a one-off script.
 
 Schemas are the source of truth — when a reference and the schema disagree, the
 schema wins; read `eval.schema.json` / `instance_level_eval.schema.json` /
-`trajectory.schema.json` under `every_eval_ever/schemas/`.
+`trace.schema.json` under `every_eval_ever/schemas/`.

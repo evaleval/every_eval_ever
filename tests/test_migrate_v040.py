@@ -27,9 +27,9 @@ from every_eval_ever.tools.migrate_v040 import (
     migrate_aggregate,
     migrate_result,
     migrate_sample_row,
-    trajectory_rows_from_samples,
+    trace_rows_from_samples,
 )
-from every_eval_ever.trajectory_types import TrajectoryLog
+from every_eval_ever.trace_types import TraceLog
 from every_eval_ever.validator.validation_core import validate_file
 
 FIXTURES = Path(__file__).parent / 'data' / 'migrate_v040'
@@ -59,9 +59,9 @@ def _samples_path(aggregate_path: Path, suffix: str = '') -> Path:
     )
 
 
-def _trajectories_path(aggregate_path: Path, suffix: str = '') -> Path:
+def _traces_path(aggregate_path: Path, suffix: str = '') -> Path:
     return aggregate_path.with_name(
-        f'{aggregate_path.stem}{eee_io.TRAJECTORIES_SUFFIX}{suffix}'
+        f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}{suffix}'
     )
 
 
@@ -546,34 +546,34 @@ def test_item_score_type_of_the_fixtures():
     )
 
 
-# --- trajectory_rows_from_samples -------------------------------------------
+# --- trace_rows_from_samples -------------------------------------------
 
 
 @pytest.fixture
 def helper_calls(monkeypatch) -> list[dict]:
-    """Record how the trajectory helper is called, returning a placeholder."""
+    """Record how the trace helper is called, returning a placeholder."""
     calls: list[dict] = []
 
-    def fake_trajectory_from_messages(messages, **kwargs):
+    def fake_trace_from_messages(messages, **kwargs):
         calls.append({'messages': messages, **kwargs})
         return {'placeholder': len(calls)}
 
     monkeypatch.setattr(
-        migrate_v040, 'trajectory_from_messages', fake_trajectory_from_messages
+        migrate_v040, 'trace_from_messages', fake_trace_from_messages
     )
     return calls
 
 
-def test_one_trajectory_per_sample_and_epoch(helper_calls):
+def test_one_trace_per_sample_and_epoch(helper_calls):
     aggregate = _fixture_json(AGENTIC)
     rows = _fixture_rows(AGENTIC)
     assert len(rows) == 4
     # Each epoch is stored under two evaluation_result_ids.
     assert [row['metadata']['epoch'] for row in rows] == ['1', '1', '2', '2']
 
-    trajectories = trajectory_rows_from_samples(rows, aggregate)
+    traces = trace_rows_from_samples(rows, aggregate)
 
-    assert trajectories == [
+    assert traces == [
         {
             'schema_version': TARGET,
             'evaluation_id': aggregate['evaluation_id'],
@@ -582,7 +582,7 @@ def test_one_trajectory_per_sample_and_epoch(helper_calls):
             'sample_id': 'task-1',
             'sample_hash': rows[0]['sample_hash'],
             'rollout_id': epoch,
-            'trajectory': {'placeholder': index},
+            'trace': {'placeholder': index},
             'additional_details': {
                 'derived_from': 'instance-level messages of a 0.3.0 record'
             },
@@ -610,12 +610,12 @@ def test_derived_from_names_the_version_the_row_was_stored_under(helper_calls):
     rows = _fixture_rows(AGENTIC)[:1]
     rows[0]['schema_version'] = 'instance_level_eval_0.2.2'
 
-    (trajectory_row,) = trajectory_rows_from_samples(
+    (trace_row,) = trace_rows_from_samples(
         rows, _fixture_json(AGENTIC)
     )
 
-    assert trajectory_row['schema_version'] == TARGET
-    assert trajectory_row['additional_details'] == {
+    assert trace_row['schema_version'] == TARGET
+    assert trace_row['additional_details'] == {
         'derived_from': 'instance-level messages of a 0.2.2 record'
     }
 
@@ -627,9 +627,9 @@ def test_integer_epochs_are_rollouts_like_their_string_form(helper_calls):
     # One row of the first epoch states it as a string.
     rows[1]['metadata']['epoch'] = '1'
 
-    trajectories = trajectory_rows_from_samples(rows, _fixture_json(AGENTIC))
+    traces = trace_rows_from_samples(rows, _fixture_json(AGENTIC))
 
-    assert [row['rollout_id'] for row in trajectories] == ['1', '2']
+    assert [row['rollout_id'] for row in traces] == ['1', '2']
     assert [call['messages'] for call in helper_calls] == [
         rows[0]['messages'],
         rows[2]['messages'],
@@ -641,15 +641,15 @@ def test_other_epoch_values_mean_no_rollout_id(helper_calls, epoch):
     rows = _fixture_rows(AGENTIC)[:1]
     rows[0]['metadata']['epoch'] = epoch
 
-    (trajectory_row,) = trajectory_rows_from_samples(
+    (trace_row,) = trace_rows_from_samples(
         rows, _fixture_json(AGENTIC)
     )
 
-    assert 'rollout_id' not in trajectory_row
+    assert 'rollout_id' not in trace_row
     assert len(helper_calls) == 1
 
 
-def test_rows_without_an_epoch_share_one_trajectory_without_rollout_id(
+def test_rows_without_an_epoch_share_one_trace_without_rollout_id(
     helper_calls,
 ):
     rows = _fixture_rows(AGENTIC)[:2]
@@ -657,12 +657,12 @@ def test_rows_without_an_epoch_share_one_trajectory_without_rollout_id(
     del rows[1]['metadata']
     del rows[1]['sample_hash']
 
-    trajectories = trajectory_rows_from_samples(rows, _fixture_json(AGENTIC))
+    traces = trace_rows_from_samples(rows, _fixture_json(AGENTIC))
 
-    assert len(trajectories) == 1
-    assert 'rollout_id' not in trajectories[0]
-    assert 'scores' not in trajectories[0]
-    assert trajectories[0]['sample_hash'] == rows[0]['sample_hash']
+    assert len(traces) == 1
+    assert 'rollout_id' not in traces[0]
+    assert 'scores' not in traces[0]
+    assert traces[0]['sample_hash'] == rows[0]['sample_hash']
     assert len(helper_calls) == 1
 
 
@@ -671,24 +671,24 @@ def test_differing_messages_of_one_rollout_keep_the_first_transcript(
 ):
     rows = _fixture_rows(AGENTIC)[:2]
     rows[1]['messages'] = rows[1]['messages'][:2]
-    deriver = migrate_v040._TrajectoryDeriver(_fixture_json(AGENTIC))
+    deriver = migrate_v040._TraceDeriver(_fixture_json(AGENTIC))
 
     produced = [deriver.add(row) for row in rows]
 
     assert produced[0] is not None and produced[1] is None
     assert deriver.conflicts == 1
     assert [call['messages'] for call in helper_calls] == [rows[0]['messages']]
-    assert len(trajectory_rows_from_samples(rows, _fixture_json(AGENTIC))) == 1
+    assert len(trace_rows_from_samples(rows, _fixture_json(AGENTIC))) == 1
 
 
-def test_rows_that_are_not_agentic_yield_no_trajectory(helper_calls):
+def test_rows_that_are_not_agentic_yield_no_trace(helper_calls):
     multi_turn = _fixture_rows(AGENTIC)[0]
     multi_turn['interaction_type'] = 'multi_turn'
     without_messages = _fixture_rows(AGENTIC)[0]
     without_messages['messages'] = []
     rows = [*_fixture_rows(DEMO), multi_turn, without_messages]
 
-    assert trajectory_rows_from_samples(rows, _fixture_json(AGENTIC)) == []
+    assert trace_rows_from_samples(rows, _fixture_json(AGENTIC)) == []
     assert helper_calls == []
 
 
@@ -699,13 +699,13 @@ def test_frozen_030_conversion_migrates_and_validates(datastore):
     aggregate_path = datastore / DEMO
     source = json.loads(aggregate_path.read_text(encoding='utf-8'))
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert report.rows_total == report.rows_rewritten == 1
     assert report.item_score_type == 'binary'
-    assert report.trajectories == 0
-    assert not _trajectories_path(aggregate_path).exists()
+    assert report.traces == 0
+    assert not _traces_path(aggregate_path).exists()
     assert report.changes == {'schema_version': 1, 'item_score_type': 1}
 
     migrated = json.loads(aggregate_path.read_text(encoding='utf-8'))
@@ -722,7 +722,7 @@ def test_frozen_030_conversion_migrates_and_validates(datastore):
     assert detail['checksum'] == hashlib.sha256(samples_bytes).hexdigest()
     assert detail['checksum'] != source['detailed_evaluation_results']['checksum']
     assert detail['total_rows'] == 1
-    assert 'detailed_trajectories' not in migrated
+    assert 'detailed_traces' not in migrated
     # Everything else is as stored, in the source file's own JSON style.
     expected = copy.deepcopy(source)
     expected['schema_version'] = TARGET
@@ -738,18 +738,18 @@ def test_frozen_030_conversion_migrates_and_validates(datastore):
     _assert_validates(datastore, DEMO)
 
 
-def test_agentic_result_migrates_without_trajectories_on_request(datastore):
+def test_agentic_result_migrates_without_traces_on_request(datastore):
     aggregate_path = datastore / AGENTIC
 
-    report = migrate_result(aggregate_path, write=True, trajectories=False)
+    report = migrate_result(aggregate_path, write=True, traces=False)
 
     assert report.status == 'migrated', report.error
     assert report.rows_total == report.rows_rewritten == 4
     assert report.item_score_type == 'continuous'
-    assert report.trajectories == 0
-    assert not _trajectories_path(aggregate_path).exists()
+    assert report.traces == 0
+    assert not _traces_path(aggregate_path).exists()
     migrated = json.loads(aggregate_path.read_text(encoding='utf-8'))
-    assert 'detailed_trajectories' not in migrated
+    assert 'detailed_traces' not in migrated
     # Samples rows keep their transcript; only is_correct went.
     for stored, source in zip(
         _rows(_samples_path(aggregate_path)), _fixture_rows(AGENTIC)
@@ -757,15 +757,15 @@ def test_agentic_result_migrates_without_trajectories_on_request(datastore):
         assert stored == migrate_sample_row(source)
         assert stored['messages'] == source['messages']
     _assert_validates(datastore, AGENTIC)
-    # The record is now 0.4.0, so a later run does not derive trajectories.
-    again = migrate_result(aggregate_path, write=True, trajectories=True)
+    # The record is now 0.4.0, so a later run does not derive traces.
+    again = migrate_result(aggregate_path, write=True, traces=True)
     assert again.status == 'unchanged'
 
 
 def test_aggregate_without_samples_migrates_and_validates(datastore):
     aggregate_path = datastore / JUDGE
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert report.samples_path is None
@@ -780,7 +780,7 @@ def test_dry_run_changes_nothing_on_disk(datastore):
     before = _snapshot(datastore)
 
     reports = [
-        migrate_result(datastore / path, write=False, trajectories=False)
+        migrate_result(datastore / path, write=False, traces=False)
         for path in (DEMO, AGENTIC, JUDGE)
     ]
 
@@ -796,14 +796,14 @@ def test_migrated_result_is_unchanged_by_a_second_run(datastore):
     for path in (DEMO, AGENTIC, JUDGE):
         assert (
             migrate_result(
-                datastore / path, write=True, trajectories=False
+                datastore / path, write=True, traces=False
             ).status
             == 'migrated'
         )
     before = _snapshot(datastore)
 
     reports = [
-        migrate_result(datastore / path, write=True, trajectories=False)
+        migrate_result(datastore / path, write=True, traces=False)
         for path in (DEMO, AGENTIC, JUDGE)
     ]
 
@@ -834,7 +834,7 @@ def test_compressed_companion_stays_compressed(datastore):
     aggregate_path = datastore / AGENTIC
     samples_path = _compress_samples(aggregate_path)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=False)
+    report = migrate_result(aggregate_path, write=True, traces=False)
 
     assert report.status == 'migrated', report.error
     assert report.notes == []
@@ -862,7 +862,7 @@ def test_compressed_aggregate_stays_compressed(datastore):
     aggregate_path.write_bytes(eee_io.compress_bytes(plain.read_bytes(), 'gz'))
     plain.unlink()
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert not plain.exists()
@@ -880,7 +880,7 @@ def test_validation_failure_leaves_the_originals_untouched(datastore):
     samples_path.write_text(json.dumps(row) + '\n', encoding='utf-8')
     before = _snapshot(datastore)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'failed'
     assert 'does not validate' in report.error
@@ -909,7 +909,7 @@ def test_failed_commit_restores_every_file(datastore, monkeypatch):
     # Two backups, the samples install, then the aggregate install.
     targets = _fail_nth_replace(monkeypatch, 4)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=False)
+    report = migrate_result(aggregate_path, write=True, traces=False)
 
     assert targets[3] == aggregate_path.name
     assert report.status == 'failed'
@@ -922,7 +922,7 @@ def test_declared_companion_that_is_missing_is_an_error(datastore):
     _samples_path(aggregate_path).unlink()
     before = _snapshot(datastore)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'failed'
     assert 'declares a samples companion' in report.error
@@ -935,7 +935,7 @@ def test_undeclared_companion_is_an_error(datastore):
     del aggregate['detailed_evaluation_results']
     aggregate_path.write_text(json.dumps(aggregate), encoding='utf-8')
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'failed'
     assert 'does not declare detailed_evaluation_results' in report.error
@@ -950,7 +950,7 @@ def test_row_text_is_split_on_newlines_only_and_keeps_its_json_style(datastore):
     compact = {'separators': (',', ':'), 'ensure_ascii': False}
     samples_path.write_text(json.dumps(row, **compact) + '\n', encoding='utf-8')
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert report.rows_total == 1
@@ -970,7 +970,7 @@ def test_existing_item_score_type_is_kept(datastore):
     aggregate['detailed_evaluation_results']['item_score_type'] = 'continuous'
     aggregate_path.write_text(json.dumps(aggregate, indent=2), encoding='utf-8')
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert report.item_score_type == 'continuous'
@@ -995,7 +995,7 @@ def test_samples_already_migrated_are_not_rewritten(datastore):
     aggregate_path.write_text(json.dumps(aggregate), encoding='utf-8')
     samples_stat = samples_path.stat()
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert report.rows_rewritten == 0
@@ -1011,7 +1011,7 @@ def test_cli_dry_run_reports_and_writes_nothing(datastore, capsys):
     before = _snapshot(datastore)
 
     code = migrate_v040.main(
-        [str(datastore / 'data' / '*' / '*' / '*' / '*'), '--no-trajectories']
+        [str(datastore / 'data' / '*' / '*' / '*' / '*'), '--no-traces']
     )
 
     out = capsys.readouterr().out
@@ -1023,7 +1023,7 @@ def test_cli_dry_run_reports_and_writes_nothing(datastore, capsys):
     summary = out.strip().splitlines()[-1]
     assert summary.startswith(
         'Summary (dry run, nothing written): 3 result(s): 3 would migrate, '
-        '0 unchanged, 0 failed; samples rows rewritten 5; trajectories 0'
+        '0 unchanged, 0 failed; samples rows rewritten 5; traces 0'
     )
     assert 'schema_version x3' in summary
     assert _snapshot(datastore) == before
@@ -1033,7 +1033,7 @@ def test_cli_write_then_rerun(datastore, capsys):
     arguments = [
         str(datastore / 'data' / '*' / '*' / '*' / '*.json'),
         '--write',
-        '--no-trajectories',
+        '--no-traces',
     ]
 
     assert migrate_v040.main(arguments) == 0
@@ -1043,7 +1043,7 @@ def test_cli_write_then_rerun(datastore, capsys):
 
     assert '3 migrated, 0 unchanged, 0 failed' in first
     assert '0 migrated, 3 unchanged, 0 failed' in second
-    assert not _trajectories_path(datastore / AGENTIC).exists()
+    assert not _traces_path(datastore / AGENTIC).exists()
     _assert_validates(datastore, DEMO, AGENTIC, JUDGE)
 
 
@@ -1115,7 +1115,7 @@ def test_legacy_versions_migrate_and_validate(datastore, row_version):
     aggregate_path = datastore / DEMO
     _restamp(aggregate_path, row_version=row_version)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert report.stored_schema_version == '0.2.2'
@@ -1144,7 +1144,7 @@ def test_relative_companion_path_becomes_the_repository_path(
     name = _samples_path(aggregate_path).name
     _restamp(aggregate_path, file_path=declared.format(name=name))
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert (
@@ -1167,7 +1167,7 @@ def test_relative_path_to_a_compressed_companion_gets_its_suffix(datastore):
     )
     aggregate_path.write_text(json.dumps(aggregate), encoding='utf-8')
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     detail = json.loads(aggregate_path.read_text(encoding='utf-8'))[
@@ -1198,7 +1198,7 @@ def test_a_path_that_is_not_the_sibling_stays_an_error(datastore, declared):
     _restamp(aggregate_path, file_path=declared.format(name=name))
     before = _snapshot(datastore)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'failed'
     assert (
@@ -1225,7 +1225,7 @@ def test_missing_deployment_metadata_fails_untouched_with_its_messages(
     _drop_deployment_metadata(aggregate_path)
     before = _snapshot(datastore)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'failed'
     assert report.error.startswith('the migrated result does not validate: ')
@@ -1246,7 +1246,7 @@ def test_wrong_typed_values_are_not_coerced(datastore):
     samples_path.write_text(json.dumps(row) + '\n', encoding='utf-8')
     before = _snapshot(datastore)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'failed'
     assert {failure_reason(failure) for failure in report.failures} == {
@@ -1262,7 +1262,7 @@ def test_non_string_metadata_values_are_carried_over_as_stored(datastore):
     row['metadata'] = {'item_index': 3, 'unparsed': False}
     samples_path.write_text(json.dumps(row) + '\n', encoding='utf-8')
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     # The validator's row type accepts any metadata value, so this migrates.
     assert report.status == 'migrated', report.error
@@ -1278,7 +1278,7 @@ def test_a_record_that_cannot_be_rewritten_reports_one_migration_failure(
     del aggregate['schema_version']
     aggregate_path.write_text(json.dumps(aggregate), encoding='utf-8')
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'failed'
     assert report.stored_schema_version is None
@@ -1339,7 +1339,7 @@ def test_failure_tally_counts_results_per_reason(datastore):
         ''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8'
     )
     reports = [
-        migrate_result(datastore / path, write=False, trajectories=False)
+        migrate_result(datastore / path, write=False, traces=False)
         for path in (DEMO, AGENTIC, JUDGE)
     ]
 
@@ -1386,7 +1386,7 @@ def test_cli_prints_the_failure_tally_and_writes_the_report(
     code = migrate_v040.main(
         [
             str(datastore / 'data' / '*' / '*' / '*' / '*.json'),
-            '--no-trajectories',
+            '--no-traces',
             '--report',
             str(report_path),
         ]
@@ -1446,47 +1446,47 @@ def test_cli_prints_the_failure_tally_and_writes_the_report(
     assert by_path[str(datastore / JUDGE)]['changes']['llm_scoring'] == 1
 
 
-# --- trajectories files, through helpers.trajectories ------------------------
+# --- traces files, through helpers.traces ------------------------
 # These assert row counts, identities and that the files validate; the layout
-# of the `trajectory` payload belongs to the helper.
+# of the `trace` payload belongs to the helper.
 
 
-def test_derived_trajectories_rows_are_valid_trajectory_logs():
-    trajectories = trajectory_rows_from_samples(
+def test_derived_traces_rows_are_valid_trace_logs():
+    traces = trace_rows_from_samples(
         _fixture_rows(AGENTIC), _fixture_json(AGENTIC)
     )
 
-    assert len(trajectories) == 2
-    for trajectory_row in trajectories:
-        TrajectoryLog.model_validate(trajectory_row)
+    assert len(traces) == 2
+    for trace_row in traces:
+        TraceLog.model_validate(trace_row)
 
 
-def test_agentic_result_gets_a_trajectories_file_and_validates(datastore):
+def test_agentic_result_gets_a_traces_file_and_validates(datastore):
     aggregate_path = datastore / AGENTIC
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
     assert report.rows_total == report.rows_rewritten == 4
-    assert report.trajectories == 2
-    assert report.trajectory_conflicts == 0
-    trajectories_path = _trajectories_path(aggregate_path)
-    assert report.trajectories_path == trajectories_path
+    assert report.traces == 2
+    assert report.trace_conflicts == 0
+    traces_path = _traces_path(aggregate_path)
+    assert report.traces_path == traces_path
 
     migrated = json.loads(aggregate_path.read_text(encoding='utf-8'))
-    assert migrated['detailed_trajectories'] == {
+    assert migrated['detailed_traces'] == {
         'format': 'jsonl',
-        'file_path': AGENTIC.replace('.json', '_trajectories.jsonl'),
-        'trajectory_format': 'ATIF',
+        'file_path': AGENTIC.replace('.json', '_traces.jsonl'),
+        'trace_format': 'ATIF',
         'hash_algorithm': 'sha256',
-        'checksum': hashlib.sha256(trajectories_path.read_bytes()).hexdigest(),
+        'checksum': hashlib.sha256(traces_path.read_bytes()).hexdigest(),
         'total_rows': 2,
     }
     assert list(migrated)[-2:] == [
         'detailed_evaluation_results',
-        'detailed_trajectories',
+        'detailed_traces',
     ]
-    rows = _rows(trajectories_path)
+    rows = _rows(traces_path)
     assert [(row['sample_id'], row['rollout_id']) for row in rows] == [
         ('task-1', '1'),
         ('task-1', '2'),
@@ -1504,91 +1504,91 @@ def test_agentic_result_gets_a_trajectories_file_and_validates(datastore):
     _assert_validates(datastore, AGENTIC)
 
     before = _snapshot(datastore)
-    again = migrate_result(aggregate_path, write=True, trajectories=True)
+    again = migrate_result(aggregate_path, write=True, traces=True)
     assert again.status == 'unchanged'
     assert _snapshot(datastore) == before
 
 
-def test_dry_run_counts_trajectories_without_writing_them(datastore):
+def test_dry_run_counts_traces_without_writing_them(datastore):
     before = _snapshot(datastore)
 
-    report = migrate_result(datastore / AGENTIC, write=False, trajectories=True)
+    report = migrate_result(datastore / AGENTIC, write=False, traces=True)
 
     assert report.status == 'would_migrate', report.error
-    assert report.trajectories == 2
+    assert report.traces == 2
     assert _snapshot(datastore) == before
 
 
-def test_trajectories_file_takes_the_samples_compression(datastore):
+def test_traces_file_takes_the_samples_compression(datastore):
     aggregate_path = datastore / AGENTIC
     samples_path = _compress_samples(aggregate_path)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
-    trajectories_path = _trajectories_path(aggregate_path, '.gz')
-    assert report.trajectories_path == trajectories_path
+    traces_path = _traces_path(aggregate_path, '.gz')
+    assert report.traces_path == traces_path
     assert sorted(path.name for path in aggregate_path.parent.iterdir()) == [
         aggregate_path.name,
         samples_path.name,
-        trajectories_path.name,
+        traces_path.name,
     ]
     detail = json.loads(aggregate_path.read_text(encoding='utf-8'))[
-        'detailed_trajectories'
+        'detailed_traces'
     ]
-    assert detail['file_path'].endswith('_trajectories.jsonl.gz')
+    assert detail['file_path'].endswith('_traces.jsonl.gz')
     assert detail['checksum'] == (
-        hashlib.sha256(trajectories_path.read_bytes()).hexdigest()
+        hashlib.sha256(traces_path.read_bytes()).hexdigest()
     )
-    assert len(_rows(trajectories_path)) == detail['total_rows'] == 2
+    assert len(_rows(traces_path)) == detail['total_rows'] == 2
     _assert_validates(datastore, AGENTIC)
 
 
-def test_failed_commit_removes_the_new_trajectories_file(datastore, monkeypatch):
+def test_failed_commit_removes_the_new_traces_file(datastore, monkeypatch):
     aggregate_path = datastore / AGENTIC
     before = _snapshot(datastore)
-    # Two backups, the samples and trajectories installs, then the aggregate.
+    # Two backups, the samples and traces installs, then the aggregate.
     targets = _fail_nth_replace(monkeypatch, 5)
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
-    assert targets[3] == _trajectories_path(aggregate_path).name
+    assert targets[3] == _traces_path(aggregate_path).name
     assert targets[4] == aggregate_path.name
     assert report.status == 'failed'
     assert 'disk full' in report.error
     assert _snapshot(datastore) == before
 
 
-def test_cli_reports_and_writes_trajectories(datastore, capsys):
+def test_cli_reports_and_writes_traces(datastore, capsys):
     arguments = [str(datastore / AGENTIC)]
 
     assert migrate_v040.main(arguments) == 0
     dry_run = capsys.readouterr().out
-    assert not _trajectories_path(datastore / AGENTIC).exists()
+    assert not _traces_path(datastore / AGENTIC).exists()
     assert migrate_v040.main([*arguments, '--write']) == 0
     written = capsys.readouterr().out
 
-    assert 'would migrate: ' in dry_run and 'trajectories 2' in dry_run
+    assert 'would migrate: ' in dry_run and 'traces 2' in dry_run
     assert written.strip().splitlines()[-1].startswith(
         'Summary (written): 1 result(s): 1 migrated, 0 unchanged, 0 failed; '
-        'samples rows rewritten 4; trajectories 2'
+        'samples rows rewritten 4; traces 2'
     )
-    assert len(_rows(_trajectories_path(datastore / AGENTIC))) == 2
+    assert len(_rows(_traces_path(datastore / AGENTIC))) == 2
     _assert_validates(datastore, AGENTIC)
 
 
-def test_legacy_agentic_record_gets_trajectories_and_validates(datastore):
+def test_legacy_agentic_record_gets_traces_and_validates(datastore):
     aggregate_path = datastore / AGENTIC
     _restamp(
         aggregate_path,
         file_path='./' + _samples_path(aggregate_path).name,
     )
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
-    assert report.trajectories == 2
-    rows = _rows(_trajectories_path(aggregate_path))
+    assert report.traces == 2
+    rows = _rows(_traces_path(aggregate_path))
     assert [row['rollout_id'] for row in rows] == ['1', '2']
     assert all(
         row['additional_details']
@@ -1599,13 +1599,13 @@ def test_legacy_agentic_record_gets_trajectories_and_validates(datastore):
     assert aggregate['detailed_evaluation_results']['file_path'] == (
         AGENTIC.replace('.json', '_samples.jsonl')
     )
-    assert aggregate['detailed_trajectories']['file_path'] == (
-        AGENTIC.replace('.json', '_trajectories.jsonl')
+    assert aggregate['detailed_traces']['file_path'] == (
+        AGENTIC.replace('.json', '_traces.jsonl')
     )
     _assert_validates(datastore, AGENTIC)
 
 
-def test_integer_epochs_give_one_trajectories_row_each(datastore):
+def test_integer_epochs_give_one_traces_row_each(datastore):
     aggregate_path = datastore / AGENTIC
     rows = _fixture_rows(AGENTIC)
     for row in rows:
@@ -1614,13 +1614,13 @@ def test_integer_epochs_give_one_trajectories_row_each(datastore):
         ''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8'
     )
 
-    report = migrate_result(aggregate_path, write=True, trajectories=True)
+    report = migrate_result(aggregate_path, write=True, traces=True)
 
     assert report.status == 'migrated', report.error
-    assert report.trajectories == 2
-    assert report.trajectory_conflicts == 0
+    assert report.traces == 2
+    assert report.trace_conflicts == 0
     assert [
-        row['rollout_id'] for row in _rows(_trajectories_path(aggregate_path))
+        row['rollout_id'] for row in _rows(_traces_path(aggregate_path))
     ] == ['1', '2']
     # The samples rows keep the epoch as stored.
     assert [

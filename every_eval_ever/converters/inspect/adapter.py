@@ -62,8 +62,8 @@ from every_eval_ever.converters.inspect.instance_level_adapter import (
     InspectInstanceLevelDataAdapter,
     evaluation_result_id,
 )
-from every_eval_ever.converters.inspect.trajectory_adapter import (
-    trajectory_rows,
+from every_eval_ever.converters.inspect.trace_adapter import (
+    trace_rows,
 )
 from every_eval_ever.converters.inspect.utils import (
     INSPECT_HARNESS_ID,
@@ -104,7 +104,7 @@ from every_eval_ever.helpers.io import (
     datastore_repo_file_path,
     require_uuid4,
 )
-from every_eval_ever.helpers.trajectories import stage_trajectories
+from every_eval_ever.helpers.traces import stage_traces
 
 logger = logging.getLogger(__name__)
 
@@ -803,7 +803,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
 
         evaluation_id = f'{source_data.dataset_name}/{model_path.replace("/", "_")}/{evaluation_unix_timestamp}'
 
-        detailed_trajectories = None
+        detailed_traces = None
         parent_eval_output_dir = metadata_args.get('parent_eval_output_dir')
         if raw_eval_log.samples and parent_eval_output_dir:
             file_uuid = require_uuid4(
@@ -861,8 +861,8 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                 total_rows=instance_level_rows_number,
             )
             # One row per agentic sample; a log with none gets no file.
-            detailed_trajectories = stage_trajectories(
-                trajectory_rows(
+            detailed_traces = stage_traces(
+                trace_rows(
                     raw_eval_log.samples,
                     evaluation_id=evaluation_id,
                     evaluation_name=evaluation_task_name,
@@ -902,7 +902,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             model_info=model_info,
             evaluation_results=evaluation_results,
             detailed_evaluation_results=detailed_evaluation_results,
-            detailed_trajectories=detailed_trajectories,
+            detailed_traces=detailed_traces,
         )
 
     def _load_file(

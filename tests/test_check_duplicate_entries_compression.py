@@ -21,10 +21,10 @@ def test_explicit_samples_file_is_not_silently_ignored(tmp_path: Path):
 
 
 @pytest.mark.parametrize('suffix', ['', '.gz'])
-def test_explicit_trajectories_file_is_not_silently_ignored(
+def test_explicit_traces_file_is_not_silently_ignored(
     tmp_path: Path, suffix: str
 ):
-    path = tmp_path / f'x_trajectories.jsonl{suffix}'
+    path = tmp_path / f'x_traces.jsonl{suffix}'
     path.write_text('{}\n', encoding='utf-8')
     with pytest.raises(ValueError, match='expected an aggregate'):
         checker.expand_paths([str(path)])
@@ -40,7 +40,7 @@ def test_directory_scan_skips_identical_companions(tmp_path: Path, capsys):
             json.dumps({'evaluation_id': name, 'model': name}),
             encoding='utf-8',
         )
-        for companion in ('samples', 'trajectories'):
+        for companion in ('samples', 'traces'):
             (folder / f'{name}_{companion}.jsonl').write_text(
                 '{"row": 1}\n', encoding='utf-8'
             )

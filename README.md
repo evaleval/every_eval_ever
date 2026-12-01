@@ -6,7 +6,7 @@
 
 **Every Eval Ever** is a shared schema and crowdsourced eval database. It defines a standardized metadata format for storing AI evaluation results — from leaderboard scrapes and research papers to local evaluation runs — so that results from different frameworks can be compared, reproduced, and reused. The three components that make it work:
 
-- 📋 **A metadata schema** ([`eval.schema.json`](every_eval_ever/schemas/eval.schema.json)) that defines the information needed for meaningful comparison of evaluation results, including [instance-level data](every_eval_ever/schemas/instance_level_eval.schema.json) and [agent trajectories](every_eval_ever/schemas/trajectory.schema.json)
+- 📋 **A metadata schema** ([`eval.schema.json`](every_eval_ever/schemas/eval.schema.json)) that defines the information needed for meaningful comparison of evaluation results, including [instance-level data](every_eval_ever/schemas/instance_level_eval.schema.json) and [agent traces](every_eval_ever/schemas/trace.schema.json)
 - 🔧 **Validation** that checks data against the schema before it enters the repository
 - 🔌 **Converters** for [Inspect AI](every_eval_ever/converters/inspect/), [HELM](every_eval_ever/converters/helm/), [lm-eval-harness](every_eval_ever/converters/lm_eval/), and [DeepEval](every_eval_ever/converters/deepeval/), so you can transform your existing evaluation logs into the standard format
 
@@ -60,13 +60,13 @@ An evaluation run is stored as one aggregate file and up to two optional compani
 |---|---|---|---|
 | `{uuid}.json` | [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json) | run | The headline scores and everything needed to interpret them |
 | `{uuid}_samples.jsonl` *(optional)* | [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) | sample × aggregate result | What was graded: the input, the final output, the score |
-| `{uuid}_trajectories.jsonl` *(optional)* | [`trajectory.schema.json`](every_eval_ever/schemas/trajectory.schema.json) | rollout | How one attempt by an agent got there: every message, tool call and tool result, as an ATIF trajectory |
+| `{uuid}_traces.jsonl` *(optional)* | [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) | rollout | How one attempt by an agent got there: every message, tool call and tool result, as an ATIF trajectory |
 
-The aggregate points at its companions through `detailed_evaluation_results` (samples) and `detailed_trajectories` (trajectories). The two companions are independent — a run may have either, both, or neither. Any of the three files may carry one compression suffix (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`).
+The aggregate points at its companions through `detailed_evaluation_results` (samples) and `detailed_traces` (traces). The two companions are independent — a run may have either, both, or neither. Any of the three files may carry one compression suffix (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`).
 
 ### What changed in 0.4.0
 
-- **New: a trajectories file** (`{uuid}_trajectories.jsonl`, [`trajectory.schema.json`](every_eval_ever/schemas/trajectory.schema.json)) holding one trajectory per agent rollout in ATIF, Harbor's [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md), carried unmodified in an EEE envelope and declared by the new aggregate field `detailed_trajectories`. See [Agentic Evaluations](#-agentic-evaluations).
+- **New: a traces file** (`{uuid}_traces.jsonl`, [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json)) holding one trace per agent rollout in ATIF, Harbor's [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md), carried unmodified in an EEE envelope and declared by the new aggregate field `detailed_traces`. See [Agentic Evaluations](#-agentic-evaluations).
 - `score_details.details` is now `score_details.additional_details`.
 - `evaluation_results[].evaluation_timestamp` is now `evaluation_results[].evaluation_results_timestamp`. The top-level `evaluation_timestamp` is unchanged.
 - `metric_config.llm_scoring` is removed. An LLM judge's configuration is a JSON string under `metric_config.additional_details["llm_scoring"]`.
@@ -145,9 +145,9 @@ agentic_eval_details(
 
 **The graded result, in the samples file.** Agentic samples use `interaction_type: "agentic"`, with the transcript in the `messages` array.
 
-**The process, in the trajectories file.** Some vocabulary first: a *rollout* is one attempt by the agent at one sample (Inspect calls it an *epoch*, Harbor a *trial*), and a *trajectory* (or *trace*) is the full record of one rollout — the model's messages, its tool calls, and what each tool returned. `{uuid}_trajectories.jsonl` holds one trajectory per row. Several rollouts of one sample share a `sample_id` and differ by `rollout_id`.
+**The process, in the traces file.** Some vocabulary first: a *rollout* is one attempt by the agent at one sample (Inspect calls it an *epoch*, Harbor a *trial*), and a *trace* (or *trace*) is the full record of one rollout — the model's messages, its tool calls, and what each tool returned. `{uuid}_traces.jsonl` holds one trace per row. Several rollouts of one sample share a `sample_id` and differ by `rollout_id`.
 
-Each row is a small Every Eval Ever envelope around a trajectory in **ATIF**, the [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md) defined by the [Harbor](https://github.com/harbor-framework/harbor) project (spec v1.8). The ATIF object is carried unmodified under `trajectory`; EEE adds only the envelope that joins it to the run and the sample. One row, pretty-printed here (in the file it is a single line):
+Each row is a small Every Eval Ever envelope around a trace in **ATIF**, the [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md) defined by the [Harbor](https://github.com/harbor-framework/harbor) project (spec v1.8). The ATIF object is carried unmodified under `trace`; EEE adds only the envelope that joins it to the run and the sample. One row, pretty-printed here (in the file it is a single line):
 
 ```json
 {
@@ -158,7 +158,7 @@ Each row is a small Every Eval Ever envelope around a trajectory in **ATIF**, th
   "sample_id": "task_17",
   "rollout_id": "2",
   "scores": [{ "evaluation_result_id": "file_tasks.accuracy", "score": 1.0 }],
-  "trajectory": {
+  "trace": {
     "schema_version": "ATIF-v1.8",
     "agent": { "name": "example-agent", "version": "1.2.0", "model_name": "example-model" },
     "steps": [
@@ -180,23 +180,23 @@ Each row is a small Every Eval Ever envelope around a trajectory in **ATIF**, th
 
 | Envelope field | Meaning |
 |---|---|
-| `schema_version` | The Every Eval Ever version. The ATIF version is the separate `trajectory.schema_version`. |
+| `schema_version` | The Every Eval Ever version. The ATIF version is the separate `trace.schema_version`. |
 | `evaluation_id`, `model_id` | Must equal the aggregate's `evaluation_id` and `model_info.id`. |
 | `sample_id` | The sample the agent attempted; joins the row to the samples file. |
-| `evaluation_name` *(optional)* | The eval the trajectory belongs to, when a run covers several. |
+| `evaluation_name` *(optional)* | The eval the trace belongs to, when a run covers several. |
 | `rollout_id` *(optional)* | The source's own identifier for this attempt, when a sample was attempted more than once. |
 | `scores` *(optional)* | This rollout's own score under each aggregate result, when the source scores rollouts individually — what pass@k, pass^k and task-clustered uncertainty are computed from. |
 | `sample_hash`, `additional_details` *(optional)* | As in the samples file. |
 
-Inside `trajectory`, a step is a system prompt, a user message, or one agent turn together with its tool calls and the observations they returned; steps may also carry timestamps, reasoning, and token and cost metrics. [`trajectory.schema.json`](every_eval_ever/schemas/trajectory.schema.json) is the full specification.
+Inside `trace`, a step is a system prompt, a user message, or one agent turn together with its tool calls and the observations they returned; steps may also carry timestamps, reasoning, and token and cost metrics. [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) is the full specification.
 
-Images and audio in a trajectory are referenced by location, not embedded, and the datastore stores no media files beside a trajectories file — so a reference has to be a URL to resolve for a reader. The validator warns about one that is a file path.
+Images and audio in a trace are referenced by location, not embedded, and the datastore stores no media files beside a traces file — so a reference has to be a URL to resolve for a reader. The validator warns about one that is a file path.
 
-The [Inspect AI converter](every_eval_ever/converters/README.md#inspect-trajectories) writes all three files; converting the [GAIA test fixture](tests/data/inspect/) (docker sandbox, browser and shell tools) is a quick way to see real ones. To write a trajectories file from your own adapter, see [`every_eval_ever.helpers.trajectories`](every_eval_ever/helpers/trajectories.py) and the [conversion skill's trajectories reference](.agents/skills/eee-dataset-conversion/reference/trajectories.md).
+The [Inspect AI converter](every_eval_ever/converters/README.md#inspect-traces) writes all three files; converting the [GAIA test fixture](tests/data/inspect/) (docker sandbox, browser and shell tools) is a quick way to see real ones. To write a traces file from your own adapter, see [`every_eval_ever.helpers.traces`](every_eval_ever/helpers/traces.py) and the [conversion skill's traces reference](.agents/skills/eee-dataset-conversion/reference/traces.md).
 
 ## ✅ Data Validation
 
-Validation rejects invalid JSON, applies the generated schema models, and runs the same repository checks used by the PR bot. An aggregate JSON and its samples and trajectories JSONL files are also checked against each other. Requires [uv](https://docs.astral.sh/uv/).
+Validation rejects invalid JSON, applies the generated schema models, and runs the same repository checks used by the PR bot. An aggregate JSON and its samples and traces JSONL files are also checked against each other. Requires [uv](https://docs.astral.sh/uv/).
 
 ### Validate files with the package CLI
 
@@ -207,8 +207,8 @@ uv run python -m every_eval_ever validate data/benchmark/dev/model/uuid.json
 # Instance-level JSONL
 uv run python -m every_eval_ever validate data/benchmark/dev/model/uuid_samples.jsonl
 
-# Trajectories JSONL
-uv run python -m every_eval_ever validate data/benchmark/dev/model/uuid_trajectories.jsonl
+# Traces JSONL
+uv run python -m every_eval_ever validate data/benchmark/dev/model/uuid_traces.jsonl
 
 # A fixed-depth glob (quote it so the CLI expands it consistently)
 uv run python -m every_eval_ever validate 'data/*/*/*/*.json*'
@@ -219,9 +219,9 @@ uv run python -m every_eval_ever validate \
   data/benchmark/dev/model/uuid_samples.jsonl
 ```
 
-Run the command from the repository root and use `data/...` paths. File type is determined by file name: `<uuid>.json` validates against `EvaluationLog`, `<uuid>_samples.jsonl` validates each line against `InstanceLevelEvaluationLog`, and `<uuid>_trajectories.jsonl` validates each line against `TrajectoryLog`. Paths must be exactly `data/<collection>/<developer>/<model>/<uuid>.json` or a matching `<uuid>_samples.jsonl` / `<uuid>_trajectories.jsonl`, each optionally followed by one compression suffix. Directory arguments are not accepted; use a fixed-depth or explicit recursive glob to select local files.
+Run the command from the repository root and use `data/...` paths. File type is determined by file name: `<uuid>.json` validates against `EvaluationLog`, `<uuid>_samples.jsonl` validates each line against `InstanceLevelEvaluationLog`, and `<uuid>_traces.jsonl` validates each line against `TraceLog`. Paths must be exactly `data/<collection>/<developer>/<model>/<uuid>.json` or a matching `<uuid>_samples.jsonl` / `<uuid>_traces.jsonl`, each optionally followed by one compression suffix. Directory arguments are not accepted; use a fixed-depth or explicit recursive glob to select local files.
 
-When a companion exists, it must be in the same folder as its aggregate and use the same UUID. The aggregate must provide the companion's full repository-relative path (for example, `data/<collection>/<developer>/<model>/<uuid>_samples.jsonl`) in `detailed_evaluation_results.file_path` for samples or `detailed_trajectories.file_path` for trajectories, and the JSONL must have that aggregate beside it. Their evaluation IDs, model IDs, and declared row count must agree. A trajectories file does not require a samples file, but when both exist every trajectory's `sample_id` must appear in the samples file.
+When a companion exists, it must be in the same folder as its aggregate and use the same UUID. The aggregate must provide the companion's full repository-relative path (for example, `data/<collection>/<developer>/<model>/<uuid>_samples.jsonl`) in `detailed_evaluation_results.file_path` for samples or `detailed_traces.file_path` for traces, and the JSONL must have that aggregate beside it. Their evaluation IDs, model IDs, and declared row count must agree. A traces file does not require a samples file, but when both exist every trace's `sample_id` must appear in the samples file.
 
 Local validation checks only the files present in the local checkout and their expected siblings. The PR bot remains responsible for checking every changed datastore path against the complete PR branch.
 
@@ -314,7 +314,7 @@ data/
         └── {model_name}/
             ├── {uuid}.json               # aggregate results
             ├── {uuid}_samples.jsonl      # instance-level results (optional)
-            └── {uuid}_trajectories.jsonl # agent trajectories (optional)
+            └── {uuid}_traces.jsonl # agent traces (optional)
 ```
 
 Example evaluations included in the schema v0.2 release:
@@ -331,9 +331,9 @@ Example evaluations included in the schema v0.2 release:
 | LiveCodeBench Pro | [`data/livecodebenchpro/`](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data/livecodebenchpro) |
 | RewardBench | [`data/reward-bench/`](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data/reward-bench) |
 
-Schemas: [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json) (aggregate) · [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) (per-sample JSONL) · [`trajectory.schema.json`](every_eval_ever/schemas/trajectory.schema.json) (per-rollout JSONL)
+Schemas: [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json) (aggregate) · [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) (per-sample JSONL) · [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) (per-rollout JSONL)
 
-Each evaluation has its own directory under [`data/`](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data) on the Hugging Face datastore. Within each evaluation, models are organized by developer and model name. Instance-level data and agent trajectories are stored in optional `{uuid}_samples.jsonl` and `{uuid}_trajectories.jsonl` files alongside aggregate `{uuid}.json` results.
+Each evaluation has its own directory under [`data/`](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data) on the Hugging Face datastore. Within each evaluation, models are organized by developer and model name. Instance-level data and agent traces are stored in optional `{uuid}_samples.jsonl` and `{uuid}_traces.jsonl` files alongside aggregate `{uuid}.json` results.
 
 ## 📋 The Schema in Practice
 
@@ -386,7 +386,7 @@ The schema also supports **level-based metrics** (e.g. Low/Medium/High) and **un
 
 ## 🔧 Auto-generation of Pydantic Classes for Schema
 
-The Pydantic classes in `every_eval_ever/eval_types.py`, `instance_level_types.py` and `trajectory_types.py` are generated from the three schemas under [`every_eval_ever/schemas/`](every_eval_ever/schemas/) and are never edited by hand. After changing a schema, regenerate all three from the repository root:
+The Pydantic classes in `every_eval_ever/eval_types.py`, `instance_level_types.py` and `trace_types.py` are generated from the three schemas under [`every_eval_ever/schemas/`](every_eval_ever/schemas/) and are never edited by hand. After changing a schema, regenerate all three from the repository root:
 
 ```bash
 scripts/regenerate_types.sh
@@ -404,16 +404,16 @@ quietly telling the next contributor something untrue.
 
 ## 🔌 Eval Converters
 
-We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness` and `DeepEval` into our unified schema. Each converter produces aggregate JSON and optionally instance-level JSONL output; the Inspect AI converter also produces trajectories.
+We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness` and `DeepEval` into our unified schema. Each converter produces aggregate JSON and optionally instance-level JSONL output; the Inspect AI converter also produces traces.
 
-| Framework | Command | Instance-Level JSONL | Trajectories JSONL |
+| Framework | Command | Instance-Level JSONL | Traces JSONL |
 |---|---|---|---|
 | [Inspect AI](every_eval_ever/converters/inspect/) | `every_eval_ever convert inspect --log_path <path>` | Yes, if samples in log | One row per sample whose transcript has tool use |
 | [HELM](every_eval_ever/converters/helm/) | `every_eval_ever convert helm --log_path <path>` | Always | No |
 | [lm-evaluation-harness](every_eval_ever/converters/lm_eval/) | `every_eval_ever convert lm_eval --log_path <path> --include_samples` | With `--include_samples` | No |
 | [DeepEval](every_eval_ever/converters/deepeval/) | `every_eval_ever convert deepeval --log_path <path> --model_id <developer/model>` | Always | No |
 
-Every converter accepts `--compress {none,gz,zst,bz2,xz,lz4}` for all of its output, with `--compress-aggregate`, `--compress-samples` and `--compress-trajectories` to override it per file kind. `every_eval_ever transcode --to <codec> <paths>` changes the compression of results that already exist, keeping an aggregate and its companions consistent.
+Every converter accepts `--compress {none,gz,zst,bz2,xz,lz4}` for all of its output, with `--compress-aggregate`, `--compress-samples` and `--compress-traces` to override it per file kind. `every_eval_ever transcode --to <codec> <paths>` changes the compression of results that already exist, keeping an aggregate and its companions consistent.
 
 For full CLI usage and required input files, see the [Eval Converters README](every_eval_ever/converters/README.md).
 

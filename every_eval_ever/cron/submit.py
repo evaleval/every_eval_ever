@@ -25,7 +25,7 @@ from huggingface_hub import CommitOperationAdd
 # Imported as a module, not by name: the retry helpers are replaced in tests
 # and both commit paths have to see the replacement.
 from every_eval_ever.cron import store
-from every_eval_ever.io import SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX
+from every_eval_ever.io import SAMPLES_SUFFIX, TRACES_SUFFIX
 
 DEFAULT_DATASTORE_REPO = 'evaleval/EEE_datastore'
 #: Machine-readable line the retired flow wrote into a pull request body to
@@ -36,7 +36,7 @@ MARKER_PREFIX = 'eee-cron-adapter:'
 DEFAULT_BATCH_SIZE = 300
 #: How a record's companion files are named after its aggregate. Aggregate
 #: and companions are one record and are committed together.
-COMPANION_SUFFIXES = (SAMPLES_SUFFIX, TRAJECTORIES_SUFFIX)
+COMPANION_SUFFIXES = (SAMPLES_SUFFIX, TRACES_SUFFIX)
 
 
 class SubmissionError(RuntimeError):
@@ -525,7 +525,7 @@ def _batches(
 ) -> list[list[CommitOperationAdd]]:
     """Split operations into commits, never splitting one record across two.
 
-    A record is its aggregate plus, sometimes, a samples and a trajectories
+    A record is its aggregate plus, sometimes, a samples and a traces
     companion named after it, and a Hub commit is atomic. Keeping all of its
     files in one commit is therefore what makes "this record landed" a
     question with an answer.
@@ -624,7 +624,7 @@ __all__ = [
     'SubmissionError',
     'COMPANION_SUFFIXES',
     'SAMPLES_SUFFIX',
-    'TRAJECTORIES_SUFFIX',
+    'TRACES_SUFFIX',
     'commit_description',
     'marker',
     'upload_operations',
