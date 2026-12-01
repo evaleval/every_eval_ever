@@ -37,6 +37,7 @@ def no_ci_environment(monkeypatch):
         'HUGGING_FACE_HUB_TOKEN',
     ):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv('EEE_ALLOW_PRODUCTION', 'true')
 
 
 def make_outcome(

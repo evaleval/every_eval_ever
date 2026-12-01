@@ -1609,6 +1609,12 @@ def main(argv: list[str] | None = None) -> int:
         help='Allow a full initial build when no snapshot exists yet.',
     )
     parser.add_argument(
+        '--allow-production',
+        action='store_true',
+        default=False,
+        help='Authorize modifying production datastore outside GitHub Actions.',
+    )
+    parser.add_argument(
         '--dry-run',
         action='store_true',
         help='Plan and report, commit nothing.',
@@ -1633,8 +1639,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     acknowledged = load_acknowledged_conflicts(args.acknowledged_conflicts)
+    from every_eval_ever.cron.submit import (
+        ProductionDatastoreGuardError,
+        check_production_guard,
+    )
+
     started = time.monotonic()
     try:
+        if not args.dry_run:
+            check_production_guard(
+                args.repo_id, allow_production=args.allow_production
+            )
         report = orchestrate(
             HfApi(),
             args.repo_id,
@@ -1645,7 +1660,7 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=args.dry_run,
             verify=args.verify,
         )
-    except FlatRebuildError as exc:
+    except (FlatRebuildError, ProductionDatastoreGuardError) as exc:
         if os.environ.get('GITHUB_ACTIONS'):
             print(f'::error::{exc}', file=sys.stderr)
         else:
