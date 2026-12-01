@@ -89,13 +89,14 @@ def check_production_guard(
     - Explicitly enabled via ``allow_production=True``; or
     - Enabled via environment variable ``EEE_ALLOW_PRODUCTION == 'true'``.
     """
-    clean_repo = repo_id.strip()
-    if clean_repo.startswith('https://huggingface.co/datasets/'):
-        clean_repo = clean_repo[len('https://huggingface.co/datasets/'):]
-    if clean_repo.startswith('https://huggingface.co/'):
-        clean_repo = clean_repo[len('https://huggingface.co/'):]
+    clean_repo = repo_id.strip().rstrip('/')
+    lowered = clean_repo.lower()
+    for prefix in ('https://huggingface.co/datasets/', 'https://huggingface.co/'):
+        if lowered.startswith(prefix):
+            clean_repo = clean_repo[len(prefix):]
+            break
 
-    if clean_repo != DEFAULT_DATASTORE_REPO:
+    if clean_repo.lower() != DEFAULT_DATASTORE_REPO.lower():
         return
 
     in_ci = os.environ.get('GITHUB_ACTIONS') == 'true'
@@ -235,7 +236,6 @@ class DatastoreSubmitter:
         return self._resolve_identity()['name']
 
     def ensure_writable(self) -> None:
-        check_production_guard(self.repo_id, allow_production=self.allow_production)
         """Check what can be checked before an adapter spends an hour.
 
         Both failures this catches are already caught, at the publish step, an
@@ -247,6 +247,7 @@ class DatastoreSubmitter:
         commit proves a fine-grained token's scopes, so an uninterpretable
         role passes here and fails later if it has to.
         """
+        check_production_guard(self.repo_id, allow_production=self.allow_production)
         identity = self._resolve_identity()
         auth = identity.get('auth')
         token = auth.get('accessToken') if isinstance(auth, dict) else None
@@ -275,7 +276,6 @@ class DatastoreSubmitter:
         description: str,
         message: str,
     ) -> Submission:
-        check_production_guard(self.repo_id, allow_production=self.allow_production)
         """Commit records to the datastore, in bounded batches.
 
         Batches are whole records (see :func:`_batches`), so every commit
@@ -293,6 +293,7 @@ class DatastoreSubmitter:
         :class:`PartialSubmissionError` carrying what did, so the caller can
         record it and retry the remainder instead of publishing it twice.
         """
+        check_production_guard(self.repo_id, allow_production=self.allow_production)
         batches = _batches(operations, self.batch_size)
         committed: list[str] = []
         total = len(batches)

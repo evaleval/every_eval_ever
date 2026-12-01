@@ -1639,12 +1639,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     acknowledged = load_acknowledged_conflicts(args.acknowledged_conflicts)
-    if not args.dry_run:
-        from every_eval_ever.cron.submit import check_production_guard
-        check_production_guard(args.repo_id, allow_production=args.allow_production)
+    from every_eval_ever.cron.submit import (
+        ProductionDatastoreGuardError,
+        check_production_guard,
+    )
 
     started = time.monotonic()
     try:
+        if not args.dry_run:
+            check_production_guard(
+                args.repo_id, allow_production=args.allow_production
+            )
         report = orchestrate(
             HfApi(),
             args.repo_id,
@@ -1655,7 +1660,7 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=args.dry_run,
             verify=args.verify,
         )
-    except FlatRebuildError as exc:
+    except (FlatRebuildError, ProductionDatastoreGuardError) as exc:
         if os.environ.get('GITHUB_ACTIONS'):
             print(f'::error::{exc}', file=sys.stderr)
         else:

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import argparse
 import pytest
 
-from every_eval_ever.cron import submit
+from every_eval_ever.cron import flat_rebuild, submit
 from every_eval_ever.cron.__main__ import build_parser, cmd_run
 
 
@@ -28,12 +27,17 @@ def test_guard_blocks_default_production_repo_locally(enforce_production_guard) 
     'url',
     [
         'https://huggingface.co/datasets/evaleval/EEE_datastore',
+        'https://huggingface.co/datasets/evaleval/EEE_datastore/',
+        'https://huggingface.co/datasets/EvalEval/EEE_datastore/',
         'https://huggingface.co/evaleval/EEE_datastore',
+        'https://huggingface.co/evaleval/EEE_datastore/',
         ' evaleval/EEE_datastore ',
+        'evaleval/EEE_datastore/',
+        'EvalEval/EEE_datastore',
     ],
 )
 def test_guard_normalizes_repo_urls(enforce_production_guard, url: str) -> None:
-    """Full URLs pointing to the production datastore must also be blocked."""
+    """Full URLs, trailing slashes, and mixed case for production must be blocked."""
     with pytest.raises(submit.ProductionDatastoreGuardError):
         submit.check_production_guard(url)
 
@@ -118,3 +122,44 @@ def test_cli_permits_local_run_with_dry_run(
 
     exit_code = cmd_run(args)
     assert exit_code == 0
+
+
+def test_submitter_methods_preserve_docstrings() -> None:
+    """DatastoreSubmitter methods must keep their __doc__ strings intact."""
+    assert submit.DatastoreSubmitter.ensure_writable.__doc__ is not None
+    assert submit.DatastoreSubmitter.publish.__doc__ is not None
+
+
+def test_flat_rebuild_blocks_local_run_cleanly(
+    enforce_production_guard, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Local flat_rebuild against production without bypass exits 1 cleanly."""
+    exit_code = flat_rebuild.main([])
+    assert exit_code == 1
+    err = capsys.readouterr().err
+    assert 'error:' in err
+    assert 'Direct commits to the production datastore' in err
+
+
+def test_flat_rebuild_permits_dry_run_locally(
+    enforce_production_guard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Local flat_rebuild with --dry-run must not trigger the production guard."""
+    monkeypatch.setattr(
+        flat_rebuild,
+        'orchestrate',
+        lambda api, repo_id, **kw: flat_rebuild.RebuildReport(repo_id=repo_id, noop=True),
+    )
+    assert flat_rebuild.main(['--dry-run']) == 0
+
+
+def test_flat_rebuild_permits_allow_production_flag(
+    enforce_production_guard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Local flat_rebuild with --allow-production bypasses the guardrail."""
+    monkeypatch.setattr(
+        flat_rebuild,
+        'orchestrate',
+        lambda api, repo_id, **kw: flat_rebuild.RebuildReport(repo_id=repo_id, noop=True),
+    )
+    assert flat_rebuild.main(['--allow-production']) == 0
