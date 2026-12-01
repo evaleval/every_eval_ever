@@ -16,12 +16,16 @@ Aggregate changes, per evaluation result:
   eval_limits}`` become JSON strings under the same keys of
   ``generation_config.additional_details``
 
-Samples rows lose ``evaluation.is_correct``. The aggregate gains
-``detailed_evaluation_results.item_score_type``; a
+Samples rows lose ``evaluation.is_correct`` and ``messages``. The transcript
+of every ``multi_turn`` or ``agentic`` row moves to a ``<uuid>_traces.jsonl``
+companion, one row per rollout, declared under ``detailed_traces``; the row
+gains the rollout's ``rollout_id`` when it names one, and each
+``answer_attribution[].turn_idx`` becomes the ``step_id`` of the trace step
+that holds the message it named (a ``turn_idx`` of 0 on a row without
+messages is dropped). The aggregate gains
+``detailed_evaluation_results.item_score_type``, and a
 ``detailed_evaluation_results.file_path`` that names the sibling samples file
-relatively becomes its repository path; and, when the samples file holds
-agentic rows, a ``<uuid>_traces.jsonl`` companion is derived from their
-``messages`` and declared under ``detailed_traces``.
+relatively becomes its repository path.
 
 Nothing a record does not state is filled in. Every rewritten file is
 validated, semantic checks included, before any original is replaced; a result
@@ -33,7 +37,6 @@ Usage (a dry run unless ``--write`` is given):
     uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json'
     uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report report.json
     uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
-    uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-traces
 """
 
 from __future__ import annotations
@@ -71,6 +74,7 @@ from every_eval_ever.helpers.details import (
     llm_scoring_details,
 )
 from every_eval_ever.helpers.traces import (
+    steps_from_messages,
     trace_from_messages,
     write_traces,
 )
@@ -162,8 +166,6 @@ class MigrationReport:
     item_score_type: str | None = None
     traces_path: Path | None = None
     traces: int = 0
-    trace_conflicts: int = 0
-    agentic_rows_without_messages: int = 0
     validation_warnings: int = 0
     error: str | None = None
     failures: list[str] = field(default_factory=list)
@@ -401,18 +403,96 @@ def migrate_aggregate(
     return migrated
 
 
-def migrate_sample_row(row: Mapping[str, Any]) -> dict[str, Any]:
+@dataclass(frozen=True)
+class TracePlacement:
+    """Where the transcript of a samples row is held in the traces file.
+
+    ``rollout_id`` is the rollout's identifier there, None when the row names
+    no epoch. ``steps_by_turn`` maps the ``turn_idx`` of a message to one
+    ``(step_id, is_tool_message)`` pair per message that carries that index.
+    """
+
+    rollout_id: str | None
+    steps_by_turn: Mapping[int, tuple[tuple[int, bool], ...]] = field(
+        default_factory=dict
+    )
+
+
+def _is_index(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _migrate_attribution(
+    item: Any, placement: TracePlacement | None
+) -> Any:
+    """Return an answer_attribution item with ``turn_idx`` replaced."""
+    if not isinstance(item, dict) or 'turn_idx' not in item:
+        return item
+    turn = item['turn_idx']
+    if placement is None:
+        if not _is_index(turn) or turn != 0:
+            raise MigrationError(
+                f'answer_attribution turn_idx {turn!r} names a message, but '
+                'the row has no messages'
+            )
+        return {key: value for key, value in item.items() if key != 'turn_idx'}
+    if 'step_id' in item:
+        raise MigrationError(
+            'answer_attribution states both turn_idx and step_id'
+        )
+    steps = placement.steps_by_turn.get(turn, ()) if _is_index(turn) else ()
+    if len(steps) != 1:
+        raise MigrationError(
+            f'answer_attribution turn_idx {turn!r} names {len(steps)} of '
+            "the row's messages; exactly one is needed to cite its trace step"
+        )
+    ((step_id, is_tool_message),) = steps
+    migrated = {
+        ('step_id' if key == 'turn_idx' else key): (
+            step_id if key == 'turn_idx' else value
+        )
+        for key, value in item.items()
+    }
+    if (
+        not is_tool_message
+        and item.get('source') == f'messages[{turn}].content'
+    ):
+        migrated['source'] = f'trace.steps[{step_id}].message'
+    return migrated
+
+
+def migrate_sample_row(
+    row: Mapping[str, Any], placement: TracePlacement | None = None
+) -> dict[str, Any]:
     """Return the bundled-schema form of an older samples row.
 
-    Drops ``evaluation.is_correct`` and sets ``schema_version`` to the bundled
-    schema's version; every other value is carried over as stored. The input
-    is not modified, and a row already in the bundled shape comes back equal.
+    Sets ``schema_version`` to the bundled schema's version and drops
+    ``evaluation.is_correct`` and ``messages``; every other value is carried
+    over as stored. The input is not modified, and a row already in the
+    bundled shape comes back equal.
+
+    ``placement`` says where the row's ``messages`` are held in the traces
+    file. With it, each ``answer_attribution[].turn_idx`` becomes the
+    ``step_id`` of the step holding the one message with that ``turn_idx``; a
+    ``source`` of exactly ``messages[<turn_idx>].content`` that names a
+    message other than a tool message becomes
+    ``trace.steps[<step_id>].message``; and the placement's ``rollout_id``,
+    when it has one, is set on a row that states none. Without it, a
+    ``turn_idx`` of 0 is dropped.
+
     Raises ``MigrationError`` when ``schema_version`` is missing, is not a
     version number (``instance_level_eval_<x.y.z>`` counts as one) or is newer
-    than the bundled version.
+    than the bundled version; when the row carries messages and no
+    ``placement`` is given; and when a ``turn_idx`` cannot be restated: it is
+    not 0 on a row without a placement, or it names no message or several.
     """
     _stored_version(row, 'samples row', legacy_row_spelling=True)
-    migrated = dict(row)
+    if placement is None and row.get('messages'):
+        raise MigrationError(
+            'the row carries messages but no trace is derived for it, so '
+            'migrating would discard its transcript'
+        )
+    migrated = {key: value for key, value in row.items() if key != 'messages'}
     migrated['schema_version'] = TARGET_SCHEMA_VERSION
     evaluation = row.get('evaluation')
     if isinstance(evaluation, dict) and 'is_correct' in evaluation:
@@ -421,6 +501,22 @@ def migrate_sample_row(row: Mapping[str, Any]) -> dict[str, Any]:
             for key, value in evaluation.items()
             if key != 'is_correct'
         }
+    attribution = row.get('answer_attribution')
+    if isinstance(attribution, list):
+        restated = [
+            _migrate_attribution(item, placement) for item in attribution
+        ]
+        if restated != attribution:
+            migrated['answer_attribution'] = restated
+    if (
+        placement is not None
+        and placement.rollout_id is not None
+        and migrated.get('rollout_id') is None
+    ):
+        anchor = 'sample_hash' if 'sample_hash' in migrated else 'sample_id'
+        migrated = _insert_after(
+            migrated, anchor, 'rollout_id', placement.rollout_id
+        )
     return migrated
 
 
@@ -489,27 +585,43 @@ def item_score_type_for(
     return scan.result()
 
 
+_TRACED_INTERACTION_TYPES = frozenset({'multi_turn', 'agentic'})
+
+
+def _describe_rollout(rollout: tuple[Any, str | None]) -> str:
+    sample_id, rollout_id = rollout
+    if rollout_id is None:
+        return f'sample_id {sample_id!r}'
+    return f'sample_id {sample_id!r} (rollout {rollout_id!r})'
+
+
 class _TraceDeriver:
-    """Turn agentic samples rows into traces rows, one per rollout."""
+    """Turn multi_turn and agentic samples rows into traces rows, one per rollout."""
 
     def __init__(self, aggregate: Mapping[str, Any]) -> None:
         model_info = aggregate.get('model_info')
         name = model_info.get('name') if isinstance(model_info, dict) else None
         self._model_name = name if isinstance(name, str) else None
         self._message_digests: dict[tuple[Any, str | None], bytes] = {}
-        self.conflicts = 0
-        self.rows_without_messages = 0
+        self._placements: dict[tuple[Any, str | None], TracePlacement] = {}
+        # Rollouts a row without messages belongs to, until a row brings them.
+        self._awaiting_messages: dict[tuple[Any, str | None], None] = {}
         self.last_rollout: tuple[Any, str | None] | None = None
 
-    def add(self, row: Mapping[str, Any]) -> dict[str, Any] | None:
-        """Return the traces row a samples row starts, if it starts one."""
-        if row.get('interaction_type') != 'agentic':
-            return None
+    def add(
+        self, row: Mapping[str, Any]
+    ) -> tuple[TracePlacement | None, dict[str, Any] | None]:
+        """Place a samples row's transcript.
+
+        Returns the row's placement, None for a row that is neither
+        multi_turn nor agentic, and the traces row it starts, None when its
+        rollout already has one or the row has no messages. Raises
+        ``MigrationError`` when the row's messages differ from those its
+        rollout's trace was built from.
+        """
+        if row.get('interaction_type') not in _TRACED_INTERACTION_TYPES:
+            return None, None
         version = _stored_version(row, 'samples row', legacy_row_spelling=True)
-        messages = row.get('messages')
-        if not isinstance(messages, list) or not messages:
-            self.rows_without_messages += 1
-            return None
         metadata = row.get('metadata')
         epoch = metadata.get('epoch') if isinstance(metadata, dict) else None
         if isinstance(epoch, int) and not isinstance(epoch, bool):
@@ -517,16 +629,49 @@ class _TraceDeriver:
         rollout_id = epoch if isinstance(epoch, str) else None
         sample_id = row.get('sample_id')
         rollout = (sample_id, rollout_id)
+        messages = row.get('messages')
+        if not isinstance(messages, list) or not messages:
+            if messages:
+                raise MigrationError(
+                    f'the messages of {_describe_rollout(rollout)} are not '
+                    'a list'
+                )
+            placement = self._placements.get(rollout)
+            if placement is None:
+                self._awaiting_messages[rollout] = None
+                placement = TracePlacement(rollout_id)
+            return placement, None
         digest = hashlib.sha256(
             json.dumps(messages, sort_keys=True).encode('utf-8')
         ).digest()
         seen = self._message_digests.get(rollout)
         if seen is not None:
             if seen != digest:
-                self.conflicts += 1
-            return None
+                raise MigrationError(
+                    f'rows of {_describe_rollout(rollout)} carry different '
+                    'messages; one trace per rollout would discard all but '
+                    'the first'
+                )
+            return self._placements[rollout], None
         self._message_digests[rollout] = digest
+        self._awaiting_messages.pop(rollout, None)
         self.last_rollout = rollout
+
+        steps_by_turn: dict[int, list[tuple[int, bool]]] = {}
+        _steps, step_ids = steps_from_messages(messages)
+        for message, step_id in zip(messages, step_ids):
+            if not isinstance(message, dict):
+                continue
+            turn = message.get('turn_idx')
+            if _is_index(turn):
+                steps_by_turn.setdefault(turn, []).append(
+                    (step_id, message.get('role') == 'tool')
+                )
+        placement = TracePlacement(
+            rollout_id,
+            {turn: tuple(steps) for turn, steps in steps_by_turn.items()},
+        )
+        self._placements[rollout] = placement
 
         evaluation_id = row.get('evaluation_id')
         trace_row: dict[str, Any] = {
@@ -551,22 +696,30 @@ class _TraceDeriver:
         trace_row['additional_details'] = {
             'derived_from': f'instance-level messages of a {version} record'
         }
-        return trace_row
+        return placement, trace_row
+
+    def finish(self) -> None:
+        """Raise ``MigrationError`` for a rollout no row brought messages for."""
+        if self._awaiting_messages:
+            rollout = next(iter(self._awaiting_messages))
+            raise MigrationError(
+                f'{len(self._awaiting_messages)} multi_turn or agentic '
+                'rollout(s) have no messages to build a trace from, e.g. '
+                f'{_describe_rollout(rollout)}'
+            )
 
 
 def trace_rows_from_samples(
     rows: Iterable[Mapping[str, Any]], aggregate: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Derive traces rows from the agentic rows of a samples file.
+    """Derive traces rows from the multi_turn and agentic rows of a samples file.
 
     A rollout is a ``sample_id`` together with the row's ``metadata['epoch']``
     when that is a string or an integer, which is read as its decimal string
-    (no rollout identifier otherwise). Each rollout yields one
-    row, built from the ``messages`` of the first samples row that belongs to
-    it; later rows of the same rollout, which differ by
-    ``evaluation_result_id``, add nothing, even where their ``messages``
-    differ. Rows that are not ``agentic``, and agentic rows without messages,
-    yield nothing.
+    (no rollout identifier otherwise). Each rollout yields one row, built
+    from the ``messages`` of the first samples row that belongs to it; later
+    rows of the same rollout, which differ by ``evaluation_result_id``, add
+    nothing. ``single_turn`` rows yield nothing.
 
     A row carries ``schema_version``, the samples row's ``evaluation_id``,
     ``model_id``, ``evaluation_name``, ``sample_id`` and ``sample_hash``,
@@ -577,13 +730,18 @@ def trace_rows_from_samples(
     ``helpers.traces.trace_from_messages`` builds from the messages,
     with agent name and version ``unknown`` and the aggregate's
     ``model_info.name`` as model name. No ``scores`` are set.
+
+    Raises ``MigrationError`` when rows of one rollout carry different
+    messages, and when a rollout has no row with messages.
     """
     deriver = _TraceDeriver(aggregate)
-    return [
+    trace_rows = [
         trace_row
         for row in rows
-        if (trace_row := deriver.add(row)) is not None
+        if (trace_row := deriver.add(row)[1]) is not None
     ]
+    deriver.finish()
+    return trace_rows
 
 
 class _RowSerializer:
@@ -654,8 +812,11 @@ def _rewrite_samples(
                 raise MigrationError(
                     f'{source.name} line {line_number} must be a JSON object'
                 )
+            placement = trace_row = None
             try:
-                migrated = migrate_sample_row(row)
+                if deriver is not None:
+                    placement, trace_row = deriver.add(row)
+                migrated = migrate_sample_row(row, placement)
             except MigrationError as exc:
                 raise MigrationError(
                     f'{source.name} line {line_number}: {exc}'
@@ -666,10 +827,10 @@ def _rewrite_samples(
                 text = serializer.dumps(text, row, migrated)
             output.write(text.encode('utf-8') + b'\n')
             scan.add(migrated)
-            if deriver is not None:
-                trace_row = deriver.add(row)
-                if trace_row is not None:
-                    yield trace_row
+            if trace_row is not None:
+                yield trace_row
+    if deriver is not None:
+        deriver.finish()
 
 
 def _insert_after(
@@ -752,7 +913,8 @@ def _stage_companions(
     """Build the migrated samples file and, with ``derive``, its traces.
 
     Returns the samples candidate, the traces candidate (None when no
-    row yields a trace) and the item score type of the rows.
+    row yields a trace) and the item score type of the rows. Without
+    ``derive`` a row that carries messages is an error.
     """
     samples_candidate = staging_dir / samples_path.name
     scan = _ItemScoreTypeScan(aggregate)
@@ -776,8 +938,6 @@ def _stage_companions(
                     f'{rollout_id!r}) do not make a valid traces row: '
                     f'{exc}'
                 ) from exc
-            report.trace_conflicts = deriver.conflicts
-            report.agentic_rows_without_messages = deriver.rows_without_messages
     if not report.traces:
         return samples_candidate, None, scan.result()
     traces_candidate = eee_io.add_compression_suffix(
@@ -881,9 +1041,7 @@ def _validate_files(report: MigrationReport, files: dict[str, Path]) -> None:
         raise _ValidationFailure(problems)
 
 
-def _migrate_result(
-    report: MigrationReport, *, write: bool, traces: bool
-) -> None:
+def _migrate_result(report: MigrationReport, *, write: bool) -> None:
     aggregate_path = report.aggregate_path
     if not aggregate_path.is_file():
         raise MigrationError(f'aggregate file does not exist: {aggregate_path}')
@@ -965,8 +1123,7 @@ def _migrate_result(
                     staging_dir,
                     logical_traces.name,
                     candidate,
-                    derive=traces
-                    and source.get('schema_version') != TARGET_SCHEMA_VERSION
+                    derive=source.get('schema_version') != TARGET_SCHEMA_VERSION
                     and stored_traces is None
                     and candidate.get('detailed_traces') is None,
                 )
@@ -1033,7 +1190,7 @@ def _migrate_result(
 
 
 def migrate_result(
-    aggregate_path: str | Path, *, write: bool, traces: bool
+    aggregate_path: str | Path, *, write: bool
 ) -> MigrationReport:
     """Migrate one aggregate file and its samples companion to schema 0.4.0.
 
@@ -1044,11 +1201,11 @@ def migrate_result(
     When the samples file is rewritten its declared ``checksum`` (under the
     declared ``hash_algorithm``) and ``total_rows`` are recomputed for the new
     stored bytes, which keep the file's compression. A missing
-    ``item_score_type`` is set from ``item_score_type_for``. With
-    ``traces``, a record stored under an older version that has agentic
-    rows and no traces file gets one from
-    ``trace_rows_from_samples``, in the
-    samples file's compression, declared under ``detailed_traces``.
+    ``item_score_type`` is set from ``item_score_type_for``. A record stored
+    under an older version that has multi_turn or agentic rows and no traces
+    file gets one from ``trace_rows_from_samples``, in the samples file's
+    compression, declared under ``detailed_traces``; a record whose rows
+    carry messages that cannot be moved there fails.
 
     The resulting files are built in a staging directory beside the aggregate
     and validated with the datastore's semantic checks. With ``write`` they
@@ -1060,7 +1217,7 @@ def migrate_result(
     """
     report = MigrationReport(aggregate_path=Path(aggregate_path))
     try:
-        _migrate_result(report, write=write, traces=traces)
+        _migrate_result(report, write=write)
     except MigrationRollbackError:
         raise
     except (
@@ -1167,10 +1324,6 @@ def report_document(
                 'samples_rows_rewritten': report.rows_rewritten,
                 'item_score_type': report.item_score_type,
                 'traces': report.traces,
-                'trace_conflicts': report.trace_conflicts,
-                'agentic_rows_without_messages': (
-                    report.agentic_rows_without_messages
-                ),
                 'validation_warnings': report.validation_warnings,
                 'failures': report.failures,
             }
@@ -1205,16 +1358,6 @@ def _describe(report: MigrationReport) -> str:
         )
     if report.traces:
         parts.append(f'traces {report.traces}')
-    if report.trace_conflicts:
-        parts.append(
-            f'{report.trace_conflicts} row(s) whose messages differ '
-            'from the trace kept for their rollout'
-        )
-    if report.agentic_rows_without_messages:
-        parts.append(
-            f'{report.agentic_rows_without_messages} agentic row(s) without '
-            'messages'
-        )
     if report.validation_warnings:
         parts.append(f'{report.validation_warnings} validator warning(s)')
     parts.extend(report.notes)
@@ -1269,11 +1412,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help='Replace the files. Without it nothing on disk changes.',
     )
     parser.add_argument(
-        '--no-traces',
-        action='store_true',
-        help='Do not derive <uuid>_traces.jsonl from agentic rows.',
-    )
-    parser.add_argument(
         '--report',
         type=Path,
         metavar='PATH',
@@ -1305,9 +1443,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     rollback_error: MigrationRollbackError | None = None
     for path in aggregate_paths:
         try:
-            report = migrate_result(
-                path, write=args.write, traces=not args.no_traces
-            )
+            report = migrate_result(path, write=args.write)
         except MigrationRollbackError as exc:
             print(f'FAILED: {path}: {exc}', file=sys.stderr)
             rollback_error = exc

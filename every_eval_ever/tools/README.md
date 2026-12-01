@@ -150,9 +150,6 @@ uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report
 
 # Replace the files
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
-
-# One result, without deriving a traces file
-uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-traces
 ```
 
 Arguments are aggregate files or quoted glob patterns; a directory is rejected. A glob
@@ -172,23 +169,35 @@ In each evaluation result of the aggregate:
 
 In the companions:
 
-- Samples rows lose `evaluation.is_correct`. When the samples file is rewritten, the
-  aggregate's declared `checksum` and `total_rows` are recomputed.
+- Samples rows lose `evaluation.is_correct` and `messages`. When the samples file is
+  rewritten, the aggregate's declared `checksum` and `total_rows` are recomputed.
 - A `detailed_evaluation_results.file_path` that names the sibling samples file
   relative to the aggregate's folder becomes its full repository path.
 - A missing `detailed_evaluation_results.item_score_type` is set: `binary` only when
   every row's score is 0 or 1 and every row's metric is one the library recognises as a
   binary item metric, otherwise `continuous`.
-- Unless `--no-traces` is given, a result stored at an older version that has
-  agentic samples rows and no traces file gets a `<uuid>_traces.jsonl`, declared
-  under `detailed_traces`. Each row holds an ATIF trajectory built from one
-  rollout's `messages` with `helpers.traces.trace_from_messages`, with the
-  aggregate's `model_info.name` as `agent.model_name`. A rollout is a `sample_id`
-  together with the samples row's `metadata.epoch`; the first samples row of a rollout
-  supplies the messages. The stored rows do not say which agent ran, so `agent.name` and
-  `agent.version` are `unknown`; because it comes from stored messages, a derived
-  trace has no timestamps or token metrics, the row has no `scores`, and it is
-  marked `additional_details.derived_from`.
+- The `messages` of every `multi_turn` or `agentic` samples row move to a
+  `<uuid>_traces.jsonl`, declared under `detailed_traces`. Each row holds an ATIF
+  trajectory built from one rollout's `messages` with
+  `helpers.traces.trace_from_messages`, with the aggregate's `model_info.name` as
+  `agent.model_name`. A rollout is a `sample_id` together with the samples row's
+  `metadata.epoch`; the first samples row of a rollout supplies the messages, and the
+  samples rows of a rollout that names an epoch gain it as `rollout_id`. The stored rows
+  do not say which agent ran, so `agent.name` and `agent.version` are `unknown`; because
+  it comes from stored messages, a derived trace has no timestamps or token metrics, the
+  row has no `scores`, and it is marked `additional_details.derived_from`.
+- `answer_attribution[].turn_idx` is replaced. On a row whose messages moved to a trace
+  it becomes `step_id`, the trace step holding the message with that `turn_idx`, and a
+  `source` of exactly `messages[<turn_idx>].content` becomes
+  `trace.steps[<step_id>].message` (a `source` naming a tool message is left as stored,
+  since its content is an observation of the step). On a row without messages a
+  `turn_idx` of 0 is dropped.
+
+A result is reported `FAILED`, and left as it was, rather than lose part of a
+transcript: when rows of one rollout carry different `messages`, when a `multi_turn` or
+`agentic` rollout has no messages, when a `turn_idx` names no message or several, when
+it is not 0 on a row without messages, and when a row carries `messages` in a record
+that is already at 0.4.0 or already has a traces file.
 
 Nothing a record does not state is filled in.
 
@@ -214,9 +223,7 @@ Summary (dry run, nothing written): 1 result(s): 1 would migrate, 0 unchanged, 0
 ```
 
 The line also reports the samples rows rewritten, the `item_score_type`, the number of
-traces derived, rows whose messages differ from the trace kept for their
-rollout, agentic rows without messages, validator warnings, and any stored value that
-was dropped. When results failed, a `Failure reasons` list follows the summary: each
+traces derived, validator warnings, and any stored value that was dropped. When results failed, a `Failure reasons` list follows the summary: each
 reason, how many results it affected, and one example path. Check all of it before
 opening a datastore PR.
 
