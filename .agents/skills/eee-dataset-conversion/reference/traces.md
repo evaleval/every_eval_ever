@@ -53,12 +53,13 @@ provides (run-level metadata) or the envelope's `additional_details` (strings on
 | Envelope field | Traps |
 |---|---|
 | `schema_version` | The **EEE** version (`SCHEMA_VERSION`). `trace.schema_version` is the separate **ATIF** version (`ATIF-v1.8`) — don't swap them. |
-| `evaluation_id`, `model_id` | Byte-identical to the aggregate's `evaluation_id` and `model_info.id`. |
+| `evaluation_id`, `model_id` | Byte-identical to the aggregate's `evaluation_id` and `model_info.id`. `model_id` is the **evaluated** model — the root agent's. Other models in the rollout are named inside the trace (§Several models). |
 | `sample_id` | The same id the samples row uses — half of the join. |
 | `evaluation_name` | Optional. Set it when the log covers several evals; omit when the trace serves every `evaluation_name` of the run. |
 | `rollout_id` | Optional string: the *source's own* name for the attempt (Inspect epoch, Harbor trial name, a run timestamp), equal to the samples row's `rollout_id`. Needed as soon as a sample has more than one row. Don't number rollouts yourself when the source names them. |
 | `scores` | Optional list of `{evaluation_result_id, score}`: this rollout's own score under each aggregate result. See below. |
 | `sample_hash` | Optional; same recipe as the samples file (`instance-level.md`). |
+| `linked_traces` | Optional map of path → ATIF document, for a rollout the source wrote as **several** ATIF files. See §One rollout, several ATIF files. |
 
 **`scores` is the source's per-rollout score, or absent.** The samples row holds the
 per-sample score, which may already reduce several rollouts to one value (a mean, a
@@ -80,7 +81,7 @@ agent_version=…, model_name=…, tool_definitions=…, agent_extra=…, notes=
 | Message | Becomes |
 |---|---|
 | `system` / `user` / `assistant` | a step with `source` `system` / `user` / `agent`, in order |
-| assistant `tool_calls` | that agent step's `tool_calls` |
+| assistant `tool_calls` | that agent step's `tool_calls`. ATIF needs `arguments` to be an object: an object is kept, a JSON string holding an object is decoded, anything else (a freeform patch, plain text) is kept as `{"input": <text>}` with `extra.arguments_wrapped: true` on the tool call |
 | assistant `reasoning_trace` | that agent step's `reasoning_content` |
 | `tool` | an `observation` result on the agent step that issued the call (`source_call_id`); a system step of its own when it answers no recorded call |
 | any other role | a system step, with the role kept in `extra` |
@@ -100,13 +101,107 @@ agent_version=…, model_name=…, tool_definitions=…, agent_extra=…, notes=
 - Say what is missing in `notes`: truncated tool output, dropped images, a transcript
   that covers only one phase. A reader cannot tell from the steps alone.
 
+## Sub-agents
+
+A sub-agent is an agent another agent (or the harness) started to do part of the
+rollout. ATIF gives each sub-agent a complete trajectory of its own and links it from
+the step that started it, through an observation result's `subagent_trajectory_ref`.
+There are two forms; use the one that matches what the source wrote.
+
+| The source… | Write | Reference it with |
+|---|---|---|
+| keeps the sub-agent's transcript with the parent's (Claude Code `agent-<id>.jsonl` sidechain files, Inspect agent spans) | the sub-agent's trajectory in the parent's `subagent_trajectories[]`, with a `trajectory_id` unique in that array | `{"trajectory_id": "<that id>"}` on the result of the step that started it |
+| wrote the sub-agent as a separate ATIF file (Harbor's Terminus-2 context summarization) | the file, unmodified, in the row's `linked_traces` | the `trajectory_path` the source already wrote |
+
+- **A reference must resolve.** An embedded `trajectory_id` must match an entry of the
+  `subagent_trajectories` of the **same** trajectory that holds the reference — a nested
+  sub-agent's own sub-agents sit in *its* array, not the root's. The types reject a
+  reference that matches nothing.
+- **Which step holds the reference:**
+  - A tool call started it (Claude Code's `Agent`/`Task` tool, Inspect `as_tool` or
+    `handoff`): put the reference on that call's observation result.
+  - A harness or orchestrator started it, with no model call (a scripted fan-out, a
+    workflow): add an `agent` step with `llm_call_count: 0` and no `metrics`, and put
+    the references on its results. That is ATIF's marker for a deterministic dispatch.
+  - Several sub-agents ran in parallel: one result per sub-agent, each with its own
+    reference.
+- **What the parent saw vs what the sub-agent did.** The parent's steps hold what the
+  parent received, for example a one-line receipt or the sub-agent's final report.
+  The sub-agent's trajectory holds its own steps. Don't merge them, and don't delete
+  one because the other repeats it.
+- **A background sub-agent** returns "launched" first and its result arrives later as
+  a separate message. ATIF has no field linking the late result back to the call, so
+  record the original tool-call id in that result's `extra`.
+- **A sub-agent whose transcript the source does not have** (Claude Code launched it,
+  but its file is missing): keep the parent's call and result. Don't add a reference
+  that cannot resolve, and say so in `notes`.
+- `helpers.traces.trace_from_messages` builds one trajectory. For a sub-agent, call it
+  on the sub-agent's messages, set `trajectory_id`, and append the result to the
+  parent's `subagent_trajectories`.
+
+## One rollout, several ATIF files
+
+Some harnesses write one rollout as several ATIF files. Harbor's Terminus-2 writes
+`agent/trajectory.json` plus `trajectory.summarization-<n>-{summary,questions,answers}.json`
+each time it summarizes its context, and references them from the main file by
+`trajectory_path`. Continuations are written the same way, through
+`continued_trajectory_ref`.
+
+- Put the main file under `trace`. Put every other ATIF file of the rollout in
+  `linked_traces`, keyed by the path **exactly as the trace spells it** in
+  `trajectory_path` or `continued_trajectory_ref`. Each value is the file, unmodified.
+- A file of the rollout that no reference names (Harbor sometimes writes these) still
+  goes in, keyed by its path relative to the main file.
+- Don't write one traces row per file: a second row with the same
+  (`sample_id`, `rollout_id`) is rejected.
+- Don't rewrite file references into embedded ones. The ATIF stays as the source
+  wrote it.
+- Check `schema_version` before treating a file as ATIF. Some agents write a native
+  log, or an empty file, under a `trajectory*.json` name. Leave those out and count
+  them in your conversion report.
+- A reference that names neither a `linked_traces` key nor a URL draws the media-path
+  warning (below). That includes an absolute path on the producer's machine.
+
+## Several models in one rollout
+
+`model_id` (and the aggregate's `model_info`) names one model: the evaluated one,
+which is the root agent's. When others took part, name each where ATIF puts it:
+
+| Who | Where its model goes |
+|---|---|
+| a sub-agent on another model (Claude Code main on Opus, sub-agents on Haiku) | the sub-agent trajectory's `agent.model_name` |
+| a different model for some steps of one agent | that step's `model_name` |
+| a grader or judge that ran inside the rollout | its steps' `model_name`, and say in `notes` that those steps are grading |
+
+If no single model is "the evaluated one", the run is a multi-agent system: several
+peers, a debate, a team on several models. EEE cannot yet file that correctly (#377).
+Don't pick one model to file it under. Raise it in the PR.
+
+## What has no home yet
+
+Say so in `notes`, put what you can in `extra`, and mention it in the PR. Don't drop
+it silently, and don't invent a structure for it.
+
+- **Conversation branches.** An edit-and-resubmit fork (Claude Code `parentUuid`,
+  Pi's message tree) has to be flattened into one order.
+- **Peer agents** that message each other with no parent, and per-agent scores:
+  see #377.
+- **Tool input that is not an object:** handled by the wrap above.
+
 ## Media: the datastore stores no files beside a traces file
 ATIF references images and audio by location (`{type: image, source: {media_type,
-path}}`), and the same goes for `trajectory_path` and `continued_trajectory_ref`. A URL
-resolves for a reader; a file path does not, and draws a validator warning (warnings
-block a merge). So either reference media the source already hosts by URL, or leave the
-content out and record that you did — the Inspect converter lists what it dropped under
-the step's `extra.omitted_content`. Never inline base64 into `message`.
+path}}`), and the same goes for `trajectory_path` and `continued_trajectory_ref`.
+
+- A URL resolves for a reader.
+- A key of the row's `linked_traces` resolves (trajectory files only).
+- An inline `data:` URI carries its own content, so it is not flagged. It does make
+  rows very large: one Codex session reached 24 MB with nine screenshots.
+- Any other path draws a validator warning, and warnings block a merge.
+
+So reference media the source already hosts by URL, carry an inline `data:` URI only
+when the source itself wrote it that way, or leave the content out and record that you
+did. The Inspect converter lists what it dropped under the step's
+`extra.omitted_content`. Never inline base64 into `message` text yourself.
 
 ## Stage, then publish
 Same shape as the samples file — the uuid is minted once and the publisher writes

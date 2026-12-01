@@ -74,6 +74,7 @@ The aggregate points at its companions through `detailed_evaluation_results` (sa
 - `generation_args.agentic_eval_config`, `.eval_plan` and `.eval_limits` are removed. They are JSON strings under the same three keys of `generation_config.additional_details`.
 - New optional `generation_args.reasoning_effort`, `.verbosity` and `.max_reasoning_tokens`, and a new optional `evaluation_results[].evaluation_run_location`.
 - `detailed_evaluation_results.item_score_type` (`binary` or `continuous`) is required whenever a samples file is declared, and the per-row `evaluation.is_correct` is removed.
+- A samples row's `evaluation.score` may be `null` for an attempt that produced no score (it crashed before grading), and then `error` must say why.
 
 [`every_eval_ever.helpers.details`](every_eval_ever/helpers/details.py) builds the JSON-string entries (`llm_scoring_details`, `agentic_eval_details`), so every producer spells them the same way.
 
@@ -203,16 +204,21 @@ Each row is a small Every Eval Ever envelope around a trace in **ATIF**, the [Ag
 | Envelope field | Meaning |
 |---|---|
 | `schema_version` | The Every Eval Ever version. The ATIF version is the separate `trace.schema_version`. |
-| `evaluation_id`, `model_id` | Must equal the aggregate's `evaluation_id` and `model_info.id`. |
+| `evaluation_id`, `model_id` | Must equal the aggregate's `evaluation_id` and `model_info.id`. `model_id` is the evaluated model, the root agent's; other models in the rollout are named inside the trace. |
 | `sample_id` | The sample that was attempted. With `rollout_id`, it joins the row to its samples row. |
 | `evaluation_name` *(optional)* | The eval the trace belongs to, when a run covers several. |
 | `rollout_id` *(optional)* | The source's own identifier for this attempt, equal to the samples row's `rollout_id`. Needed when a sample was attempted more than once. |
 | `scores` *(optional)* | This rollout's own score under each aggregate result, when the source scores rollouts individually — what pass@k, pass^k and task-clustered uncertainty are computed from. |
+| `linked_traces` *(optional)* | The rollout's other ATIF files, when the source wrote it as several (Harbor's context-summarization files), keyed by the path the trace references them by. |
 | `sample_hash`, `additional_details` *(optional)* | As in the samples file. |
 
 Inside `trace`, a step is a system prompt, a user message, or one agent turn together with its tool calls and the observations they returned; steps may also carry timestamps, reasoning, and token and cost metrics. [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) is the full specification.
 
-Images and audio in a trace are referenced by location, not embedded, and the datastore stores no media files beside a traces file — so a reference has to be a URL to resolve for a reader. The validator warns about one that is a file path.
+**Sub-agents.** A sub-agent's trajectory is either embedded in its parent's `subagent_trajectories` or carried in `linked_traces`, matching how the source stored it. In both cases the step that started it holds a reference, and every reference must resolve. A sub-agent on a different model names that model in its own `agent.model_name`. Runs where agents work as peers rather than parent and child are not yet representable without loss; see [#377](https://github.com/evaleval/every_eval_ever/issues/377).
+
+Images and audio in a trace are referenced by location, and the datastore stores no media files beside a traces file. A reference has to be a URL, or an inline `data:` URI the source wrote, to resolve for a reader; the validator warns about one that is a file path.
+
+The [conversion skill's traces reference](.agents/skills/eee-dataset-conversion/reference/traces.md) covers sub-agents, multi-file rollouts, several models in one rollout, and what has no home yet, with the rules the validator applies.
 
 The [Inspect AI converter](every_eval_ever/converters/README.md#inspect-traces) writes all three files; converting the [GAIA test fixture](tests/data/inspect/) (docker sandbox, browser and shell tools) is a quick way to see real ones. To write a traces file from your own adapter, see [`every_eval_ever.helpers.traces`](every_eval_ever/helpers/traces.py) and the [conversion skill's traces reference](.agents/skills/eee-dataset-conversion/reference/traces.md).
 

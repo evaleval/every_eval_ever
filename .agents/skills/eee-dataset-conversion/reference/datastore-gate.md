@@ -54,7 +54,9 @@ The validator picks the schema from the file name: `<uuid>.json` → aggregate
 - Every sample row's `evaluation_id` and `model_id` must equal the aggregate's.
 - `total_rows` must equal the real line count; ≥1 row; no blank rows.
 - `item_score_type` is required on `detailed_evaluation_results`; under `binary`,
-  every row's `evaluation.score` must be `0` or `1`.
+  every row's `evaluation.score` must be `0` or `1` (a null score is skipped).
+- `evaluation.score: null` is accepted only with a non-empty `error`
+  (`instance-level.md` §Scoring).
 - A samples file with `multi_turn` or `agentic` rows requires the aggregate to declare
   `detailed_traces` (§traces has the join).
 - A row carrying `messages`, or an `answer_attribution[].turn_idx`, is rejected: the
@@ -68,9 +70,11 @@ The validator picks the schema from the file name: `<uuid>.json` → aggregate
 ## §traces — `check_traces_companion_exists` / `check_traces_aggregate` / `check_rollout_identity`
 What a traces row *is* → `traces.md`. Row contents are checked against
 `trace.schema.json` and the generated `TraceLog`, which also enforces the
-ATIF rules JSON Schema cannot express (sequential `step_id`s, agent-only fields, a
-`source_call_id` that names a tool call of the same step); read the schema rather than
-a copy of those rules here.
+ATIF rules JSON Schema cannot express: sequential `step_id`s, agent-only fields, a
+`source_call_id` that names a tool call of the same step, unique embedded
+`trajectory_id`s, and an embedded `subagent_trajectory_ref.trajectory_id` that matches
+an entry of the same trajectory's `subagent_trajectories`. Read the schema rather than
+a copy of those rules here. Every document in `linked_traces` is checked the same way.
 - Pairing mirrors §companion with `detailed_traces` in place of
   `detailed_evaluation_results`: the aggregate must declare a sibling
   `<uuid>_traces.jsonl` by its full repo-relative path, the declared file must
@@ -86,7 +90,10 @@ a copy of those rules here.
   need distinct `rollout_id`s, and two rows with no `rollout_id` collide.
 - *Warning* (`check_trace_media_paths`): an image/audio `path`, a
   `trajectory_path` or a `continued_trajectory_ref` that is a file path rather than a
-  URL. The datastore stores no files beside a traces file.
+  URL, in the trace or any `linked_traces` document. The datastore stores no files
+  beside a traces file. Not flagged:
+  - a reference that names a key of the row's `linked_traces`;
+  - an inline `data:` URI.
 - *Warning*: redaction placeholders in `sample_id`, as for samples (§sample_id).
 
 ## §score — `check_score_metadata` (registered as error)

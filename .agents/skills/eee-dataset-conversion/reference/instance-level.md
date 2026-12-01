@@ -102,7 +102,7 @@ sample_hash = hashlib.sha256(
 ```
 
 ### Scoring (`evaluation`, `token_usage`)
-- `evaluation` requires `score` and is closed: only `score`, `num_turns` and
+- `evaluation` requires `score` (a number, or `null` only as below) and is closed: only `score`, `num_turns` and
   `tool_calls_count` are accepted, and there is no `is_correct`. (The validator still
   reads a boolean `is_correct` on rows whose own `schema_version` is `0.3.0`; don't emit
   it.) Scale bounds live in the parent aggregate's `metric_config`
@@ -120,6 +120,15 @@ sample_hash = hashlib.sha256(
     you emitted.
   - Do not upload mixed benchmarks (combining heterogeneous tasks/metrics under one
     ambiguous result) as a single JSONL.
+- **An attempt that produced no score** (the agent crashed or timed out before the
+  verifier ran; Harbor writes `rewards: null` with `exception_info`): keep the row with
+  `evaluation.score: null` and say why in `error` (the exception type and message).
+  The gate rejects a null score without an `error`.
+  - Don't drop the row, and don't write `0.0`: whether a crash counts as a failure is
+    the benchmark's rule, and it belongs in the aggregate score.
+  - Don't write `null` for a score the source simply didn't export. That sample gets no
+    row.
+  - `infer_item_score_type` skips null scores, and so does the binary check.
 - `token_usage` — optional but all-or-nothing: if present, all three of
   `input_tokens`/`output_tokens`/`total_tokens` are required — with partial data,
   omit the whole object.
