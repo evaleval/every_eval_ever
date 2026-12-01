@@ -526,7 +526,7 @@ class TraceLog(BaseModel):
     )
     sample_id: str = Field(
         ...,
-        description='Identifier of the sample (task) the agent attempted. Joins this trace to the rows of the samples file that share (evaluation_id, sample_id); several rollouts of one sample share it.',
+        description='Identifier of the sample (task) that was attempted. Joins this trace to the rows of the samples file that share (evaluation_id, sample_id) and, where both name one, rollout_id; several rollouts of one sample share it.',
     )
     sample_hash: str | None = Field(
         None,
@@ -534,7 +534,7 @@ class TraceLog(BaseModel):
     )
     rollout_id: str | None = Field(
         None,
-        description='Identifier of the rollout (one attempt at the sample) this trace records, when the sample was attempted more than once in this evaluation, as the source states it (e.g. an Inspect epoch or a Harbor trial name). (sample_id, rollout_id) is unique within a traces file.',
+        description='Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). May be null when the sample was attempted once. Matches rollout_id of the samples rows that grade this rollout. (sample_id, rollout_id) is unique within a traces file.',
     )
     scores: list[RolloutScore] | None = Field(
         None,

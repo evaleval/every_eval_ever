@@ -46,49 +46,17 @@ class Output(BaseModel):
     )
 
 
-class ToolCall(BaseModel):
-    id: str = Field(..., description='Unique identifier for the tool call')
-    name: str = Field(..., description='Name of tool/function')
-    arguments: dict[str, Any] | None = Field(
-        None,
-        description='Arguments used to call the tool (all values must be strings)',
-    )
-
-
-class Message(BaseModel):
-    turn_idx: conint(ge=0) = Field(
-        ...,
-        description='Index starting from 0 indicating the position in the conversation',
-    )
-    role: str = Field(
-        ...,
-        description='Role of the speaker (e.g. user, assistant, system, tool)',
-    )
-    content: str | None = Field(
-        None,
-        description='The actual raw text for that particular turn (can be null if empty)',
-    )
-    reasoning_trace: str | None = Field(
-        None,
-        description='Reasoning trace for that particular turn if applicable',
-    )
-    tool_calls: list[ToolCall] | None = Field(
-        None,
-        description='List of tool invocations for this turn, if applicable',
-    )
-    tool_call_id: list[str] | None = Field(
-        None,
-        description='Reference to the tool call ID(s) this message has the content payload for.',
-    )
-
-
 class AnswerAttributionItem(BaseModel):
-    turn_idx: conint(ge=0) = Field(
-        ..., description='Turn index in messages. 0 for single_turn'
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: conint(ge=1) | None = Field(
+        None,
+        description="step_id of the step in this rollout's trace (trace.steps[].step_id in the traces file) the value was extracted from. Null when the value comes from output.",
     )
     source: str = Field(
         ...,
-        description="Source of the extracted value (e.g. 'output.raw' or 'messages[turn_idx].content')",
+        description="Source of the extracted value (e.g. 'output.raw' or 'trace.steps[step_id].message')",
     )
     extracted_value: str = Field(..., description='Value that was extracted')
     extraction_method: str = Field(
@@ -113,7 +81,7 @@ class Evaluation(BaseModel):
         None, description='Number of turns in the interaction'
     )
     tool_calls_count: conint(ge=0) | None = Field(
-        None, description='Count of tool calls across all turns in messages'
+        None, description='Count of tool calls across the whole interaction'
     )
 
 
@@ -183,20 +151,20 @@ class InstanceLevelEvaluationLog(BaseModel):
         None,
         description='Hash of (input.raw + input.reference) to ensure comparison is between the same sample across models, in case sample_id is not consistent',
     )
+    rollout_id: str | None = Field(
+        None,
+        description="Identifier of the rollout (one attempt at the sample) this row grades, as the source states it (e.g. an Inspect epoch or a Harbor trial name). Matches rollout_id of the rollout's row in the traces file. Null when the row is the sample's only attempt or a score reduced over several rollouts.",
+    )
     interaction_type: InteractionType = Field(
         ...,
-        description='Type of interaction: single_turn for simple Q&A, multi_turn for conversations, agentic for tool-using agents',
+        description='Type of interaction: single_turn for one model call, multi_turn for a conversation of several model calls without tools, agentic for a tool-using agent. The transcript of a multi_turn or agentic sample is its row in the traces file.',
     )
     input: Input = Field(
         ..., description='Input data for the evaluation sample'
     )
     output: Output | None = Field(
         None,
-        description='Output data - only used for single_turn interactions, null for multi_turn/agentic',
-    )
-    messages: list[Message] | None = Field(
-        None,
-        description='Full message transcript - used for multi_turn and agentic, null for single_turn. Contains all system, user, assistant, and tool messages in order.',
+        description='The final model output that was graded. Required for single_turn. For multi_turn and agentic, set when the source records a final answer and null otherwise (e.g. when the grade comes from the end state of the environment).',
     )
     answer_attribution: list[AnswerAttributionItem] = Field(
         ...,
@@ -223,22 +191,30 @@ class InstanceLevelEvaluationLog(BaseModel):
 
     # --- validators (added by every_eval_ever.post_codegen) ---
 
+    @model_validator(mode='before')
+    @classmethod
+    def reject_removed_transcript_fields(cls, data):
+        if isinstance(data, dict):
+            if 'messages' in data:
+                raise ValueError(
+                    'messages was removed in 0.4.0: the transcript of a '
+                    'multi_turn or agentic sample is its row in the traces '
+                    'file (<uuid>_traces.jsonl)'
+                )
+            for item in data.get('answer_attribution') or []:
+                if isinstance(item, dict) and 'turn_idx' in item:
+                    raise ValueError(
+                        'answer_attribution[].turn_idx was removed in 0.4.0: '
+                        'use step_id, the trace step the value was extracted '
+                        'from, or omit it when the value comes from output'
+                    )
+        return data
+
     @model_validator(mode='after')
     def validate_interaction_type_consistency(self):
-        if self.interaction_type == InteractionType.single_turn:
-            if self.output is None:
-                raise ValueError('single_turn interaction_type requires output')
-            if self.messages is not None:
-                raise ValueError(
-                    'single_turn interaction_type must not have messages'
-                )
-        else:
-            if self.messages is None:
-                raise ValueError(
-                    f'{self.interaction_type.value} interaction_type requires messages'
-                )
-            if self.output is not None:
-                raise ValueError(
-                    f'{self.interaction_type.value} interaction_type must not have output'
-                )
+        if (
+            self.interaction_type == InteractionType.single_turn
+            and self.output is None
+        ):
+            raise ValueError('single_turn interaction_type requires output')
         return self

@@ -592,7 +592,6 @@ def build_instance_logs(
                 ),
                 answer_attribution=[
                     AnswerAttributionItem(
-                        turn_idx=0,
                         source='output.raw',
                         extracted_value=decision.extracted,
                         extraction_method=EXTRACTION_METHOD,

@@ -29,24 +29,32 @@ PATCHES = [
         'validator': """
     # --- validators (added by every_eval_ever.post_codegen) ---
 
+    @model_validator(mode="before")
+    @classmethod
+    def reject_removed_transcript_fields(cls, data):
+        if isinstance(data, dict):
+            if "messages" in data:
+                raise ValueError(
+                    "messages was removed in 0.4.0: the transcript of a "
+                    "multi_turn or agentic sample is its row in the traces "
+                    "file (<uuid>_traces.jsonl)"
+                )
+            for item in data.get("answer_attribution") or []:
+                if isinstance(item, dict) and "turn_idx" in item:
+                    raise ValueError(
+                        "answer_attribution[].turn_idx was removed in 0.4.0: "
+                        "use step_id, the trace step the value was extracted "
+                        "from, or omit it when the value comes from output"
+                    )
+        return data
+
     @model_validator(mode="after")
     def validate_interaction_type_consistency(self):
-        if self.interaction_type == InteractionType.single_turn:
-            if self.output is None:
-                raise ValueError("single_turn interaction_type requires output")
-            if self.messages is not None:
-                raise ValueError(
-                    "single_turn interaction_type must not have messages"
-                )
-        else:
-            if self.messages is None:
-                raise ValueError(
-                    f"{self.interaction_type.value} interaction_type requires messages"
-                )
-            if self.output is not None:
-                raise ValueError(
-                    f"{self.interaction_type.value} interaction_type must not have output"
-                )
+        if (
+            self.interaction_type == InteractionType.single_turn
+            and self.output is None
+        ):
+            raise ValueError("single_turn interaction_type requires output")
         return self
 """,
     },

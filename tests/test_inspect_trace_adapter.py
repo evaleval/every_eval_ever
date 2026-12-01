@@ -7,7 +7,9 @@ from types import SimpleNamespace as NS
 
 from every_eval_ever.converters.inspect.trace_adapter import (
     build_trace,
+    interaction_type,
     is_agentic_sample,
+    tool_call_count,
     trace_rows,
 )
 from every_eval_ever.trace_types import AtifTrajectory, TraceLog
@@ -293,11 +295,58 @@ def test_attachment_references_are_resolved():
     )
 
 
+def conversation() -> NS:
+    return sample(
+        [
+            message('user', 'Guess a word.'),
+            message('assistant', 'CRANE', id='m1'),
+            message('user', 'Two letters match.'),
+            message('assistant', 'CLASP', id='m2'),
+        ],
+        id='game-1',
+    )
+
+
 def test_only_samples_that_used_a_tool_are_agentic():
     chat = sample([message('user', 'hi'), message('assistant', 'hello', id='m')])
+    unanswered_call = sample(
+        [
+            message('user', 'go'),
+            message('assistant', '', id='m', tool_calls=[tool_call('c1')]),
+        ]
+    )
 
     assert is_agentic_sample(tool_using_sample()) is True
     assert is_agentic_sample(chat) is False
+    assert interaction_type(tool_using_sample()) == 'agentic'
+    assert interaction_type(unanswered_call) == 'agentic'
+    assert interaction_type(conversation()) == 'multi_turn'
+    assert interaction_type(chat) == 'single_turn'
+    assert tool_call_count(tool_using_sample()) == 1
+    assert tool_call_count(conversation()) == 0
+
+
+def test_a_conversation_without_tools_gets_a_trace_row():
+    (row,) = trace_rows(
+        [conversation()],
+        evaluation_id='bench/model/1',
+        evaluation_name='bench',
+        model_id='openai/gpt-x',
+        agent_name='generate',
+        agent_version='unknown',
+        default_model='openai/gpt-x',
+    )
+
+    TraceLog.model_validate(row)
+    assert (row['sample_id'], row['rollout_id']) == ('game-1', '1')
+    assert [
+        (step['source'], step['message']) for step in row['trace']['steps']
+    ] == [
+        ('user', 'Guess a word.'),
+        ('agent', 'CRANE'),
+        ('user', 'Two letters match.'),
+        ('agent', 'CLASP'),
+    ]
 
 
 def test_rows_carry_the_epoch_and_the_epochs_own_scores():

@@ -80,7 +80,6 @@ def test_pubmedqa_instance_level():
         assert log.input.raw.startswith('Context')
 
         assert log.output.raw == ['A']
-        assert log.messages is None
 
         assert log.evaluation.score == 1.0
 
@@ -110,7 +109,6 @@ def test_arc_sonnet_instance_level():
         assert 'Sunlight is the source of energy' in log.input.choices[0]
 
         assert log.output.raw == ['A']
-        assert log.messages is None
 
         assert log.evaluation.score == 1.0
 
@@ -178,14 +176,14 @@ def test_gaia_instance_level():
 
         assert log.input.raw is not None or log.input.choices is not None
 
-        assert log.output is None
-        assert log.messages is not None
-        assert any([i.role for i in log.messages if i.role == 'tool'])
+        # The transcript is the sample's row of the traces file; the samples
+        # row keeps the final answer and the counts.
+        assert not hasattr(log, 'messages')
+        assert log.rollout_id == '1'
+        assert log.evaluation.num_turns > 2
+        assert log.evaluation.tool_calls_count > 0
 
-        assert len(log.messages) > 2
-        assert log.messages[0].turn_idx == 0
-        assert log.messages[0].role == 'system'
-        assert log.messages[1].role == 'user'
+        assert converted_eval.detailed_traces is not None
 
         assert log.evaluation.score >= 0.0
 

@@ -16,6 +16,7 @@ from every_eval_ever.validate import (
     check_path_structure,
     validate_aggregate,
     validate_file,
+    validate_instance_file,
     validate_trace_file,
 )
 
@@ -113,8 +114,8 @@ def aggregate(*, samples: bool = False, total_rows: int | None = 1) -> dict:
     return data
 
 
-def sample_row(sample_id: str = 'sample-1') -> dict:
-    return {
+def sample_row(sample_id: str = 'sample-1', **overrides) -> dict:
+    row = {
         'schema_version': get_schema_version(),
         'evaluation_id': 'bench/dev_model/123',
         'model_id': 'dev/model',
@@ -126,6 +127,20 @@ def sample_row(sample_id: str = 'sample-1') -> dict:
         'answer_attribution': [],
         'evaluation': {'score': 1.0},
     }
+    row.update(overrides)
+    return row
+
+
+def validate_samples(
+    tmp_path: Path, rows: list[dict], repo_files: dict[str, str]
+):
+    return validate_instance_file(
+        write(tmp_path, f'{UUID}_samples.jsonl', jsonl(rows)),
+        repo_path=SAMPLES_REPO_PATH,
+        available_files={SAMPLES_REPO_PATH, *repo_files},
+        read_repo_file=repo_files.__getitem__,
+        run_semantic_checks=True,
+    )
 
 
 def jsonl(rows: list[dict]) -> str:
@@ -451,6 +466,140 @@ def test_every_trace_joins_to_a_samples_row(tmp_path):
     ):
         assert report.valid is False
         assert any("'never-scored'" in m for m in messages(report))
+
+
+def joined_record(
+    samples: list[dict], traces: list[dict]
+) -> tuple[dict, dict[str, str]]:
+    data = aggregate(samples=True, total_rows=len(traces))
+    return data, {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl(samples),
+        TRACES_REPO_PATH: jsonl(traces),
+    }
+
+
+@pytest.mark.parametrize('interaction_type', ['multi_turn', 'agentic'])
+def test_a_multi_call_samples_row_joins_its_trace_by_rollout(
+    tmp_path, interaction_type
+):
+    samples = [
+        sample_row(interaction_type=interaction_type, rollout_id=rollout_id)
+        for rollout_id in ('1', '2')
+    ]
+    traces = [trace_row(rollout_id='1'), trace_row(rollout_id='2')]
+    data, repo_files = joined_record(samples, traces)
+
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
+
+
+@pytest.mark.parametrize('interaction_type', ['multi_turn', 'agentic'])
+def test_every_multi_call_rollout_needs_a_trace_row(tmp_path, interaction_type):
+    samples = [
+        sample_row(interaction_type=interaction_type, rollout_id=rollout_id)
+        for rollout_id in ('1', '2')
+    ]
+    traces = [trace_row(rollout_id='1')]
+    data, repo_files = joined_record(samples, traces)
+
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'have no trace row' in m and "rollout_id '2'" in m
+            for m in messages(report)
+        )
+
+
+def test_a_trace_of_a_rollout_the_samples_file_lacks_is_rejected(tmp_path):
+    samples = [sample_row(interaction_type='agentic', rollout_id='1')]
+    traces = [trace_row(rollout_id='1'), trace_row(rollout_id='2')]
+    data, repo_files = joined_record(samples, traces)
+
+    report = validate_traces(tmp_path, traces, repo_files)
+
+    assert report.valid is False
+    assert any(
+        'join no row of the samples file' in m and "rollout_id '2'" in m
+        for m in messages(report)
+    )
+
+
+def test_a_row_that_names_no_rollout_joins_on_sample_id(tmp_path):
+    # A sample-level row (a score reduced over rollouts) joins every rollout.
+    reduced = [sample_row(interaction_type='agentic')]
+    rollouts = [trace_row(rollout_id='1'), trace_row(rollout_id='2')]
+    # A source that names the rollout only on one side still joins.
+    named = [sample_row(interaction_type='agentic', rollout_id='1')]
+    unnamed = [trace_row()]
+
+    for samples, traces in ((reduced, rollouts), (named, unnamed)):
+        data, repo_files = joined_record(samples, traces)
+        for report in (
+            validate_traces(tmp_path, traces, repo_files),
+            validate_aggregate_with(tmp_path, data, repo_files),
+        ):
+            assert report.valid is True, report.errors
+
+
+@pytest.mark.parametrize('interaction_type', ['multi_turn', 'agentic'])
+def test_multi_call_samples_rows_need_a_traces_file(tmp_path, interaction_type):
+    samples = [sample_row(interaction_type=interaction_type, rollout_id='1')]
+    data = aggregate(samples=True)
+    del data['detailed_traces']
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl(samples),
+    }
+
+    for report in (
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'declares no detailed_traces' in m for m in messages(report)
+        )
+
+
+def test_single_turn_samples_rows_need_no_trace(tmp_path):
+    samples = [sample_row(), sample_row('sample-2')]
+    data = aggregate(samples=True)
+    del data['detailed_traces']
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl(samples),
+    }
+
+    report = validate_samples(tmp_path, samples, repo_files)
+
+    assert report.valid is True, report.errors
+
+
+def test_a_samples_row_stored_as_030_needs_no_trace(tmp_path):
+    legacy = sample_row(
+        schema_version='0.3.0',
+        interaction_type='agentic',
+        output=None,
+        messages=[{'turn_idx': 0, 'role': 'user', 'content': 'go'}],
+    )
+    data = aggregate(samples=True)
+    del data['detailed_traces']
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl([legacy]),
+    }
+
+    report = validate_samples(tmp_path, [legacy], repo_files)
+
+    assert report.valid is True, report.errors
 
 
 def test_traces_need_no_samples_file(tmp_path):

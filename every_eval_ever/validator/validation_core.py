@@ -78,6 +78,11 @@ class ValidationContext:
     read_repo_file: Callable[[str], str] | None = None
 
 
+# One attempt at one sample: (sample_id, rollout_id or None).
+Rollout = tuple[str, str | None]
+_MULTI_CALL_INTERACTION_TYPES = frozenset({'multi_turn', 'agentic'})
+
+
 @dataclass(frozen=True)
 class InstanceFileSummary:
     """Cross-file values collected while validating a JSONL file."""
@@ -88,6 +93,7 @@ class InstanceFileSummary:
     content_valid: bool = True
     redacted_sample_ids: frozenset[str] = frozenset()
     non_binary_scores_by_result: tuple[tuple[str | None, str | None, float], ...] = ()
+    multi_call_rollouts: frozenset[Rollout] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -100,7 +106,8 @@ class TraceFileSummary:
     sample_ids: frozenset[str]
     content_valid: bool = True
     redacted_sample_ids: frozenset[str] = frozenset()
-    duplicate_rollouts: tuple[tuple[str, str | None], ...] = ()
+    rollouts: frozenset[Rollout] = frozenset()
+    duplicate_rollouts: tuple[Rollout, ...] = ()
     local_media_paths: tuple[str, ...] = ()
 
 
@@ -315,6 +322,24 @@ def _summary_identifier(value: Any) -> str:
     return value if isinstance(value, str) else repr(value)
 
 
+def _row_rollout(row: dict[str, Any]) -> Rollout:
+    rollout_id = row.get('rollout_id')
+    return (
+        _summary_identifier(row.get('sample_id')),
+        rollout_id if isinstance(rollout_id, str) else None,
+    )
+
+
+def _is_multi_call_row(row: dict[str, Any]) -> bool:
+    """True for a row whose transcript must be a row of the traces file.
+
+    A row still stamped 0.3.0 carries its transcript in ``messages``.
+    """
+    return row.get(
+        'interaction_type'
+    ) in _MULTI_CALL_INTERACTION_TYPES and not _is_legacy_030_row(row)
+
+
 def _record_non_binary_score(
     row: dict[str, Any],
     non_binary_scores: dict[tuple[str | None, str | None], float],
@@ -345,6 +370,7 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
+    multi_call_rollouts: set[Rollout] = set()
     line_count = 0
     for source_line, line in enumerate(content.split('\n'), start=1):
         stripped = line.strip()
@@ -365,10 +391,13 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
         _record_non_binary_score(row, non_binary_scores)
+        if _is_multi_call_row(row):
+            multi_call_rollouts.add(_row_rollout(row))
     return InstanceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
+        multi_call_rollouts=frozenset(multi_call_rollouts),
         non_binary_scores_by_result=tuple(
             (rid, name, score)
             for (rid, name), score in sorted(
@@ -419,6 +448,22 @@ def _compare_aggregate_and_samples(
         errors.append(
             'detailed_evaluation_results.total_rows does not match the '
             f'companion file: declared {total_rows}, found {samples.line_count}'
+        )
+
+    if (
+        samples.multi_call_rollouts
+        and aggregate_data.get('detailed_traces') is None
+    ):
+        example = min(
+            samples.multi_call_rollouts,
+            key=lambda item: (item[0], item[1] or ''),
+        )
+        errors.append(
+            f'the samples file has {len(samples.multi_call_rollouts)} '
+            'multi_turn or agentic rollout(s), e.g. '
+            f'{_describe_rollout(example)}, but the aggregate declares no '
+            'detailed_traces; the transcript of every multi_turn or agentic '
+            'sample must be a row of a traces file'
         )
 
     item_score_type = (
@@ -638,26 +683,60 @@ def _iter_jsonl_objects(content: str, label: str):
 def _summarize_traces_text(content: str) -> TraceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
-    sample_ids: set[str] = set()
+    rollouts: set[Rollout] = set()
     line_count = 0
     for row in _iter_jsonl_objects(content, 'traces'):
         line_count += 1
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
-        sample_ids.add(_summary_identifier(row.get('sample_id')))
+        rollouts.add(_row_rollout(row))
     return TraceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
-        sample_ids=frozenset(sample_ids),
+        sample_ids=frozenset(sample_id for sample_id, _ in rollouts),
+        rollouts=frozenset(rollouts),
     )
 
 
-def _sample_ids_in_samples_text(content: str) -> frozenset[str]:
-    return frozenset(
-        _summary_identifier(row.get('sample_id'))
-        for row in _iter_jsonl_objects(content, 'samples')
-    )
+def _rollouts_in_samples_text(
+    content: str,
+) -> tuple[frozenset[Rollout], frozenset[Rollout]]:
+    """Return every samples row's rollout, and those of multi-call rows."""
+    every: set[Rollout] = set()
+    multi_call: set[Rollout] = set()
+    for row in _iter_jsonl_objects(content, 'samples'):
+        rollout = _row_rollout(row)
+        every.add(rollout)
+        if _is_multi_call_row(row):
+            multi_call.add(rollout)
+    return frozenset(every), frozenset(multi_call)
+
+
+def _rollouts_without_a_match(
+    rollouts: frozenset[Rollout], others: frozenset[Rollout]
+) -> list[Rollout]:
+    """Rollouts that join no row of ``others``.
+
+    A row that names its rollout joins the row naming the same one. A row
+    that names none, or whose counterpart names none, joins on sample_id.
+    """
+    other_sample_ids = {sample_id for sample_id, _ in others}
+    unmatched = [
+        (sample_id, rollout_id)
+        for sample_id, rollout_id in rollouts
+        if (sample_id, rollout_id) not in others
+        and (sample_id, None) not in others
+        and not (rollout_id is None and sample_id in other_sample_ids)
+    ]
+    return sorted(unmatched, key=lambda item: (item[0], item[1] or ''))
+
+
+def _describe_rollout(rollout: Rollout) -> str:
+    sample_id, rollout_id = rollout
+    if rollout_id is None:
+        return f'sample_id {sample_id!r}'
+    return f'sample_id {sample_id!r} with rollout_id {rollout_id!r}'
 
 
 def _compare_aggregate_and_traces(
@@ -708,8 +787,8 @@ def _compare_aggregate_and_traces(
             f'file: declared {total_rows}, found {traces.line_count}'
         )
 
-    # A trace is the trace behind a scored sample, so where the run
-    # publishes a samples file every trace must join to a row of it.
+    # Where the run publishes a samples file, every trace must join a
+    # samples row and every multi_turn or agentic samples row a trace.
     try:
         samples_path = resolve_companion_repo_path(
             aggregate_repo_path, aggregate_data
@@ -722,19 +801,32 @@ def _compare_aggregate_and_traces(
         and read_repo_file is not None
     ):
         try:
-            known_sample_ids = _sample_ids_in_samples_text(
+            sample_rollouts, multi_call_rollouts = _rollouts_in_samples_text(
                 read_repo_file(samples_path)
             )
         except (OSError, ValueError):
-            known_sample_ids = None  # reported by the samples companion check
-        if known_sample_ids is not None:
-            unmatched = sorted(traces.sample_ids - known_sample_ids)
+            sample_rollouts = None  # reported by the samples companion check
+        if sample_rollouts is not None:
+            unmatched = _rollouts_without_a_match(
+                traces.rollouts, sample_rollouts
+            )
             if unmatched:
                 errors.append(
-                    f'traces reference {len(unmatched)} sample_id(s) '
-                    f'absent from the samples file {samples_path!r}, e.g. '
-                    f'{unmatched[0]!r}; every trace must join to a '
-                    'samples row by sample_id'
+                    f'{len(unmatched)} trace row(s) join no row of the '
+                    f'samples file {samples_path!r}, e.g. '
+                    f'{_describe_rollout(unmatched[0])}; every trace must '
+                    'join a samples row by sample_id and rollout_id'
+                )
+            untraced = _rollouts_without_a_match(
+                multi_call_rollouts, traces.rollouts
+            )
+            if untraced:
+                errors.append(
+                    f'{len(untraced)} multi_turn or agentic rollout(s) in '
+                    f'the samples file {samples_path!r} have no trace row, '
+                    f'e.g. {_describe_rollout(untraced[0])}; the transcript '
+                    'of every multi_turn or agentic sample must be a row of '
+                    'the traces file'
                 )
     return errors
 
@@ -1634,6 +1726,43 @@ def validate_aggregate(
     return report
 
 
+def _is_legacy_030_row(row: Any) -> bool:
+    """True for a samples row still stamped 0.3.0 under a newer schema."""
+    return (
+        get_schema_version() != '0.3.0'
+        and isinstance(row, dict)
+        and row.get('schema_version') == '0.3.0'
+    )
+
+
+def _without_030_fields(row: dict[str, Any]) -> dict[str, Any]:
+    """Return a 0.3.0 row without the fields schema 0.4.0 removed.
+
+    A row stored before 0.4.0 is validated in the shape it was written in:
+    ``evaluation.is_correct``, ``messages`` and
+    ``answer_attribution[].turn_idx`` are set aside, not rejected.
+    """
+    payload = {key: value for key, value in row.items() if key != 'messages'}
+    evaluation = row.get('evaluation')
+    if isinstance(evaluation, dict) and isinstance(
+        evaluation.get('is_correct'), bool
+    ):
+        payload['evaluation'] = {
+            key: value
+            for key, value in evaluation.items()
+            if key != 'is_correct'
+        }
+    attribution = row.get('answer_attribution')
+    if isinstance(attribution, list):
+        payload['answer_attribution'] = [
+            {key: value for key, value in item.items() if key != 'turn_idx'}
+            if isinstance(item, dict) and isinstance(item.get('turn_idx'), int)
+            else item
+            for item in attribution
+        ]
+    return payload
+
+
 def _validate_instance_line(
     line: str, line_num: int
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -1652,18 +1781,7 @@ def _validate_instance_line(
             None,
         )
 
-    payload = data
-    if (
-        get_schema_version() != '0.3.0'
-        and isinstance(data, dict)
-        and data.get('schema_version') == '0.3.0'
-        and isinstance(data.get('evaluation'), dict)
-        and 'is_correct' in data['evaluation']
-        and isinstance(data['evaluation']['is_correct'], bool)
-    ):
-        evaluation = dict(data['evaluation'])
-        evaluation.pop('is_correct')
-        payload = {**data, 'evaluation': evaluation}
+    payload = _without_030_fields(data) if _is_legacy_030_row(data) else data
 
     try:
         InstanceLevelEvaluationLog.model_validate(payload)
@@ -1694,6 +1812,7 @@ def validate_instance_file(
     model_ids: set[str] = set()
     redacted_sample_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
+    multi_call_rollouts: set[Rollout] = set()
     content_valid = True
     try:
         for line_num, line in enumerate(
@@ -1716,6 +1835,8 @@ def validate_instance_file(
                 ) and _REDACTION_PLACEHOLDER_RE.search(sample_id):
                     redacted_sample_ids.add(sample_id)
                 _record_non_binary_score(data, non_binary_scores)
+                if _is_multi_call_row(data):
+                    multi_call_rollouts.add(_row_rollout(data))
             if not line_errors:
                 continue
 
@@ -1762,6 +1883,7 @@ def validate_instance_file(
         model_ids=frozenset(model_ids),
         content_valid=content_valid,
         redacted_sample_ids=frozenset(redacted_sample_ids),
+        multi_call_rollouts=frozenset(multi_call_rollouts),
         non_binary_scores_by_result=tuple(
             (rid, name, score)
             for (rid, name), score in sorted(
@@ -1850,8 +1972,8 @@ def validate_trace_file(
     model_ids: set[str] = set()
     sample_ids: set[str] = set()
     redacted_sample_ids: set[str] = set()
-    seen_rollouts: set[tuple[str, str | None]] = set()
-    duplicate_rollouts: set[tuple[str, str | None]] = set()
+    seen_rollouts: set[Rollout] = set()
+    duplicate_rollouts: set[Rollout] = set()
     local_media_paths: set[str] = set()
     content_valid = True
     truncated = {
@@ -1881,11 +2003,7 @@ def validate_trace_file(
                 sample_ids.add(sample_id)
                 if _REDACTION_PLACEHOLDER_RE.search(sample_id):
                     redacted_sample_ids.add(sample_id)
-                rollout_id = data.get('rollout_id')
-                rollout = (
-                    sample_id,
-                    rollout_id if isinstance(rollout_id, str) else None,
-                )
+                rollout = _row_rollout(data)
                 if rollout in seen_rollouts:
                     duplicate_rollouts.add(rollout)
                 seen_rollouts.add(rollout)
@@ -1921,6 +2039,7 @@ def validate_trace_file(
         sample_ids=frozenset(sample_ids),
         content_valid=content_valid,
         redacted_sample_ids=frozenset(redacted_sample_ids),
+        rollouts=frozenset(seen_rollouts),
         duplicate_rollouts=tuple(
             sorted(duplicate_rollouts, key=lambda item: (item[0], item[1] or ''))
         ),

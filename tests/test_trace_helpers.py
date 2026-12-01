@@ -20,10 +20,10 @@ from every_eval_ever.helpers.details import (
 )
 from every_eval_ever.helpers.traces import (
     stage_traces,
+    steps_from_messages,
     trace_from_messages,
     write_traces,
 )
-from every_eval_ever.instance_level_types import Message, ToolCall
 from every_eval_ever.schema import get_schema_version
 from every_eval_ever.trace_types import AtifTrajectory
 from every_eval_ever.validate import validate_file
@@ -72,19 +72,20 @@ def aggregate() -> EvaluationLog:
     )
 
 
-def transcript() -> list[Message]:
+def transcript() -> list[dict]:
     return [
-        Message(turn_idx=0, role='system', content='You are an agent.'),
-        Message(turn_idx=1, role='user', content='List the files.'),
-        Message(
-            turn_idx=2,
-            role='assistant',
-            content=None,
-            reasoning_trace='I should look.',
-            tool_calls=[ToolCall(id='c1', name='bash', arguments={'cmd': 'ls'})],
-        ),
-        Message(turn_idx=3, role='tool', content='a.txt', tool_call_id=['c1']),
-        Message(turn_idx=4, role='assistant', content='One file.'),
+        {'role': 'system', 'content': 'You are an agent.'},
+        {'role': 'user', 'content': 'List the files.'},
+        {
+            'role': 'assistant',
+            'content': None,
+            'reasoning_trace': 'I should look.',
+            'tool_calls': [
+                {'id': 'c1', 'name': 'bash', 'arguments': {'cmd': 'ls'}}
+            ],
+        },
+        {'role': 'tool', 'content': 'a.txt', 'tool_call_id': ['c1']},
+        {'role': 'assistant', 'content': 'One file.'},
     ]
 
 
@@ -100,7 +101,15 @@ def row(sample_id: str = 'sample-1') -> dict:
     }
 
 
-def test_instance_messages_become_an_atif_trajectory():
+def test_each_message_maps_to_the_step_that_holds_it():
+    steps, step_ids = steps_from_messages(transcript())
+
+    # The tool result is an observation on the step that made the call.
+    assert step_ids == [1, 2, 3, 3, 4]
+    assert [step['step_id'] for step in steps] == [1, 2, 3, 4]
+
+
+def test_chat_messages_become_an_atif_trajectory():
     trace = trace_from_messages(
         transcript(),
         agent_name='agent',

@@ -565,5 +565,5 @@ class EvaluationLog(BaseModel):
     )
     detailed_traces: DetailedTraces | None = Field(
         None,
-        description='Reference to the companion file holding one agent trace per row (trace.schema.json). Present only when the source recorded the step-by-step interaction history; a row joins to the samples file by sample_id.',
+        description='Reference to the companion file holding one trace per row (trace.schema.json): the full record of one rollout, i.e. one attempt at one sample. Required when the samples file has multi_turn or agentic rows, whose transcripts it holds; a row joins the samples file by sample_id and rollout_id.',
     )

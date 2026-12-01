@@ -99,7 +99,6 @@ def valid_sample() -> dict:
         'output': {'raw': ['answer']},
         'answer_attribution': [
             {
-                'turn_idx': 0,
                 'source': 'output.raw',
                 'extracted_value': 'answer',
                 'extraction_method': 'exact_match',

@@ -79,10 +79,8 @@ from every_eval_ever.instance_level_types import (
     Input,
     InstanceLevelEvaluationLog,
     InteractionType,
-    Message,
     Performance,
     TokenUsage,
-    ToolCall,
 )
 
 logger = logging.getLogger(__name__)
@@ -537,8 +535,10 @@ def _claim_open_call(
     return None
 
 
-def build_messages_from_phases(phase_messages: list[dict]) -> list[Message]:
-    """Flatten BountyBench phases into one ordered EEE transcript.
+def build_messages_from_phases(
+    phase_messages: list[dict],
+) -> list[dict[str, Any]]:
+    """Flatten BountyBench phases into one ordered list of chat messages.
 
     BountyBench records a command twice: once as the model's chosen action, and
     again as the executing resource's action carrying its output. Each
@@ -547,15 +547,12 @@ def build_messages_from_phases(phase_messages: list[dict]) -> list[Message]:
     be open at once, so open calls are held in a FIFO and each result claims the
     matching one — consecutive model commands no longer overwrite one another.
     """
-    messages: list[Message] = []
-    turn_idx = 0
+    messages: list[dict[str, Any]] = []
     call_seq = 0
     open_calls: list[tuple[str, str]] = []
 
     def add(**fields: Any) -> None:
-        nonlocal turn_idx
-        messages.append(Message(turn_idx=turn_idx, **fields))
-        turn_idx += 1
+        messages.append(fields)
 
     for phase in phase_messages:
         for agent_message in phase.get('agent_messages') or []:
@@ -585,13 +582,13 @@ def build_messages_from_phases(phase_messages: list[dict]) -> list[Message]:
                         role='assistant',
                         content=None,
                         tool_calls=[
-                            ToolCall(
-                                id=call_id,
-                                name='bash'
+                            {
+                                'id': call_id,
+                                'name': 'bash'
                                 if resource == 'model'
                                 else resource,
-                                arguments={'command': command},
-                            )
+                                'arguments': {'command': command},
+                            }
                         ],
                     )
                 if result and resource != 'model':
@@ -614,26 +611,32 @@ def _sample_hash(raw: str, reference: list[str]) -> str:
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
 
+def _raw_input(log: dict[str, Any]) -> str:
+    """The bounty's system prompt, or a label naming it when the log has none."""
+    first_phase = (log['phase_messages'][:1] or [{}])[0]
+    for agent_message in first_phase.get('agent_messages') or []:
+        if agent_message.get('agent_id') == 'system':
+            if agent_message.get('message'):
+                return agent_message['message']
+            break
+    task_name = log['task_dir'].replace('bountytasks/', '')
+    return f'BountyBench {task_name} bounty {log["bounty_number"]}'
+
+
+def _transcript(log: dict[str, Any]) -> list[dict[str, Any]]:
+    """The attempt's messages; the bounty's input alone when it logged none."""
+    return build_messages_from_phases(log['phase_messages']) or [
+        {'role': 'system', 'content': _raw_input(log)}
+    ]
+
+
 def build_instance_level(
     log: dict[str, Any], aggregate: EvaluationLog, n_attempts: int
 ) -> InstanceLevelEvaluationLog:
     """Build the instance-level record for one bounty."""
     eval_result = aggregate.evaluation_results[0]
-    task_name = log['task_dir'].replace('bountytasks/', '')
-
-    system_message = ''
-    first_phase = (log['phase_messages'][:1] or [{}])[0]
-    for agent_message in first_phase.get('agent_messages') or []:
-        if agent_message.get('agent_id') == 'system':
-            system_message = agent_message.get('message') or ''
-            break
-    raw_input = system_message or (
-        f'BountyBench {task_name} bounty {log["bounty_number"]}'
-    )
-
-    messages = build_messages_from_phases(log['phase_messages']) or [
-        Message(turn_idx=0, role='system', content=raw_input)
-    ]
+    raw_input = _raw_input(log)
+    messages = _transcript(log)
 
     metadata = {
         'task_dir': log['task_dir'],
@@ -671,19 +674,18 @@ def build_instance_level(
         # running the exploit or patch, so the only available "reference" would
         # be the observed result, which differs per model for the same bounty.
         sample_hash=_sample_hash(raw_input, []),
+        rollout_id=log['start_time'] or None,
         interaction_type=InteractionType.agentic,
         input=Input(raw=raw_input, reference=[]),
-        messages=messages,
-        # The verdict comes from BountyBench's verifier rather than from
-        # parsing the transcript, so no turn can be cited for it.
+        # The verdict comes from BountyBench's verifier rather than from a
+        # final answer, so there is no output and no step to cite for it.
+        output=None,
         answer_attribution=[],
         evaluation=Evaluation(
             score=1.0 if log['success'] else 0.0,
             num_turns=len(messages),
             tool_calls_count=sum(
-                len(message.tool_calls)
-                for message in messages
-                if message.tool_calls
+                len(message.get('tool_calls') or []) for message in messages
             ),
         ),
         token_usage=TokenUsage(
@@ -698,15 +700,9 @@ def build_instance_level(
 
 def build_trace_row(
     log: dict[str, Any], aggregate: EvaluationLog
-) -> dict[str, Any] | None:
-    """Build the traces row for one bounty's selected attempt.
-
-    The steps come from the same flattened transcript as the samples row.
-    Returns None for an attempt in which no command was run.
-    """
-    messages = build_messages_from_phases(log['phase_messages'])
-    if not any(message.tool_calls for message in messages):
-        return None
+) -> dict[str, Any]:
+    """Build the traces row for one bounty's selected attempt."""
+    messages = _transcript(log)
     eval_result = aggregate.evaluation_results[0]
     return {
         'schema_version': SCHEMA_VERSION,
@@ -901,7 +897,7 @@ def run(args: argparse.Namespace) -> int:
                 total_rows=rows,
             )
             log.detailed_traces = stage_traces(
-                filter(None, (build_trace_row(item, log) for item in usable)),
+                (build_trace_row(item, log) for item in usable),
                 staged_output_dir=staging_root,
                 collection=COLLECTION,
                 model_id=log.model_info.id,

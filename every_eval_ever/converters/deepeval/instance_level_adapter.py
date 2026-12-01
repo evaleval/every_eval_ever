@@ -217,7 +217,6 @@ class DeepEvalInstanceLevelAdapter:
                     ),
                     answer_attribution=[
                         AnswerAttributionItem(
-                            turn_idx=0,
                             source='output.raw',
                             extracted_value=(
                                 str(actual) if actual is not None else ''

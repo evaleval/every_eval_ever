@@ -1,14 +1,18 @@
-"""Template: instance `_samples.jsonl` sidecar (single_turn Q&A shown).
+"""Template: instance `_samples.jsonl` sidecar -- one row per graded sample x result.
 
 Verified against every_eval_ever/adapters/openeval + instance_level_eval.schema.json.
-Encodes the messages/output XOR, answer_attribution-as-list, token_usage
+Encodes output-required-for-single_turn, answer_attribution-as-list, token_usage
 all-or-nothing, the exact sample_hash recipe, and the
 mint-uuid -> stage samples -> publish sequence that the repo's publisher enforces.
 
+A samples row says WHAT WAS GRADED and never holds a transcript. When producing the
+result took more than one model call (interaction_type multi_turn or agentic), the
+transcript is that rollout's row in the traces file (templates/trace_sidecar.py),
+staged under the SAME uuid before the one publish call, and this row's `rollout_id`
+is the join. The gate rejects a multi_turn or agentic row that has no traces row.
+
 `stage_instances` writes the samples file and links it from the aggregate;
-`export_with_instances` wraps it with the uuid mint and the publish call. A source that
-also has agent transcripts stages a traces file under the SAME uuid before that
-one publish call -- see templates/trace_sidecar.py.
+`export_with_instances` wraps it with the uuid mint and the publish call.
 """
 import hashlib
 import json
@@ -61,13 +65,24 @@ def _instance(item, evaluation_id, evaluation_name, evaluation_result_id, model_
         model_id=model_id,                                 # REQUIRED flat HF id == model_info.id
         sample_id=item.sample_id,                          # REQUIRED dataset id (e.g. gsm8k_0001)
         sample_hash=_sample_hash(item.raw, item.reference),# optional cross-model fallback for sample_id
-        interaction_type=InteractionType.single_turn,      # -> output set, messages MUST stay null
+        # The SOURCE's name for this attempt (an epoch, a trial name). None for one-shot
+        # Q&A; on a multi_turn/agentic row it MUST equal its traces row's rollout_id.
+        rollout_id=item.rollout_id,
+        # single_turn = one model call; multi_turn = several, no tools; agentic = tools.
+        interaction_type=InteractionType(item.interaction_type),
         input=Input(raw=item.raw,                          # bare question: model-INDEPENDENT, answer-FREE
                     reference=item.reference,              # list[str], NOT a str
                     formatted=item.prompt),                # optional: chat-templated / few-shot string
-        output=Output(raw=item.output),                    # list[str]; null for multi_turn/agentic
-        answer_attribution=[AnswerAttributionItem(         # REQUIRED list; ALL 5 fields per item
-            turn_idx=0, source="output.raw",               # 0 for single_turn
+        # The final answer that was graded, list[str]. REQUIRED for single_turn. A
+        # multi_turn/agentic row sets it only when the source records a final answer;
+        # None when the grade came from the environment's end state.
+        output=Output(raw=item.output) if item.output else None,
+        answer_attribution=[AnswerAttributionItem(         # REQUIRED list ([] when nothing was extracted)
+            # Where the value came from: the output, or one step of the rollout's trace
+            # (step_id = that step's ATIF step_id). Leave step_id None for the output.
+            step_id=item.answer_step_id,
+            source=("output.raw" if item.answer_step_id is None
+                    else f"trace.steps[{item.answer_step_id}].message"),
             extracted_value=item.parsed,                   # parsed answer (re-run scorer if source lacks it)
             extraction_method=item.scorer,                 # PLACEHOLDER: the scorer you ACTUALLY ran (e.g. "match")
             is_terminal=True)],                            # true = final answer

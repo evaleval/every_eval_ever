@@ -35,26 +35,24 @@ def _field(message: Any, name: str) -> Any:
     return getattr(message, name, None)
 
 
-def trace_from_messages(
+def steps_from_messages(
     messages: Sequence[Any],
-    *,
-    agent_name: str,
-    agent_version: str,
-    model_name: str | None = None,
-    tool_definitions: Sequence[Mapping[str, Any]] | None = None,
-    agent_extra: Mapping[str, Any] | None = None,
-    notes: str | None = None,
-) -> dict[str, Any]:
-    """Build an ATIF trajectory from instance-level ``messages``.
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """Build ATIF steps from chat messages.
 
-    ``messages`` are ``instance_level_types.Message`` objects or their dict
-    form. System, user and assistant messages become steps in order. A tool
-    message becomes an observation result on the agent step whose tool call
-    its ``tool_call_id`` names; one that names no recorded call becomes a
-    system step of its own. A role ATIF has no source for becomes a system
-    step that keeps the role in ``extra``.
+    Returns the steps and, for each message in order, the ``step_id`` of the
+    step that holds it.
+
+    A message is a mapping or object with ``role`` and ``content`` and
+    optionally ``reasoning_trace``, ``tool_calls`` (each with ``id``, ``name``
+    and ``arguments``) and ``tool_call_id``. System, user and assistant
+    messages become steps in order. A tool message becomes an observation
+    result on the agent step whose tool call its ``tool_call_id`` names; one
+    that names no recorded call becomes a system step of its own. A role ATIF
+    has no source for becomes a system step that keeps the role in ``extra``.
     """
     steps: list[dict[str, Any]] = []
+    step_ids: list[int] = []
     step_by_call_id: dict[str, dict[str, Any]] = {}
 
     def add_step(step: dict[str, Any]) -> dict[str, Any]:
@@ -84,6 +82,7 @@ def trace_from_messages(
             owner.setdefault('observation', {'results': []})['results'].append(
                 result
             )
+            step_ids.append(owner['step_id'])
             continue
 
         step: dict[str, Any] = {
@@ -112,8 +111,28 @@ def trace_from_messages(
         if extra:
             step['extra'] = extra
         add_step(step)
+        step_ids.append(step['step_id'])
         for tool_call in step.get('tool_calls', []):
             step_by_call_id[tool_call['tool_call_id']] = step
+
+    return steps, step_ids
+
+
+def trace_from_messages(
+    messages: Sequence[Any],
+    *,
+    agent_name: str,
+    agent_version: str,
+    model_name: str | None = None,
+    tool_definitions: Sequence[Mapping[str, Any]] | None = None,
+    agent_extra: Mapping[str, Any] | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Build an ATIF trajectory from chat messages.
+
+    ``messages`` and the steps they become are as in ``steps_from_messages``.
+    """
+    steps, _ = steps_from_messages(messages)
 
     agent: dict[str, Any] = {'name': agent_name, 'version': agent_version}
     if model_name:

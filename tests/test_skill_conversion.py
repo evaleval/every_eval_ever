@@ -126,6 +126,22 @@ def _sample_item() -> types.SimpleNamespace:
         in_tok=12,
         out_tok=5,
         subject='arithmetic',
+        interaction_type='single_turn',
+        rollout_id=None,
+        answer_step_id=None,
+    )
+
+
+def _agentic_item() -> types.SimpleNamespace:
+    """The same item graded on an agent run: its transcript is `_rollout()`."""
+    return types.SimpleNamespace(
+        **{
+            **vars(_sample_item()),
+            'interaction_type': 'agentic',
+            'rollout_id': '1',
+            # The final answer is the last step of the rollout's trace.
+            'answer_step_id': 3,
+        }
     )
 
 
@@ -140,9 +156,8 @@ def _rollout() -> types.SimpleNamespace:
         agent_version='1.0',
         notes=None,
         messages=[
-            {'turn_idx': 0, 'role': 'user', 'content': 'What is 2 + 2?'},
+            {'role': 'user', 'content': 'What is 2 + 2?'},
             {
-                'turn_idx': 1,
                 'role': 'assistant',
                 'content': 'I will use the calculator.',
                 'tool_calls': [
@@ -154,12 +169,11 @@ def _rollout() -> types.SimpleNamespace:
                 ],
             },
             {
-                'turn_idx': 2,
                 'role': 'tool',
                 'content': '4',
                 'tool_call_id': ['call_1'],
             },
-            {'turn_idx': 3, 'role': 'assistant', 'content': 'The answer is 4.'},
+            {'role': 'assistant', 'content': 'The answer is 4.'},
         ],
     )
 
@@ -336,7 +350,7 @@ def test_templates_publish_gate_clean_aggregate_samples_and_traces(
     staged = tmp_path / 'staged' / 'data'
     log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
     sidecar.stage_instances(
-        log, 'demo-org', [_sample_item()], staged, file_uuid, SRC_SLUG
+        log, 'demo-org', [_agentic_item()], staged, file_uuid, SRC_SLUG
     )
     paths = traces.export_with_traces(
         log,
@@ -453,7 +467,7 @@ def regenerate_frozen_reference(dest: Path | None = None) -> list[Path]:
 
     log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
     sidecar.stage_instances(
-        log, 'demo-org', [_sample_item()], staged, FROZEN_UUID, SRC_SLUG
+        log, 'demo-org', [_agentic_item()], staged, FROZEN_UUID, SRC_SLUG
     )
     paths = traces.export_with_traces(
         log,

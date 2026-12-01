@@ -1116,7 +1116,6 @@ def make_instance_log(
         output=Output(raw=instance.output),
         answer_attribution=[
             AnswerAttributionItem(
-                turn_idx=0,
                 source='output.raw',
                 extracted_value=extracted_value,
                 extraction_method=instance.metric_name,

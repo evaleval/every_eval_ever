@@ -860,7 +860,8 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                 checksum=sha256_file(instance_level_log_path),
                 total_rows=instance_level_rows_number,
             )
-            # One row per agentic sample; a log with none gets no file.
+            # One row per multi_turn or agentic sample; a log with none gets
+            # no file.
             detailed_traces = stage_traces(
                 trace_rows(
                     raw_eval_log.samples,

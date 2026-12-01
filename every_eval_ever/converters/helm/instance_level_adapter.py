@@ -290,7 +290,6 @@ class HELMInstanceLevelDataAdapter:
                         ),
                         answer_attribution=[
                             AnswerAttributionItem(
-                                turn_idx=0,
                                 source='output.raw',
                                 extracted_value=state.result.completions[
                                     0

@@ -56,7 +56,7 @@
     "file_path": "data/demo-source/demo-org/demo-model/f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_samples.jsonl",
     "item_score_type": "binary",
     "hash_algorithm": "sha256",
-    "checksum": "c509dd247d7d638b989a42d145db50ade01528697cae4fa109ca2ad8df960e6d",
+    "checksum": "450f7f7d5c9f62e97a67d37019707e45eaf622a7750c4d348d44fd7041e21292",
     "total_rows": 1
   },
   "detailed_traces": {

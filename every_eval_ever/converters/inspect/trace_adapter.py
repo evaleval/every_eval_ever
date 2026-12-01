@@ -1,8 +1,9 @@
-"""Write an Inspect log's agentic samples as ATIF trajectory rows.
+"""Write an Inspect log's multi-call samples as rows of the traces file.
 
 Each Inspect sample is one rollout: one epoch of one dataset sample. A sample
-whose transcript contains tool use becomes one row of the traces file,
-carrying its messages, tool calls and tool results as ATIF steps.
+that took more than one model call, or used a tool, becomes one row of the
+traces file, carrying its messages, tool calls and tool results as the steps
+of an ATIF trajectory.
 
 Inspect types are read by attribute so the module works across Inspect
 versions without importing its event classes.
@@ -39,6 +40,29 @@ def is_agentic_sample(sample: Any) -> bool:
         if getattr(message, 'tool_calls', None):
             return True
     return False
+
+
+def interaction_type(sample: Any) -> str:
+    """Classify a sample as ``agentic``, ``multi_turn`` or ``single_turn``.
+
+    Tool use makes a sample agentic; otherwise more than one assistant
+    message makes it multi_turn.
+    """
+    if is_agentic_sample(sample):
+        return 'agentic'
+    assistant_messages = sum(
+        getattr(message, 'role', None) == 'assistant'
+        for message in getattr(sample, 'messages', None) or []
+    )
+    return 'multi_turn' if assistant_messages > 1 else 'single_turn'
+
+
+def tool_call_count(sample: Any) -> int:
+    """Count the tool calls the model made across the sample's transcript."""
+    return sum(
+        len(getattr(message, 'tool_calls', None) or [])
+        for message in getattr(sample, 'messages', None) or []
+    )
 
 
 def _resolve_attachment(text: str, attachments: dict[str, str]) -> str:
@@ -374,15 +398,15 @@ def trace_rows(
     scorer_emissions: ScorerEmissions | None = None,
     parse_score: ScoreParser | None = None,
 ) -> list[dict[str, Any]]:
-    """Build one traces row per agentic sample of an Inspect log.
+    """Build one traces row per multi_turn or agentic sample of an Inspect log.
 
     ``rollout_id`` is the sample's epoch. ``scores`` holds the epoch's own
     value under each scorer, before Inspect reduces epochs to one score.
-    Samples that used no tool produce no row.
+    A single_turn sample produces no row.
     """
     rows: list[dict[str, Any]] = []
     for sample in samples:
-        if not is_agentic_sample(sample):
+        if interaction_type(sample) == 'single_turn':
             continue
         scores = []
         if scorer_emissions is not None and parse_score is not None:

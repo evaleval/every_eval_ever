@@ -1,14 +1,16 @@
 """Template: `_traces.jsonl` sidecar -- one row per ROLLOUT (one attempt at one sample).
 
-Use it when the source kept the agent's transcript (its messages, tool calls and what
-each tool returned). A row is an EEE envelope around an ATIF trajectory
-(trace.schema.json; reference/traces.md). Verified against
-every_eval_ever/adapters/bountybench, which builds its rows the same way.
+A trace is the full record of a rollout: the messages, the tool calls and what each
+tool returned. Write one whenever producing a result took more than one model call
+(a conversation, a game loop, an agent run) -- the samples file never holds a
+transcript. A row is an EEE envelope around an ATIF trajectory (trace.schema.json;
+reference/traces.md). Verified against every_eval_ever/adapters/bountybench, which
+builds its rows the same way.
 
-The repo's helpers do the writing: `trace_from_messages` builds the ATIF object
-from the SAME `messages` an agentic samples row carries, and `stage_traces`
-validates every row, writes the staged file and returns the `detailed_traces`
-block for the aggregate.
+The repo's helpers do the writing: `trace_from_messages` builds the ATIF object from
+the source's chat messages (use the source's own ATIF file unmodified when it has one),
+and `stage_traces` validates every row, writes the staged file and returns the
+`detailed_traces` block for the aggregate.
 """
 import uuid
 
@@ -38,11 +40,11 @@ def _row(rollout, log, result_ids):
         "evaluation_name": name,                           # optional; set it when a log covers several evals
         "sample_id": rollout.sample_id,                    # REQUIRED; the SAME id the samples row uses
         # The SOURCE's own name for this attempt (an epoch, a trial name, a run timestamp).
-        # (sample_id, rollout_id) must be unique in the file; None only when the sample was
-        # attempted once.
+        # (sample_id, rollout_id) must be unique in the file and equal the samples row's
+        # rollout_id; None only when the sample was attempted once.
         "rollout_id": rollout.rollout_id,
         "trace": trace_from_messages(
-            rollout.messages,                              # instance-level Message objects or dicts
+            rollout.messages,                              # chat messages: role, content, tool_calls, tool_call_id
             agent_name=rollout.agent_name,                 # the agent/scaffold that ran, NOT the model
             agent_version=rollout.agent_version,           # "unknown" when the source does not state it
             model_name=log.model_info.name,
@@ -76,7 +78,8 @@ def export_with_traces(log, developer, rollouts, out_root, staged_root,
     """Stage the traces file, then let the publisher write it with the aggregate.
 
     `out_root` and `staged_root` are both `.../data` directories. A traces file
-    needs no samples file. When the run has both, mint ONE uuid, call the samples
+    needs no samples file, but a multi_turn or agentic samples row needs its traces
+    row. When the run has both, mint ONE uuid, call the samples
     template's `stage_instances` with it first, and pass the same `file_uuid` here: all
     three files must share the uuid and the folder, and the publisher writes them (or
     none of them) in this one call.

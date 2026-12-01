@@ -134,18 +134,27 @@ def record_without_samples(model: str = 'demo-model') -> dict:
 def record_with_samples(uuid: str = UUID_A) -> tuple[dict, bytes]:
     """An aggregate and a sidecar whose checksum and row count agree.
 
-    The bytes are rebuilt with LF endings rather than read from the fixture,
-    so the pair stays self-consistent on a checkout that translates line
-    endings.
+    The fixture's rows are agentic and need its traces file; here they are
+    recast as single-turn rows so the pair stands without one. The bytes are
+    built with LF endings, so the pair stays self-consistent on a checkout
+    that translates line endings.
     """
     record = reference_record()
-    rows = [
-        line
-        for line in (FIXTURE_DIR / f'{UUID_A}_samples.jsonl')
+    rows = []
+    for line in (
+        (FIXTURE_DIR / f'{UUID_A}_samples.jsonl')
         .read_text('utf-8')
         .splitlines()
-        if line.strip()
-    ]
+    ):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        row['interaction_type'] = 'single_turn'
+        row.pop('rollout_id', None)
+        for attribution in row['answer_attribution']:
+            attribution.pop('step_id', None)
+            attribution['source'] = 'output.raw'
+        rows.append(json.dumps(row, ensure_ascii=False))
     payload = ('\n'.join(rows) + '\n').encode('utf-8')
     detail = record['detailed_evaluation_results']
     detail['file_path'] = (

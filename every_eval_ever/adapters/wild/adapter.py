@@ -440,7 +440,7 @@ def make_instance(row: dict, evaluation_id: str, model: str,
         input=Input(raw=prompt, reference=reference),
         output=Output(raw=output_raw),
         answer_attribution=[AnswerAttributionItem(
-            turn_idx=0, source=attribution_source,
+            source=attribution_source,
             extracted_value=extracted,
             extraction_method=scorer, is_terminal=True)],
         evaluation=Evaluation(score=score),

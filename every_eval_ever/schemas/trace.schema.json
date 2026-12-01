@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "version": "0.4.0",
     "type": "object",
-    "description": "Schema for one row of a traces file: the trace of one rollout, i.e. the full record of one attempt by an agent at one sample (its messages, tool calls and what each returned). Where the samples file records what was graded, once per sample, this records how each attempt got there, once per rollout. Each row is an Every Eval Ever envelope that joins the trace to its evaluation run and sample, around an ATIF (Agent Trajectory Interchange Format, by Harbor) trace carried unmodified under `trace`.",
+    "description": "Schema for one row of a traces file: the trace of one rollout, i.e. the full record of one attempt at one sample (the model's messages, its tool calls and what each returned), also called a trajectory. Where the samples file records what was graded, this records how each attempt got there, once per rollout; the transcript of a multi_turn or agentic sample is stored here and not in the samples file. Each row is an Every Eval Ever envelope that joins the trace to its evaluation run and sample, around an ATIF (Agent Trajectory Interchange Format, by Harbor) trajectory carried unmodified under `trace`.",
     "required": [
         "schema_version",
         "evaluation_id",
@@ -33,7 +33,7 @@
         },
         "sample_id": {
             "type": "string",
-            "description": "Identifier of the sample (task) the agent attempted. Joins this trace to the rows of the samples file that share (evaluation_id, sample_id); several rollouts of one sample share it."
+            "description": "Identifier of the sample (task) that was attempted. Joins this trace to the rows of the samples file that share (evaluation_id, sample_id) and, where both name one, rollout_id; several rollouts of one sample share it."
         },
         "sample_hash": {
             "type": [
@@ -47,7 +47,7 @@
                 "string",
                 "null"
             ],
-            "description": "Identifier of the rollout (one attempt at the sample) this trace records, when the sample was attempted more than once in this evaluation, as the source states it (e.g. an Inspect epoch or a Harbor trial name). (sample_id, rollout_id) is unique within a traces file."
+            "description": "Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). May be null when the sample was attempted once. Matches rollout_id of the samples rows that grade this rollout. (sample_id, rollout_id) is unique within a traces file."
         },
         "scores": {
             "type": [
@@ -94,7 +94,7 @@
         },
         "atif_trajectory": {
             "type": "object",
-            "description": "An ATIF (Agent Trajectory Interchange Format) trace: the complete interaction history of one agent run. Adopted unmodified from the Harbor ATIF specification, v1.8 (https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md); documents declaring any ATIF-v1.x version validate.",
+            "description": "An ATIF (Agent Trajectory Interchange Format) trajectory: the complete interaction history of one run. Adopted unmodified from the Harbor ATIF specification, v1.8 (https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md); documents declaring any ATIF-v1.x version validate.",
             "required": [
                 "schema_version",
                 "agent",

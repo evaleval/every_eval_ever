@@ -5,20 +5,12 @@ from typing import Any, Dict, List, Tuple
 _INSPECT_IMPORT_ERROR: Exception | None = None
 try:
     from inspect_ai.log import EvalSample, EvalSampleReductions
-    from inspect_ai.model import (
-        ChatMessage,
-        ChatMessageAssistant,
-        ChatMessageTool,
-        ChatMessageUser,
-        ModelUsage,
-    )
+    from inspect_ai.model import ChatMessageUser, ModelUsage
 except (
     Exception
 ) as ex:  # pragma: no cover - exercised only when optional deps missing
     _INSPECT_IMPORT_ERROR = ex
-    ChatMessage = ChatMessageAssistant = ChatMessageTool = ChatMessageUser = (
-        ModelUsage
-    ) = EvalSample = EvalSampleReductions = Any  # type: ignore[assignment]
+    ChatMessageUser = ModelUsage = EvalSample = EvalSampleReductions = Any  # type: ignore[assignment]
 
 
 def _require_inspect_dependencies() -> None:
@@ -32,6 +24,12 @@ def _require_inspect_dependencies() -> None:
 from every_eval_ever.converters import SCHEMA_VERSION
 from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.common.utils import sha256_string
+from every_eval_ever.converters.inspect.trace_adapter import (
+    interaction_type as classify_interaction_type,
+)
+from every_eval_ever.converters.inspect.trace_adapter import (
+    tool_call_count,
+)
 from every_eval_ever.eval_types import ItemScoreType
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
@@ -39,11 +37,9 @@ from every_eval_ever.instance_level_types import (
     Input,
     InstanceLevelEvaluationLog,
     InteractionType,
-    Message,
     Output,
     Performance,
     TokenUsage,
-    ToolCall,
 )
 
 # Continuous, graded, or dispersion metric names where a 1.0 sample value is
@@ -202,51 +198,6 @@ class InspectInstanceLevelDataAdapter:
             )
             if usage
             else None
-        )
-
-    def _handle_chat_messages(
-        self, turn_idx: int, message: ChatMessage
-    ) -> Message:
-        role = message.role
-        content = message.content
-        reasoning = None
-        if isinstance(content, List):
-            content, reasoning = self._parse_content_with_reasoning(content)
-
-        tool_calls: List[ToolCall] = []
-        tool_call_id = None
-
-        if isinstance(message, ChatMessageAssistant):
-            tool_calls = [
-                ToolCall(
-                    id=tool_call.id,
-                    name=tool_call.function,
-                    arguments={
-                        str(k): json.dumps(v)
-                        for k, v in tool_call.arguments.items()
-                    }
-                    if tool_call.arguments
-                    else None,
-                )
-                for tool_call in message.tool_calls or []
-            ]
-
-        if isinstance(message, ChatMessageUser) or isinstance(
-            message, ChatMessageTool
-        ):
-            tool_call_id = (
-                [message.tool_call_id]
-                if isinstance(message.tool_call_id, str)
-                else message.tool_call_id
-            )
-
-        return Message(
-            turn_idx=turn_idx,
-            role=role,
-            content=content,
-            reasoning_trace=reasoning,
-            tool_calls=tool_calls,
-            tool_call_id=tool_call_id,
         )
 
     def _save_json(self, items: list[InstanceLevelEvaluationLog]):
@@ -505,29 +456,10 @@ class InspectInstanceLevelDataAdapter:
 
             model_response, reasoning_trace = self._response_from_output(sample)
 
-            processed_messages = [
-                self._handle_chat_messages(msg_idx, msg)
-                for msg_idx, msg in enumerate(sample.messages)
-            ]
-
-            counted_assistant_roles = sum(
-                [msg.role.lower() == 'assistant' for msg in processed_messages]
+            interaction_type = InteractionType(
+                classify_interaction_type(sample)
             )
-            counted_tool_roles = sum(
-                [msg.role.lower() == 'tool' for msg in processed_messages]
-            )
-
-            if counted_tool_roles:
-                interaction_type = InteractionType.agentic
-            elif counted_assistant_roles > 1:
-                interaction_type = InteractionType.multi_turn
-            else:
-                interaction_type = InteractionType.single_turn
-
-            if interaction_type == InteractionType.single_turn:
-                messages = None
-            else:
-                messages = processed_messages
+            single_turn = interaction_type == InteractionType.single_turn
 
             token_usage = self._get_token_usage(sample.output.usage)
 
@@ -548,11 +480,16 @@ class InspectInstanceLevelDataAdapter:
                     sample, scorer_name, model_response
                 )
 
-                if messages is None:
+                # A single-turn row keeps the text its scorer graded. A
+                # multi-call row keeps the model's own final output, and none
+                # when the sample ended without one; its transcript is its
+                # row of the traces file.
+                graded = response if single_turn else model_response
+                if single_turn or graded:
                     sample_output = Output(
-                        raw=[response]
-                        if isinstance(response, str)
-                        else list(response),
+                        raw=[graded]
+                        if isinstance(graded, str)
+                        else list(graded),
                         reasoning_trace=[reasoning_trace]
                         if isinstance(reasoning_trace, str)
                         else reasoning_trace,
@@ -571,13 +508,10 @@ class InspectInstanceLevelDataAdapter:
 
                 evaluation = Evaluation(
                     score=evaluation_score,
-                    num_turns=len(messages) if messages else 1,
-                    tool_calls_count=sum(
-                        len(msg.tool_calls) if msg.tool_calls else 0
-                        for msg in messages
-                    )
-                    if messages
-                    else 0,
+                    num_turns=1 if single_turn else len(sample.messages),
+                    tool_calls_count=0
+                    if single_turn
+                    else tool_call_count(sample),
                 )
 
                 answer_attribution: List[AnswerAttributionItem] = []
@@ -592,10 +526,10 @@ class InspectInstanceLevelDataAdapter:
                     sample_hash=sha256_string(
                         sample_input.raw + ''.join(sample_input.reference)
                     ),
+                    rollout_id=str(sample.epoch),
                     interaction_type=interaction_type,
                     input=sample_input,
                     output=sample_output,
-                    messages=messages,
                     answer_attribution=answer_attribution,
                     evaluation=evaluation,
                     token_usage=token_usage,

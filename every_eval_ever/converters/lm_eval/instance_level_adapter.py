@@ -179,7 +179,6 @@ class LMEvalInstanceLevelAdapter:
 
         answer_attribution = [
             AnswerAttributionItem(
-                turn_idx=0,
                 source='output.raw',
                 extracted_value=raw_output,
                 extraction_method=extraction_method,

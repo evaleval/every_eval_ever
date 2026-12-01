@@ -91,7 +91,6 @@ VALID_SINGLE_TURN: dict = {
     'output': {'raw': ['4']},
     'answer_attribution': [
         {
-            'turn_idx': 0,
             'source': 'output.raw',
             'extracted_value': '4',
             'extraction_method': 'exact_match',
@@ -109,14 +108,12 @@ VALID_MULTI_TURN: dict = {
     'sample_id': 'sample_002',
     'interaction_type': 'multi_turn',
     'input': {'raw': 'Solve this problem', 'reference': ['42']},
-    'messages': [
-        {'turn_idx': 0, 'role': 'user', 'content': 'Solve this problem'},
-        {'turn_idx': 1, 'role': 'assistant', 'content': 'The answer is 42'},
-    ],
+    'rollout_id': '1',
+    'output': {'raw': ['The answer is 42']},
     'answer_attribution': [
         {
-            'turn_idx': 1,
-            'source': 'messages[1].content',
+            'step_id': 4,
+            'source': 'trace.steps[4].message',
             'extracted_value': '42',
             'extraction_method': 'regex',
             'is_terminal': True,
@@ -262,23 +259,64 @@ class TestInstanceLevelValidation:
         report = validate_instance_file(fp)
         assert report.valid is True
 
-    def test_single_turn_with_messages_fails(self, tmp_path: Path):
-        data = json.loads(json.dumps(VALID_SINGLE_TURN))
+    @pytest.mark.parametrize('row', [VALID_SINGLE_TURN, VALID_MULTI_TURN])
+    def test_a_row_with_messages_is_pointed_at_the_traces_file(
+        self, tmp_path: Path, row: dict
+    ):
+        data = json.loads(json.dumps(row))
         data['messages'] = [
             {'turn_idx': 0, 'role': 'user', 'content': 'hi'},
         ]
-        fp = _write_jsonl(tmp_path, 'bad_st.jsonl', [data])
+        fp = _write_jsonl(tmp_path, 'messages.jsonl', [data])
         report = validate_instance_file(fp)
         assert report.valid is False
-        assert any('must not have messages' in e['msg'] for e in report.errors)
+        assert any('messages was removed' in e['msg'] for e in report.errors)
+        assert any('_traces.jsonl' in e['msg'] for e in report.errors)
 
-    def test_multi_turn_without_messages_fails(self, tmp_path: Path):
+    def test_answer_attribution_by_turn_index_fails(self, tmp_path: Path):
         data = json.loads(json.dumps(VALID_MULTI_TURN))
-        del data['messages']
-        fp = _write_jsonl(tmp_path, 'no_msgs.jsonl', [data])
+        data['answer_attribution'][0]['turn_idx'] = 3
+        fp = _write_jsonl(tmp_path, 'turn_idx.jsonl', [data])
         report = validate_instance_file(fp)
         assert report.valid is False
-        assert any('requires messages' in e['msg'] for e in report.errors)
+        assert any('use step_id' in e['msg'] for e in report.errors)
+
+    def test_single_turn_without_output_fails(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_SINGLE_TURN))
+        del data['output']
+        fp = _write_jsonl(tmp_path, 'no_output.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is False
+        assert any('requires output' in e['msg'] for e in report.errors)
+
+    def test_multi_turn_without_a_final_output_passes(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        del data['output']
+        data['answer_attribution'] = []
+        fp = _write_jsonl(tmp_path, 'no_output.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is True, report.errors
+
+    def test_a_row_stored_as_030_keeps_its_messages(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        data['schema_version'] = '0.3.0'
+        del data['output'], data['rollout_id']
+        data['messages'] = [
+            {'turn_idx': 0, 'role': 'user', 'content': 'Solve this problem'},
+            {'turn_idx': 1, 'role': 'assistant', 'content': 'The answer is 42'},
+        ]
+        data['answer_attribution'] = [
+            {
+                'turn_idx': 1,
+                'source': 'messages[1].content',
+                'extracted_value': '42',
+                'extraction_method': 'regex',
+                'is_terminal': True,
+            }
+        ]
+        fp = _write_jsonl(tmp_path, 'legacy.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is True, report.errors
 
     def test_invalid_line_in_middle_reports_correct_line_number(
         self, tmp_path: Path

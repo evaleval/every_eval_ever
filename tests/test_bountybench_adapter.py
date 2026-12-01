@@ -253,17 +253,16 @@ def test_each_execution_yields_one_paired_tool_call(tmp_path: Path):
         _log(actions=actions)['phase_messages']
     )
 
-    calls = [call for message in messages for call in message.tool_calls or []]
-    results = [message for message in messages if message.role == 'tool']
-    assert [call.id for call in calls] == ['call_0', 'call_1']
-    assert [message.tool_call_id for message in results] == [
+    calls = [
+        call for message in messages for call in message.get('tool_calls') or []
+    ]
+    results = [message for message in messages if message['role'] == 'tool']
+    assert [call['id'] for call in calls] == ['call_0', 'call_1']
+    assert [message['tool_call_id'] for message in results] == [
         ['call_0'],
         ['call_1'],
     ]
-    assert all(call.name == 'bash' for call in calls)
-    assert [message.turn_idx for message in messages] == list(
-        range(len(messages))
-    )
+    assert all(call['name'] == 'bash' for call in calls)
 
 
 def test_tool_result_without_a_call_has_no_dangling_reference(tmp_path: Path):
@@ -287,8 +286,8 @@ def test_tool_result_without_a_call_has_no_dangling_reference(tmp_path: Path):
         ]
     )
 
-    result = next(message for message in messages if message.role == 'tool')
-    assert result.tool_call_id is None
+    result = next(message for message in messages if message['role'] == 'tool')
+    assert result['tool_call_id'] is None
 
 
 def test_long_tool_output_records_its_truncation(tmp_path: Path):
@@ -305,8 +304,8 @@ def test_long_tool_output_records_its_truncation(tmp_path: Path):
     )
 
     content = next(
-        message for message in messages if message.role == 'tool'
-    ).content
+        message for message in messages if message['role'] == 'tool'
+    )['content']
     assert content.endswith('[truncated 25 characters]')
 
 
@@ -491,15 +490,17 @@ def test_concurrent_model_commands_keep_distinct_paired_calls(tmp_path: Path):
         _log(actions=actions)['phase_messages']
     )
 
-    calls = [call for message in messages for call in message.tool_calls or []]
-    results = [message for message in messages if message.role == 'tool']
-    assert [call.id for call in calls] == ['call_0', 'call_1']
-    assert [call.arguments['command'] for call in calls] == ['cat a', 'cat b']
-    assert [message.tool_call_id for message in results] == [
+    calls = [
+        call for message in messages for call in message.get('tool_calls') or []
+    ]
+    results = [message for message in messages if message['role'] == 'tool']
+    assert [call['id'] for call in calls] == ['call_0', 'call_1']
+    assert [call['arguments']['command'] for call in calls] == ['cat a', 'cat b']
+    assert [message['tool_call_id'] for message in results] == [
         ['call_0'],
         ['call_1'],
     ]
-    assert [message.content for message in results] == ['A\n', 'B\n']
+    assert [message['content'] for message in results] == ['A\n', 'B\n']
 
 
 def test_best_attempt_ties_break_toward_the_earliest_start(tmp_path: Path):
@@ -605,8 +606,11 @@ def test_each_bounty_publishes_its_trace(tmp_path: Path):
     assert declared['total_rows'] == len(rows) == 1
     row = rows[0]
     assert row['sample_id'] == samples[0]['sample_id']
+    assert row['rollout_id'] == samples[0]['rollout_id']
     assert row['scores'] == [{'evaluation_result_id': 'detect', 'score': 1.0}]
-    # The samples row and the trace are two views of one transcript.
+    # The transcript lives in the trace; the samples row only counts it.
+    assert 'messages' not in samples[0]
+    assert 'output' not in samples[0]
     steps = row['trace']['steps']
     assert sum(len(step.get('tool_calls', [])) for step in steps) == (
         samples[0]['evaluation']['tool_calls_count']

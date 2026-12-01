@@ -159,10 +159,7 @@ def test_mmlu_instance_level():
 
         assert log.output.raw == [' D']
 
-        assert log.messages is None
-
         assert len(log.answer_attribution) == 1
-        assert log.answer_attribution[0].turn_idx == 0
         assert log.answer_attribution[0].source == 'output.raw'
         assert log.answer_attribution[0].extraction_method == 'exact_match'
         assert log.answer_attribution[0].is_terminal is True
@@ -213,7 +210,6 @@ def test_hellaswag_instance_level():
         assert len(log.input.choices) == 4
 
         assert log.output.raw == [' B']
-        assert log.messages is None
 
         assert log.evaluation.score == 0.0
 
@@ -260,7 +256,6 @@ def test_narrativeqa_instance_level():
         ]
 
         assert log.output.raw == [' Olive.']
-        assert log.messages is None
 
         assert log.evaluation.score == 0.0
 
