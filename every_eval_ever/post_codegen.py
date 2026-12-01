@@ -23,6 +23,23 @@ from pathlib import Path
 PATCHES = [
     {
         'file': 'every_eval_ever/instance_level_types.py',
+        'import_add': ['SerializerFunctionWrapHandler', 'model_serializer'],
+        'class_name': 'Evaluation',
+        'marker': 'def keep_null_score',
+        'validator': """
+    # --- serializer (added by every_eval_ever.post_codegen) ---
+
+    @model_serializer(mode="wrap")
+    def keep_null_score(self, handler: SerializerFunctionWrapHandler):
+        # score is required even when null, so exclude_none must not drop it.
+        data = handler(self)
+        if isinstance(data, dict):
+            data.setdefault("score", self.score)
+        return data
+""",
+    },
+    {
+        'file': 'every_eval_ever/instance_level_types.py',
         'import_add': 'model_validator',
         'class_name': 'InstanceLevelEvaluationLog',
         'marker': 'def validate_interaction_type_consistency',

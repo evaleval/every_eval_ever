@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
+from every_eval_ever.instance_level_types import InstanceLevelEvaluationLog
 from every_eval_ever.schema import get_schema_version
 from every_eval_ever.validate import (
     ValidationReport,
@@ -302,6 +303,18 @@ class TestInstanceLevelValidation:
         fp = _write_jsonl(tmp_path, 'unscored_with_error.jsonl', [data])
         report = validate_instance_file(fp)
         assert report.valid is True, report.errors
+
+    def test_a_null_score_survives_dropping_unset_fields(self):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        data['evaluation'] = {'score': None, 'num_turns': None}
+        data['error'] = 'AgentTimeoutError: agent exceeded 900s'
+
+        dumped = InstanceLevelEvaluationLog.model_validate(data).model_dump(
+            mode='json', exclude_none=True
+        )
+
+        assert dumped['evaluation'] == {'score': None}
+        InstanceLevelEvaluationLog.model_validate(dumped)
 
     def test_multi_turn_without_a_final_output_passes(self, tmp_path: Path):
         data = json.loads(json.dumps(VALID_MULTI_TURN))

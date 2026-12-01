@@ -10,8 +10,10 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     confloat,
     conint,
+    model_serializer,
     model_validator,
 )
 
@@ -83,6 +85,16 @@ class Evaluation(BaseModel):
     tool_calls_count: conint(ge=0) | None = Field(
         None, description='Count of tool calls across the whole interaction'
     )
+
+    # --- serializer (added by every_eval_ever.post_codegen) ---
+
+    @model_serializer(mode='wrap')
+    def keep_null_score(self, handler: SerializerFunctionWrapHandler):
+        # score is required even when null, so exclude_none must not drop it.
+        data = handler(self)
+        if isinstance(data, dict):
+            data.setdefault('score', self.score)
+        return data
 
 
 class TokenUsage(BaseModel):
