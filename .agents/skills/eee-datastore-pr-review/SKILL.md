@@ -5,7 +5,7 @@ description: >-
   dataset. Use when given an EEE_datastore discussion or PR URL, asked to run
   or reproduce `/eee validate changed`, resolve EEE validator errors or
   warnings, research model deployment_type or model_availability, review
-  submitted `_samples.jsonl` or `_traces.jsonl` (agent transcript) files,
+  submitted `_samples.jsonl` or `_traces.jsonl` (conversation and agent transcript) files,
   migrate stored 0.3.0 records to 0.4.0, edit the changed datastore records,
   rerun the bot, or prepare canonical-registry follow-ups.
 ---
@@ -141,8 +141,15 @@ rather than a paraphrase. A samples file must come with
 items — the validator rejects `binary` over a score that is not 0 or 1, but accepts
 `continuous` over a file of nothing but 0s and 1s.
 
-**Read the traces.** A `_traces.jsonl` file holds one agent transcript per
-row and is the most likely place in a PR for leaked secrets and mismatched data. The
+**Read the samples rows of multi-call samples.** A samples row says what was graded
+and holds no transcript. For `multi_turn` and `agentic` rows the validator settles the
+shape and the join to the traces file; check by reading that `output`, where set, is
+the final answer of the row's trace, and that each `answer_attribution[].step_id`
+names a step containing the extracted value.
+
+**Read the traces.** A `_traces.jsonl` file holds the transcript of one rollout — one
+attempt at one sample — per row, for every sample that took more than one model call.
+It is the most likely place in a PR for leaked secrets and mismatched data. The
 validator checks its shape and its joins, not its content — apply
 `reference/traces.md` to a sample of rows from every changed file.
 
@@ -157,17 +164,18 @@ globs in the datastore layout (not directories) and reports what it would change
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json'
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report report.json
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
-uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-traces
 ```
 
 For each result it renames the fields in the table above, drops `evaluation.is_correct`
 from samples rows and recomputes the samples checksum and row count, adds a missing
 `item_score_type`, turns a relative `detailed_evaluation_results.file_path` into the
-repository path, and — unless `--no-traces` — derives a
-`<uuid>_traces.jsonl` from the `messages` of agentic samples rows. Every
-rewritten result is validated with the semantic checks before any file is replaced; one
-that fails is reported `FAILED` with the validator's messages and left untouched, and
-the command exits `1`.
+repository path, and moves the `messages` of every `multi_turn` and `agentic` samples
+row into a `<uuid>_traces.jsonl`, restating each `answer_attribution[].turn_idx` as
+the `step_id` of the trace step that holds that message. Every rewritten result is
+validated with the semantic checks before any file is replaced; one that fails, or
+that could not be migrated without losing part of a transcript, is reported `FAILED`
+with the reasons and left untouched, and the command exits `1`.
+`every_eval_ever/tools/README.md` lists every change and every failure case.
 
 Review a migration PR for what the tool had to decide, not for the renames:
 
@@ -177,10 +185,18 @@ Review a migration PR for what the tool had to decide, not for the renames:
   items.
 - **Derived traces.** They are built from stored messages, so they carry no
   timestamps, token metrics or per-rollout `scores`, give `unknown` as the agent's name
-  and version, and are marked `additional_details.derived_from`. A rollout is a `sample_id` plus the samples row's
-  `metadata.epoch`; rows without that key collapse to one rollout per sample. Where
-  several samples rows of one rollout hold different `messages`, the first is used and
-  the tool's output line counts the conflict — read those samples.
+  and version, and are marked `additional_details.derived_from`. A rollout is a
+  `sample_id` plus the samples row's `metadata.epoch`, which those samples rows gain
+  as `rollout_id`; rows without that key collapse to one rollout per sample. Compare a
+  few traces with the pre-migration `messages` (the base revision of the PR): same
+  turns, in order, with each tool result on the step that made the call.
+- **Restated attributions.** Where a row had `answer_attribution[].turn_idx`, open
+  the trace step its `step_id` now names and confirm it holds `extracted_value`.
+- **Nothing left behind.** No migrated samples row carries `messages` or `turn_idx`,
+  and the samples file shrank by about the size of the new traces file.
+- **`FAILED` results.** A result whose rollout rows held different `messages`, or
+  whose `turn_idx` named no single message, is left as stored. Those need a human
+  decision, not a hand edit that picks one transcript.
 - **Notes in the tool's output.** A line mentioning a dropped `details` key or a
   checksum that did not match before migration names a stored value that was already
   inconsistent. Carry it into the review report.

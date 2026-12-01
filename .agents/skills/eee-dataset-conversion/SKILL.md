@@ -3,8 +3,9 @@ name: eee-dataset-conversion
 description: >-
   Convert an evaluation dataset or leaderboard into the Every Eval Ever (EEE)
   schema — aggregate `.json` logs (eval.schema.json), optional instance
-  `_samples.jsonl` sidecars (instance_level_eval.schema.json) and optional
-  agent-transcript `_traces.jsonl` sidecars (trace.schema.json). Use
+  `_samples.jsonl` sidecars (instance_level_eval.schema.json) and
+  `_traces.jsonl` sidecars holding conversation and agent transcripts
+  (trace.schema.json). Use
   when asked to write an EEE adapter, add a dataset/leaderboard to the EEE
   datastore, map benchmark results or agent traces into EEE, or debug why
   an EEE record won't validate.
@@ -43,10 +44,14 @@ sharing one UUID4 and one folder:
 - **Aggregate `<uuid>.json`** — one `EvaluationLog` per model (or per model×benchmark),
   holding the headline scores. Always produced.
 - **Instance `<uuid>_samples.jsonl`** — one record per example × aggregate result:
-  what was graded. Only if you have per-item data and want it.
-- **Traces `<uuid>_traces.jsonl`** — one row per *rollout* (one attempt
-  by an agent at one sample): how that attempt got there, as its messages, tool
-  calls and tool results. Only if the source kept the agent's transcript.
+  what was graded. Only if you have per-item data and want it. Never a transcript.
+- **Traces `<uuid>_traces.jsonl`** — one row per *rollout* (one attempt at one
+  sample): what happened in that attempt, as its messages, tool calls and tool
+  results. Required for every sample that took more than one model call (a
+  conversation, a game loop, an agent run) and has a samples row.
+
+More than one model call for a sample? Write a trace row for that attempt; never put a
+transcript in the samples row.
 
 ## The one rule: canonicalize, never invent
 An adapter reshapes information the source already carries into the schema's form;
@@ -80,7 +85,7 @@ it never manufactures information the source lacks.
    sidecars). See `reference/fields.md` §shape.
 3. **Copy a template / reference adapter** — `templates/aggregate_adapter.py`
    (always), `templates/instance_sidecar.py` for per-item data and
-   `templates/trace_sidecar.py` for agent transcripts (runnable
+   `templates/trace_sidecar.py` for conversation and agent transcripts (runnable
    skeletons verified against the live validator). For a fuller real example,
    mirror `every_eval_ever/adapters/llm_stats` (aggregate/documentation),
    `.../hfopenllm_v2` (documentation, many models), `.../openeval` (aggregate +
@@ -135,8 +140,8 @@ it never manufactures information the source lacks.
 | Read this | When |
 |---|---|
 | `reference/fields.md` | Filling any aggregate field; "which of the 3 `source_*` / 3 `*_name` fields?" |
-| `reference/instance-level.md` | Emitting `_samples.jsonl`: required fields, the `interaction_type` XOR, `sample_hash`, `answer_attribution`, the sidecar write-order |
-| `reference/traces.md` | The source has agent transcripts: rollout vs sample, the row envelope, mapping a transcript onto ATIF steps, staging and publishing, media that cannot be stored |
+| `reference/instance-level.md` | Emitting `_samples.jsonl`: required fields, `interaction_type`, `output`, `rollout_id`, `sample_hash`, `answer_attribution`, the sidecar write-order |
+| `reference/traces.md` | A sample took more than one model call: which samples get a trace, rollout vs sample, the row envelope, mapping a transcript onto ATIF steps, staging and publishing, media that cannot be stored |
 | `reference/gotchas.md` | Something validates but looks wrong; `inf`, double-counting, CI optional-deps, big-parquet reads |
 | `reference/registry.md` | Model/benchmark ids won't resolve; adding aliases |
 | `reference/datastore-gate.md` | What the CLI/bot enforce beyond the schema: paths, UUID4 names, companion pairing, score bounds, deployment axes, publishing |

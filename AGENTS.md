@@ -9,7 +9,7 @@ convert external eval sources into it.
 ## Skills (agent-invoked, loaded on demand)
 | Skill | Use when |
 |---|---|
-| [`eee-dataset-conversion`](.agents/skills/eee-dataset-conversion/SKILL.md) | Converting a dataset/leaderboard (scores, per-sample results, agent traces) into EEE; writing/fixing an adapter under `every_eval_ever/adapters/`; debugging why an EEE record won't validate |
+| [`eee-dataset-conversion`](.agents/skills/eee-dataset-conversion/SKILL.md) | Converting a dataset/leaderboard (scores, per-sample results, conversation and agent traces) into EEE; writing/fixing an adapter under `every_eval_ever/adapters/`; debugging why an EEE record won't validate |
 | [`eee-datastore-pr-review`](.agents/skills/eee-datastore-pr-review/SKILL.md) | Reviewing or repairing an `EEE_datastore` Hugging Face PR, including its samples and traces files; reproducing `/eee validate changed`; researching validator warnings and model deployment metadata |
 
 ## Layout
@@ -18,10 +18,13 @@ convert external eval sources into it.
   them (workflow `Regenerate Pydantic types`) — never hand-edit those:
   - `<uuid>.json` — `eval_types.py` + `eval.schema.json` — aggregate `EvaluationLog`.
   - `<uuid>_samples.jsonl` — `instance_level_types.py` + `instance_level_eval.schema.json` —
-    one `InstanceLevelEvaluationLog` per sample × result (what was graded).
+    one `InstanceLevelEvaluationLog` per sample × result (what was graded; never a
+    transcript).
   - `<uuid>_traces.jsonl` — `trace_types.py` + `trace.schema.json` — one
-    `TraceLog` per rollout (one attempt at one sample): an EEE envelope around an
-    unmodified ATIF trajectory (Harbor's Agent Trajectory Interchange Format).
+    `TraceLog` per rollout (one attempt at one sample), for every sample that took more
+    than one model call: an EEE envelope around an unmodified ATIF trajectory (Harbor's
+    Agent Trajectory Interchange Format). Joined to samples rows by `sample_id` +
+    `rollout_id`.
 - `every_eval_ever/adapters/<name>/adapter.py` — one-off source adapters (run via `uv run python -m every_eval_ever.adapters.<name>.adapter`).
 - `every_eval_ever/adapters/catalog.py` lists which adapters automation may run, their
   collections, argv, cadence and timeout. Every adapter package must be listed here
@@ -38,9 +41,9 @@ convert external eval sources into it.
   and never modifies `data/` or overwrites/deletes existing `flat/objects/`.
 - `every_eval_ever/helpers/raw_capture.py` snapshots what an adapter fetched. Inert
   unless a sink is active, so a manual run behaves exactly as before.
-- `every_eval_ever/helpers/traces.py` builds an ATIF trajectory from instance-level
-  `messages` (`trace_from_messages`) and stages a traces file for the
-  publisher (`stage_traces`).
+- `every_eval_ever/helpers/traces.py` builds an ATIF trajectory from a source's chat
+  messages (`trace_from_messages`; `steps_from_messages` also maps each message to its
+  step) and stages a traces file for the publisher (`stage_traces`).
 - `every_eval_ever/tools/migrate_v040.py` rewrites results stored at an older schema
   version (usually 0.3.0) to 0.4.0 in place
   (`uv run python -m every_eval_ever.tools.migrate_v040 '<glob of aggregates>' [--write]`;

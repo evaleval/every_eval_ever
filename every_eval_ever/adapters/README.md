@@ -103,7 +103,7 @@ re-hosting bytes that are already durably stored.
 | `lexam` | LEXam project website | Converts the LEXam legal-reasoning leaderboard (open-question judge scores + 4-choice MCQ accuracy) into `data/lexam/`. |
 | `vectara_hallucination_leaderboard` | HuggingFace (`vectara/results`) | Converts the Vectara Hallucination Leaderboard result files, pinned to a source commit, into `data/vectara-hallucination-leaderboard/`. Emits 4 aggregate metrics plus per-category and per-text-complexity breakdowns (40 scores per model). |
 | `epoch_ai` | Epoch AI (`epoch.ai/data/benchmark_data.zip`) | Converts the Benchmarking Hub data behind the Epoch Capabilities Index into `data/epoch-ai-benchmarking/`, one log per source row with Epoch's own per-row provenance. CC BY 4.0. Optional per-sample `_samples.jsonl` companions from the Inspect logs Epoch links (`--instance-level`). See [`epoch_ai/README.md`](epoch_ai/README.md). |
-| `bountybench` | BountyBench run logs (local JSON tree) | Converts BountyBench cybersecurity agent logs into `data/bountybench/`. Emits one aggregate per (model, workflow, configuration) plus a per-bounty `*_samples.jsonl` sidecar with the full agent transcript, and a `*_traces.jsonl` sidecar with one ATIF trajectory per bounty attempt in which a command was run. |
+| `bountybench` | BountyBench run logs (local JSON tree) | Converts BountyBench cybersecurity agent logs into `data/bountybench/`. Emits one aggregate per (model, workflow, configuration) plus a per-bounty `*_samples.jsonl` sidecar with each bounty's outcome, and a `*_traces.jsonl` sidecar with the agent transcript of each bounty's selected attempt as an ATIF trajectory. |
 | `typed_decisions` | Local run rows + predictions JSONL (typed-decisions) | Converts one typed-decisions run (two local JSONL files) into `data/typed-decisions/`: one aggregate accuracy over all typed decisions (choice/noul/score) plus a per-decision `*_samples.jsonl` sidecar. Local inputs only — not scheduled. |
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
@@ -203,8 +203,8 @@ uv run python -m every_eval_ever.adapters.mercor_eval.adapter \
 ```
 
 The adapter exports aggregate leaderboard metrics only. Mercor's criterion
-results do not include the task input, model output, messages, or answer
-attribution required by the EEE instance-level schema.
+results do not include the task input, model output or answer attribution the EEE
+instance-level schema records.
 Records are generated under benchmark-specific datastore directories, for
 example `data/apex-agents/<developer>/<model>/<uuid>.json`. Generated records
 are intended for the Hugging Face datastore submission, not the GitHub adapter
@@ -501,19 +501,21 @@ models. Agents the source records without a provider prefix (`claude-code`)
 have no routable developer, so they are refused until `--model-developer` says
 who published them, rather than published under `unknown`.
 
-**Transcripts.** BountyBench records each command twice, as the model's chosen
-action and again as the executing resource's action carrying the output. Each
-execution becomes exactly one `ToolCall` plus, where output exists, one `tool`
-message naming that call's id. Output longer than 10,000 characters is cut with
-an in-band `[truncated N characters]` marker.
+**Samples.** One `agentic` row per bounty for the selected attempt: the bounty's
+input, its 0/1 outcome, and counts of the attempt's messages and tool calls. The row
+holds no transcript and no `output`, because the verdict comes from BountyBench's
+verifier and not from a final answer. Its `rollout_id` is the attempt's start time as
+the log states it, which joins it to the attempt's trace.
 
-**Traces.** The same transcript is also published as a
-`<uuid>_traces.jsonl` file: one row per bounty for the selected attempt, with
-the transcript as an ATIF trajectory (a tool message becomes an observation on the
-step that issued the command). An attempt in which no command was run gets no row.
-`rollout_id` is the attempt's start time as the log states it, `scores` is that
-attempt's own 0/1 outcome, and the trace's `notes` records the 10,000-character
-truncation. `agent.version` is `unknown`: the logs do not state one.
+**Traces.** The transcript is published in the `<uuid>_traces.jsonl` file: one row per
+bounty for the selected attempt, as an ATIF trajectory. BountyBench records each
+command twice, as the model's chosen action and again as the executing resource's
+action carrying the output; each execution becomes exactly one tool call plus, where
+output exists, one observation on the step that issued the command. Output longer than
+10,000 characters is cut with an in-band `[truncated N characters]` marker, which the
+trace's `notes` records. An attempt that logged no messages has a one-step trace
+holding the bounty's input. `rollout_id` is the attempt's start time, `scores` is that
+attempt's own 0/1 outcome, and `agent.version` is `unknown`: the logs do not state one.
 
 **Failures and exclusions.** A log that cannot be parsed, or whose model
 identity cannot be routed, is a failure: the run stops before writing anything,

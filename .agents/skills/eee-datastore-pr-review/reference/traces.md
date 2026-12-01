@@ -1,21 +1,28 @@
 # Reviewing a `_traces.jsonl` file
 
-Use this reference when a PR adds or changes a traces file. A row is the full
-transcript of one *rollout* — one attempt by an agent at one sample — as an ATIF
-trace inside an EEE envelope; `../../eee-dataset-conversion/reference/traces.md`
+Use this reference when a PR adds or changes a traces file. A row is the *trace* of one
+*rollout* — the full record of one attempt at one sample: the model's messages, its
+tool calls and what each tool returned — as an ATIF trajectory inside an EEE envelope.
+Every sample that took more than one model call has one; a plain multi-turn
+conversation is a trace too. `../../eee-dataset-conversion/reference/traces.md`
 describes the format and how an adapter produces it.
 
-A traces file produced by `every_eval_ever.tools.migrate_v040` from the samples
-rows of an older record is marked by `additional_details.derived_from` on each row. It
-carries no `scores`, timestamps or token metrics, its `agent.name` and `agent.version`
-are `unknown`, and its `rollout_id` is the samples row's `metadata.epoch`.
+A traces file produced by `every_eval_ever.tools.migrate_v040` from the `messages` of
+an older record's samples rows is marked by `additional_details.derived_from` on each
+row. It carries no `scores`, timestamps or token metrics, its `agent.name` and
+`agent.version` are `unknown`, and its `rollout_id` is the samples row's
+`metadata.epoch`. Those are what the stored record supports; do not ask for them to be
+filled in.
 
 ## What the validator already settled
 
 A clean `validate` run establishes the row shape, the file's pairing with its
-aggregate, and its joins (`../../eee-dataset-conversion/reference/datastore-gate.md`
-§traces). Do not re-check those by hand. It reads no message, tool output or
-score for meaning, so everything below is yours.
+aggregate, and its joins: every traces row joins a samples row on (`sample_id`,
+`rollout_id`) when the run has a samples file, every `multi_turn` or `agentic` samples
+row joins a traces row, and no samples row carries a transcript
+(`../../eee-dataset-conversion/reference/datastore-gate.md` §traces). Do not re-check
+those by hand. It reads no message, tool output or score for meaning, so everything
+below is yours.
 
 ## Pull rows to read
 
@@ -49,7 +56,9 @@ problems concentrate.
 
 | Check | How | Finding when it fails |
 |---|---|---|
-| **The trace belongs to the sample it names** | Compare the opening user step with the samples row for the same `sample_id` (`input.raw`, or its first user `messages` entry), and the closing agent step with that row's graded output. With no samples file, compare against the source dataset's task text. | A misjoined file: every row is individually valid and all of them are wrong. Blocker. |
+| **The trace belongs to the sample it names** | Compare the opening user step with the samples row for the same `sample_id` and `rollout_id` (`input.raw`), and the closing agent step with that row's `output` where it has one. With no samples file, compare against the source dataset's task text. | A misjoined file: every row is individually valid and all of them are wrong. Blocker. |
+| **Attributions point at real steps** | For samples rows with `answer_attribution[].step_id`, open that `step_id` in the row's trace and confirm the step contains `extracted_value`. The validator checks the row joins a trace, not that the step exists or says so. | A dangling or shifted citation, typically off by the tool messages folded into observations. Have it recomputed from the transcript. |
+| **Every multi-call sample has its own transcript** | Where several samples share a trace's opening and closing steps, or a `multi_turn`/`agentic` sample's trace is a single prompt and answer, compare with the source. | Copied or synthesized traces. A trace holds what the source recorded; ask where the steps came from. |
 | **Rollout count is the source's** | Count rows per `sample_id`; compare with the attempts/epochs/trials the source says it ran. `rollout_id` should be the source's own identifier, not a counter the adapter invented when the source has one. | Missing rollouts (only successes kept?) or duplicated ones. Ask what was dropped and why. |
 | **`scores` are the source's per-rollout scores** | Compare each row's `scores[].score` with the samples row's `evaluation.score`. One rollout per sample: they should agree. Several: the sample score should be the source's stated reduction (mean, max, …) of the rollout scores. An `evaluation_result_id`, where set, must name a result in the aggregate. | The same value on every rollout of a sample whose sample score is a fraction means the reduced score was copied down. That is invented data: have `scores` removed or sourced. |
 | **No secrets** | Search the decompressed file for credential shapes — `sk-`, `ghp_`, `hf_`, `AKIA`, `Bearer `, `-----BEGIN`, `password=`, `token=`, signed-URL query strings — and read the output of any step that ran `env`, `printenv`, `cat ~/.…`, `git config` or `docker inspect`. Tool outputs, tool-call `arguments` and system prompts are all in scope. | Blocker. Removing the text in a later commit does not remove it from the PR ref's earlier commits, so tell the operator before doing anything else. |
@@ -58,7 +67,7 @@ problems concentrate.
 | **Nothing the agent never saw** | `steps` should hold what the model and its tools exchanged. Look for a reference answer, a grader or judge prompt, or a scorer explanation appearing as a step or appended to the last message. | Answer leakage into the transcript. Have it moved out of `steps`. |
 | **Truncation and omissions are stated** | Look for outputs cut at a round length, a final step that stops mid-action, and image/audio/file content that is absent. Then check that `trace.notes` or the step's `extra` says so (the Inspect converter lists dropped content under `extra.omitted_content`). Compare the step count with the samples row's `evaluation.num_turns` / `tool_calls_count` when present. | An unexplained gap. Ask for a `notes` line; do not accept a silently shortened transcript. |
 | **Media references resolve** | The validator warns on file paths. For URLs it does not: open a few, and check none carries an access token in its query string. | A dead or private link, or a leaked token (see *No secrets*). |
-| **Agent identity is the agent's** | `agent.name` / `agent.version` name the scaffold or agent framework; `agent.model_name` and any step-level `model_name` are consistent with the aggregate's `model_info`. | Model name in `agent.name`, or a different model in the transcript than the record claims. |
+| **Agent identity is the agent's** | `agent.name` / `agent.version` name the scaffold or agent framework, or are `unknown` where the source states none (a migrated record, a plain conversation loop); `agent.model_name` and any step-level `model_name` are consistent with the aggregate's `model_info`. | Model name in `agent.name`, an invented scaffold name, or a different model in the transcript than the record claims. |
 | **Numbers in the transcript come from the source** | Per-step `metrics` and `final_metrics` (tokens, cost) and `timestamp`s should be traceable to the source log. If the adapter derived any, its README or the PR should say how. | Undocumented derived values. Ask; do not guess whether they are right. |
 | **A native ATIF source is carried unmodified** | When the source already writes ATIF (for example Harbor), diff one `trace` object against the source's own file. | Renamed, dropped or "upgraded" fields. The object should be the source's. |
 

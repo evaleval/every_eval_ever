@@ -24,7 +24,7 @@ New data is contributed to the [Hugging Face datastore](https://huggingface.co/d
 
 ### TL;DR
 
-1. Data must conform to [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json), and any companion files to [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) (samples) and [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) (agent traces). The current version is `0.4.0`, exported as `every_eval_ever.helpers.SCHEMA_VERSION` — read it from there rather than hardcoding. The README lists [what changed in 0.4.0](README.md#what-changed-in-040).
+1. Data must conform to [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json), and any companion files to [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) (samples) and [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) (traces of multi-turn and agent runs). The current version is `0.4.0`, exported as `every_eval_ever.helpers.SCHEMA_VERSION` — read it from there rather than hardcoding. The README lists [what changed in 0.4.0](README.md#what-changed-in-040).
 2. The validation pipeline verifies data submitted in a pull request automatically, and can also be triggered manually by commenting ```/eee validate changed``` on the HF PR. Run [validation](README.md#-data-validation) locally first.
 3. An EvalEval member will review and merge your submission.
 
@@ -54,13 +54,13 @@ Each JSON file is named with a **UUID (Universally Unique Identifier)** in the f
 
 Note: each file can contain multiple individual results related to one model. See [examples in the datastore](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data).
 
-Companion files reuse the aggregate's UUID and sit in the same folder: `{uuid}_samples.jsonl` for per-sample results and `{uuid}_traces.jsonl` for agent traces. See [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files).
+Companion files reuse the aggregate's UUID and sit in the same folder: `{uuid}_samples.jsonl` for per-sample results and `{uuid}_traces.jsonl` for the trace of every sample that took more than one model call. See [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files).
 
 ### How to add a new eval
 
 1. Add a new folder under [`data/`](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data) on the Hugging Face datastore with a codename for your eval.
 2. For each model, use the Hugging Face (`developer_name/model_name`) naming convention to create a 2-tier folder structure.
-3. Add a JSON file with results for each model and name it `{uuid}.json`. If you have per-sample results or agent traces, add them beside it as `{uuid}_samples.jsonl` and `{uuid}_traces.jsonl`, and declare each in the aggregate (`detailed_evaluation_results`, `detailed_traces`).
+3. Add a JSON file with results for each model and name it `{uuid}.json`. If you have per-sample results or traces, add them beside it as `{uuid}_samples.jsonl` and `{uuid}_traces.jsonl`, and declare each in the aggregate (`detailed_evaluation_results`, `detailed_traces`).
 4. [Optional] Add scripts used to generate the data under [`every_eval_ever/adapters/`](every_eval_ever/adapters/) in this repository (see e.g. [`every_eval_ever/adapters/global_mmlu_lite/adapter.py`](every_eval_ever/adapters/global_mmlu_lite/adapter.py)).
 5. [Submit] Two ways to submit your evaluation data:
    - **Option A: Drag & drop via Hugging Face** — Go to [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore) → click "Files and versions" → "Contribute" → "Upload files" → drag and drop your data → select "Open as a pull request to the main branch". See [step-by-step screenshots](https://docs.google.com/document/d/1dxTQF8ncGCzaAOIj0RX7E9Hg4THmUBzezDOYUp_XdCY/edit?usp=sharing).
@@ -103,14 +103,11 @@ uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report
 
 # Replace the files
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
-
-# One result, without deriving a traces file
-uv run python -m every_eval_ever.tools.migrate_v040 <uuid>.json --write --no-traces
 ```
 
-For each result it applies the renames listed under [What changed in 0.4.0](README.md#what-changed-in-040), drops `evaluation.is_correct` from the samples rows (recomputing the declared checksum and row count), sets a missing `item_score_type`, turns a samples `file_path` given relative to the aggregate's folder into its full repository path, and — for a result whose samples file has agentic rows — derives a `{uuid}_traces.jsonl` from their `messages`. Every migrated result is validated before any file is replaced; a result that does not validate is reported `FAILED` with the validator's messages and left as it was, and the command then exits non-zero. A result that needs no change is reported `unchanged`.
+For each result it applies the renames listed under [What changed in 0.4.0](README.md#what-changed-in-040), drops `evaluation.is_correct` from the samples rows (recomputing the declared checksum and row count), sets a missing `item_score_type`, turns a samples `file_path` given relative to the aggregate's folder into its full repository path, and moves the `messages` of every `multi_turn` or `agentic` samples row into a `{uuid}_traces.jsonl`, restating each `answer_attribution[].turn_idx` as the `step_id` of the trace step that holds that message. Every migrated result is validated before any file is replaced; a result that does not validate, or that could not be migrated without losing part of a transcript, is reported `FAILED` with the reasons and left as it was, and the command then exits non-zero. A result that needs no change is reported `unchanged`.
 
-Two things in the output deserve a look before you open the PR: the `item_score_type` the tool chose (it writes `binary` only for all-0/1 scores under a metric it recognises as binary, and `continuous` otherwise), and any derived traces — they are rebuilt from stored messages, so they have no timestamps, token counts or per-rollout scores, give `unknown` as the agent's name and version, and each row says so in `additional_details.derived_from`. Details are in [`every_eval_ever/tools/README.md`](every_eval_ever/tools/README.md#migrating-stored-030-results-to-040).
+Two things in the output deserve a look before you open the PR: the `item_score_type` the tool chose (it writes `binary` only for all-0/1 scores under a metric it recognises as binary, and `continuous` otherwise), and any derived traces — they are built from the stored messages, so they have no timestamps, token counts or per-rollout scores, give `unknown` as the agent's name and version, and each row says so in `additional_details.derived_from`. Open a few and check each holds its sample's whole conversation. Details are in [`every_eval_ever/tools/README.md`](every_eval_ever/tools/README.md#migrating-stored-030-results-to-040).
 
 ### Automated (cron) submissions
 
@@ -184,7 +181,7 @@ Every `additional_details` value is a string. Two kinds of structured configurat
 | LLM judge(s): model, prompt template, aggregation | `metric_config.additional_details` | `llm_scoring` | `llm_scoring_details` |
 | Agent tools, solver plan, run limits | `generation_config.additional_details` | `agentic_eval_config`, `eval_plan`, `eval_limits` | `agentic_eval_details` |
 
-9. **Per-sample results and agent traces** go in the companion files, not in the aggregate. A samples file must come with `detailed_evaluation_results.item_score_type`: `binary` when every row's `evaluation.score` is 0 or 1, `continuous` otherwise. Publish a traces file only for transcripts the source actually recorded, review tool outputs for secrets and personal data before submitting, and reference any images or audio by URL — the datastore stores no media files.
+9. **Per-sample results and traces** go in the companion files, not in the aggregate. A samples file must come with `detailed_evaluation_results.item_score_type`: `binary` when every row's `evaluation.score` is 0 or 1, `continuous` otherwise. A samples row says what was graded and never holds a transcript: more than one model call for a sample? Write a trace row for that attempt, joined to the samples row by `sample_id` and `rollout_id` (see [Instance-Level Data](README.md#-instance-level-data)). Publish traces only for transcripts the source actually recorded, review tool outputs for secrets and personal data before submitting, and reference any images or audio by URL — the datastore stores no media files.
 
 ## 🔧 Changing the schema, the validator, or the publisher
 

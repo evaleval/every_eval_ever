@@ -1,8 +1,18 @@
 # Instance level — the `_samples.jsonl` sidecar
 
 *Scope: everything about the per-item instance record and its link to the aggregate.
-The agent's step-by-step transcript, one row per rollout, is a separate file →
-`traces.md`.*
+A samples row says **what was graded** and never holds a transcript: the record of how a
+multi-call attempt got there, one row per rollout, is a separate file → `traces.md`.*
+
+## One model call, or more?
+| Producing the result took… | `interaction_type` | Samples row | Traces row |
+|---|---|---|---|
+| one model call | `single_turn` | `output` (required) | none needed |
+| several model calls, no tools | `multi_turn` | `rollout_id`; `output` if the source records a final answer | required |
+| a tool-using agent | `agentic` | `rollout_id`; `output` if the source records a final answer | required |
+
+More than one model call for a sample? Write a trace row for that attempt; never put a
+transcript in the samples row.
 
 ## json vs jsonl
 | | Aggregate `.json` | Instance `<uuid>_samples.jsonl` |
@@ -48,6 +58,11 @@ sub-objects, never at top level either) — route instance extras into `metadata
   overall too (≈doubles rows) or leave a comment that leaf-only is intentional.
 - `sample_id` — required dataset id (e.g. `gsm8k_0001`); `sample_hash` is a
   *separate*, optional cross-model fallback — they coexist.
+- `rollout_id` — optional string: the *source's own* name for the attempt this row
+  records (an Inspect epoch, a Harbor trial name, a run timestamp). It is the join to
+  the rollout's traces row, which must carry the same value. Leave it null for a
+  one-shot sample, or for a row whose score is a reduction over several rollouts (that
+  row joins every trace of its `sample_id`).
 
 ### Content (input / output / answer_attribution)
 - `input.raw` — the prompt only (user/system turns). *Worst bug: a source
@@ -55,14 +70,22 @@ sub-objects, never at top level either) — route instance extras into `metadata
   and breaks cross-model hashing — filter to input roles.* `input.formatted`
   (optional) is the model-facing string (chat template / few-shot); for few-shot
   evals put the bare question in `raw`, the templated prompt in `formatted`.
-- `output.raw` — the model's full generation (a list). `input.reference`
-  is also a list. If the source has multiple scorers, keep `output.raw`,
-  `extraction_method`, and `extracted_value` pointing at the same one — don't take
-  the scorer name from one place and the output text from another.
-- `answer_attribution` — a REQUIRED list of objects, each needing all five:
-  `turn_idx` (≥0; 0 for single_turn), `source` (`"output.raw"`), `extracted_value`,
-  `extraction_method` (the scorer you *actually ran*), `is_terminal` (bool). If the
-  source didn't persist a parsed value, re-run the scorer's extractor and set
+- `output` — the final answer that was graded; `output.raw` is a list, and so is
+  `input.reference`. Required for `single_turn`, where it is the model's full
+  generation. On a `multi_turn`/`agentic` row set it only when the source records a
+  final answer, and leave it null when the grade came from somewhere else (tests run
+  in a sandbox, the end state of an environment). Never a transcript. If the source
+  has multiple scorers, keep `output.raw`, `extraction_method`, and `extracted_value`
+  pointing at the same one — don't take the scorer name from one place and the output
+  text from another.
+- `answer_attribution` — a REQUIRED list (`[]` when nothing was extracted) of closed
+  objects, each needing `source`, `extracted_value`, `extraction_method` (the scorer
+  you *actually ran*) and `is_terminal` (bool). Where the value came from:
+  - the output → `source: "output.raw"`, no `step_id`;
+  - one step of the rollout's trace → `step_id` = that step's ATIF `step_id` (≥1) and
+    `source: "trace.steps[<step_id>].message"`.
+
+  If the source didn't persist a parsed value, re-run the scorer's extractor and set
   `extraction_method` to what you ran — but keep `evaluation.score` from the
   *source* score.
 
@@ -102,16 +125,20 @@ sample_hash = hashlib.sha256(
   omit the whole object.
 
 ### interaction_type + multi_turn / agentic
-- `interaction_type` = `single_turn|multi_turn|agentic`, enforced by a hard XOR
-  validator: `single_turn` ⟹ `output` set AND `messages` null; `multi_turn`/
-  `agentic` ⟹ `messages` set AND `output` null.
-- **multi_turn/agentic:** build ordered `messages=[Message(turn_idx, role, content,
-  tool_calls, tool_call_id)]`; each `ToolCall` needs `id`+`name` and string-only
-  `arguments`; `tool_call_id` is a list; set `evaluation.num_turns`/`tool_calls_count`.
-- **An agentic source usually warrants a traces file as well.** The samples row
-  keeps its `messages`; the same list feeds
-  `helpers.traces.trace_from_messages` to build one traces row per
-  rollout, staged under the same uuid before the one publish call (`traces.md`).
+- `interaction_type` = `single_turn|multi_turn|agentic` is a descriptive label: one
+  model call · several model calls without tools · a tool-using agent. It describes
+  the sample, not the run: the Inspect converter labels a sample an agent answered in
+  one call, without a tool, `single_turn`.
+- `single_turn` requires `output`. `multi_turn`/`agentic` rows need none.
+- **There is no `messages` field.** A row carrying one is rejected with a pointer to
+  the traces file, and so is an `answer_attribution[].turn_idx`.
+- **Every `multi_turn`/`agentic` row needs its traces row** — the gate joins them on
+  (`sample_id`, `rollout_id`) and rejects a multi-call row without one
+  (`datastore-gate.md` §traces). Build the trace from the source's own ATIF file, or
+  from its chat messages with `helpers.traces.trace_from_messages`, and stage it under
+  the same uuid before the one publish call (`traces.md`).
+- Set `evaluation.num_turns` / `tool_calls_count` when the source lets you count them;
+  they summarize the rollout whose steps are in the trace.
 
 ## Write-order — stage, then publish (do NOT hand-roll it)
 The apparent chicken-and-egg (you need the uuid to name the sidecar, and the sidecar's
@@ -146,5 +173,5 @@ What the gate then re-derives and compares (all hard errors — see
 `reference/datastore-gate.md`): every sample's `evaluation_id` and `model_id` equal
 the aggregate's · `total_rows` equals the real line count · at least one row · no blank
 rows · `hash_algorithm=sha256` and the checksum matches the staged bytes (publisher) ·
-aggregate and sidecar share one uuid and one directory. See
-`templates/instance_sidecar.py`.
+aggregate and sidecar share one uuid and one directory · every `multi_turn`/`agentic`
+row joins a traces row. See `templates/instance_sidecar.py`.

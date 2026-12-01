@@ -50,10 +50,12 @@ repo that actually exists, not just a name in a table.
    raw per-item outputs → `evaluation_run`, only-aggregate numbers → `documentation`.
    Item-level data is the strong tell. Full rule + the cases it decides: source_metadata
    below.
-2. **Aggregate-only, item-level, transcripts?** headline per (model, benchmark) →
+2. **Aggregate-only, item-level, traces?** headline per (model, benchmark) →
    aggregate `.json` (always); per-example too → instance `_samples.jsonl` (see
-   `instance-level.md`); the agent's step-by-step transcript too →
-   `_traces.jsonl` (see `traces.md`). The two sidecars are independent.
+   `instance-level.md`); an attempt that took more than one model call (a
+   conversation, an agent run) → its transcript in `_traces.jsonl` (see `traces.md`),
+   never in the samples row. A traces file needs no samples file; a `multi_turn` or
+   `agentic` samples row needs its traces row.
 3. **Grain?** default = one log per model, all benchmarks in
    `evaluation_results[]`; use one log per (model, benchmark) only when a
    benchmark has many subtasks and/or its own per-benchmark instance sidecar.

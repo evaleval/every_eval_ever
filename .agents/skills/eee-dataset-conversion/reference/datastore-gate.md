@@ -55,6 +55,13 @@ The validator picks the schema from the file name: `<uuid>.json` → aggregate
 - `total_rows` must equal the real line count; ≥1 row; no blank rows.
 - `item_score_type` is required on `detailed_evaluation_results`; under `binary`,
   every row's `evaluation.score` must be `0` or `1`.
+- A samples file with `multi_turn` or `agentic` rows requires the aggregate to declare
+  `detailed_traces` (§traces has the join).
+- A row carrying `messages`, or an `answer_attribution[].turn_idx`, is rejected: the
+  transcript belongs in the traces file and an attribution cites a trace `step_id`.
+  Rows still stamped `0.3.0` are read in the shape they were written in (`messages`,
+  `turn_idx` and a boolean `evaluation.is_correct` are set aside) and need no trace;
+  `every_eval_ever.tools.migrate_v040` rewrites them.
 - `hash_algorithm` must be `sha256` and `checksum` must match the staged bytes — this
   one is the publisher's check (§publish), not `validate`'s.
 
@@ -70,8 +77,11 @@ a copy of those rules here.
   exist, and a traces file must have a sibling aggregate that points back at it.
 - Every row's `evaluation_id` and `model_id` must equal the aggregate's;
   `detailed_traces.total_rows` must equal the real row count; ≥1 row.
-- **A traces file needs no samples file.** But when the aggregate also declares
-  one, every trace `sample_id` must appear in it.
+- **A traces file needs no samples file.** When the aggregate declares both, the two
+  are joined on (`sample_id`, `rollout_id`), in both directions: every traces row must
+  join a samples row, and every `multi_turn` or `agentic` samples row must join a
+  traces row. A row that names no `rollout_id` joins on `sample_id` alone, so a
+  sample-level row joins every rollout of its sample.
 - `(sample_id, rollout_id)` must be unique within the file — two rollouts of one sample
   need distinct `rollout_id`s, and two rows with no `rollout_id` collide.
 - *Warning* (`check_trace_media_paths`): an image/audio `path`, a
