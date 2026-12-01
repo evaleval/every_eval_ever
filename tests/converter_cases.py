@@ -165,6 +165,31 @@ CASES: tuple[ConverterCase, ...] = (
         ),
     ),
     ConverterCase(
+        source='harbor',
+        # Two trials of a Terminal-Bench 2.0 job from Harbor's public leaderboard
+        # (Apache-2.0), with the job's own result.json, so the aggregate carries
+        # the metric Harbor computed over all 445 trials of the job.
+        log_path=REPO_ROOT
+        / 'tests/data/harbor/terminal-bench-2.0/Terminus2__GLM-4.7'
+        / '2026-01-27__12-34-00',
+        # Harbor records the API the agent called (openai/glm-4.7:cloud); the
+        # submission's metadata.yaml names the model, which is Z-AI's GLM 4.7.
+        extra_argv=('--model_id', 'zai-org/GLM-4.7'),
+        aggregates=1,
+        sidecars=1,
+        results=1,
+        # One reward key, so one row per trial.
+        sidecar_rows=2,
+        traces=1,
+        trace_rows=2,
+        model_id='zai-org/GLM-4.7',
+        scores={'terminal-bench/reward:mean': 0.3303370786516854},
+        metric_names=frozenset({'reward'}),
+        metric_ids=frozenset({'harbor.reward'}),
+        # `--log_path` is a job directory, not one file.
+        required_source_paths=(),
+    ),
+    ConverterCase(
         source='helm',
         log_path=REPO_ROOT
         / 'tests/data/helm'

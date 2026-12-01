@@ -51,7 +51,7 @@ convert external eval sources into it.
 - `every_eval_ever/helpers/details.py` encodes the judge and agentic configuration that
   the schema carries as JSON strings in `additional_details` (`llm_scoring_details`,
   `agentic_eval_details`, `merge_details`).
-- `every_eval_ever/converters/` — in-tree converters (`inspect`/`helm`/`lm_eval`, plus `alpaca_eval`; shared code in `common`), run via `uv run python -m every_eval_ever convert <inspect|helm|lm_eval> ...`. Cover one by adding a `ConverterCase` to `tests/converter_cases.py`; see "Testing a converter" in `converters/README.md`.
+- `every_eval_ever/converters/` — in-tree converters (`inspect`/`helm`/`lm_eval`/`harbor`, plus `alpaca_eval`; shared code in `common`), run via `uv run python -m every_eval_ever convert <inspect|helm|lm_eval|harbor> ...`. Cover one by adding a `ConverterCase` to `tests/converter_cases.py`; see "Testing a converter" in `converters/README.md`.
 - `every_eval_ever/validator/` — the schema + **semantic** merge gate (path shape, UUID4 names,
   companion pairing, rollout identity, score bounds, deployment axes). `REGISTERED_CHECKS`
   is the list.

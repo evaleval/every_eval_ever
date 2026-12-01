@@ -1,0 +1,23 @@
+{
+  "job_name": "synthetic-job",
+  "jobs_dir": "jobs",
+  "n_attempts": 2,
+  "timeout_multiplier": 1.0,
+  "metrics": [],
+  "agents": [
+    {
+      "name": "terminus-2",
+      "model_name": "anthropic/claude-sonnet-4-5",
+      "kwargs": {
+        "temperature": 0.0
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "demo-bench",
+      "version": "1.0"
+    }
+  ],
+  "tasks": []
+}

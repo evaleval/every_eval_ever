@@ -20,6 +20,7 @@ One converted evaluation is up to three files in one folder, sharing one UUID (s
 | Converter | `<uuid>.json` (aggregate) | `<uuid>_samples.jsonl` (per sample) | `<uuid>_traces.jsonl` (per rollout) |
 |---|---|---|---|
 | Inspect | always | when the log has samples | when a sample took more than one model call or used a tool — see [Inspect traces](#inspect-traces) |
+| Harbor | always | when a trial has a valid ATIF trajectory | when a trial has a valid ATIF trajectory — see [Harbor](#harbor) |
 | HELM | always | always | no |
 | lm-eval-harness | always | with `--include_samples` | no |
 | DeepEval | always | always | no |
@@ -299,6 +300,70 @@ options:
   --eval_library_version EVAL_LIBRARY_VERSION
                         Version of the evaluation library
 ```
+
+### Harbor
+
+[Harbor](https://github.com/harbor-framework/harbor) runs agents on tasks in
+sandboxes. A *trial* is one rollout: one attempt by one agent at one task. Its directory
+holds `result.json` (the trial result: rewards, timings, token counts, exceptions),
+`config.json`, and usually `agent/trajectory.json`, the agent's trajectory in
+[ATIF](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md).
+A job directory holds trial directories and, once the job finished, the job's own
+`result.json` and `config.json`.
+
+```bash
+uv run every_eval_ever convert harbor --log_path jobs/2026-01-27__12-34-00 --output_dir data
+```
+
+`--log_path` is a job directory, one trial directory, or any directory above them (a
+leaderboard submission tree, a folder of jobs); every trial below it is converted and
+nothing inside a trial is searched for more. Trials are grouped the way Harbor groups
+them for its metrics, by job directory, agent name, model name and dataset, and each
+group becomes one run.
+
+| Option | |
+|---|---|
+| `--model_id` | HF-format id of the model under test. Harbor records `provider/name` as the agent called it (for an OpenAI-compatible endpoint, `openai/glm-4.7:cloud`), which names the API, not the model's developer. `model_info.name` keeps what Harbor recorded. |
+| `--dataset_name` | The collection and `evaluation_name`. Defaults to the dataset Harbor records for the trials (`source`). |
+| `--tasks_dir` | A directory of the tasks' Harbor directories. With it, a sample's `input.raw` is the task's `instruction.md` and `sample_hash` is set; without it, `input.raw` is the first user step of the trajectory, which is the harness's prompt, and no `sample_hash` is set. `metadata.input_source` says which. |
+
+The aggregate:
+
+| Field | Comes from |
+|---|---|
+| `evaluation_results` | One per reward key and aggregation: the metrics the job's `result.json` records for the group (`stats.evals[<agent>__<model>__<dataset>].metrics`) and its `pass_at_k`. Without a job `result.json`, the converter computes what Harbor's default `Mean` metric and its pass@k compute: the mean over the trials whose reward Harbor counts as valid (a trial missing a key counts 0 when there are several keys), and pass@k when every counted trial has one 0/1 reward. `score_details.additional_details.computed_by` says which (`harbor` or `every_eval_ever`), with the trial counts. |
+| `evaluation_result_id` | `<reward key>:<aggregation>` (e.g. `reward:mean`), or `pass@<k>` |
+| `metric_config` | `metric_name` is the reward key; `metric_parameters.aggregation` the aggregation. A reward's range is not recorded, so `min_score`/`max_score` are left unset. |
+| `source_data` | The tasks' git repository when they share one (`url`, with the commit), otherwise `other`; the Harbor dataset and its version |
+| `generation_config` | The agent's name and version (in `agentic_eval_config`), `max_attempts` from the job's `n_attempts`, and `temperature`, `top_p`, `top_k`, `max_tokens` and `reasoning_effort` when the agent's kwargs state them. No other kwarg (endpoints, keys, environment) is carried. |
+| `evaluation_timestamp` | The earliest trial start. The job's own start is written without a time zone and is not used. |
+
+A Harbor job's `result.json` covers every trial of the job, so a run converted from some
+of its trials still reports the job's metric; `trials_converted` and `harbor_n_trials`
+in `score_details.additional_details` give the two counts. Harbor's job metrics are
+computed by the Harbor version that ran the job, which has changed how it counts trials
+whose agent failed.
+
+Samples and traces, one rollout per trial:
+
+| Row field | Comes from |
+|---|---|
+| `sample_id` | the task name |
+| `rollout_id` | the trial name, on both the samples rows and the trace row |
+| samples `evaluation.score` | the trial's reward for that key; **null** when the verifier recorded none (a cancelled or crashed trial), with `error` saying why |
+| samples `error` | every exception Harbor recorded for the trial, type and message |
+| samples `interaction_type` | from the trajectory: `agentic` if a step has tool calls, `multi_turn` if more than one agent step, else `single_turn` (whose `output` is the final agent message) |
+| samples `metadata` | the trial id, task checksum, task path and git commit, agent version, `n_cache_tokens`, `cost_usd`, `reward_valid` (whether Harbor counts the reward) and the exception types. The trial's `trial_uri` is a path on the machine that ran it and is not carried. |
+| trace `trace` | `agent/trajectory.json`, unmodified |
+| trace `linked_traces` | every other ATIF file of the trial, unmodified: the files a `subagent_trajectory_ref.trajectory_path` or `continued_trajectory_ref` names (keyed as the reference spells it), then any other ATIF file in `agent/` (keyed by its name). Terminus-2 writes its context-summarization runs this way. A reference outside `agent/`, a URL or an absolute path is not followed. |
+| trace `scores` | the trial's rewards, under the result ids above |
+
+A trial is reported in the conversion report, and left out of the samples and traces
+files, when its `agent/trajectory.json` is missing, empty, not ATIF (some harnesses
+write their own log under that name) or not valid ATIF; its reward still counts in the
+aggregate. Other JSON files in `agent/` that are not ATIF (a harness's native log, an
+empty file) are listed as exclusions and not carried. The command exits non-zero when
+any trial was reported, after publishing the rest.
 
 ### HELM
 

@@ -410,6 +410,55 @@ def _cmd_convert_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_convert_harbor(args: argparse.Namespace) -> int:
+    from every_eval_ever.converters.harbor.adapter import (
+        HarborConversionOptions,
+        convert_directory,
+    )
+
+    log_path = Path(args.log_path)
+    if not log_path.is_dir():
+        raise FileNotFoundError(
+            f'Harbor conversion needs a job or trial directory: {log_path}'
+        )
+    options = HarborConversionOptions(
+        source_organization_name=args.source_organization_name,
+        evaluator_relationship=args.evaluator_relationship,
+        source_organization_url=args.source_organization_url,
+        source_organization_logo_url=args.source_organization_logo_url,
+        eval_library_name=args.eval_library_name,
+        eval_library_version=args.eval_library_version,
+        dataset_name=args.dataset_name,
+        model_id=args.model_id,
+        tasks_dir=Path(args.tasks_dir) if args.tasks_dir else None,
+    )
+    with tempfile.TemporaryDirectory(prefix='eee-harbor-') as staging:
+        conversion_result = convert_directory(
+            log_path, options, staged_output_dir=staging
+        )
+        logs = [log for log, _ in conversion_result.records]
+        paths = (
+            publish_evaluation_logs(
+                logs,
+                args.output_dir,
+                [file_uuid for _, file_uuid in conversion_result.records],
+                staged_output_dir=staging,
+                **_publication_compression_kwargs(args),
+            )
+            if logs
+            else []
+        )
+    for path in paths:
+        print(path)
+
+    _save_partial_conversion_report(
+        conversion_result, args.output_dir, 'harbor'
+    )
+    conversion_result.raise_if_incomplete()
+    print(f'Converted {len(paths)} evaluation log(s).')
+    return 0
+
+
 def _cmd_convert_helm(args: argparse.Namespace) -> int:
     from every_eval_ever.converters.helm.adapter import HELMAdapter
 
@@ -704,6 +753,7 @@ def build_parser() -> argparse.ArgumentParser:
             '  every_eval_ever convert lm_eval --log_path results.json --output_dir data\n'
             '  every_eval_ever convert inspect --log_path inspect_log.json --output_dir data\n'
             '  every_eval_ever convert helm --log_path helm_run_dir --output_dir data\n'
+            '  every_eval_ever convert harbor --log_path jobs/<job> --output_dir data\n'
             '  every_eval_ever transcode data --to zst'
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -800,6 +850,7 @@ def build_parser() -> argparse.ArgumentParser:
         'alpaca_eval',
         'sayf_eval',
         'deepeval',
+        'harbor',
     ]:
         source_parser = convert_subparsers.add_parser(
             source,
@@ -1002,6 +1053,38 @@ def build_parser() -> argparse.ArgumentParser:
                     'evaluation details.'
                 ),
             )
+        if source == 'harbor':
+            source_parser.add_argument(
+                '--dataset_name',
+                '--dataset-name',
+                default=None,
+                help=(
+                    'Datastore collection and evaluation_name. Defaults to the '
+                    'dataset Harbor records for the trials (their `source`).'
+                ),
+            )
+            source_parser.add_argument(
+                '--model_id',
+                '--model-id',
+                default=None,
+                help=(
+                    'HF-format id of the model under test. Defaults to the '
+                    'provider/name Harbor records, which names the API the '
+                    'agent called (e.g. openai/glm-4.7:cloud) rather than the '
+                    'model developer.'
+                ),
+            )
+            source_parser.add_argument(
+                '--tasks_dir',
+                '--tasks-dir',
+                default=None,
+                help=(
+                    "Directory holding the tasks' Harbor directories, so each "
+                    "sample's input is the task's instruction.md. Without it "
+                    "the input is the first user step of the agent's "
+                    'trajectory.'
+                ),
+            )
         if source == 'sayf_eval':
             source_parser.add_argument(
                 '--collection_prefix',
@@ -1093,6 +1176,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_convert_sayf_eval(args)
         if args.source == 'deepeval':
             return _cmd_convert_deepeval(args)
+        if args.source == 'harbor':
+            return _cmd_convert_harbor(args)
 
     parser.print_help()
     return 1
