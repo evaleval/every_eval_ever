@@ -225,6 +225,7 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         collections=(
             'aixamine_adversarial_robustness',
             'aixamine_code_security',
+            'aixamine_cybersecurity_knowledge',
             'aixamine_fairness_bias',
             'aixamine_hallucination',
             'aixamine_jailbreak',
@@ -254,18 +255,65 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='aider_polyglot',
+        module='every_eval_ever.adapters.aider_polyglot.adapter',
+        collections=('aider-polyglot',),
+        runnable=False,
+        unrunnable_reason=(
+            'model canonicalization and developer attribution need review '
+            'before automatic publication'
+        ),
+    ),
+    AdapterSpec(
         key='artificial_analysis',
         module='every_eval_ever.adapters.artificial_analysis.adapter',
         collections=('artificial-analysis-llms',),
         required_env=('ARTIFICIAL_ANALYSIS_API_KEY',),
+        notes=(
+            'Free-tier API key plus the public leaderboard and CritPt v2 '
+            'pages, scraped with Artificial Analysis permission.'
+        ),
     ),
     AdapterSpec(
-        key='benchpress',
-        module='every_eval_ever.adapters.benchpress.adapter',
-        collections=('benchpress',),
+        key='critpt_v1',
+        module='every_eval_ever.adapters.critpt.adapter',
+        collections=('critpt-v1',),
+        extra_args=('--version', 'v1'),
+        runnable=False,
+        unrunnable_reason='the v1 leaderboard is pinned to an immutable commit',
+    ),
+    AdapterSpec(
+        key='critpt_v2',
+        module='every_eval_ever.adapters.critpt.adapter',
+        collections=('critpt-v2',),
+        extra_args=('--version', 'v2'),
+        runnable=False,
+        unrunnable_reason=(
+            'benchmark and model canonicalization and the leaderboard score '
+            'scale need review before automatic publication'
+        ),
+    ),
+    AdapterSpec(
+        key='epoch_ai',
+        module='every_eval_ever.adapters.epoch_ai.adapter',
+        collections=('epoch-ai-benchmarking',),
+        # A 15 GB log may take a run alone: the first log is always admitted.
+        timeout_minutes=120,
+        extra_args=(
+            '--url', 'https://epoch.ai/data/benchmark_data.zip',
+            '--instance-level', '--max-log-mb', '0',
+            '--max-download-gb', '10',
+            '--skip-published', 'evaleval/EEE_datastore',
+        ),
+        with_packages=('inspect_ai',),
+        skip_if_unchanged=False,
         notes=(
-            'Reads microsoft/benchpress-score-matrix over plain HTTPS at one '
-            'resolved commit; --revision reproduces an earlier snapshot.'
+            'Downloads https://epoch.ai/data/benchmark_data.zip (CC BY 4.0). '
+            'Rows Epoch has not attached to a model or organization land in '
+            'the failure report, which the runner reads as partial coverage. '
+            'Attaches the Inspect logs Epoch links that are publicly '
+            'downloadable, up to 10 GB of logs per daily run; logs already '
+            'published are skipped and the rest wait for a later run.'
         ),
     ),
     AdapterSpec(
@@ -344,6 +392,18 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         timeout_minutes=30,
     ),
     AdapterSpec(
+        key='lm_harmony',
+        module='every_eval_ever.adapters.lm_harmony.adapter',
+        collections=('lm-harmony',),
+        notes=(
+            'Reads one file, notebooks/all_results.json, from '
+            'socialfoundations/lm-harmony at a resolved commit; '
+            '--emit-source-version reports that commit so an unchanged '
+            'repository is skipped. Publishes both the zero-shot and the '
+            'train-before-test protocol, kept apart by metric_id.'
+        ),
+    ),
+    AdapterSpec(
         key='mercor_eval',
         module='every_eval_ever.adapters.mercor_eval.adapter',
         # One collection per Mercor benchmark slug. A new benchmark on their
@@ -407,6 +467,13 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         module='every_eval_ever.adapters.openeval.adapter',
         collections=('openeval',),
         timeout_minutes=45,
+        # The dataset is gated; the runner strips HF_TOKEN from adapters.
+        required_env=('OPENEVAL_HF_TOKEN',),
+        notes=(
+            'Open-Eval-Commons/OpenEval is gated on the Hub; it is read with '
+            'OPENEVAL_HF_TOKEN, a read token whose account has accepted the '
+            "dataset's access conditions."
+        ),
     ),
     AdapterSpec(
         key='paperswithcode',
@@ -588,6 +655,22 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         runnable=False,
         unrunnable_reason='requires --input-json; no live fetch path',
         captures_raw=False,
+    ),
+    AdapterSpec(
+        key='smb_bench',
+        module='every_eval_ever.adapters.smb_bench.adapter',
+        collections=('smb-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'converts one pinned revision of a frozen dataset release whose '
+            'records were submitted by hand; a scheduled run would publish '
+            'the same records a second time'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A dataset '
+            'revision that adds models is a bump of DEFAULT_REVISION and a '
+            'refresh of registry_snapshot.json.'
+        ),
     ),
 )
 
