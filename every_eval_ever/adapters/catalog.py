@@ -434,6 +434,30 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='mteb',
+        module='every_eval_ever.adapters.mteb.adapter',
+        collections=('mteb',),
+        # Weekly because each run fetches a ~470MB tarball of several hundred
+        # thousand small JSON files.
+        cadence='weekly',
+        weekday=6,
+        timeout_minutes=45,
+        runnable=False,
+        unrunnable_reason=(
+            'eight metric ids it publishes are pending in eval-card-registry '
+            '(evaleval/eval-entity-registry#111); scheduling it before that '
+            'merges would commit records whose metric_id would be rewritten'
+        ),
+        notes=(
+            'Converts embeddings-benchmark/results at --ref (default main, '
+            'resolved to a commit each record names). Scoped to the '
+            'MTEB(eng, v2) and MTEB(Multilingual, v2) suites; tasks over '
+            '--max-subsets-per-task are reported as exclusions. Flip runnable '
+            'once the registry ids land; see '
+            'every_eval_ever/adapters/mteb/README.md.'
+        ),
+    ),
+    AdapterSpec(
         key='mmlu_pro',
         module='every_eval_ever.adapters.mmlu_pro.adapter',
         collections=('mmlu-pro',),
