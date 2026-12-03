@@ -16,21 +16,31 @@ Aggregate changes, per evaluation result:
   eval_limits}`` become JSON strings under the same keys of
   ``generation_config.additional_details``
 
+For records stored at a schema version older than 0.3.0 (before deployment
+metadata was added), a missing ``deployment_type`` or ``model_availability``
+under ``model_info.additional_details`` — on the evaluated model or on an
+``llm_scoring`` judge — is recorded explicitly as ``'unknown'`` and noted in
+the report; existing values are never overwritten.
+
 Samples rows lose ``evaluation.is_correct`` and ``messages``. The transcript
 of every ``multi_turn`` or ``agentic`` row moves to a ``<uuid>_traces.jsonl``
-companion, one row per rollout, declared under ``detailed_traces``; the row
-gains the rollout's ``rollout_id`` when it names one, and each
-``answer_attribution[].turn_idx`` becomes the ``step_id`` of the trace step
-that holds the message it named (a ``turn_idx`` of 0 on a row without
-messages is dropped). The aggregate gains
+companion, one row per ``(evaluation_name, sample_id, rollout_id)``, declared
+under ``detailed_traces``; the row gains the rollout's ``rollout_id`` when it
+names one, and each ``answer_attribution[].turn_idx`` becomes the ``step_id``
+of the trace step that holds the message it named (a ``turn_idx`` of 0 on a
+row without messages is dropped). For pre-0.3.0 records whose samples rows
+wrote ``<uuid>_samples`` (this result's sibling samples filename stem) or
+``<aggregate evaluation_id>_samples`` as ``evaluation_id``, that mechanical
+artifact is repaired to the aggregate's ``evaluation_id`` and noted in the
+report; genuine cross-run mismatches still fail validation. The aggregate gains
 ``detailed_evaluation_results.item_score_type``, and a
 ``detailed_evaluation_results.file_path`` that names the sibling samples file
-relatively becomes its repository path.
+relatively (to the aggregate's folder or the repository root) becomes its
+repository path.
 
-Nothing a record does not state is filled in. Every rewritten file is
-validated, semantic checks included, before any original is replaced; a result
-that does not validate is left untouched and reported with the validator's
-messages.
+No value is guessed. Every rewritten file is validated, semantic checks
+included, before any original is replaced; a result that does not validate is
+left untouched and reported with the validator's messages.
 
 Usage (a dry run unless ``--write`` is given):
 
@@ -92,6 +102,8 @@ from every_eval_ever.validator.validation_core import (
 TARGET_SCHEMA_VERSION = get_schema_version()
 LEGACY_ROW_VERSION_PREFIX = 'instance_level_eval_'
 
+_DEPLOYMENT_AXES = ('deployment_type', 'model_availability')
+_DEPLOYMENT_REQUIRED_SINCE = (0, 3, 0)
 _AGENTIC_KEYS = (AGENTIC_EVAL_CONFIG_KEY, EVAL_PLAN_KEY, EVAL_LIMITS_KEY)
 _LLM_SCORING_FIELDS = frozenset(
     {
@@ -134,7 +146,8 @@ class AggregateChanges:
     """What ``migrate_aggregate`` changed in one record.
 
     ``counts`` maps a change name to how many times it was applied; ``notes``
-    holds one sentence per change that discarded a stored value.
+    holds one sentence per change that discarded a stored value or recorded an
+    explicit ``'unknown'`` for pre-0.3.0 deployment metadata.
     """
 
     counts: Counter[str] = field(default_factory=Counter)
@@ -187,6 +200,71 @@ def _version_numbers(version: str) -> tuple[int, ...] | None:
         return tuple(int(part) for part in version.split('.'))
     except ValueError:
         return None
+
+
+def _is_pre_030(version: str) -> bool:
+    """True when ``version`` is strictly older than schema 0.3.0."""
+    numbers = _version_numbers(version.strip())
+    if numbers is None:
+        return False
+    padded = numbers + (0,) * max(
+        0, len(_DEPLOYMENT_REQUIRED_SINCE) - len(numbers)
+    )
+    return padded < _DEPLOYMENT_REQUIRED_SINCE
+
+
+def _backfill_model_deployment(
+    model_info: Any,
+    location: str,
+    count_prefix: str,
+    stored_version: str,
+    changes: AggregateChanges,
+) -> bool:
+    """Record explicit ``'unknown'`` for missing deployment axes on pre-0.3.0 records."""
+    if not isinstance(model_info, dict):
+        return False
+    details = model_info.get('additional_details')
+    if details is None:
+        details = {}
+        model_info['additional_details'] = details
+    elif not isinstance(details, dict):
+        return False
+    changed = False
+    for axis in _DEPLOYMENT_AXES:
+        if details.get(axis) is None:
+            details[axis] = 'unknown'
+            changes.counts[f'{count_prefix}.{axis} set to unknown'] += 1
+            changes.notes.append(
+                f'{location}.additional_details.{axis} set to '
+                f"'unknown' (not recorded in {stored_version})"
+            )
+            changed = True
+    return changed
+
+
+def _backfill_llm_scoring_judges(
+    scoring: dict[str, Any],
+    location: str,
+    stored_version: str,
+    changes: AggregateChanges,
+) -> bool:
+    """Backfill missing judge deployment metadata inside an ``llm_scoring`` object."""
+    judges = scoring.get('judges')
+    if not isinstance(judges, list):
+        return False
+    changed = False
+    for judge_index, judge in enumerate(judges):
+        if not isinstance(judge, dict):
+            continue
+        if _backfill_model_deployment(
+            judge.get('model_info'),
+            f'{location}.judges[{judge_index}].model_info',
+            'llm_scoring.judges.model_info.additional_details',
+            stored_version,
+            changes,
+        ):
+            changed = True
+    return changed
 
 
 def _stored_version(
@@ -277,9 +355,16 @@ def _encode_agentic(key: str, value: Any, location: str) -> str | None:
 
 
 def _migrate_evaluation_result(
-    result: dict[str, Any], location: str, changes: AggregateChanges
+    result: dict[str, Any],
+    location: str,
+    changes: AggregateChanges,
+    *,
+    stored_version: str | None = None,
 ) -> dict[str, Any]:
     counts = changes.counts
+    backfill_deployment = (
+        stored_version is not None and _is_pre_030(stored_version)
+    )
     old, new = 'evaluation_timestamp', 'evaluation_results_timestamp'
     if old in result:
         if new in result and result[new] != result[old]:
@@ -321,16 +406,55 @@ def _migrate_evaluation_result(
         counts['score_details.additional_details'] += 1
 
     metric_config = result.get('metric_config')
-    if isinstance(metric_config, dict) and LLM_SCORING_KEY in metric_config:
-        scoring = metric_config.pop(LLM_SCORING_KEY)
-        if scoring is not None:
-            _set_detail(
-                metric_config,
-                LLM_SCORING_KEY,
-                _encode_llm_scoring(scoring, f'{location}.metric_config'),
-                f'{location}.metric_config',
+    if isinstance(metric_config, dict):
+        llm_scoring_location = (
+            f'{location}.metric_config.additional_details.{LLM_SCORING_KEY}'
+        )
+        if LLM_SCORING_KEY in metric_config:
+            scoring = metric_config.pop(LLM_SCORING_KEY)
+            if scoring is not None:
+                if not isinstance(scoring, dict):
+                    raise MigrationError(
+                        f'{location}.metric_config.llm_scoring must be an '
+                        'object'
+                    )
+                if backfill_deployment and stored_version is not None:
+                    _backfill_llm_scoring_judges(
+                        scoring,
+                        llm_scoring_location,
+                        stored_version,
+                        changes,
+                    )
+                _set_detail(
+                    metric_config,
+                    LLM_SCORING_KEY,
+                    _encode_llm_scoring(scoring, f'{location}.metric_config'),
+                    f'{location}.metric_config',
+                )
+            counts[LLM_SCORING_KEY] += 1
+        elif backfill_deployment and stored_version is not None:
+            metric_details = metric_config.get('additional_details')
+            encoded_scoring = (
+                metric_details.get(LLM_SCORING_KEY)
+                if isinstance(metric_details, dict)
+                else None
             )
-        counts[LLM_SCORING_KEY] += 1
+            if isinstance(encoded_scoring, str):
+                try:
+                    parsed_scoring = json.loads(encoded_scoring)
+                except ValueError:
+                    parsed_scoring = None
+                if isinstance(
+                    parsed_scoring, dict
+                ) and _backfill_llm_scoring_judges(
+                    parsed_scoring,
+                    llm_scoring_location,
+                    stored_version,
+                    changes,
+                ):
+                    metric_details[LLM_SCORING_KEY] = _encode_llm_scoring(
+                        parsed_scoring, f'{location}.metric_config'
+                    )
 
     generation_config = result.get('generation_config')
     arguments = (
@@ -377,24 +501,42 @@ def migrate_aggregate(
     produces no entry, and ``generation_args`` is dropped when the move leaves
     it empty.
 
-    Nothing else is changed or added, whatever the stored version. The input
-    is not modified, and a record already in the bundled shape comes back
-    equal. ``changes``, when given, receives what was changed. Raises
-    ``MigrationError`` when ``schema_version`` is missing, is not a version
-    number or is newer than the bundled version, or when a move would replace
-    a different value already stored under the destination key.
+    For records stored at a schema version strictly older than 0.3.0, any
+    missing ``deployment_type`` or ``model_availability`` under
+    ``model_info.additional_details`` (on the evaluated model or an
+    ``llm_scoring`` judge) is recorded explicitly as ``'unknown'`` and noted in
+    ``changes``. Existing values are never overwritten, and records stored at
+    0.3.0 or later are left strict.
+
+    Nothing else is changed or added. The input is not modified, and a record
+    already in the bundled shape comes back equal. ``changes``, when given,
+    receives what was changed. Raises ``MigrationError`` when
+    ``schema_version`` is missing, is not a version number or is newer than the
+    bundled version, or when a move would replace a different value already
+    stored under the destination key.
     """
     changes = changes if changes is not None else AggregateChanges()
-    _stored_version(record, 'aggregate')
+    stored_version = _stored_version(record, 'aggregate')
     migrated = copy.deepcopy(dict(record))
     if migrated['schema_version'] != TARGET_SCHEMA_VERSION:
         migrated['schema_version'] = TARGET_SCHEMA_VERSION
         changes.counts['schema_version'] += 1
+    if _is_pre_030(stored_version):
+        _backfill_model_deployment(
+            migrated.get('model_info'),
+            'model_info',
+            'model_info.additional_details',
+            stored_version,
+            changes,
+        )
     results = migrated.get('evaluation_results')
     if isinstance(results, list):
         migrated['evaluation_results'] = [
             _migrate_evaluation_result(
-                result, f'evaluation_results[{index}]', changes
+                result,
+                f'evaluation_results[{index}]',
+                changes,
+                stored_version=stored_version,
             )
             if isinstance(result, dict)
             else result
@@ -586,13 +728,19 @@ def item_score_type_for(
 
 
 _TRACED_INTERACTION_TYPES = frozenset({'multi_turn', 'agentic'})
+_RolloutKey = tuple[str | None, Any, str | None]
 
 
-def _describe_rollout(rollout: tuple[Any, str | None]) -> str:
-    sample_id, rollout_id = rollout
-    if rollout_id is None:
-        return f'sample_id {sample_id!r}'
-    return f'sample_id {sample_id!r} (rollout {rollout_id!r})'
+def _describe_rollout(rollout: _RolloutKey) -> str:
+    evaluation_name, sample_id, rollout_id = rollout
+    label = (
+        f'sample_id {sample_id!r}'
+        if rollout_id is None
+        else f'sample_id {sample_id!r} (rollout {rollout_id!r})'
+    )
+    if evaluation_name is not None:
+        return f'{label} in {evaluation_name!r}'
+    return label
 
 
 class _TraceDeriver:
@@ -602,11 +750,11 @@ class _TraceDeriver:
         model_info = aggregate.get('model_info')
         name = model_info.get('name') if isinstance(model_info, dict) else None
         self._model_name = name if isinstance(name, str) else None
-        self._message_digests: dict[tuple[Any, str | None], bytes] = {}
-        self._placements: dict[tuple[Any, str | None], TracePlacement] = {}
+        self._message_digests: dict[_RolloutKey, bytes] = {}
+        self._placements: dict[_RolloutKey, TracePlacement] = {}
         # Rollouts a row without messages belongs to, until a row brings them.
-        self._awaiting_messages: dict[tuple[Any, str | None], None] = {}
-        self.last_rollout: tuple[Any, str | None] | None = None
+        self._awaiting_messages: dict[_RolloutKey, None] = {}
+        self.last_rollout: _RolloutKey | None = None
 
     def add(
         self, row: Mapping[str, Any]
@@ -627,8 +775,14 @@ class _TraceDeriver:
         if isinstance(epoch, int) and not isinstance(epoch, bool):
             epoch = str(epoch)
         rollout_id = epoch if isinstance(epoch, str) else None
+        raw_evaluation_name = row.get('evaluation_name')
+        evaluation_name = (
+            raw_evaluation_name
+            if isinstance(raw_evaluation_name, str)
+            else None
+        )
         sample_id = row.get('sample_id')
-        rollout = (sample_id, rollout_id)
+        rollout: _RolloutKey = (evaluation_name, sample_id, rollout_id)
         messages = row.get('messages')
         if not isinstance(messages, list) or not messages:
             if messages:
@@ -714,12 +868,13 @@ def trace_rows_from_samples(
 ) -> list[dict[str, Any]]:
     """Derive traces rows from the multi_turn and agentic rows of a samples file.
 
-    A rollout is a ``sample_id`` together with the row's ``metadata['epoch']``
-    when that is a string or an integer, which is read as its decimal string
-    (no rollout identifier otherwise). Each rollout yields one row, built
-    from the ``messages`` of the first samples row that belongs to it; later
-    rows of the same rollout, which differ by ``evaluation_result_id``, add
-    nothing. ``single_turn`` rows yield nothing.
+    A rollout is ``(evaluation_name, sample_id, rollout_id)``, where
+    ``rollout_id`` is the row's ``metadata['epoch']`` when that is a string or
+    an integer, read as its decimal string (no rollout identifier otherwise).
+    Each rollout yields one row, built from the ``messages`` of the first
+    samples row that belongs to it; later rows of the same rollout, which
+    differ by ``evaluation_result_id``, add nothing. ``single_turn`` rows yield
+    nothing.
 
     A row carries ``schema_version``, the samples row's ``evaluation_id``,
     ``model_id``, ``evaluation_name``, ``sample_id`` and ``sample_hash``,
@@ -786,15 +941,33 @@ def _aggregate_bytes(record: Any, source_text: str, source_record: Any) -> bytes
     )
 
 
+def _legacy_samples_artifact_ids(
+    aggregate: Mapping[str, Any], samples_path: Path
+) -> tuple[str, frozenset[str]] | None:
+    """Return ``(expected_evaluation_id, artifact_ids)`` for pre-0.3.0 repair."""
+    expected = aggregate.get('evaluation_id')
+    if not isinstance(expected, str) or not expected:
+        return None
+    samples_stem = eee_io.strip_compression_suffix(samples_path).stem
+    candidates = {samples_stem, f'{expected}_samples'} - {expected}
+    return expected, frozenset(candidates)
+
+
 def _rewrite_samples(
     source: Path,
     candidate: Path,
     report: MigrationReport,
     scan: _ItemScoreTypeScan,
     deriver: _TraceDeriver | None,
+    *,
+    aggregate: Mapping[str, Any],
+    stored_aggregate_version: str,
 ) -> Iterator[dict[str, Any]]:
     """Write the migrated samples file, yielding traces rows as found."""
     serializer = _RowSerializer()
+    aggregate_pre_030 = _is_pre_030(stored_aggregate_version)
+    artifact_info = _legacy_samples_artifact_ids(aggregate, source)
+    repaired_eval_ids: Counter[str] = Counter()
     with eee_io.open_eee_binary(candidate, 'wb') as output:
         for line_number, line in enumerate(
             eee_io.iter_eee_text_lines(source), start=1
@@ -814,9 +987,31 @@ def _rewrite_samples(
                 )
             placement = trace_row = None
             try:
+                row_version = _stored_version(
+                    row, 'samples row', legacy_row_spelling=True
+                )
+                effective_row: Mapping[str, Any] = row
+                if artifact_info is not None and (
+                    aggregate_pre_030 or _is_pre_030(row_version)
+                ):
+                    expected_eval_id, artifact_ids = artifact_info
+                    row_eval_id = row.get('evaluation_id')
+                    if (
+                        isinstance(row_eval_id, str)
+                        and row_eval_id in artifact_ids
+                    ):
+                        effective_row = {
+                            key: (
+                                expected_eval_id
+                                if key == 'evaluation_id'
+                                else value
+                            )
+                            for key, value in row.items()
+                        }
+                        repaired_eval_ids[row_eval_id] += 1
                 if deriver is not None:
-                    placement, trace_row = deriver.add(row)
-                migrated = migrate_sample_row(row, placement)
+                    placement, trace_row = deriver.add(effective_row)
+                migrated = migrate_sample_row(effective_row, placement)
             except MigrationError as exc:
                 raise MigrationError(
                     f'{source.name} line {line_number}: {exc}'
@@ -829,6 +1024,14 @@ def _rewrite_samples(
             scan.add(migrated)
             if trace_row is not None:
                 yield trace_row
+    if repaired_eval_ids and artifact_info is not None:
+        expected_eval_id = artifact_info[0]
+        for bad_id, count in sorted(repaired_eval_ids.items()):
+            report.changes['samples evaluation_id repaired'] += 1
+            report.notes.append(
+                f'samples evaluation_id {bad_id!r} replaced with aggregate '
+                f'evaluation_id {expected_eval_id!r} on {count} row(s)'
+            )
     if deriver is not None:
         deriver.finish()
 
@@ -908,6 +1111,7 @@ def _stage_companions(
     traces_name: str,
     aggregate: Mapping[str, Any],
     *,
+    stored_aggregate_version: str,
     derive: bool,
 ) -> tuple[Path, Path | None, str]:
     """Build the migrated samples file and, with ``derive``, its traces.
@@ -921,7 +1125,15 @@ def _stage_companions(
     deriver = _TraceDeriver(aggregate) if derive else None
     plain_traces = staging_dir / traces_name
     with closing(
-        _rewrite_samples(samples_path, samples_candidate, report, scan, deriver)
+        _rewrite_samples(
+            samples_path,
+            samples_candidate,
+            report,
+            scan,
+            deriver,
+            aggregate=aggregate,
+            stored_aggregate_version=stored_aggregate_version,
+        )
     ) as trace_rows:
         if deriver is None:
             for _row in trace_rows:
@@ -932,10 +1144,13 @@ def _stage_companions(
                     trace_rows, plain_traces
                 )
             except ValidationError as exc:
-                sample_id, rollout_id = deriver.last_rollout or (None, None)
+                label = (
+                    _describe_rollout(deriver.last_rollout)
+                    if deriver.last_rollout is not None
+                    else 'sample_id None (rollout None)'
+                )
                 raise MigrationError(
-                    f'the messages of sample_id {sample_id!r} (rollout '
-                    f'{rollout_id!r}) do not make a valid traces row: '
+                    f'the messages of {label} do not make a valid traces row: '
                     f'{exc}'
                 ) from exc
     if not report.traces:
@@ -1001,7 +1216,8 @@ def _canonical_samples_reference(
 
     None when ``file_path`` is already that path, when the aggregate is not
     stored under a ``data`` directory, or when ``file_path``, read relative to
-    the aggregate's folder, does not name the samples file stored beside it.
+    the aggregate's folder or the repository root, does not name the samples
+    file stored beside it.
     """
     declared = detail.get('file_path')
     aggregate_repo_path = transcode._repo_path_under_data(aggregate_path)
@@ -1012,10 +1228,13 @@ def _canonical_samples_reference(
     reference = declared.strip()
     if not reference or reference == canonical or reference.startswith('/'):
         return None
-    resolved = posixpath.normpath((folder / reference).as_posix())
-    if eee_io.strip_compression_suffix_text(
-        resolved
-    ) != eee_io.strip_compression_suffix_text(canonical):
+    canonical_logical = eee_io.strip_compression_suffix_text(canonical)
+    resolved_relative = posixpath.normpath((folder / reference).as_posix())
+    resolved_repo = posixpath.normpath(reference)
+    if canonical_logical not in {
+        eee_io.strip_compression_suffix_text(resolved_relative),
+        eee_io.strip_compression_suffix_text(resolved_repo),
+    }:
         return None
     return canonical
 
@@ -1123,6 +1342,7 @@ def _migrate_result(report: MigrationReport, *, write: bool) -> None:
                     staging_dir,
                     logical_traces.name,
                     candidate,
+                    stored_aggregate_version=report.stored_schema_version or '',
                     derive=source.get('schema_version') != TARGET_SCHEMA_VERSION
                     and stored_traces is None
                     and candidate.get('detailed_traces') is None,
@@ -1196,8 +1416,11 @@ def migrate_result(
 
     Applies ``migrate_aggregate`` and, row by row, ``migrate_sample_row``. A
     ``detailed_evaluation_results.file_path`` that is relative to the
-    aggregate's folder and names the samples file stored there becomes that
-    file's repository path.
+    aggregate's folder or the repository root and names the samples file stored
+    beside the aggregate becomes that file's repository path. On pre-0.3.0
+    records, samples rows whose ``evaluation_id`` is ``<uuid>_samples`` (the
+    sibling samples filename stem) or ``<aggregate evaluation_id>_samples`` are
+    repaired to the aggregate's ``evaluation_id`` and noted in the report.
     When the samples file is rewritten its declared ``checksum`` (under the
     declared ``hash_algorithm``) and ``total_rows`` are recomputed for the new
     stored bytes, which keep the file's compression. A missing
@@ -1393,8 +1616,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog='python -m every_eval_ever.tools.migrate_v040',
         description=(
             'Rewrite stored results of an older schema version into schema '
-            f'{TARGET_SCHEMA_VERSION}. Reports what would change unless '
-            '--write is given.'
+            f'{TARGET_SCHEMA_VERSION}. For pre-0.3.0 records, missing '
+            'deployment_type and model_availability are recorded explicitly '
+            "as 'unknown' (0.3.0 records remain strict). Reports what would "
+            'change unless --write is given.'
         ),
     )
     parser.add_argument(

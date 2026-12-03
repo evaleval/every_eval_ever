@@ -1496,6 +1496,7 @@ def test_legacy_versions_migrate_and_validate(datastore, row_version):
         '{name}',
         '../demo-model/{name}',
         ' ./{name} ',
+        './data/demo-source/demo-org/demo-model/{name}',
     ],
 )
 def test_relative_companion_path_becomes_the_repository_path(
@@ -1578,11 +1579,10 @@ def _drop_deployment_metadata(aggregate_path: Path) -> None:
     )
 
 
-def test_missing_deployment_metadata_fails_untouched_with_its_messages(
+def test_missing_deployment_metadata_on_030_fails_untouched_with_its_messages(
     datastore,
 ):
     aggregate_path = datastore / DEMO
-    _restamp(aggregate_path)
     _drop_deployment_metadata(aggregate_path)
     before = _snapshot(datastore)
 
@@ -1739,7 +1739,6 @@ def test_cli_prints_the_failure_tally_and_writes_the_report(
     datastore, capsys, tmp_path
 ):
     _restamp(datastore / DEMO, file_path='./' + _samples_path(datastore / DEMO).name)
-    _restamp(datastore / AGENTIC)
     _drop_deployment_metadata(datastore / AGENTIC)
     report_path = tmp_path / 'report.json'
     before = _snapshot(datastore / 'data')
@@ -1986,4 +1985,541 @@ def test_integer_epochs_give_one_traces_row_each(datastore):
         (row['metadata']['epoch'], row['rollout_id'])
         for row in _rows(_samples_path(aggregate_path))
     ] == [(1, '1'), (1, '1'), (2, '2'), (2, '2')]
+    _assert_validates(datastore, AGENTIC)
+
+
+# --- pre-0.3.0 deployment metadata, evaluation_id artifacts, eval_name -------
+
+
+@pytest.mark.parametrize('version', ['0.2.2', '0.2.0', '0.1'])
+@pytest.mark.parametrize(
+    'initial_details',
+    [
+        'missing',
+        None,
+        {},
+        {'model_revision': 'main'},
+    ],
+)
+def test_pre_030_missing_deployment_metadata_records_unknown(
+    version, initial_details
+):
+    record = _fixture_json(DEMO)
+    record.pop('detailed_evaluation_results')
+    record['schema_version'] = version
+    if initial_details == 'missing':
+        del record['model_info']['additional_details']
+    else:
+        record['model_info']['additional_details'] = copy.deepcopy(
+            initial_details
+        )
+    changes = AggregateChanges()
+
+    migrated = migrate_aggregate(record, changes)
+
+    expected_details = (
+        dict(initial_details) if isinstance(initial_details, dict) else {}
+    )
+    expected_details['deployment_type'] = 'unknown'
+    expected_details['model_availability'] = 'unknown'
+    assert migrated['model_info']['additional_details'] == expected_details
+    assert changes.counts == {
+        'schema_version': 1,
+        'model_info.additional_details.deployment_type set to unknown': 1,
+        'model_info.additional_details.model_availability set to unknown': 1,
+    }
+    assert changes.notes == [
+        'model_info.additional_details.deployment_type set to '
+        f"'unknown' (not recorded in {version})",
+        'model_info.additional_details.model_availability set to '
+        f"'unknown' (not recorded in {version})",
+    ]
+    # Idempotent on a second pass.
+    again_changes = AggregateChanges()
+    assert migrate_aggregate(migrated, again_changes) == migrated
+    assert not again_changes.counts
+    assert again_changes.notes == []
+
+
+def test_pre_030_preserves_existing_deployment_axes_and_backfills_only_missing():
+    record = _fixture_json(DEMO)
+    record.pop('detailed_evaluation_results')
+    record['schema_version'] = '0.2.2'
+    record['model_info']['additional_details'] = {
+        'deployment_type': 'self_deployed',
+        'quantization': 'fp16',
+    }
+    changes = AggregateChanges()
+
+    migrated = migrate_aggregate(record, changes)
+
+    assert migrated['model_info']['additional_details'] == {
+        'deployment_type': 'self_deployed',
+        'quantization': 'fp16',
+        'model_availability': 'unknown',
+    }
+    assert changes.counts == {
+        'schema_version': 1,
+        'model_info.additional_details.model_availability set to unknown': 1,
+    }
+    assert changes.notes == [
+        "model_info.additional_details.model_availability set to 'unknown' "
+        '(not recorded in 0.2.2)'
+    ]
+
+
+def test_pre_030_does_not_overwrite_invalid_deployment_value(datastore):
+    aggregate_path = datastore / DEMO
+    _restamp(aggregate_path)
+    aggregate = json.loads(aggregate_path.read_text(encoding='utf-8'))
+    aggregate['model_info']['additional_details'] = {
+        'deployment_type': 'local_gpu',
+    }
+    aggregate_path.write_text(
+        json.dumps(aggregate, indent=2) + '\n', encoding='utf-8'
+    )
+    before = _snapshot(datastore)
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'failed'
+    assert any(
+        "got 'local_gpu'" in failure for failure in report.failures
+    )
+    assert _snapshot(datastore) == before
+
+
+def test_030_missing_deployment_metadata_is_not_backfilled():
+    record = _fixture_json(DEMO)
+    record.pop('detailed_evaluation_results')
+    del record['model_info']['additional_details']
+    changes = AggregateChanges()
+
+    migrated = migrate_aggregate(record, changes)
+
+    assert 'additional_details' not in migrated['model_info']
+    assert changes.counts == {'schema_version': 1}
+    assert changes.notes == []
+
+
+def test_pre_030_judge_models_missing_deployment_metadata_record_unknown():
+    record = _fixture_json(JUDGE)
+    record['schema_version'] = '0.2.2'
+    del record['model_info']['additional_details']
+    judges = record['evaluation_results'][0]['metric_config']['llm_scoring'][
+        'judges'
+    ]
+    del judges[0]['model_info']['additional_details']
+    judges.append(
+        {
+            'model_info': {
+                'name': 'second-judge',
+                'id': 'demo-org/second-judge',
+                'developer': 'demo-org',
+                'additional_details': {
+                    'deployment_type': 'self_deployed',
+                },
+            }
+        }
+    )
+    changes = AggregateChanges()
+
+    migrated = migrate_aggregate(record, changes)
+
+    scoring = json.loads(
+        migrated['evaluation_results'][0]['metric_config'][
+            'additional_details'
+        ]['llm_scoring']
+    )
+    assert scoring['judges'][0]['model_info']['additional_details'] == {
+        'deployment_type': 'unknown',
+        'model_availability': 'unknown',
+    }
+    assert scoring['judges'][1]['model_info']['additional_details'] == {
+        'deployment_type': 'self_deployed',
+        'model_availability': 'unknown',
+    }
+    assert (
+        changes.counts[
+            'llm_scoring.judges.model_info.additional_details.deployment_type '
+            'set to unknown'
+        ]
+        == 1
+    )
+    assert (
+        changes.counts[
+            'llm_scoring.judges.model_info.additional_details.'
+            'model_availability set to unknown'
+        ]
+        == 2
+    )
+    assert any(
+        'judges[0].model_info.additional_details.deployment_type' in note
+        for note in changes.notes
+    )
+    assert any(
+        'judges[1].model_info.additional_details.model_availability' in note
+        for note in changes.notes
+    )
+
+
+def test_pre_030_encoded_llm_scoring_judge_deployment_metadata_records_unknown():
+    record = _fixture_json(JUDGE)
+    record['schema_version'] = '0.2.2'
+    metric_config = record['evaluation_results'][0]['metric_config']
+    scoring = metric_config.pop('llm_scoring')
+    del scoring['judges'][0]['model_info']['additional_details']
+    metric_config['additional_details']['llm_scoring'] = encode_detail(scoring)
+    changes = AggregateChanges()
+
+    migrated = migrate_aggregate(record, changes)
+
+    updated = json.loads(
+        migrated['evaluation_results'][0]['metric_config'][
+            'additional_details'
+        ]['llm_scoring']
+    )
+    assert updated['judges'][0]['model_info']['additional_details'] == {
+        'deployment_type': 'unknown',
+        'model_availability': 'unknown',
+    }
+    assert (
+        changes.counts[
+            'llm_scoring.judges.model_info.additional_details.deployment_type '
+            'set to unknown'
+        ]
+        == 1
+    )
+
+
+def test_030_judge_missing_deployment_metadata_fails_untouched(datastore):
+    aggregate_path = datastore / JUDGE
+    aggregate = _fixture_json(JUDGE)
+    del aggregate['evaluation_results'][0]['metric_config']['llm_scoring'][
+        'judges'
+    ][0]['model_info']['additional_details']
+    aggregate_path.write_text(
+        json.dumps(aggregate, indent=2) + '\n', encoding='utf-8'
+    )
+    before = _snapshot(datastore)
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'failed'
+    assert any('judges[0].model_info' in f for f in report.failures)
+    assert _snapshot(datastore) == before
+
+
+def test_022_aggregate_only_without_deployment_metadata_migrates_and_validates(
+    datastore,
+):
+    aggregate_path = datastore / JUDGE
+    aggregate = _fixture_json(JUDGE)
+    aggregate['schema_version'] = '0.2.2'
+    del aggregate['model_info']['additional_details']
+    del aggregate['evaluation_results'][0]['metric_config']['llm_scoring'][
+        'judges'
+    ][0]['model_info']['additional_details']
+    aggregate_path.write_text(
+        json.dumps(aggregate, indent=2) + '\n', encoding='utf-8'
+    )
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'migrated', report.error
+    assert report.stored_schema_version == '0.2.2'
+    assert (
+        report.changes[
+            'model_info.additional_details.deployment_type set to unknown'
+        ]
+        == 1
+    )
+    assert (
+        report.changes[
+            'model_info.additional_details.model_availability set to unknown'
+        ]
+        == 1
+    )
+    assert (
+        report.changes[
+            'llm_scoring.judges.model_info.additional_details.deployment_type '
+            'set to unknown'
+        ]
+        == 1
+    )
+    assert (
+        report.changes[
+            'llm_scoring.judges.model_info.additional_details.'
+            'model_availability set to unknown'
+        ]
+        == 1
+    )
+    assert len(report.notes) == 4
+    migrated = json.loads(aggregate_path.read_text(encoding='utf-8'))
+    assert migrated['schema_version'] == TARGET
+    assert migrated['model_info']['additional_details'] == {
+        'deployment_type': 'unknown',
+        'model_availability': 'unknown',
+    }
+    _assert_validates(datastore, JUDGE)
+
+    before = _snapshot(datastore)
+    assert migrate_result(aggregate_path, write=True).status == 'unchanged'
+    assert _snapshot(datastore) == before
+
+
+def test_022_single_turn_with_missing_deployment_and_samples_stem_eval_id_migrates(
+    datastore,
+):
+    aggregate_path = datastore / DEMO
+    samples_path = _samples_path(aggregate_path)
+    _restamp(
+        aggregate_path,
+        aggregate_version='0.2.2',
+        row_version='instance_level_eval_0.2.2',
+        file_path='./' + samples_path.name,
+    )
+    _drop_deployment_metadata(aggregate_path)
+    rows = _rows(samples_path)
+    bad_eval_id = samples_path.stem  # <uuid>_samples artifact
+    for row in rows:
+        row['evaluation_id'] = bad_eval_id
+    samples_path.write_text(
+        ''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8'
+    )
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'migrated', report.error
+    assert report.stored_schema_version == '0.2.2'
+    assert report.changes['samples evaluation_id repaired'] == 1
+    assert report.changes['detailed_evaluation_results.file_path made canonical'] == 1
+    assert (
+        report.changes[
+            'model_info.additional_details.deployment_type set to unknown'
+        ]
+        == 1
+    )
+    assert (
+        report.changes[
+            'model_info.additional_details.model_availability set to unknown'
+        ]
+        == 1
+    )
+    assert any(
+        f"samples evaluation_id '{bad_eval_id}' replaced with aggregate "
+        'evaluation_id' in note
+        for note in report.notes
+    )
+    migrated_agg = json.loads(aggregate_path.read_text(encoding='utf-8'))
+    (migrated_row,) = _rows(samples_path)
+    assert migrated_row['evaluation_id'] == migrated_agg['evaluation_id']
+    assert migrated_row['schema_version'] == TARGET
+    assert 'is_correct' not in migrated_row['evaluation']
+    _assert_validates(datastore, DEMO)
+
+    before = _snapshot(datastore)
+    assert migrate_result(aggregate_path, write=True).status == 'unchanged'
+    assert _snapshot(datastore) == before
+
+
+def test_022_agentic_with_missing_deployment_and_samples_stem_eval_id_migrates(
+    datastore,
+):
+    aggregate_path = datastore / AGENTIC
+    samples_path = _samples_path(aggregate_path)
+    _restamp(
+        aggregate_path,
+        aggregate_version='0.2.2',
+        row_version='instance_level_eval_0.2.2',
+        file_path='./' + samples_path.name,
+    )
+    _drop_deployment_metadata(aggregate_path)
+    rows = _rows(samples_path)
+    bad_eval_id = samples_path.stem
+    for row in rows:
+        row['evaluation_id'] = bad_eval_id
+    samples_path.write_text(
+        ''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8'
+    )
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'migrated', report.error
+    assert report.traces == 2
+    assert report.changes['samples evaluation_id repaired'] == 1
+    migrated_agg = json.loads(aggregate_path.read_text(encoding='utf-8'))
+    assert migrated_agg['model_info']['additional_details'] == {
+        'deployment_type': 'unknown',
+        'model_availability': 'unknown',
+    }
+    sample_rows = _rows(samples_path)
+    trace_rows = _rows(_traces_path(aggregate_path))
+    assert all(
+        row['evaluation_id'] == migrated_agg['evaluation_id']
+        for row in sample_rows
+    )
+    assert all(
+        row['evaluation_id'] == migrated_agg['evaluation_id']
+        for row in trace_rows
+    )
+    assert [row['evaluation_name'] for row in trace_rows] == [
+        'agentic-bench',
+        'agentic-bench',
+    ]
+    _assert_validates(datastore, AGENTIC)
+
+    before = _snapshot(datastore)
+    assert migrate_result(aggregate_path, write=True).status == 'unchanged'
+    assert _snapshot(datastore) == before
+
+
+def test_022_multi_turn_with_missing_deployment_and_agg_id_samples_suffix_migrates(
+    datastore,
+):
+    aggregate_path = datastore / AGENTIC
+    samples_path = _samples_path(aggregate_path)
+    source_agg = _fixture_json(AGENTIC)
+    row = _wordle_row()
+    row['schema_version'] = 'instance_level_eval_0.2.2'
+    row['evaluation_id'] = f"{source_agg['evaluation_id']}_samples"
+    _write_rows(aggregate_path, [row])
+    _restamp(
+        aggregate_path,
+        aggregate_version='0.2.2',
+        row_version='instance_level_eval_0.2.2',
+    )
+    _drop_deployment_metadata(aggregate_path)
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'migrated', report.error
+    assert report.traces == 1
+    assert report.changes['samples evaluation_id repaired'] == 1
+    (migrated_row,) = _rows(samples_path)
+    (trace_row,) = _rows(_traces_path(aggregate_path))
+    assert migrated_row['evaluation_id'] == source_agg['evaluation_id']
+    assert trace_row['evaluation_id'] == source_agg['evaluation_id']
+    assert trace_row['evaluation_name'] == migrated_row['evaluation_name']
+    assert migrated_row['answer_attribution'][0]['step_id'] == 13
+    _assert_validates(datastore, AGENTIC)
+
+
+def test_022_compressed_samples_stem_eval_id_is_repaired(datastore):
+    aggregate_path = datastore / DEMO
+    _restamp(aggregate_path)
+    _drop_deployment_metadata(aggregate_path)
+    plain = _samples_path(aggregate_path)
+    rows = _rows(plain)
+    rows[0]['evaluation_id'] = plain.stem
+    plain.write_text(json.dumps(rows[0]) + '\n', encoding='utf-8')
+    samples_path = _compress_samples(aggregate_path)
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'migrated', report.error
+    assert report.changes['samples evaluation_id repaired'] == 1
+    migrated_agg = json.loads(aggregate_path.read_text(encoding='utf-8'))
+    (migrated_row,) = _rows(samples_path)
+    assert migrated_row['evaluation_id'] == migrated_agg['evaluation_id']
+    _assert_validates(datastore, DEMO)
+
+
+@pytest.mark.parametrize(
+    'bad_eval_id',
+    [
+        # Different UUID's _samples stem: genuine cross-run mismatch.
+        '2c6f8a1e-7b3d-4f59-9a1c-5e0d8b7c4a31_samples',
+        'other-bench/demo-org_demo-model/999',
+    ],
+)
+def test_022_genuine_cross_run_evaluation_id_mismatch_is_not_repaired(
+    datastore, bad_eval_id
+):
+    aggregate_path = datastore / DEMO
+    _restamp(aggregate_path)
+    _drop_deployment_metadata(aggregate_path)
+    samples_path = _samples_path(aggregate_path)
+    rows = _rows(samples_path)
+    rows[0]['evaluation_id'] = bad_eval_id
+    samples_path.write_text(json.dumps(rows[0]) + '\n', encoding='utf-8')
+    before = _snapshot(datastore)
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'failed'
+    assert 'samples evaluation_id repaired' not in report.changes
+    assert any('evaluation_id' in failure for failure in report.failures)
+    assert _snapshot(datastore) == before
+
+
+def test_030_samples_stem_evaluation_id_mismatch_is_not_repaired(datastore):
+    aggregate_path = datastore / DEMO
+    samples_path = _samples_path(aggregate_path)
+    rows = _rows(samples_path)
+    rows[0]['evaluation_id'] = samples_path.stem
+    samples_path.write_text(json.dumps(rows[0]) + '\n', encoding='utf-8')
+    before = _snapshot(datastore)
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'failed'
+    assert 'samples evaluation_id repaired' not in report.changes
+    assert any('evaluation_id' in failure for failure in report.failures)
+    assert _snapshot(datastore) == before
+
+
+def test_multi_benchmark_same_sample_id_derives_distinct_traces_per_eval_name():
+    row_a = _wordle_row()
+    row_a['evaluation_name'] = 'bench-a'
+    row_a['sample_id'] = 'shared-sample-1'
+    row_b = _wordle_row()
+    row_b['evaluation_name'] = 'bench-b'
+    row_b['sample_id'] = 'shared-sample-1'
+    row_b['messages'][1]['content'] = 'different benchmark prompt'
+
+    trace_rows = trace_rows_from_samples(
+        [row_a, row_b], _fixture_json(AGENTIC)
+    )
+
+    assert len(trace_rows) == 2
+    for trace_row in trace_rows:
+        TraceLog.model_validate(trace_row)
+    assert [
+        (row['evaluation_name'], row['sample_id']) for row in trace_rows
+    ] == [
+        ('bench-a', 'shared-sample-1'),
+        ('bench-b', 'shared-sample-1'),
+    ]
+    assert trace_rows[0]['trace']['steps'][1]['message'] == 'user 1'
+    assert (
+        trace_rows[1]['trace']['steps'][1]['message']
+        == 'different benchmark prompt'
+    )
+
+
+def test_multi_benchmark_migration_preserves_evaluation_name_on_traces(
+    datastore,
+):
+    aggregate_path = datastore / AGENTIC
+    row_a = _wordle_row()
+    row_a['evaluation_name'] = 'bench-a'
+    row_a['sample_id'] = 'sample-a'
+    row_b = _wordle_row()
+    row_b['evaluation_name'] = 'bench-b'
+    row_b['sample_id'] = 'sample-b'
+    row_b['messages'][1]['content'] = 'bench-b prompt'
+    _write_rows(aggregate_path, [row_a, row_b])
+
+    report = migrate_result(aggregate_path, write=True)
+
+    assert report.status == 'migrated', report.error
+    assert report.traces == 2
+    trace_rows = _rows(_traces_path(aggregate_path))
+    assert [
+        (row['evaluation_name'], row['sample_id']) for row in trace_rows
+    ] == [
+        ('bench-a', 'sample-a'),
+        ('bench-b', 'sample-b'),
+    ]
     _assert_validates(datastore, AGENTIC)
