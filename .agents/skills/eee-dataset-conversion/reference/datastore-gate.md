@@ -63,9 +63,9 @@ The validator picks the schema from the file name: `<uuid>.json` → aggregate
   rules).
 - A row carrying `messages`, or an `answer_attribution[].turn_idx`, is rejected: the
   transcript belongs in the traces file and an attribution cites a trace `step_id`.
-  Rows still stamped `0.3.0` are read in the shape they were written in (`messages`,
-  `turn_idx` and a boolean `evaluation.is_correct` are set aside) and need no trace;
-  `every_eval_ever.tools.migrate_v040` rewrites them.
+  Rows still stamped with an archived legacy version (`0.2.2`,
+  `instance_level_eval_0.2.2`, `0.3.0`) are validated against their archived immutable
+  schemas and need no trace; `every_eval_ever.tools.migrate_v040` rewrites them.
 - `hash_algorithm` must be `sha256` and `checksum` must match the staged bytes — this
   one is the publisher's check (§publish), not `validate`'s.
 

@@ -434,11 +434,11 @@ class TraceLog(BaseModel):
     )
     evaluation_name: str | None = Field(
         None,
-        description='The specific eval name the trace belongs to, as used in the samples file, when a run covers several benchmarks or splits. Omit when the trace serves every evaluation_name of the run.',
+        description='The specific eval name the trace belongs to, as used in the samples file. Part of the trace primary key (evaluation_name, sample_id, rollout_id). Optional when sample_id appears under a single evaluation_name in the samples file; required whenever a sample_id appears under multiple evaluation_name values. When set, joins only samples rows with the same evaluation_name; do not mix omitted/null and explicit evaluation_name values for the same sample_id.',
     )
     sample_id: str = Field(
         ...,
-        description='Identifier of the sample (task) that was attempted. Joins this trace to the rows of the samples file that share (evaluation_id, sample_id) and, where both name one, rollout_id; several rollouts of one sample share it.',
+        description='Identifier of the sample (task) that was attempted. Part of the trace primary key (evaluation_name, sample_id, rollout_id); several rollouts of one sample share it. Joins this trace to samples rows by evaluation_id, evaluation_name (when set), sample_id, and rollout_id (asymmetric on null: an explicit trace rollout_id joins samples with that rollout_id or null, while a null trace rollout_id joins only samples with null rollout_id).',
     )
     sample_hash: str | None = Field(
         None,
@@ -446,7 +446,7 @@ class TraceLog(BaseModel):
     )
     rollout_id: str | None = Field(
         None,
-        description='Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). May be null when the sample was attempted once. Matches rollout_id of the samples rows that grade this rollout. (sample_id, rollout_id) is unique within a traces file.',
+        description='Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). (evaluation_name, sample_id, rollout_id) is unique within a traces file, and a (evaluation_name, sample_id) must not mix null and non-null rollout_id values. May be null only for a single unlabelled attempt, in which case it joins only samples rows with null rollout_id; an explicit rollout_id joins samples rows with the same rollout_id or null rollout_id.',
     )
     scores: list[RolloutScore] | None = Field(
         None,

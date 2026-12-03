@@ -23,6 +23,11 @@ from every_eval_ever.validator.legacy_schemas import (
     validate_legacy_aggregate,
     validate_legacy_instance_row,
 )
+from every_eval_ever.validator.validation_core import (
+    validate_aggregate,
+    validate_file,
+    validate_instance_file,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MIGRATE_FIXTURES_ROOT = REPO_ROOT / 'tests' / 'data' / 'migrate_v040' / 'data'
@@ -602,3 +607,181 @@ def test_oneof_nested_sub_error_includes_relative_path():
     assert errors[0]['loc'] == 'evaluation_results[0] -> source_data'
     assert 'url[0]' in errors[0]['msg']
     assert "'string'" in errors[0]['msg']
+
+
+# ===================================================================
+# End-to-end validation_core dispatch (validate_file / aggregate / instance)
+# ===================================================================
+
+
+def _write_json(path: Path, data: dict[str, Any]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding='utf-8')
+    return path
+
+
+def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        ''.join(f'{json.dumps(row)}\n' for row in rows), encoding='utf-8'
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    'version', ['0.3.0', '0.2.2', 'instance_level_eval_0.2.2']
+)
+def test_validate_file_accepts_valid_legacy_samples_rows(
+    tmp_path: Path, version: str
+):
+    rows = [
+        _valid_030_single_turn_row(version=version),
+        _valid_030_agentic_row(version=version),
+    ]
+    samples_path = _write_jsonl(
+        tmp_path / 'f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_samples.jsonl', rows
+    )
+    report = validate_file(samples_path)
+    assert report.valid is True, report.errors
+    assert report.file_type == 'instance'
+    assert report.line_count == 2
+
+
+def test_validate_instance_file_rejects_030_agentic_missing_or_malformed_messages(
+    tmp_path: Path,
+):
+    missing_messages = _valid_030_agentic_row()
+    del missing_messages['messages']
+    missing_path = _write_jsonl(
+        tmp_path / 'missing_messages_samples.jsonl', [missing_messages]
+    )
+    missing_report = validate_instance_file(missing_path)
+    assert missing_report.valid is False
+    assert any(
+        'line 1 -> messages' in err['loc'] for err in missing_report.errors
+    ), missing_report.errors
+
+    malformed_messages = _valid_030_agentic_row()
+    malformed_messages['messages'] = [{'turn_idx': -1, 'content': 'no role'}]
+    malformed_path = _write_jsonl(
+        tmp_path / 'malformed_messages_samples.jsonl', [malformed_messages]
+    )
+    malformed_report = validate_file(malformed_path)
+    assert malformed_report.valid is False
+    assert any(
+        'line 1 -> messages[0] -> role' in err['loc']
+        for err in malformed_report.errors
+    ), malformed_report.errors
+    assert any(
+        'line 1 -> messages[0] -> turn_idx' in err['loc']
+        for err in malformed_report.errors
+    ), malformed_report.errors
+
+
+def test_validate_instance_file_rejects_030_row_with_v040_rollout_id(
+    tmp_path: Path,
+):
+    row = _valid_030_single_turn_row()
+    row['rollout_id'] = '1'
+    path = _write_jsonl(tmp_path / 'with_rollout_samples.jsonl', [row])
+    report = validate_file(path)
+    assert report.valid is False
+    assert any(
+        err['loc'] == 'line 1 -> rollout_id'
+        and 'Additional properties are not allowed' in err['msg']
+        for err in report.errors
+    ), report.errors
+
+
+def test_validate_file_accepts_valid_legacy_022_and_030_aggregates(
+    tmp_path: Path,
+):
+    agg_022_path = _write_json(
+        tmp_path / 'f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40.json',
+        _valid_022_aggregate(),
+    )
+    report_022 = validate_file(agg_022_path)
+    assert report_022.valid is True, report_022.errors
+    assert report_022.file_type == 'aggregate'
+
+    agg_030_path = _write_json(
+        tmp_path / '2c6f8a1e-7b3d-4f59-9a1c-5e0d8b7c4a31.json',
+        _valid_030_aggregate(),
+    )
+    report_030 = validate_aggregate(agg_030_path)
+    assert report_030.valid is True, report_030.errors
+
+
+def test_validate_aggregate_rejects_030_with_v040_detailed_traces(
+    tmp_path: Path,
+):
+    agg = _valid_030_aggregate()
+    agg['detailed_traces'] = {
+        'format': 'jsonl',
+        'file_path': (
+            'data/demo/org/model/'
+            'f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_traces.jsonl'
+        ),
+        'trace_format': 'ATIF',
+    }
+    agg_path = _write_json(
+        tmp_path / 'f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40.json', agg
+    )
+    report = validate_file(agg_path)
+    assert report.valid is False
+    assert any(
+        err['loc'] == 'detailed_traces'
+        and 'Additional properties are not allowed' in err['msg']
+        for err in report.errors
+    ), report.errors
+
+
+@pytest.mark.parametrize('version', ['0.2.2', 'instance_level_eval_0.2.2'])
+def test_legacy_022_agentic_samples_need_no_trace_under_semantic_checks(
+    tmp_path: Path, version: str
+):
+    agg_repo = 'data/demo/org/model/f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40.json'
+    samples_repo = (
+        'data/demo/org/model/f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_samples.jsonl'
+    )
+    agg = _valid_030_aggregate()
+    agg['detailed_evaluation_results']['file_path'] = samples_repo
+    row = _valid_030_agentic_row(version=version)
+    samples_path = _write_jsonl(tmp_path / samples_repo, [row])
+    repo_files = {
+        agg_repo: json.dumps(agg),
+        samples_repo: samples_path.read_text(encoding='utf-8'),
+    }
+
+    report = validate_instance_file(
+        samples_path,
+        repo_path=samples_repo,
+        available_files=frozenset(repo_files),
+        read_repo_file=repo_files.__getitem__,
+        run_semantic_checks=True,
+    )
+    assert report.valid is True, report.errors
+
+
+def test_real_030_migrate_fixtures_pass_validate_file_with_semantic_checks():
+    agg_files = sorted(MIGRATE_FIXTURES_ROOT.rglob('*.json'))
+    assert agg_files
+    all_files = {
+        p.relative_to(MIGRATE_FIXTURES_ROOT.parent).as_posix(): p
+        for p in MIGRATE_FIXTURES_ROOT.rglob('*')
+        if p.is_file()
+    }
+    available = frozenset(all_files)
+
+    def reader(rel: str) -> str:
+        return all_files[rel].read_text(encoding='utf-8')
+
+    for rel, path in sorted(all_files.items()):
+        report = validate_file(
+            path,
+            repo_path=rel,
+            available_files=available,
+            read_repo_file=reader,
+            run_semantic_checks=True,
+        )
+        assert report.valid is True, (rel, report.errors)

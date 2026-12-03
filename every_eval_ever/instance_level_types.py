@@ -54,7 +54,7 @@ class AnswerAttributionItem(BaseModel):
     )
     step_id: conint(ge=1) | None = Field(
         None,
-        description="step_id of the step in this rollout's trace (trace.steps[].step_id in the traces file) the value was extracted from. Null when the value comes from output.",
+        description="1-based step_id of the step in this rollout's trace (trace.steps[].step_id in the traces file) the value was extracted from. Null when the value comes from output. When set (including on single_turn rows), requires detailed_traces on the aggregate and must resolve to exactly one trace row with 1 <= step_id <= len(trace.steps); set rollout_id whenever the sample has multiple trace rollouts.",
     )
     source: str = Field(
         ...,
@@ -165,7 +165,7 @@ class InstanceLevelEvaluationLog(BaseModel):
     )
     rollout_id: str | None = Field(
         None,
-        description="Identifier of the rollout (one attempt at the sample) this row grades, as the source states it (e.g. an Inspect epoch or a Harbor trial name). Matches rollout_id of the rollout's row in the traces file. Null when the row is the sample's only attempt or a score reduced over several rollouts.",
+        description='Identifier of the rollout (one attempt at the sample) this row grades, as the source states it (e.g. an Inspect epoch or a Harbor trial name). When set, joins only a traces row with the same (evaluation_name, sample_id, rollout_id) (never a trace with null rollout_id). Null when the row is a single unlabelled attempt (joining a trace with null rollout_id) or a score reduced over several rollouts (joining any trace of that sample, though step_id citations then require rollout_id whenever multiple trace rollouts exist).',
     )
     interaction_type: InteractionType = Field(
         ...,

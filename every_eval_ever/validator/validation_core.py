@@ -25,6 +25,12 @@ from every_eval_ever.validator.json_utils import (
     StrictJSONError,
     strict_json_loads,
 )
+from every_eval_ever.validator.legacy_schemas import (
+    is_legacy_aggregate_version,
+    is_legacy_instance_version,
+    validate_legacy_aggregate,
+    validate_legacy_instance_row,
+)
 
 DEFAULT_MAX_ERRORS = 50
 
@@ -364,14 +370,22 @@ def _row_step_citations(row: dict[str, Any]) -> list[int]:
     return cited
 
 
+def _is_legacy_instance_row(row: Any) -> bool:
+    """True for a samples row stamped with a supported pre-current version."""
+    return isinstance(row, dict) and is_legacy_instance_version(
+        row.get('schema_version')
+    )
+
+
 def _is_multi_call_row(row: dict[str, Any]) -> bool:
     """True for a row whose transcript must be a row of the traces file.
 
-    A row still stamped 0.3.0 carries its transcript in ``messages``.
+    Rows still stamped with a legacy schema version (e.g. 0.2.2 or 0.3.0)
+    carry their transcript in ``messages``.
     """
     return row.get(
         'interaction_type'
-    ) in _MULTI_CALL_INTERACTION_TYPES and not _is_legacy_030_row(row)
+    ) in _MULTI_CALL_INTERACTION_TYPES and not _is_legacy_instance_row(row)
 
 
 def _record_non_binary_score(
@@ -2038,11 +2052,19 @@ def validate_aggregate(
         return report
 
     data = loaded if isinstance(loaded, dict) else None
-    try:
-        EvaluationLog.model_validate(loaded)
-    except ValidationError as exc:
-        report.valid = False
-        report.errors = pydantic_errors_to_dicts(exc)
+    if data is not None and is_legacy_aggregate_version(
+        data.get('schema_version')
+    ):
+        legacy_errors = validate_legacy_aggregate(data)
+        if legacy_errors:
+            report.valid = False
+            report.errors = legacy_errors
+    else:
+        try:
+            EvaluationLog.model_validate(loaded)
+        except ValidationError as exc:
+            report.valid = False
+            report.errors = pydantic_errors_to_dicts(exc)
 
     if run_semantic_checks:
         if repo_path is None:
@@ -2084,43 +2106,6 @@ def validate_aggregate(
     return report
 
 
-def _is_legacy_030_row(row: Any) -> bool:
-    """True for a samples row still stamped 0.3.0 under a newer schema."""
-    return (
-        get_schema_version() != '0.3.0'
-        and isinstance(row, dict)
-        and row.get('schema_version') == '0.3.0'
-    )
-
-
-def _without_030_fields(row: dict[str, Any]) -> dict[str, Any]:
-    """Return a 0.3.0 row without the fields schema 0.4.0 removed.
-
-    A row stored before 0.4.0 is validated in the shape it was written in:
-    ``evaluation.is_correct``, ``messages`` and
-    ``answer_attribution[].turn_idx`` are set aside, not rejected.
-    """
-    payload = {key: value for key, value in row.items() if key != 'messages'}
-    evaluation = row.get('evaluation')
-    if isinstance(evaluation, dict) and isinstance(
-        evaluation.get('is_correct'), bool
-    ):
-        payload['evaluation'] = {
-            key: value
-            for key, value in evaluation.items()
-            if key != 'is_correct'
-        }
-    attribution = row.get('answer_attribution')
-    if isinstance(attribution, list):
-        payload['answer_attribution'] = [
-            {key: value for key, value in item.items() if key != 'turn_idx'}
-            if isinstance(item, dict) and isinstance(item.get('turn_idx'), int)
-            else item
-            for item in attribution
-        ]
-    return payload
-
-
 def _validate_instance_line(
     line: str, line_num: int
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -2139,10 +2124,11 @@ def _validate_instance_line(
             None,
         )
 
-    payload = _without_030_fields(data) if _is_legacy_030_row(data) else data
+    if _is_legacy_instance_row(data):
+        return validate_legacy_instance_row(data, line_num=line_num), data
 
     try:
-        InstanceLevelEvaluationLog.model_validate(payload)
+        InstanceLevelEvaluationLog.model_validate(data)
     except ValidationError as exc:
         errors = pydantic_errors_to_dicts(exc)
         for error in errors:

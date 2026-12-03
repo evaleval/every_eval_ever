@@ -832,6 +832,7 @@ def test_a_samples_row_stored_as_030_needs_no_trace(tmp_path):
         interaction_type='agentic',
         output=None,
         messages=[{'turn_idx': 0, 'role': 'user', 'content': 'go'}],
+        evaluation={'score': 1.0, 'is_correct': True},
     )
     data = aggregate(samples=True)
     del data['detailed_traces']

@@ -341,6 +341,7 @@ class TestInstanceLevelValidation:
                 'is_terminal': True,
             }
         ]
+        data['evaluation']['is_correct'] = True
         fp = _write_jsonl(tmp_path, 'legacy.jsonl', [data])
         report = validate_instance_file(fp)
         assert report.valid is True, report.errors

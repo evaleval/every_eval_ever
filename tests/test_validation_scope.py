@@ -1010,12 +1010,13 @@ def test_binary_aggregate_rejects_non_binary_sample_scores(tmp_path):
 def test_legacy_030_is_correct_tolerated_under_040_validator(
     tmp_path, monkeypatch
 ):
-    from every_eval_ever.validator import validation_core
+    from every_eval_ever.validator import legacy_schemas
 
-    monkeypatch.setattr(validation_core, 'get_schema_version', lambda: '0.4.0')
+    monkeypatch.setattr(legacy_schemas, 'get_schema_version', lambda: '0.4.0')
 
     legacy = valid_sample()
     legacy['schema_version'] = '0.3.0'
+    legacy['answer_attribution'][0]['turn_idx'] = 0
     legacy['evaluation']['is_correct'] = True
     legacy_report = validate_instance_file(write_samples(tmp_path, [legacy]))
     assert legacy_report.valid is True, legacy_report.errors
