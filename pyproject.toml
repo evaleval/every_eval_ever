@@ -68,6 +68,7 @@ include = ["every_eval_ever*"]
 [tool.setuptools.package-data]
 every_eval_ever = [
     "schemas/*.json",
+    "schemas/legacy/**/*.json",
     "adapters/**/*.md",
     "adapters/**/*.sh",
     "adapters/**/registry_snapshot.json",
