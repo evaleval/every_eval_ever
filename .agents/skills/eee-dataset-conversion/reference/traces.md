@@ -14,7 +14,8 @@ happened as a traces file and link it to the aggregate. Samples rows →
 ## Does this sample get a trace?
 | The source gives you, for one attempt at one sample… | Do |
 |---|---|
-| one model call: a prompt and a completion | No trace. The samples row's `input` and `output` are the whole record. |
+| one model call: a prompt and a completion, in a run where every attempt is one call | No trace. The samples row's `input` and `output` are the whole record. |
+| one model call, inside a multi-turn or agentic run that records a transcript per rollout (a direct answer, a refusal, an early failure) | One traces row for it too, so rollout-level metrics like `pass@k` see every attempt (see below). |
 | several model calls: a conversation, a game loop, an agent run with tools | One traces row for the attempt, and the same `rollout_id` on its samples row. |
 | an ATIF file already (a Harbor trial's `agent/trajectory.json`) | One traces row holding that object unmodified. |
 | a per-item score for a multi-call attempt, but no transcript | No samples row for it: a `multi_turn`/`agentic` samples row without a traces row is rejected. Publish the aggregate and say so in the PR. |
