@@ -59,10 +59,12 @@ sub-objects, never at top level either) — route instance extras into `metadata
 - `sample_id` — required dataset id (e.g. `gsm8k_0001`); `sample_hash` is a
   *separate*, optional cross-model fallback — they coexist.
 - `rollout_id` — optional string: the *source's own* name for the attempt this row
-  records (an Inspect epoch, a Harbor trial name, a run timestamp). It is the join to
-  the rollout's traces row, which must carry the same value. Leave it null for a
-  one-shot sample, or for a row whose score is a reduction over several rollouts (that
-  row joins every trace of its `sample_id`).
+  records (an Inspect epoch, a Harbor trial name, a run timestamp). When set, it joins
+  only the traces row with the same (`evaluation_name`, `sample_id`, `rollout_id`) —
+  never a trace with `rollout_id: null`. Leave it null for a single unlabelled attempt
+  (joining a trace with `rollout_id: null`), or for a row whose score is reduced across
+  several rollouts (joining all traces of that sample; such a row cannot cite
+  `answer_attribution[].step_id` when multiple trace rollouts exist).
 
 ### Content (input / output / answer_attribution)
 - `input.raw` — the prompt only (user/system turns). *Worst bug: a source
@@ -83,7 +85,9 @@ sub-objects, never at top level either) — route instance extras into `metadata
   you *actually ran*) and `is_terminal` (bool). Where the value came from:
   - the output → `source: "output.raw"`, no `step_id`;
   - one step of the rollout's trace → `step_id` = that step's ATIF `step_id` (≥1) and
-    `source: "trace.steps[<step_id>].message"`.
+    `source: "trace.steps[<step_id>].message"`. Requires `detailed_traces` on the
+    aggregate (even on `single_turn` rows) and must resolve to **exactly one** trace
+    row — set `rollout_id` whenever the sample has multiple trace rollouts.
 
   If the source didn't persist a parsed value, re-run the scorer's extractor and set
   `extraction_method` to what you ran — but keep `evaluation.score` from the
@@ -142,8 +146,8 @@ sample_hash = hashlib.sha256(
 - **There is no `messages` field.** A row carrying one is rejected with a pointer to
   the traces file, and so is an `answer_attribution[].turn_idx`.
 - **Every `multi_turn`/`agentic` row needs its traces row** — the gate joins them on
-  (`sample_id`, `rollout_id`) and rejects a multi-call row without one
-  (`datastore-gate.md` §traces). Build the trace from the source's own ATIF file, or
+  (`evaluation_name`, `sample_id`, `rollout_id`) and rejects a multi-call row without
+  one (`datastore-gate.md` §traces). Build the trace from the source's own ATIF file, or
   from its chat messages with `helpers.traces.trace_from_messages`, and stage it under
   the same uuid before the one publish call (`traces.md`).
 - Set `evaluation.num_turns` / `tool_calls_count` when the source lets you count them;

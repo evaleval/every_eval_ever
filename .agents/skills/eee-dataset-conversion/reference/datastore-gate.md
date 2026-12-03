@@ -57,8 +57,10 @@ The validator picks the schema from the file name: `<uuid>.json` → aggregate
   every row's `evaluation.score` must be `0` or `1` (a null score is skipped).
 - `evaluation.score: null` is accepted only with a non-empty `error`
   (`instance-level.md` §Scoring).
-- A samples file with `multi_turn` or `agentic` rows requires the aggregate to declare
-  `detailed_traces` (§traces has the join).
+- A samples file with `multi_turn` or `agentic` rows, or any row declaring an
+  integer `answer_attribution[].step_id` (even `single_turn`), requires the
+  aggregate to declare `detailed_traces` (§traces has the join and step-citation
+  rules).
 - A row carrying `messages`, or an `answer_attribution[].turn_idx`, is rejected: the
   transcript belongs in the traces file and an attribution cites a trace `step_id`.
   Rows still stamped `0.3.0` are read in the shape they were written in (`messages`,
@@ -83,14 +85,37 @@ a copy of those rules here. Every document in `linked_traces` is checked the sam
   `detailed_traces.total_rows` must equal the real row count; ≥1 row; any non-null
   `scores[].evaluation_result_id` must match an `evaluation_results[].evaluation_result_id`
   on the aggregate.
+- **Primary key and uniqueness (`check_rollout_identity`)**:
+  `(evaluation_name, sample_id, rollout_id)` must be unique within the traces file.
+  Within a traces file, a `(evaluation_name, sample_id)` must not mix `rollout_id: null`
+  with non-null `rollout_id`s, and a `sample_id` must not mix omitted/null
+  `evaluation_name` with explicit `evaluation_name`s.
 - **A traces file needs no samples file.** When the aggregate declares both, the two
-  are joined on (`sample_id`, `rollout_id`), in both directions: every traces row must
-  join a samples row, and every `multi_turn` or `agentic` samples row must join a
-  traces row. A row that names no `rollout_id` joins on `sample_id` alone, so a
-  sample-level row joins every rollout of its sample. Any `answer_attribution[].step_id`
-  on a samples row must name an existing step of its joined trace.
-- `(sample_id, rollout_id)` must be unique within the file — two rollouts of one sample
-  need distinct `rollout_id`s, and two rows with no `rollout_id` collide.
+  are joined in both directions: every traces row must join at least one samples row,
+  and every `multi_turn` or `agentic` samples row must join at least one traces row.
+  - **`evaluation_name` scoping**: a trace with an explicit `evaluation_name` joins
+    only samples rows with that exact `evaluation_name`. A trace with
+    `evaluation_name` omitted/null joins only when its `sample_id` appears under a
+    single `evaluation_name` in the samples file; if a `sample_id` collides across
+    multiple `evaluation_name`s in samples, traces for that `sample_id` must set
+    `evaluation_name`.
+  - **Asymmetric `rollout_id: null` join semantics**:
+    - Samples row with explicit `rollout_id` → joins **only** a trace with that exact
+      `rollout_id` (never `rollout_id: null`).
+    - Samples row with `rollout_id: null` (single unlabelled attempt or reduced
+      sample-level score) → joins any trace of that `(evaluation_name, sample_id)`
+      (`rollout_id: null` or one or more explicit `rollout_id`s).
+    - Trace row with explicit `rollout_id` → joins samples rows with that exact
+      `rollout_id` or `rollout_id: null`.
+    - Trace row with `rollout_id: null` → joins **only** samples rows with
+      `rollout_id: null` (never samples rows with explicit `rollout_id`s).
+- **`answer_attribution[].step_id` resolution**: any samples row (including
+  `single_turn`) carrying an integer `step_id` requires `detailed_traces` on the
+  aggregate, and every `(evaluation_name, sample_id, rollout_id, step_id)` citation
+  must resolve to **exactly one** trace row with `1 <= step_id <= len(trace.steps)`.
+  A samples row with `rollout_id: null` citing a `step_id` is rejected as ambiguous
+  when the sample has more than one matching trace rollout; set `rollout_id` to
+  disambiguate.
 - *Warning* (`check_trace_media_paths`): an image/audio `path`, a
   `trajectory_path` or a `continued_trajectory_ref` that is a file path rather than a
   URL, in the trace or any `linked_traces` document. The datastore stores no files

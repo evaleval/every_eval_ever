@@ -78,9 +78,20 @@ class ValidationContext:
     read_repo_file: Callable[[str], str] | None = None
 
 
-# One attempt at one sample: (sample_id, rollout_id or None).
-Rollout = tuple[str, str | None]
+# One attempt at one sample: (evaluation_name or None, sample_id, rollout_id or None).
+Rollout = tuple[str | None, str, str | None]
 _MULTI_CALL_INTERACTION_TYPES = frozenset({'multi_turn', 'agentic'})
+
+
+def _rollout_sort_key(rollout: Rollout) -> tuple[bool, str, str, bool, str]:
+    eval_name, sample_id, rollout_id = rollout
+    return (
+        eval_name is not None,
+        eval_name or '',
+        sample_id,
+        rollout_id is not None,
+        rollout_id or '',
+    )
 
 
 @dataclass(frozen=True)
@@ -92,8 +103,12 @@ class InstanceFileSummary:
     model_ids: frozenset[str]
     content_valid: bool = True
     redacted_sample_ids: frozenset[str] = frozenset()
-    non_binary_scores_by_result: tuple[tuple[str | None, str | None, float], ...] = ()
+    non_binary_scores_by_result: tuple[
+        tuple[str | None, str | None, float], ...
+    ] = ()
+    rollouts: frozenset[Rollout] = frozenset()
     multi_call_rollouts: frozenset[Rollout] = frozenset()
+    step_citations: frozenset[tuple[Rollout, int]] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -268,7 +283,7 @@ def check_path_structure(repo_path: str) -> list[str]:
         return [
             f"Filename '{filename}' does not match '{{UUID4}}.json', "
             f"'{{UUID4}}_samples.jsonl' or '{{UUID4}}_traces.jsonl', "
-            f"optionally followed by a supported compression suffix, in "
+            f'optionally followed by a supported compression suffix, in '
             f"'{repo_path}'"
         ]
 
@@ -325,11 +340,28 @@ def _summary_identifier(value: Any) -> str:
 
 
 def _row_rollout(row: dict[str, Any]) -> Rollout:
+    eval_name = row.get('evaluation_name')
     rollout_id = row.get('rollout_id')
     return (
+        eval_name if isinstance(eval_name, str) else None,
         _summary_identifier(row.get('sample_id')),
         rollout_id if isinstance(rollout_id, str) else None,
     )
+
+
+def _row_step_citations(row: dict[str, Any]) -> list[int]:
+    """Return integer answer_attribution[].step_id values declared on a row."""
+    attributions = row.get('answer_attribution')
+    if not isinstance(attributions, list):
+        return []
+    cited: list[int] = []
+    for item in attributions:
+        if not isinstance(item, dict):
+            continue
+        step_id = item.get('step_id')
+        if isinstance(step_id, int) and not isinstance(step_id, bool):
+            cited.append(step_id)
+    return cited
 
 
 def _is_multi_call_row(row: dict[str, Any]) -> bool:
@@ -372,7 +404,9 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
+    rollouts: set[Rollout] = set()
     multi_call_rollouts: set[Rollout] = set()
+    step_citations: set[tuple[Rollout, int]] = set()
     line_count = 0
     for source_line, line in enumerate(content.split('\n'), start=1):
         stripped = line.strip()
@@ -393,13 +427,19 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
         _record_non_binary_score(row, non_binary_scores)
+        rollout = _row_rollout(row)
+        rollouts.add(rollout)
         if _is_multi_call_row(row):
-            multi_call_rollouts.add(_row_rollout(row))
+            multi_call_rollouts.add(rollout)
+        for step_id in _row_step_citations(row):
+            step_citations.add((rollout, step_id))
     return InstanceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
+        rollouts=frozenset(rollouts),
         multi_call_rollouts=frozenset(multi_call_rollouts),
+        step_citations=frozenset(step_citations),
         non_binary_scores_by_result=tuple(
             (rid, name, score)
             for (rid, name), score in sorted(
@@ -458,7 +498,7 @@ def _compare_aggregate_and_samples(
     ):
         example = min(
             samples.multi_call_rollouts,
-            key=lambda item: (item[0], item[1] or ''),
+            key=_rollout_sort_key,
         )
         errors.append(
             f'the samples file has {len(samples.multi_call_rollouts)} '
@@ -466,6 +506,19 @@ def _compare_aggregate_and_samples(
             f'{_describe_rollout(example)}, but the aggregate declares no '
             'detailed_traces; the transcript of every multi_turn or agentic '
             'sample must be a row of a traces file'
+        )
+
+    if samples.step_citations and aggregate_data.get('detailed_traces') is None:
+        example_rollout, example_step = min(
+            samples.step_citations,
+            key=lambda item: (_rollout_sort_key(item[0]), item[1]),
+        )
+        errors.append(
+            f'the samples file has {len(samples.step_citations)} '
+            'answer_attribution.step_id reference(s), e.g. step_id '
+            f'{example_step} on {_describe_rollout(example_rollout)}, but '
+            'the aggregate declares no detailed_traces; step_id may only '
+            'be set when a traces file holds the cited step'
         )
 
     item_score_type = (
@@ -616,6 +669,25 @@ def check_instance_companion(
             f"'jsonl', got {detail.get('format')!r}"
         )
     errors.extend(_compare_aggregate_and_samples(aggregate_data, samples))
+    if (
+        samples.content_valid
+        and aggregate_data.get('detailed_traces') is not None
+    ):
+        try:
+            traces_path = resolve_traces_repo_path(
+                aggregate_path, aggregate_data
+            )
+        except ValueError:
+            traces_path = None  # reported by the traces companion check
+        if traces_path is not None and traces_path in available_files:
+            try:
+                traces = _summarize_traces_text(read_repo_file(traces_path))
+            except (OSError, ValueError):
+                traces = None  # reported by the traces companion check
+            if traces is not None:
+                errors.extend(
+                    _compare_samples_and_traces(repo_path, samples, traces)
+                )
     return errors
 
 
@@ -639,8 +711,7 @@ def resolve_traces_repo_path(
         eee_io.strip_compression_suffix_text(repo_path)
     )
     expected_path = (
-        aggregate_path.parent
-        / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
+        aggregate_path.parent / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
     ).as_posix()
     normalized_reference = reference.strip()
     if (
@@ -705,7 +776,8 @@ def _row_step_count(row: dict[str, Any]) -> int:
 def _summarize_traces_text(content: str) -> TraceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
-    rollouts: set[Rollout] = set()
+    seen_rollouts: set[Rollout] = set()
+    duplicate_rollouts: set[Rollout] = set()
     score_result_ids: set[str] = set()
     step_counts: dict[Rollout, int] = {}
     line_count = 0
@@ -714,104 +786,268 @@ def _summarize_traces_text(content: str) -> TraceFileSummary:
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
         rollout = _row_rollout(row)
-        rollouts.add(rollout)
+        if rollout in seen_rollouts:
+            duplicate_rollouts.add(rollout)
+        seen_rollouts.add(rollout)
         score_result_ids |= _row_score_result_ids(row)
         step_counts[rollout] = _row_step_count(row)
     return TraceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
-        sample_ids=frozenset(sample_id for sample_id, _ in rollouts),
-        rollouts=frozenset(rollouts),
+        sample_ids=frozenset(sample_id for _, sample_id, _ in seen_rollouts),
+        rollouts=frozenset(seen_rollouts),
+        duplicate_rollouts=tuple(
+            sorted(duplicate_rollouts, key=_rollout_sort_key)
+        ),
         score_result_ids=frozenset(score_result_ids),
         step_counts=tuple(
             sorted(
                 step_counts.items(),
-                key=lambda item: (item[0][0], item[0][1] or ''),
+                key=lambda item: _rollout_sort_key(item[0]),
             )
         ),
     )
 
 
-def _rollouts_in_samples_text(
-    content: str,
-) -> tuple[
-    frozenset[Rollout],
-    frozenset[Rollout],
-    frozenset[tuple[Rollout, int]],
-]:
-    """Return all sample rollouts, multi-call rollouts, and step citations."""
-    every: set[Rollout] = set()
-    multi_call: set[Rollout] = set()
-    step_citations: set[tuple[Rollout, int]] = set()
-    for row in _iter_jsonl_objects(content, 'samples'):
-        rollout = _row_rollout(row)
-        every.add(rollout)
-        if _is_multi_call_row(row):
-            multi_call.add(rollout)
-        attributions = row.get('answer_attribution')
-        if isinstance(attributions, list):
-            for item in attributions:
-                if not isinstance(item, dict):
-                    continue
-                step_id = item.get('step_id')
-                if isinstance(step_id, int) and not isinstance(step_id, bool):
-                    step_citations.add((rollout, step_id))
-    return frozenset(every), frozenset(multi_call), frozenset(step_citations)
+def _colliding_sample_eval_names(
+    sample_rollouts: frozenset[Rollout],
+) -> dict[str, tuple[str, ...]]:
+    """Return sample_ids that appear under more than one evaluation_name."""
+    by_sample: dict[str, set[str]] = {}
+    for eval_name, sample_id, _ in sample_rollouts:
+        if eval_name is not None:
+            by_sample.setdefault(sample_id, set()).add(eval_name)
+    return {
+        sample_id: tuple(sorted(eval_names))
+        for sample_id, eval_names in by_sample.items()
+        if len(eval_names) > 1
+    }
 
 
 def _dangling_step_citations(
     citations: frozenset[tuple[Rollout, int]],
     step_counts: tuple[tuple[Rollout, int], ...],
-) -> list[tuple[Rollout, int, int | None]]:
-    """Return ``(rollout, step_id, max_steps)`` for step_ids absent from their trace."""
-    by_rollout = dict(step_counts)
-    by_sample: dict[str, list[int]] = {}
-    for (sample_id, _), count in step_counts:
-        by_sample.setdefault(sample_id, []).append(count)
+    colliding_sample_ids: frozenset[str],
+    duplicate_rollouts: frozenset[Rollout] = frozenset(),
+) -> list[tuple[Rollout, int, str]]:
+    """Return ``(rollout, step_id, reason)`` for invalid or ambiguous step citations.
 
-    bad: list[tuple[Rollout, int, int | None]] = []
+    Each citation must resolve to exactly one trace row and a ``step_id`` within
+    ``1..len(trace.steps)``.
+    """
+    by_exact = dict(step_counts)
+    by_eval_sample: dict[tuple[str | None, str], list[tuple[Rollout, int]]] = {}
+    for key, count in step_counts:
+        t_eval, t_sample, _ = key
+        by_eval_sample.setdefault((t_eval, t_sample), []).append((key, count))
+
+    bad: list[tuple[Rollout, int, str]] = []
     for rollout, step_id in sorted(
-        citations, key=lambda item: (item[0][0], item[0][1] or '', item[1])
+        citations, key=lambda item: (_rollout_sort_key(item[0]), item[1])
     ):
-        sample_id, rollout_id = rollout
-        if rollout in by_rollout:
-            max_steps: int | None = by_rollout[rollout]
-        elif (sample_id, None) in by_rollout:
-            max_steps = by_rollout[(sample_id, None)]
-        elif rollout_id is None and sample_id in by_sample:
-            max_steps = max(by_sample[sample_id])
+        s_eval, s_sample, s_rollout = rollout
+        candidate_evals: tuple[str | None, ...] = (
+            (s_eval,)
+            if s_eval is None or s_sample in colliding_sample_ids
+            else (s_eval, None)
+        )
+        if s_rollout is not None:
+            matches = [
+                (
+                    (cand_eval, s_sample, s_rollout),
+                    by_exact[(cand_eval, s_sample, s_rollout)],
+                )
+                for cand_eval in candidate_evals
+                if (cand_eval, s_sample, s_rollout) in by_exact
+            ]
         else:
-            max_steps = None
-        if max_steps is None or step_id < 1 or step_id > max_steps:
-            bad.append((rollout, step_id, max_steps))
+            matches = [
+                entry
+                for cand_eval in candidate_evals
+                for entry in by_eval_sample.get((cand_eval, s_sample), ())
+            ]
+
+        if not matches:
+            bad.append((rollout, step_id, 'no matching trace row exists'))
+        elif len(matches) > 1:
+            if s_rollout is None:
+                reason = (
+                    f'ambiguous across {len(matches)} trace rollouts; '
+                    'set rollout_id on the samples row to disambiguate'
+                )
+            else:
+                reason = f'ambiguous across {len(matches)} trace rows'
+            bad.append((rollout, step_id, reason))
+        else:
+            matched_key, max_steps = matches[0]
+            if matched_key in duplicate_rollouts:
+                bad.append(
+                    (
+                        rollout,
+                        step_id,
+                        'ambiguous because trace rollout key is duplicated',
+                    )
+                )
+            elif step_id < 1 or step_id > max_steps:
+                bad.append((rollout, step_id, f'trace has {max_steps} step(s)'))
     return bad
 
 
-def _rollouts_without_a_match(
-    rollouts: frozenset[Rollout], others: frozenset[Rollout]
+def _unmatched_trace_rollouts(
+    trace_rollouts: frozenset[Rollout],
+    sample_rollouts: frozenset[Rollout],
 ) -> list[Rollout]:
-    """Rollouts that join no row of ``others``.
+    """Return trace rollouts that join no row of ``sample_rollouts``.
 
-    A row that names its rollout joins the row naming the same one. A row
-    that names none, or whose counterpart names none, joins on sample_id.
+    A trace with an explicit ``evaluation_name`` joins only samples with that
+    ``evaluation_name``; one without matches by ``sample_id`` (colliding
+    ``sample_id``s across ``evaluation_name``s are rejected separately). A
+    trace with an explicit ``rollout_id`` joins a sample with the same
+    ``rollout_id`` or ``rollout_id=None``; a trace with ``rollout_id=None``
+    joins only a sample with ``rollout_id=None``.
     """
-    other_sample_ids = {sample_id for sample_id, _ in others}
-    unmatched = [
-        (sample_id, rollout_id)
-        for sample_id, rollout_id in rollouts
-        if (sample_id, rollout_id) not in others
-        and (sample_id, None) not in others
-        and not (rollout_id is None and sample_id in other_sample_ids)
-    ]
-    return sorted(unmatched, key=lambda item: (item[0], item[1] or ''))
+    sample_by_sample_rollout = {
+        (sample_id, rollout_id) for _, sample_id, rollout_id in sample_rollouts
+    }
+    unmatched: list[Rollout] = []
+    for trace in trace_rollouts:
+        t_eval, t_sample, t_rollout = trace
+        if t_eval is not None:
+            matched = (t_eval, t_sample, t_rollout) in sample_rollouts or (
+                t_eval,
+                t_sample,
+                None,
+            ) in sample_rollouts
+        else:
+            matched = (t_sample, t_rollout) in sample_by_sample_rollout or (
+                t_sample,
+                None,
+            ) in sample_by_sample_rollout
+        if not matched:
+            unmatched.append(trace)
+    return sorted(unmatched, key=_rollout_sort_key)
+
+
+def _untraced_sample_rollouts(
+    multi_call_rollouts: frozenset[Rollout],
+    trace_rollouts: frozenset[Rollout],
+    colliding_sample_ids: frozenset[str],
+) -> list[Rollout]:
+    """Return multi-call sample rollouts that join no row of ``trace_rollouts``.
+
+    A sample with an explicit ``rollout_id`` requires a trace with that exact
+    ``rollout_id``; a sample with ``rollout_id=None`` matches any trace for the
+    same ``(evaluation_name, sample_id)``. A trace with ``evaluation_name=None``
+    can satisfy a sample only when ``sample_id`` does not collide across
+    ``evaluation_name``s in the samples file.
+    """
+    trace_eval_samples = {
+        (t_eval, t_sample) for t_eval, t_sample, _ in trace_rollouts
+    }
+    untraced: list[Rollout] = []
+    for sample in multi_call_rollouts:
+        s_eval, s_sample, s_rollout = sample
+        candidate_evals: tuple[str | None, ...] = (
+            (s_eval,)
+            if s_eval is None or s_sample in colliding_sample_ids
+            else (s_eval, None)
+        )
+        if s_rollout is not None:
+            matched = any(
+                (cand_eval, s_sample, s_rollout) in trace_rollouts
+                for cand_eval in candidate_evals
+            )
+        else:
+            matched = any(
+                (cand_eval, s_sample) in trace_eval_samples
+                for cand_eval in candidate_evals
+            )
+        if not matched:
+            untraced.append(sample)
+    return sorted(untraced, key=_rollout_sort_key)
+
+
+def _describe_sample(eval_name: str | None, sample_id: str) -> str:
+    if eval_name is None:
+        return f'sample_id {sample_id!r}'
+    return f'sample_id {sample_id!r} in evaluation_name {eval_name!r}'
 
 
 def _describe_rollout(rollout: Rollout) -> str:
-    sample_id, rollout_id = rollout
-    if rollout_id is None:
-        return f'sample_id {sample_id!r}'
-    return f'sample_id {sample_id!r} with rollout_id {rollout_id!r}'
+    eval_name, sample_id, rollout_id = rollout
+    parts = [f'sample_id {sample_id!r}']
+    if rollout_id is not None:
+        parts.append(f'with rollout_id {rollout_id!r}')
+    if eval_name is not None:
+        parts.append(f'in evaluation_name {eval_name!r}')
+    return ' '.join(parts)
+
+
+def _compare_samples_and_traces(
+    samples_path: str,
+    samples: InstanceFileSummary,
+    traces: TraceFileSummary,
+) -> list[str]:
+    """Check bidirectional rollout joins and step_id citations between samples and traces."""
+    errors: list[str] = []
+    colliding = _colliding_sample_eval_names(samples.rollouts)
+    colliding_ids = frozenset(colliding)
+
+    ambiguous_eval_traces = sorted(
+        (
+            trace
+            for trace in traces.rollouts
+            if trace[0] is None and trace[1] in colliding_ids
+        ),
+        key=_rollout_sort_key,
+    )
+    if ambiguous_eval_traces:
+        example = ambiguous_eval_traces[0]
+        eval_names = list(colliding[example[1]])
+        errors.append(
+            f'{len(ambiguous_eval_traces)} trace row(s) omit evaluation_name '
+            'for a sample_id that appears under multiple evaluation_name '
+            f'values in {samples_path!r}, e.g. {_describe_rollout(example)} '
+            f'(samples have {eval_names!r}); set evaluation_name on each '
+            'trace row to disambiguate'
+        )
+
+    unmatched = _unmatched_trace_rollouts(traces.rollouts, samples.rollouts)
+    if unmatched:
+        errors.append(
+            f'{len(unmatched)} trace row(s) join no row of the '
+            f'samples file {samples_path!r}, e.g. '
+            f'{_describe_rollout(unmatched[0])}; every trace must '
+            'join a samples row by evaluation_name, sample_id and rollout_id'
+        )
+    untraced = _untraced_sample_rollouts(
+        samples.multi_call_rollouts, traces.rollouts, colliding_ids
+    )
+    if untraced:
+        errors.append(
+            f'{len(untraced)} multi_turn or agentic rollout(s) in '
+            f'the samples file {samples_path!r} have no trace row, '
+            f'e.g. {_describe_rollout(untraced[0])}; the transcript '
+            'of every multi_turn or agentic sample must be a row of '
+            'the traces file'
+        )
+    if samples.step_citations:
+        dangling = _dangling_step_citations(
+            samples.step_citations,
+            traces.step_counts,
+            colliding_ids,
+            frozenset(traces.duplicate_rollouts),
+        )
+        if dangling:
+            bad_rollout, bad_step, detail_msg = dangling[0]
+            errors.append(
+                f'{len(dangling)} answer_attribution.step_id '
+                f'reference(s) in {samples_path!r} do not resolve to a '
+                f'unique trace step, e.g. step_id {bad_step} on '
+                f'{_describe_rollout(bad_rollout)} ({detail_msg})'
+            )
+    return errors
 
 
 def _compare_aggregate_and_traces(
@@ -826,9 +1062,7 @@ def _compare_aggregate_and_traces(
 
     errors: list[str] = []
     if traces.line_count == 0:
-        errors.append(
-            'traces companion must contain at least one JSONL row'
-        )
+        errors.append('traces companion must contain at least one JSONL row')
     expected_evaluation_id = aggregate_data.get('evaluation_id')
     unexpected_evaluation_ids = traces.evaluation_ids - {
         _summary_identifier(expected_evaluation_id)
@@ -890,53 +1124,13 @@ def _compare_aggregate_and_traces(
         and read_repo_file is not None
     ):
         try:
-            (
-                sample_rollouts,
-                multi_call_rollouts,
-                step_citations,
-            ) = _rollouts_in_samples_text(read_repo_file(samples_path))
+            samples = _summarize_jsonl_text(read_repo_file(samples_path))
         except (OSError, ValueError):
-            sample_rollouts = None  # reported by the samples companion check
-            step_citations = frozenset()
-        if sample_rollouts is not None:
-            unmatched = _rollouts_without_a_match(
-                traces.rollouts, sample_rollouts
+            samples = None  # reported by the samples companion check
+        if samples is not None:
+            errors.extend(
+                _compare_samples_and_traces(samples_path, samples, traces)
             )
-            if unmatched:
-                errors.append(
-                    f'{len(unmatched)} trace row(s) join no row of the '
-                    f'samples file {samples_path!r}, e.g. '
-                    f'{_describe_rollout(unmatched[0])}; every trace must '
-                    'join a samples row by sample_id and rollout_id'
-                )
-            untraced = _rollouts_without_a_match(
-                multi_call_rollouts, traces.rollouts
-            )
-            if untraced:
-                errors.append(
-                    f'{len(untraced)} multi_turn or agentic rollout(s) in '
-                    f'the samples file {samples_path!r} have no trace row, '
-                    f'e.g. {_describe_rollout(untraced[0])}; the transcript '
-                    'of every multi_turn or agentic sample must be a row of '
-                    'the traces file'
-                )
-            if step_citations:
-                dangling = _dangling_step_citations(
-                    step_citations, traces.step_counts
-                )
-                if dangling:
-                    bad_rollout, bad_step, max_steps = dangling[0]
-                    detail_msg = (
-                        f'trace has {max_steps} step(s)'
-                        if max_steps is not None
-                        else 'no matching trace row exists'
-                    )
-                    errors.append(
-                        f'{len(dangling)} answer_attribution.step_id '
-                        f'reference(s) in {samples_path!r} do not match a '
-                        f'step in their trace, e.g. step_id {bad_step} on '
-                        f'{_describe_rollout(bad_rollout)} ({detail_msg})'
-                    )
     return errors
 
 
@@ -951,8 +1145,7 @@ def check_traces_companion_exists(
         eee_io.strip_compression_suffix_text(repo_path)
     )
     expected_path = (
-        aggregate_path.parent
-        / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
+        aggregate_path.parent / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
     ).as_posix()
     physical_variants = eee_io.present_repo_variants(
         expected_path, available_files
@@ -967,9 +1160,7 @@ def check_traces_companion_exists(
         return []
 
     try:
-        resolved_text = resolve_traces_repo_path(
-            repo_path, aggregate_data
-        )
+        resolved_text = resolve_traces_repo_path(repo_path, aggregate_data)
     except ValueError as exc:
         return [str(exc)]
     if resolved_text is None:
@@ -994,15 +1185,14 @@ def check_traces_companion_exists(
         )
         return errors
     try:
-        traces = _summarize_traces_text(
-            read_repo_file(resolved_text)
-        )
+        traces = _summarize_traces_text(read_repo_file(resolved_text))
     except (OSError, ValueError) as exc:
         errors.append(
             'detailed_traces.file_path: could not inspect companion '
             f'{resolved_text!r}: {exc}'
         )
         return errors
+    errors.extend(check_rollout_identity(traces))
     errors.extend(
         _compare_aggregate_and_traces(
             repo_path,
@@ -1030,8 +1220,7 @@ def check_traces_aggregate(
     )
     if not aggregate_variants:
         return [
-            'traces file requires sibling aggregate '
-            f'{aggregate_logical_path!r}'
+            f'traces file requires sibling aggregate {aggregate_logical_path!r}'
         ]
     if len(aggregate_variants) > 1:
         return [
@@ -1060,9 +1249,7 @@ def check_traces_aggregate(
             'detailed_traces for this traces file'
         ]
     try:
-        declared = resolve_traces_repo_path(
-            aggregate_path, aggregate_data
-        )
+        declared = resolve_traces_repo_path(aggregate_path, aggregate_data)
     except ValueError as exc:
         return [str(exc)]
     if declared != repo_path:
@@ -1080,16 +1267,54 @@ def check_traces_aggregate(
 
 
 def check_rollout_identity(traces: TraceFileSummary) -> list[str]:
-    """Require (sample_id, rollout_id) to identify one row of a traces file."""
-    if not traces.duplicate_rollouts:
-        return []
-    sample_id, rollout_id = traces.duplicate_rollouts[0]
-    return [
-        f'{len(traces.duplicate_rollouts)} (sample_id, rollout_id) '
-        f'pair(s) occur on more than one row, e.g. sample_id {sample_id!r} '
-        f'with rollout_id {rollout_id!r}. Give each rollout of a sample its '
-        'own rollout_id.'
-    ]
+    """Require unambiguous (evaluation_name, sample_id, rollout_id) trace keys."""
+    errors: list[str] = []
+    if traces.duplicate_rollouts:
+        errors.append(
+            f'{len(traces.duplicate_rollouts)} '
+            '(evaluation_name, sample_id, rollout_id) key(s) occur on more '
+            f'than one row, e.g. {_describe_rollout(traces.duplicate_rollouts[0])}. '
+            'Give each rollout of a sample its own rollout_id.'
+        )
+
+    rollouts_by_sample: dict[tuple[str | None, str], set[str | None]] = {}
+    eval_names_by_sample_id: dict[str, set[str | None]] = {}
+    for eval_name, sample_id, rollout_id in traces.rollouts:
+        rollouts_by_sample.setdefault((eval_name, sample_id), set()).add(
+            rollout_id
+        )
+        eval_names_by_sample_id.setdefault(sample_id, set()).add(eval_name)
+
+    mixed_rollouts = sorted(
+        (
+            key
+            for key, rollout_ids in rollouts_by_sample.items()
+            if None in rollout_ids and len(rollout_ids) > 1
+        ),
+        key=lambda item: (item[0] is not None, item[0] or '', item[1]),
+    )
+    if mixed_rollouts:
+        eval_name, sample_id = mixed_rollouts[0]
+        errors.append(
+            f'{len(mixed_rollouts)} sample(s) mix null and non-null '
+            f'rollout_id values, e.g. {_describe_sample(eval_name, sample_id)}. '
+            'Give every rollout of a sample an explicit rollout_id or emit '
+            'a single row with rollout_id omitted.'
+        )
+
+    mixed_eval_names = sorted(
+        sample_id
+        for sample_id, eval_names in eval_names_by_sample_id.items()
+        if None in eval_names and len(eval_names) > 1
+    )
+    if mixed_eval_names:
+        errors.append(
+            f'{len(mixed_eval_names)} sample_id(s) mix omitted and explicit '
+            f'evaluation_name values, e.g. sample_id {mixed_eval_names[0]!r}. '
+            'Set evaluation_name on every trace row for that sample_id or '
+            'omit it on all of them.'
+        )
+    return errors
 
 
 def check_trace_media_paths(
@@ -1104,7 +1329,7 @@ def check_trace_media_paths(
         f'file paths rather than URLs, e.g. {paths[0]!r}. The datastore '
         'stores no files beside a traces file, so a reader cannot '
         'resolve them. Carry a trajectory file the source wrote beside '
-        'the main one in the row\'s linked_traces, keyed by the path as '
+        "the main one in the row's linked_traces, keyed by the path as "
         'written; publish media elsewhere and reference it by URL.'
     ]
 
@@ -1159,7 +1384,9 @@ def _local_references_in_trace(trace: Any) -> set[str]:
         scan_content(step.get('message'))
         observation = step.get('observation')
         results = (
-            observation.get('results') if isinstance(observation, dict) else None
+            observation.get('results')
+            if isinstance(observation, dict)
+            else None
         )
         for result in results if isinstance(results, list) else []:
             if not isinstance(result, dict):
@@ -1508,7 +1735,9 @@ def check_removed_fields(data: dict[str, Any]) -> list[str]:
         return []
     results = data.get('evaluation_results')
     errors: list[str] = []
-    for index, result in enumerate(results if isinstance(results, list) else []):
+    for index, result in enumerate(
+        results if isinstance(results, list) else []
+    ):
         for path, replacement in _REMOVED_RESULT_FIELDS:
             node: Any = result
             for key in path:
@@ -1665,9 +1894,7 @@ REGISTERED_CHECKS: tuple[ValidationCheck, ...] = (
         'error',
         _aggregate_check_traces_companion,
     ),
-    ValidationCheck(
-        'aggregate file', 'trace', 'error', _trace_check_aggregate
-    ),
+    ValidationCheck('aggregate file', 'trace', 'error', _trace_check_aggregate),
     ValidationCheck(
         'rollout identity',
         'trace',
@@ -1741,9 +1968,7 @@ def run_registered_checks(
     return report
 
 
-def _append_file_read_error(
-    report: ValidationReport, exc: Exception
-) -> None:
+def _append_file_read_error(report: ValidationReport, exc: Exception) -> None:
     if isinstance(exc, eee_io.CodecUnavailableError):
         error_type = 'codec_unavailable'
     elif isinstance(exc, eee_io.CompressedReadError):
@@ -1751,9 +1976,7 @@ def _append_file_read_error(
     else:
         error_type = 'io_error'
     report.valid = False
-    report.errors.append(
-        {'loc': '(file)', 'msg': str(exc), 'type': error_type}
-    )
+    report.errors.append({'loc': '(file)', 'msg': str(exc), 'type': error_type})
 
 
 def _append_duplicate_variant_error(
@@ -1947,7 +2170,9 @@ def validate_instance_file(
     model_ids: set[str] = set()
     redacted_sample_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
+    rollouts: set[Rollout] = set()
     multi_call_rollouts: set[Rollout] = set()
+    step_citations: set[tuple[Rollout, int]] = set()
     content_valid = True
     try:
         for line_num, line in enumerate(
@@ -1970,8 +2195,12 @@ def validate_instance_file(
                 ) and _REDACTION_PLACEHOLDER_RE.search(sample_id):
                     redacted_sample_ids.add(sample_id)
                 _record_non_binary_score(data, non_binary_scores)
+                rollout = _row_rollout(data)
+                rollouts.add(rollout)
                 if _is_multi_call_row(data):
-                    multi_call_rollouts.add(_row_rollout(data))
+                    multi_call_rollouts.add(rollout)
+                for step_id in _row_step_citations(data):
+                    step_citations.add((rollout, step_id))
             if not line_errors:
                 continue
 
@@ -2018,7 +2247,9 @@ def validate_instance_file(
         model_ids=frozenset(model_ids),
         content_valid=content_valid,
         redacted_sample_ids=frozenset(redacted_sample_ids),
+        rollouts=frozenset(rollouts),
         multi_call_rollouts=frozenset(multi_call_rollouts),
+        step_citations=frozenset(step_citations),
         non_binary_scores_by_result=tuple(
             (rid, name, score)
             for (rid, name), score in sorted(
@@ -2116,8 +2347,7 @@ def validate_trace_file(
     truncated = {
         'loc': '(truncated)',
         'msg': (
-            f'Error limit reached ({max_errors}). '
-            'Use --max-errors to increase.'
+            f'Error limit reached ({max_errors}). Use --max-errors to increase.'
         ),
         'type': 'truncated',
     }
@@ -2178,14 +2408,14 @@ def validate_trace_file(
         redacted_sample_ids=frozenset(redacted_sample_ids),
         rollouts=frozenset(seen_rollouts),
         duplicate_rollouts=tuple(
-            sorted(duplicate_rollouts, key=lambda item: (item[0], item[1] or ''))
+            sorted(duplicate_rollouts, key=_rollout_sort_key)
         ),
         local_media_paths=tuple(sorted(local_media_paths)),
         score_result_ids=frozenset(score_result_ids),
         step_counts=tuple(
             sorted(
                 step_counts.items(),
-                key=lambda item: (item[0][0], item[0][1] or ''),
+                key=lambda item: _rollout_sort_key(item[0]),
             )
         ),
     )

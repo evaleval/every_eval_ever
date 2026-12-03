@@ -92,8 +92,14 @@ def aggregate(*, samples: bool = False, total_rows: int | None = 1) -> dict:
         'evaluation_results': [
             {
                 'evaluation_name': 'bench',
-                'source_data': {'dataset_name': 'bench', 'source_type': 'other'},
-                'metric_config': {'lower_is_better': False, 'score_type': 'binary'},
+                'source_data': {
+                    'dataset_name': 'bench',
+                    'source_type': 'other',
+                },
+                'metric_config': {
+                    'lower_is_better': False,
+                    'score_type': 'binary',
+                },
                 'score_details': {'score': 1.0},
             }
         ],
@@ -144,9 +150,7 @@ def validate_samples(
 
 
 def jsonl(rows: list[dict]) -> str:
-    return ''.join(
-        f'{json.dumps(row, ensure_ascii=False)}\n' for row in rows
-    )
+    return ''.join(f'{json.dumps(row, ensure_ascii=False)}\n' for row in rows)
 
 
 def write(tmp_path: Path, name: str, text: str) -> Path:
@@ -210,13 +214,19 @@ def test_null_optional_fields_validate_as_atif_writes_them():
                     {
                         'content': 'Summary of the prior conversation.',
                         'subagent_trajectory_ref': [
-                            {'trajectory_id': 'compact-1', 'trajectory_path': None}
+                            {
+                                'trajectory_id': 'compact-1',
+                                'trajectory_path': None,
+                            }
                         ],
                     }
                 ]
             },
             'extra': {
-                'context_management': {'type': 'compaction', 'boundary': 'replace'}
+                'context_management': {
+                    'type': 'compaction',
+                    'boundary': 'replace',
+                }
             },
         }
     )
@@ -241,13 +251,19 @@ def _with_message_part(part: dict) -> dict:
 
 # Rules the JSON Schema and the generated types must both enforce.
 REJECTED_BY_BOTH = {
-    'unknown ATIF version': {**atif_trajectory(), 'schema_version': 'ATIF-v9.0'},
+    'unknown ATIF version': {
+        **atif_trajectory(),
+        'schema_version': 'ATIF-v9.0',
+    },
     'unknown key in a step': _with_step(0, surprise=1),
     'agent-only field on a user step': _with_step(0, model_name='m'),
     'metrics on a deterministic dispatch': _with_step(1, llm_call_count=0),
     'text part without text': _with_message_part({'type': 'text'}),
     'image part with an audio source': _with_message_part(
-        {'type': 'image', 'source': {'media_type': 'audio/wav', 'path': 'a.wav'}}
+        {
+            'type': 'image',
+            'source': {'media_type': 'audio/wav', 'path': 'a.wav'},
+        }
     ),
     'no steps': {**atif_trajectory(), 'steps': []},
     'subagent ref that cannot resolve': _with_step(
@@ -376,9 +392,7 @@ def test_validate_file_reads_a_traces_file_as_traces(tmp_path):
 
 def test_invalid_row_is_reported_with_its_line(tmp_path):
     bad = trace_row(trace=_with_step(2, step_id=7))
-    path = write(
-        tmp_path, f'{UUID}_traces.jsonl', jsonl([trace_row(), bad])
-    )
+    path = write(tmp_path, f'{UUID}_traces.jsonl', jsonl([trace_row(), bad]))
 
     report = validate_file(path)
 
@@ -392,9 +406,12 @@ def test_trace_rows_split_only_on_newlines(tmp_path):
     row['trace']['steps'][2]['message'] = 'line one line two'
     repo_files = {TRACES_REPO_PATH: jsonl([row])}
 
-    assert validate_file(
-        write(tmp_path, f'{UUID}_traces.jsonl', jsonl([row]))
-    ).line_count == 1
+    assert (
+        validate_file(
+            write(tmp_path, f'{UUID}_traces.jsonl', jsonl([row]))
+        ).line_count
+        == 1
+    )
     report = validate_aggregate_with(tmp_path, aggregate(), repo_files)
     assert report.valid is True, report.errors
 
@@ -571,21 +588,210 @@ def test_a_trace_of_a_rollout_the_samples_file_lacks_is_rejected(tmp_path):
     )
 
 
-def test_a_row_that_names_no_rollout_joins_on_sample_id(tmp_path):
-    # A sample-level row (a score reduced over rollouts) joins every rollout.
+def test_reduced_sample_row_joins_all_trace_rollouts(tmp_path):
+    # A sample-level row (rollout_id=None) joins every rollout of its sample.
     reduced = [sample_row(interaction_type='agentic')]
     rollouts = [trace_row(rollout_id='1'), trace_row(rollout_id='2')]
-    # A source that names the rollout only on one side still joins.
-    named = [sample_row(interaction_type='agentic', rollout_id='1')]
-    unnamed = [trace_row()]
+    data, repo_files = joined_record(reduced, rollouts)
 
-    for samples, traces in ((reduced, rollouts), (named, unnamed)):
-        data, repo_files = joined_record(samples, traces)
-        for report in (
-            validate_traces(tmp_path, traces, repo_files),
-            validate_aggregate_with(tmp_path, data, repo_files),
-        ):
-            assert report.valid is True, report.errors
+    for report in (
+        validate_traces(tmp_path, rollouts, repo_files),
+        validate_samples(tmp_path, reduced, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
+
+
+def test_unlabelled_sample_joins_unlabelled_trace(tmp_path):
+    samples = [sample_row(interaction_type='agentic')]
+    traces = [trace_row()]
+    data, repo_files = joined_record(samples, traces)
+
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
+
+
+@pytest.mark.parametrize(
+    ('samples', 'traces'),
+    [
+        # Single named sample vs single unlabelled trace.
+        (
+            [
+                sample_row(
+                    sample_id='task-1',
+                    interaction_type='agentic',
+                    rollout_id='1',
+                )
+            ],
+            [trace_row(sample_id='task-1')],
+        ),
+        # Multiple named samples vs single unlabelled trace.
+        (
+            [
+                sample_row(
+                    sample_id='task-1',
+                    interaction_type='agentic',
+                    rollout_id='1',
+                ),
+                sample_row(
+                    sample_id='task-1',
+                    interaction_type='agentic',
+                    rollout_id='2',
+                ),
+            ],
+            [trace_row(sample_id='task-1')],
+        ),
+        # Single-turn named sample vs unlabelled trace: trace must still fail to join.
+        (
+            [
+                sample_row(
+                    sample_id='task-1',
+                    interaction_type='single_turn',
+                    rollout_id='1',
+                )
+            ],
+            [trace_row(sample_id='task-1')],
+        ),
+    ],
+)
+def test_explicit_rollout_sample_cannot_join_null_rollout_trace(
+    tmp_path, samples, traces
+):
+    data, repo_files = joined_record(samples, traces)
+
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        join_errors = [
+            m
+            for m in messages(report)
+            if 'join no row of the samples file' in m
+        ]
+        assert len(join_errors) == 1
+        assert SAMPLES_REPO_PATH in join_errors[0]
+        assert AGGREGATE_REPO_PATH not in join_errors[0]
+
+
+def test_trace_with_explicit_evaluation_name_joins_only_matching_eval(tmp_path):
+    samples = [
+        sample_row(
+            sample_id='task-1',
+            evaluation_name='bench_a',
+            interaction_type='agentic',
+            rollout_id='1',
+        )
+    ]
+    traces = [
+        trace_row(
+            sample_id='task-1',
+            evaluation_name='bench_b',
+            rollout_id='1',
+        )
+    ]
+    data, repo_files = joined_record(samples, traces)
+
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'join no row of the samples file' in m and "'bench_b'" in m
+            for m in messages(report)
+        )
+        assert any(
+            'have no trace row' in m and "'bench_a'" in m
+            for m in messages(report)
+        )
+
+
+def test_multi_benchmark_colliding_sample_id_requires_evaluation_name_on_traces(
+    tmp_path,
+):
+    samples = [
+        sample_row(
+            sample_id='task-1',
+            evaluation_name='bench_a',
+            interaction_type='agentic',
+            rollout_id='1',
+        ),
+        sample_row(
+            sample_id='task-1',
+            evaluation_name='bench_b',
+            interaction_type='agentic',
+            rollout_id='1',
+        ),
+    ]
+
+    # Explicit evaluation_name on each trace disambiguates the collision.
+    scoped_traces = [
+        trace_row(
+            sample_id='task-1', evaluation_name='bench_a', rollout_id='1'
+        ),
+        trace_row(
+            sample_id='task-1', evaluation_name='bench_b', rollout_id='1'
+        ),
+    ]
+    data, repo_files = joined_record(samples, scoped_traces)
+    for report in (
+        validate_traces(tmp_path, scoped_traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
+
+    # Omitting evaluation_name on a trace for a colliding sample_id is rejected.
+    unscoped_traces = [trace_row(sample_id='task-1', rollout_id='1')]
+    data, repo_files = joined_record(samples, unscoped_traces)
+    for report in (
+        validate_traces(tmp_path, unscoped_traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'omit evaluation_name' in m and "'task-1'" in m
+            for m in messages(report)
+        )
+
+
+def test_multi_benchmark_disjoint_sample_ids_allow_omitted_trace_evaluation_name(
+    tmp_path,
+):
+    samples = [
+        sample_row(
+            sample_id='a-1',
+            evaluation_name='bench_a',
+            interaction_type='agentic',
+            rollout_id='1',
+        ),
+        sample_row(
+            sample_id='b-1',
+            evaluation_name='bench_b',
+            interaction_type='agentic',
+            rollout_id='1',
+        ),
+    ]
+    traces = [
+        trace_row(sample_id='a-1', rollout_id='1'),
+        trace_row(sample_id='b-1', rollout_id='1'),
+    ]
+    data, repo_files = joined_record(samples, traces)
+
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
 
 
 @pytest.mark.parametrize('interaction_type', ['multi_turn', 'agentic'])
@@ -603,9 +809,7 @@ def test_multi_call_samples_rows_need_a_traces_file(tmp_path, interaction_type):
         validate_aggregate_with(tmp_path, data, repo_files),
     ):
         assert report.valid is False
-        assert any(
-            'declares no detailed_traces' in m for m in messages(report)
-        )
+        assert any('declares no detailed_traces' in m for m in messages(report))
 
 
 def test_single_turn_samples_rows_need_no_trace(tmp_path):
@@ -662,10 +866,89 @@ def test_rollouts_of_a_sample_need_distinct_rollout_ids(tmp_path):
         TRACES_REPO_PATH: jsonl(rows),
     }
 
-    report = validate_traces(tmp_path, rows, repo_files)
+    for report in (
+        validate_traces(tmp_path, rows, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any('rollout_id' in m for m in messages(report))
 
-    assert report.valid is False
-    assert any('rollout_id' in m for m in messages(report))
+
+def test_traces_reject_mixing_null_and_explicit_rollout_ids_for_a_sample(
+    tmp_path,
+):
+    rows = [trace_row(rollout_id=None), trace_row(rollout_id='1')]
+    data = aggregate(total_rows=2)
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        TRACES_REPO_PATH: jsonl(rows),
+    }
+
+    for report in (
+        validate_traces(tmp_path, rows, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'mix null and non-null rollout_id' in m for m in messages(report)
+        )
+
+
+@pytest.mark.parametrize(
+    'rows',
+    [
+        [
+            trace_row(evaluation_name=None, rollout_id='1'),
+            trace_row(evaluation_name='bench_a', rollout_id='1'),
+        ],
+        [
+            trace_row(evaluation_name=None, rollout_id=None),
+            trace_row(evaluation_name='bench_a', rollout_id='1'),
+        ],
+    ],
+)
+def test_traces_reject_mixing_omitted_and_explicit_evaluation_names_for_a_sample(
+    tmp_path, rows
+):
+    data = aggregate(total_rows=len(rows))
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        TRACES_REPO_PATH: jsonl(rows),
+    }
+
+    for report in (
+        validate_traces(tmp_path, rows, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'mix omitted and explicit evaluation_name' in m
+            for m in messages(report)
+        )
+
+
+def test_traces_allow_same_sample_and_rollout_under_distinct_evaluation_names(
+    tmp_path,
+):
+    rows = [
+        trace_row(
+            evaluation_name='bench_a', sample_id='task-1', rollout_id='1'
+        ),
+        trace_row(
+            evaluation_name='bench_b', sample_id='task-1', rollout_id='1'
+        ),
+    ]
+    data = aggregate(total_rows=2)
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        TRACES_REPO_PATH: jsonl(rows),
+    }
+
+    for report in (
+        validate_traces(tmp_path, rows, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
 
 
 def test_file_path_media_reference_warns_and_a_url_does_not(tmp_path):
@@ -673,7 +956,10 @@ def test_file_path_media_reference_warns_and_a_url_does_not(tmp_path):
         row = trace_row()
         row['trace']['steps'][0]['message'] = [
             {'type': 'text', 'text': 'What is this?'},
-            {'type': 'image', 'source': {'media_type': 'image/png', 'path': path}},
+            {
+                'type': 'image',
+                'source': {'media_type': 'image/png', 'path': path},
+            },
         ]
         return row
 
@@ -872,3 +1158,169 @@ def test_answer_attribution_step_id_must_exist_in_joined_trace(tmp_path):
     agg_report = validate_aggregate_with(tmp_path, data, bad_files)
     assert agg_report.valid is False
     assert any('step_id 99' in message for message in messages(agg_report))
+
+    sample_report = validate_samples(tmp_path, [sample_citing(99)], bad_files)
+    assert sample_report.valid is False
+    assert any('step_id 99' in message for message in messages(sample_report))
+
+
+def test_single_turn_step_id_without_traces_file_is_rejected(tmp_path):
+    row = sample_row(interaction_type='single_turn')
+    row['answer_attribution'] = [
+        {
+            'step_id': 1,
+            'source': 'trace.steps[1].message',
+            'extracted_value': 'answer',
+            'extraction_method': 'match',
+            'is_terminal': True,
+        }
+    ]
+    data = aggregate(samples=True)
+    del data['detailed_traces']
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl([row]),
+    }
+
+    for report in (
+        validate_samples(tmp_path, [row], repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'answer_attribution.step_id' in m
+            and 'declares no detailed_traces' in m
+            for m in messages(report)
+        )
+
+
+def test_single_turn_null_step_id_without_traces_file_passes(tmp_path):
+    row = sample_row(interaction_type='single_turn')
+    row['answer_attribution'] = [
+        {
+            'step_id': None,
+            'source': 'output.raw',
+            'extracted_value': 'answer',
+            'extraction_method': 'match',
+            'is_terminal': True,
+        }
+    ]
+    data = aggregate(samples=True)
+    del data['detailed_traces']
+    repo_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl([row]),
+    }
+
+    for report in (
+        validate_samples(tmp_path, [row], repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
+
+
+def test_null_rollout_step_id_citation_requires_unique_trace_rollout(tmp_path):
+    def reduced_sample_citing(step_id: int) -> dict:
+        row = sample_row(
+            sample_id='sample-1',
+            rollout_id=None,
+            interaction_type='agentic',
+            output=None,
+        )
+        row['answer_attribution'] = [
+            {
+                'step_id': step_id,
+                'source': f'trace.steps[{step_id}].message',
+                'extracted_value': 'a.txt',
+                'extraction_method': 'match',
+                'is_terminal': True,
+            }
+        ]
+        return row
+
+    # With 1 trace rollout, rollout_id=None resolves unambiguously.
+    single_trace = [trace_row(rollout_id='1')]
+    data, repo_files = joined_record([reduced_sample_citing(3)], single_trace)
+    for report in (
+        validate_traces(tmp_path, single_trace, repo_files),
+        validate_samples(tmp_path, [reduced_sample_citing(3)], repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
+
+    # With 2 trace rollouts, rollout_id=None is ambiguous even if step_id is in bounds.
+    two_traces = [trace_row(rollout_id='1'), trace_row(rollout_id='2')]
+    data, repo_files = joined_record([reduced_sample_citing(2)], two_traces)
+    for report in (
+        validate_traces(tmp_path, two_traces, repo_files),
+        validate_samples(tmp_path, [reduced_sample_citing(2)], repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'ambiguous' in m and '2 trace rollouts' in m
+            for m in messages(report)
+        )
+
+
+def test_step_id_citation_respects_evaluation_name_scoping(tmp_path):
+    short_trace = atif_trajectory()
+    short_trace['steps'] = short_trace['steps'][:1]  # 1 step
+    long_trace = atif_trajectory()  # 3 steps
+
+    traces = [
+        trace_row(
+            evaluation_name='bench_a',
+            sample_id='task-1',
+            rollout_id='1',
+            trace=short_trace,
+        ),
+        trace_row(
+            evaluation_name='bench_b',
+            sample_id='task-1',
+            rollout_id='1',
+            trace=long_trace,
+        ),
+    ]
+
+    def sample_citing(eval_name: str, step_id: int) -> dict:
+        row = sample_row(
+            evaluation_name=eval_name,
+            sample_id='task-1',
+            rollout_id='1',
+            interaction_type='agentic',
+            output=None,
+        )
+        row['answer_attribution'] = [
+            {
+                'step_id': step_id,
+                'source': f'trace.steps[{step_id}].message',
+                'extracted_value': 'a.txt',
+                'extraction_method': 'match',
+                'is_terminal': True,
+            }
+        ]
+        return row
+
+    good_samples = [sample_citing('bench_a', 1), sample_citing('bench_b', 3)]
+    data, repo_files = joined_record(good_samples, traces)
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, good_samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is True, report.errors
+
+    # bench_a citing step_id 3 must fail against its 1-step trace, not pass via bench_b.
+    bad_samples = [sample_citing('bench_a', 3), sample_citing('bench_b', 3)]
+    data, repo_files = joined_record(bad_samples, traces)
+    for report in (
+        validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, bad_samples, repo_files),
+        validate_aggregate_with(tmp_path, data, repo_files),
+    ):
+        assert report.valid is False
+        assert any(
+            'step_id 3' in m and "'bench_a'" in m and '1 step(s)' in m
+            for m in messages(report)
+        )

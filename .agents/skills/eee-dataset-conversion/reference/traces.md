@@ -34,9 +34,18 @@ transcript in the samples row.
 
 - The transcript lives **only** in the traces file. A samples row has no `messages`
   field; it keeps the final answer (`output`), the score, and `rollout_id`.
-- The join is (`sample_id`, `rollout_id`). Every `multi_turn`/`agentic` samples row must
-  join a traces row, and every traces row a samples row when the run has a samples
-  file. A row that names no rollout joins on `sample_id` alone.
+- The traces primary key is (`evaluation_name`, `sample_id`, `rollout_id`); a traces
+  file cannot duplicate a key, mix null and non-null `rollout_id` for the same
+  (`evaluation_name`, `sample_id`), or mix null and explicit `evaluation_name` for the
+  same `sample_id`.
+- When the run has a samples file, the join is scoped by `evaluation_name` and
+  asymmetric on `rollout_id: null`: every traces row must join a samples row, and every
+  `multi_turn`/`agentic` samples row must join a traces row. An explicit `rollout_id`
+  on a samples row matches only that exact `rollout_id` on a trace (never
+  `rollout_id: null`); a samples row with `rollout_id: null` (single unlabelled attempt
+  or reduced score) matches any trace of its sample; a trace with `rollout_id: null`
+  matches only a samples row with `rollout_id: null`. When `sample_id` appears under
+  multiple `evaluation_name`s in samples, traces for it must set `evaluation_name`.
 - Several rollouts of one sample share a `sample_id` and differ by `rollout_id`.
 - A traces file needs no samples file: a source with transcripts and no per-item
   scores publishes aggregate + traces.
@@ -60,8 +69,8 @@ provides (run-level metadata) or the envelope's `additional_details` (strings on
 | `schema_version` | The **EEE** version (`SCHEMA_VERSION`). `trace.schema_version` is the separate **ATIF** version (`ATIF-v1.8`) — don't swap them. |
 | `evaluation_id`, `model_id` | Byte-identical to the aggregate's `evaluation_id` and `model_info.id`. `model_id` is the **evaluated** model — the root agent's. Other models in the rollout are named inside the trace (§Several models). |
 | `sample_id` | The same id the samples row uses — half of the join. |
-| `evaluation_name` | Optional. Set it when the log covers several evals; omit when the trace serves every `evaluation_name` of the run. |
-| `rollout_id` | Optional string: the *source's own* name for the attempt (Inspect epoch, Harbor trial name, a run timestamp), equal to the samples row's `rollout_id`. Needed as soon as a sample has more than one row. Don't number rollouts yourself when the source names them. |
+| `evaluation_name` | Optional when `sample_id` is unique across the run; required whenever a `sample_id` appears under multiple `evaluation_name` values in the samples file. When set, joins only samples rows with the same `evaluation_name`; do not mix null and explicit values for the same `sample_id`. |
+| `rollout_id` | Optional string: the *source's own* name for the attempt (Inspect epoch, Harbor trial name, a run timestamp), equal to the samples row's `rollout_id`. Required when a sample has multiple rollouts or when samples rows carry explicit `rollout_id`s (a trace with `rollout_id: null` joins only samples rows with `rollout_id: null`). Do not mix null and non-null `rollout_id` for the same (`evaluation_name`, `sample_id`). Don't number rollouts yourself when the source names them. |
 | `scores` | Optional list of `{evaluation_result_id, score}`: this rollout's own score under each aggregate result. See below. |
 | `sample_hash` | Optional; same recipe as the samples file (`instance-level.md`). |
 | `linked_traces` | Optional map of path → ATIF document, for a rollout the source wrote as **several** ATIF files. See §One rollout, several ATIF files. |
@@ -164,7 +173,7 @@ each time it summarizes its context, and references them from the main file by
 - A file of the rollout that no reference names (Harbor sometimes writes these) still
   goes in, keyed by its path relative to the main file.
 - Don't write one traces row per file: a second row with the same
-  (`sample_id`, `rollout_id`) is rejected.
+  (`evaluation_name`, `sample_id`, `rollout_id`) is rejected.
 - Don't rewrite file references into embedded ones. The ATIF stays as the source
   wrote it.
 - Check `schema_version` before treating a file as ATIF. Some agents write a native

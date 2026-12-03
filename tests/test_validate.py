@@ -648,3 +648,38 @@ class TestExitCode:
         fp = _write_json(tmp_path, 'fail.json', data)
 
         assert main([str(fp), '--format', 'json']) == 1
+
+    def test_cli_rejects_single_turn_step_id_without_traces_file(
+        self, tmp_path: Path
+    ):
+        uuid = 'f82b2807-fb31-4e42-a4a4-497d7d7a7e61'
+        folder = tmp_path / 'data' / 'benchmark' / 'org' / 'test-model'
+        folder.mkdir(parents=True)
+        agg_path = folder / f'{uuid}.json'
+        samples_path = folder / f'{uuid}_samples.jsonl'
+
+        agg = {
+            **VALID_AGGREGATE,
+            'model_info': {
+                'name': 'test-model',
+                'id': 'org/test-model',
+                'developer': 'org',
+                'additional_details': {
+                    'deployment_type': 'unknown',
+                    'model_availability': 'unknown',
+                },
+            },
+            'detailed_evaluation_results': {
+                'format': 'jsonl',
+                'file_path': f'data/benchmark/org/test-model/{uuid}_samples.jsonl',
+                'item_score_type': 'binary',
+                'total_rows': 1,
+            },
+        }
+        sample = json.loads(json.dumps(VALID_SINGLE_TURN))
+        sample['answer_attribution'][0]['step_id'] = 1
+
+        agg_path.write_text(json.dumps(agg), encoding='utf-8')
+        samples_path.write_text(json.dumps(sample) + '\n', encoding='utf-8')
+
+        assert main([str(agg_path), str(samples_path), '--format', 'json']) == 1
