@@ -16,7 +16,8 @@ from every_eval_ever.converters.inspect.adapter import InspectAIAdapter
 from every_eval_ever.converters.inspect.instance_level_adapter import (
     InspectInstanceLevelDataAdapter,
 )
-from every_eval_ever.eval_types import EvaluatorRelationship
+from every_eval_ever.converters.inspect.trace_adapter import trace_rows
+from every_eval_ever.eval_types import EvaluatorRelationship, ItemScoreType
 from every_eval_ever.instance_level_types import (
     InstanceLevelEvaluationLog,
     InteractionType,
@@ -353,10 +354,12 @@ def _make_synthetic_sample(
     sample_id: str,
     target: str,
     response_content: str,
-    score_value: str | float | int | bool | None = None,
+    score_value: object = None,
     score_answer: str | None = None,
     score_explanation: str | None = None,
     scorer_name: str = 'choice',
+    epoch: int = 1,
+    messages: list | None = None,
 ) -> SimpleNamespace:
     sample_scores = None
     if score_value is not None:
@@ -370,11 +373,13 @@ def _make_synthetic_sample(
 
     return SimpleNamespace(
         id=sample_id,
-        epoch=1,
+        epoch=epoch,
         input='Synthetic prompt',
         target=target,
         choices=None,
-        messages=[],
+        messages=messages or [],
+        events=[],
+        attachments={},
         output=SimpleNamespace(
             choices=[
                 SimpleNamespace(
@@ -392,6 +397,36 @@ def _make_synthetic_sample(
 
 
 def test_reductions_override_answer_match_heuristic_for_score():
+    sample = _make_synthetic_sample(
+        sample_id='sample_1',
+        target='target_answer',
+        response_content='generated_response',
+        score_value={'ast': 0},
+        score_answer='target_answer',
+        scorer_name='bfcl_scorer',
+    )
+    reductions = [
+        SimpleNamespace(
+            scorer='bfcl_scorer',
+            samples=[
+                SimpleNamespace(
+                    sample_id='sample_1',
+                    value=0,
+                    answer='target_answer',
+                    explanation='',
+                )
+            ],
+        )
+    ]
+
+    instance_log = _convert_single_synthetic_sample(
+        sample, reductions=reductions
+    )
+
+    assert instance_log.evaluation.score == 0.0
+
+
+def test_rollout_score_takes_precedence_over_reductions():
     sample = _make_synthetic_sample(
         sample_id='sample_1',
         target='target_answer',
@@ -418,7 +453,269 @@ def test_reductions_override_answer_match_heuristic_for_score():
         sample, reductions=reductions
     )
 
-    assert instance_log.evaluation.score == 0.0
+    assert instance_log.evaluation.score == 1.0
+
+
+def test_multi_epoch_samples_use_per_rollout_scores_and_stay_binary():
+    samples = [
+        _make_synthetic_sample(
+            sample_id='sample_1',
+            epoch=epoch,
+            target='A',
+            response_content='A' if score == 1 else 'B',
+            score_value=score,
+            scorer_name='choice',
+        )
+        for epoch, score in ((1, 0), (2, 1), (3, 1))
+    ]
+    reductions = [
+        SimpleNamespace(
+            scorer='choice',
+            reducer='mean',
+            samples=[
+                SimpleNamespace(
+                    sample_id='sample_1',
+                    value=2 / 3,
+                    answer=None,
+                    explanation=None,
+                )
+            ],
+        )
+    ]
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        adapter = InspectInstanceLevelDataAdapter(
+            'synthetic_test', 'synthetic_test', 'jsonl', 'sha256', tmpdir
+        )
+        path, rows_count = adapter.convert_instance_level_logs(
+            'synthetic_eval',
+            'synthetic/model',
+            samples,
+            reductions=reductions,
+            result_ids_by_scorer={'choice': ['choice:accuracy']},
+            metric_names_by_result_id={'choice:accuracy': 'accuracy'},
+        )
+        rows = [
+            InstanceLevelEvaluationLog.model_validate(json.loads(line))
+            for line in Path(path).read_text(encoding='utf-8').splitlines()
+        ]
+
+    assert rows_count == 3
+    assert [(row.rollout_id, row.evaluation.score) for row in rows] == [
+        ('1', 0.0),
+        ('2', 1.0),
+        ('3', 1.0),
+    ]
+    assert adapter.item_score_type == ItemScoreType.binary
+
+
+def test_multi_epoch_unparseable_score_does_not_use_cross_epoch_reduction():
+    samples = [
+        _make_synthetic_sample(
+            sample_id='sample_1',
+            epoch=1,
+            target='target_answer',
+            response_content='wrong_answer',
+            score_value={'ast': 0},
+            scorer_name='choice',
+        ),
+        _make_synthetic_sample(
+            sample_id='sample_1',
+            epoch=2,
+            target='target_answer',
+            response_content='target_answer',
+            score_value='C',
+            scorer_name='choice',
+        ),
+        _make_synthetic_sample(
+            sample_id='sample_1',
+            epoch=3,
+            target='target_answer',
+            response_content='target_answer',
+            score_value='C',
+            scorer_name='choice',
+        ),
+    ]
+    reductions = [
+        SimpleNamespace(
+            scorer='choice',
+            reducer='mean',
+            samples=[
+                SimpleNamespace(
+                    sample_id='sample_1',
+                    value=2 / 3,
+                    answer=None,
+                    explanation=None,
+                )
+            ],
+        )
+    ]
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        adapter = InspectInstanceLevelDataAdapter(
+            'synthetic_test', 'synthetic_test', 'jsonl', 'sha256', tmpdir
+        )
+        path, rows_count = adapter.convert_instance_level_logs(
+            'synthetic_eval',
+            'synthetic/model',
+            samples,
+            reductions=reductions,
+            result_ids_by_scorer={'choice': ['choice:accuracy']},
+            metric_names_by_result_id={'choice:accuracy': 'accuracy'},
+        )
+        rows = [
+            InstanceLevelEvaluationLog.model_validate(json.loads(line))
+            for line in Path(path).read_text(encoding='utf-8').splitlines()
+        ]
+
+    assert rows_count == 3
+    assert [(row.rollout_id, row.evaluation.score) for row in rows] == [
+        ('1', 0.0),
+        ('2', 1.0),
+        ('3', 1.0),
+    ]
+    assert adapter.item_score_type == ItemScoreType.binary
+
+
+def test_multi_epoch_samples_and_traces_agree_per_rollout():
+    def _agentic_messages(answer: str) -> list[SimpleNamespace]:
+        return [
+            SimpleNamespace(role='user', content='Solve it'),
+            SimpleNamespace(
+                role='assistant',
+                content='Checking',
+                id='m1',
+                model='gpt-x',
+                tool_calls=[
+                    SimpleNamespace(
+                        id='c1', function='bash', arguments={'cmd': 'echo hi'}
+                    )
+                ],
+            ),
+            SimpleNamespace(
+                role='tool', content='hi', tool_call_id='c1', function='bash'
+            ),
+            SimpleNamespace(role='assistant', content=answer, id='m2'),
+        ]
+
+    samples = [
+        _make_synthetic_sample(
+            sample_id='task-1',
+            epoch=epoch,
+            target='42',
+            response_content=answer,
+            score_value=score_val,
+            scorer_name='match',
+            messages=_agentic_messages(answer),
+        )
+        for epoch, score_val, answer in (
+            (1, 'I', '0'),
+            (2, 'C', '42'),
+            (3, 'C', '42'),
+        )
+    ]
+    reductions = [
+        SimpleNamespace(
+            scorer='match',
+            reducer='mean',
+            samples=[
+                SimpleNamespace(
+                    sample_id='task-1',
+                    value=2 / 3,
+                    answer=None,
+                    explanation=None,
+                )
+            ],
+        )
+    ]
+    result_ids = {'match': ['match:accuracy']}
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        adapter = InspectInstanceLevelDataAdapter(
+            'bench/model/1', 'samples', 'jsonl', 'sha256', tmpdir
+        )
+        path, rows_count = adapter.convert_instance_level_logs(
+            'bench',
+            'openai/gpt-x',
+            samples,
+            reductions=reductions,
+            result_ids_by_scorer=result_ids,
+            metric_names_by_result_id={'match:accuracy': 'accuracy'},
+        )
+        sample_rows = [
+            InstanceLevelEvaluationLog.model_validate(json.loads(line))
+            for line in Path(path).read_text(encoding='utf-8').splitlines()
+        ]
+        traces = trace_rows(
+            samples,
+            evaluation_id='bench/model/1',
+            evaluation_name='bench',
+            model_id='openai/gpt-x',
+            agent_name='react',
+            agent_version='unknown',
+            default_model='openai/gpt-x',
+            scorer_emissions=lambda s: adapter._scorer_emissions(s, result_ids),
+            parse_score=lambda v: adapter._parse_score_value(v)[0],
+        )
+
+    assert rows_count == 3
+    sample_scores = [
+        (r.sample_id, r.rollout_id, r.evaluation_result_id, r.evaluation.score)
+        for r in sample_rows
+    ]
+    trace_scores = [
+        (
+            t['sample_id'],
+            t['rollout_id'],
+            t['scores'][0]['evaluation_result_id'],
+            t['scores'][0]['score'],
+        )
+        for t in traces
+    ]
+    assert sample_scores == [
+        ('task-1', '1', 'match:accuracy', 0.0),
+        ('task-1', '2', 'match:accuracy', 1.0),
+        ('task-1', '3', 'match:accuracy', 1.0),
+    ]
+    assert sample_scores == trace_scores
+    assert adapter.item_score_type == ItemScoreType.binary
+
+
+def test_multi_scorer_unparseable_score_does_not_borrow_other_scorer():
+    sample = _make_synthetic_sample(
+        sample_id='sample_1',
+        target='target_answer',
+        response_content='wrong_answer',
+        score_value='C',
+        scorer_name='scorer_a',
+    )
+    sample.scores['scorer_b'] = SimpleNamespace(
+        value='unknown', answer=None, explanation=None
+    )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        adapter = InspectInstanceLevelDataAdapter(
+            'synthetic_test', 'synthetic_test', 'jsonl', 'sha256', tmpdir
+        )
+        path, rows_count = adapter.convert_instance_level_logs(
+            'synthetic_eval',
+            'synthetic/model',
+            [sample],
+            None,
+            {
+                'scorer_a': ['scorer_a:accuracy'],
+                'scorer_b': ['scorer_b:accuracy'],
+            },
+        )
+        rows = [
+            InstanceLevelEvaluationLog.model_validate(json.loads(line))
+            for line in Path(path).read_text(encoding='utf-8').splitlines()
+        ]
+
+    assert rows_count == 2
+    by_result_id = {row.evaluation_result_id: row for row in rows}
+    assert by_result_id['scorer_a:accuracy'].evaluation.score == 1.0
+    assert by_result_id['scorer_b:accuracy'].evaluation.score == 0.0
 
 
 def test_score_value_ci_fallback_without_reductions():

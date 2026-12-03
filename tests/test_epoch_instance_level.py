@@ -462,3 +462,106 @@ def test_agentic_log_attaches_samples_and_traces(tmp_path, monkeypatch):
         report = _validate(tmp_path, path)
         assert report.valid, report.errors
         assert not report.warnings, report.warnings
+
+
+def test_multi_epoch_agentic_log_preserves_per_rollout_scores_across_chunks(
+    tmp_path, monkeypatch
+):
+    from inspect_ai.log import EvalSampleReductions, EvalSampleScore
+
+    gaia_log = (
+        Path(__file__).parent
+        / 'data'
+        / 'inspect'
+        / '2026-02-07T11-26-57+00-00_gaia_4V8zHbbRKpU5Yv2BMoBcjE.json'
+    )
+    log = read_eval_log(gaia_log)
+    log.eval.model = 'ollama/qwen2.5-0.5b'
+    log.eval.config.epochs = 3
+    base = log.samples[0]
+    scorer_name = next(iter(base.scores))
+    rollouts = []
+    for epoch, value in ((1, 'I'), (2, 'C'), (3, 'C')):
+        copy = base.model_copy(deep=True)
+        copy.epoch = epoch
+        copy.uuid = None
+        copy.scores[scorer_name].value = value
+        rollouts.append(copy)
+    log.samples = rollouts
+    log.eval.dataset.sample_ids = [base.id]
+    log.eval.dataset.samples = 1
+    if log.results is not None:
+        log.results.total_samples = len(rollouts)
+        log.results.completed_samples = len(rollouts)
+    log.reductions = [
+        EvalSampleReductions(
+            scorer=scorer_name,
+            reducer='mean',
+            samples=[
+                EvalSampleScore(
+                    sample_id=base.id,
+                    value=2 / 3,
+                )
+            ],
+        )
+    ]
+    eval_file = tmp_path / 'gaia_multi_epoch.eval'
+    write_eval_log(log, eval_file)
+    assert instance_level._reductions(eval_file) is None
+    body = eval_file.read_bytes()
+
+    # Force one sample per chunk so each flush sees a single epoch.
+    monkeypatch.setattr(instance_level, 'SAMPLES_PER_CHUNK', 1)
+    monkeypatch.setattr(
+        instance_level.requests,
+        'get',
+        lambda url, **kw: (
+            _Response(200, body) if url == LOG_URL else _Response(403)
+        ),
+    )
+    archive = tmp_path / 'benchmark_data.zip'
+    archive.write_bytes(_zip_with_rows([_row('gaiamulti', '0.0', LOG_URL)]))
+    out = tmp_path / 'data' / adapter.COLLECTION
+    args = adapter.parse_args(['--output-dir', str(out), '--instance-level'])
+    args.input = archive
+    with pytest.raises(SourceRecordsError):
+        adapter.run(args)
+
+    aggregates = {
+        json.loads(p.read_text())['evaluation_id'].split('/')[3]: p
+        for p in out.glob('*/*/*.json')
+    }
+    attached = aggregates['gaiamulti']
+    record = json.loads(attached.read_text())
+    assert record['detailed_evaluation_results']['item_score_type'] == 'binary'
+    assert record['detailed_evaluation_results']['total_rows'] == 3
+    assert record['detailed_traces']['total_rows'] == 3
+
+    samples = attached.with_name(f'{attached.stem}_samples.jsonl')
+    traces = attached.with_name(f'{attached.stem}_traces.jsonl')
+    sample_rows = [
+        json.loads(line) for line in samples.read_text().splitlines() if line
+    ]
+    trace_rows = [
+        json.loads(line) for line in traces.read_text().splitlines() if line
+    ]
+
+    sample_scores = sorted(
+        (row['sample_id'], row['rollout_id'], row['evaluation']['score'])
+        for row in sample_rows
+    )
+    trace_scores = sorted(
+        (row['sample_id'], row['rollout_id'], row['scores'][0]['score'])
+        for row in trace_rows
+    )
+    expected = [
+        (str(base.id), '1', 0.0),
+        (str(base.id), '2', 1.0),
+        (str(base.id), '3', 1.0),
+    ]
+    assert sample_scores == expected
+    assert trace_scores == expected
+    for path in (attached, samples, traces):
+        report = _validate(tmp_path, path)
+        assert report.valid, report.errors
+        assert not report.warnings, report.warnings

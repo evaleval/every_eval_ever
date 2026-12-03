@@ -248,12 +248,43 @@ def _same_model(log_model: str, epoch_version: str,
             == base.rsplit('/', 1)[-1].casefold())
 
 
-def _reductions(path: Path):
+def _reductions(path: Path, header=None):
+    """Return single-epoch reductions from *path*, or ``None`` for multi-epoch logs.
+
+    Inspect reductions aggregate across epochs, so they must not be applied to
+    individual rollout rows when a log has multiple epochs (including when
+    samples are streamed in chunks that may contain only one epoch per sample).
+    """
     from inspect_ai.log import EvalSampleReductions
 
+    epochs = getattr(
+        getattr(getattr(header, 'eval', None), 'config', None),
+        'epochs',
+        None,
+    )
+    if epochs is not None and epochs > 1:
+        return None
+
     with zipfile.ZipFile(path) as archive:
-        if 'reductions.json' not in archive.namelist():
+        names = set(archive.namelist())
+        if 'reductions.json' not in names:
             return None
+        for meta_name in ('header.json', '_journal/start.json'):
+            if meta_name in names:
+                meta = json.loads(archive.read(meta_name))
+                meta_epochs = (
+                    (meta.get('eval') or {}).get('config') or {}
+                ).get('epochs')
+                if meta_epochs is not None and meta_epochs > 1:
+                    return None
+                break
+        for name in names:
+            if (
+                name.startswith('samples/')
+                and name.endswith('.json')
+                and not name.endswith('_epoch_1.json')
+            ):
+                return None
         data = json.loads(archive.read('reductions.json'))
     return [EvalSampleReductions.model_validate(item) for item in data]
 
@@ -285,7 +316,7 @@ def _write_companions(
     )
 
     result = record.evaluation_results[0]
-    reductions = _reductions(log_path)
+    reductions = _reductions(log_path, header=header)
     rows = 0
     trace_rows = 0
     has_multi_call = False

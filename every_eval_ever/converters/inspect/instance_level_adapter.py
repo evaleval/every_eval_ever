@@ -309,54 +309,67 @@ class InspectInstanceLevelDataAdapter:
         ],
         reductions_by_sample: Dict[str, List[Tuple[float, bool]]],
         scorer_name: str | None = None,
+        *,
+        allow_reductions: bool = True,
     ) -> float:
-        """Resolve one row's score, preferring the scorer that owns the row.
+        """Resolve one rollout row's score, preferring the rollout's own value.
 
-        `scorer_name` is the scorer whose aggregate result this row joins to;
-        with it, a sample scored by several scorers reports each scorer's own
-        value instead of whichever one matched first.
+        ``scorer_name`` is the scorer whose aggregate result this row joins to.
+        Each row represents one ``(sample_id, rollout_id)`` attempt, so
+        ``sample.scores[scorer_name].value`` is preferred whenever it parses
+        directly. ``reductions`` is only consulted as a fallback when the
+        rollout's own score is missing or unparseable and ``allow_reductions``
+        is true (single-epoch runs, never cross-epoch reductions).
         """
         sample_id = self._normalize_sample_id(getattr(sample, 'id', None))
+        sample_scores = sample.scores or {}
 
         if scorer_name is not None:
-            matched = reductions_by_sample_and_scorer.get(
-                (sample_id, self._normalize_sample_id(scorer_name))
-            )
-            if matched is not None:
-                score, _ = matched
-                return score
-
-            own_score = (sample.scores or {}).get(scorer_name)
+            own_score = sample_scores.get(scorer_name)
             if own_score is not None:
-                parsed_score, parsed_is_binary = self._parse_score_value(
+                parsed_score, _ = self._parse_score_value(
                     getattr(own_score, 'value', None)
                 )
                 if parsed_score is not None:
                     return parsed_score
 
-        if sample.scores:
-            for candidate_name in sample.scores.keys():
-                scorer_key = self._normalize_sample_id(candidate_name)
+            if allow_reductions:
                 matched = reductions_by_sample_and_scorer.get(
-                    (sample_id, scorer_key)
+                    (sample_id, self._normalize_sample_id(scorer_name))
                 )
                 if matched is not None:
                     score, _ = matched
                     return score
 
-        sample_reduction_scores = reductions_by_sample.get(sample_id, [])
-        unique_sample_reduction_scores = set(sample_reduction_scores)
-        if len(unique_sample_reduction_scores) == 1:
-            score, _ = unique_sample_reduction_scores.pop()
-            return score
+            # Do not borrow another scorer's value when the row's own scorer
+            # was present on the sample but could not be parsed.
+            if scorer_name in sample_scores:
+                return 1.0 if response_in_reference else 0.0
 
-        if sample.scores:
-            for score in sample.scores.values():
-                parsed_score, parsed_is_binary = self._parse_score_value(
+        if sample_scores:
+            for score in sample_scores.values():
+                parsed_score, _ = self._parse_score_value(
                     getattr(score, 'value', None)
                 )
                 if parsed_score is not None:
                     return parsed_score
+
+        if allow_reductions:
+            if sample_scores:
+                for candidate_name in sample_scores.keys():
+                    scorer_key = self._normalize_sample_id(candidate_name)
+                    matched = reductions_by_sample_and_scorer.get(
+                        (sample_id, scorer_key)
+                    )
+                    if matched is not None:
+                        score, _ = matched
+                        return score
+
+            sample_reduction_scores = reductions_by_sample.get(sample_id, [])
+            unique_sample_reduction_scores = set(sample_reduction_scores)
+            if len(unique_sample_reduction_scores) == 1:
+                score, _ = unique_sample_reduction_scores.pop()
+                return score
 
         return 1.0 if response_in_reference else 0.0
 
@@ -439,10 +452,25 @@ class InspectInstanceLevelDataAdapter:
         reductions_by_sample_and_scorer, reductions_by_sample = (
             self._build_reduction_lookups(reductions)
         )
+        sample_id_counts: Dict[str, int] = {}
+        has_non_first_epoch = False
+        for sample in samples:
+            sid = self._normalize_sample_id(getattr(sample, 'id', None))
+            sample_id_counts[sid] = sample_id_counts.get(sid, 0) + 1
+            epoch = getattr(sample, 'epoch', 1)
+            if epoch is not None and epoch != 1:
+                has_non_first_epoch = True
         result_ids_by_scorer = result_ids_by_scorer or {}
         metric_names_by_result_id = metric_names_by_result_id or {}
 
         for sample in samples:
+            sample_id_norm = self._normalize_sample_id(
+                getattr(sample, 'id', None)
+            )
+            allow_reductions = (
+                not has_non_first_epoch
+                and sample_id_counts.get(sample_id_norm, 0) <= 1
+            )
             sample_input = Input(
                 raw=self._serialize_input(sample.input),
                 reference=(
@@ -504,6 +532,7 @@ class InspectInstanceLevelDataAdapter:
                     reductions_by_sample_and_scorer,
                     reductions_by_sample,
                     scorer_name,
+                    allow_reductions=allow_reductions,
                 )
 
                 evaluation = Evaluation(
