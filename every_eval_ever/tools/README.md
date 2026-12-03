@@ -199,7 +199,12 @@ transcript: when rows of one rollout carry different `messages`, when a `multi_t
 it is not 0 on a row without messages, and when a row carries `messages` in a record
 that is already at 0.4.0 or already has a traces file.
 
-Nothing a record does not state is filled in.
+Nothing a record does not state is filled in, with one exception. Records stored
+before 0.3.0 predate the deployment metadata 0.3.0 made required. For those, a missing
+`model_info.additional_details.deployment_type` or `model_availability` (on the
+evaluated model or on an `llm_scoring` judge) is written as `unknown` and noted in the
+report. That records an unknown, not a guess, and an existing value is never
+overwritten.
 
 ## Safety
 

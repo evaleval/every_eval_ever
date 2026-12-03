@@ -232,9 +232,10 @@ from the log. The row format is described in the
 The samples file holds no transcript. Each samples row carries `rollout_id`, the
 sample's epoch, which joins an `agentic` or `multi_turn` row to its trace. Such a row
 has an `output` when the log records a final answer for it and none otherwise. Its
-`evaluation.score` is the sample's score as Inspect reports it, which is the reduced
-score when the eval reduced several epochs; the epoch's own values are the trace row's
-`scores`.
+`evaluation.score` is that epoch's own score under the row's scorer. Inspect's
+reduction across epochs (a mean, a max) is used only when a single-epoch sample has no
+score of its own, never to stand in for one epoch of several. The reduced value belongs
+to the aggregate. The trace row's `scores` carry the same per-epoch values.
 
 | Row field | Comes from |
 |---|---|
