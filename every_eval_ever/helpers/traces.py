@@ -68,6 +68,19 @@ def _tool_call(call: Any) -> dict[str, Any]:
     return tool_call
 
 
+def _normalize_call_ids(raw: Any) -> list[Any]:
+    """Normalize a message's ``tool_call_id`` into a list of non-empty IDs."""
+    if raw is None or raw == '':
+        return []
+    if isinstance(raw, str):
+        return [raw]
+    if isinstance(raw, (bytes, Mapping)):
+        return [raw] if raw else []
+    if isinstance(raw, Iterable):
+        return [cid for cid in raw if cid is not None and cid != '']
+    return [raw]
+
+
 def steps_from_messages(
     messages: Sequence[Any],
 ) -> tuple[list[dict[str, Any]], list[int]]:
@@ -84,10 +97,12 @@ def steps_from_messages(
     ``extra`` holds ``{'arguments_wrapped': True}``.
 
     System, user and assistant messages become steps in order. A tool message
-    becomes an observation result on the agent step whose tool call its
-    ``tool_call_id`` names; one that names no recorded call becomes a system
-    step of its own. A role ATIF has no source for becomes a system step that
-    keeps the role in ``extra``.
+    becomes an observation result on the agent step whose tool call its first
+    matching ``tool_call_id`` names; when ``tool_call_id`` lists multiple IDs,
+    all IDs are preserved in ``extra['tool_call_id']``. A tool message that
+    names no recorded call becomes a system step of its own, keeping any
+    ``tool_call_id`` values in ``extra['tool_call_id']``. A role ATIF has no
+    source for becomes a system step that keeps the role in ``extra``.
     """
     steps: list[dict[str, Any]] = []
     step_ids: list[int] = []
@@ -103,19 +118,24 @@ def steps_from_messages(
         content = _field(message, 'content') or ''
 
         if role == 'tool':
-            call_ids = _field(message, 'tool_call_id') or []
-            if isinstance(call_ids, str):
-                call_ids = [call_ids]
+            call_ids = _normalize_call_ids(_field(message, 'tool_call_id'))
             call_id = next(
-                (cid for cid in call_ids if cid in step_by_call_id), None
+                (
+                    cid
+                    for cid in call_ids
+                    if isinstance(cid, str) and cid in step_by_call_id
+                ),
+                None,
             )
             result: dict[str, Any] = {'content': content}
             if call_id is not None:
                 result['source_call_id'] = call_id
+                if len(call_ids) > 1:
+                    result['extra'] = {'tool_call_id': call_ids}
                 owner = step_by_call_id[call_id]
             else:
                 if call_ids:
-                    result['extra'] = {'tool_call_id': list(call_ids)}
+                    result['extra'] = {'tool_call_id': call_ids}
                 owner = add_step({'source': 'system', 'message': ''})
             owner.setdefault('observation', {'results': []})['results'].append(
                 result
@@ -146,7 +166,9 @@ def steps_from_messages(
         add_step(step)
         step_ids.append(step['step_id'])
         for tool_call in step.get('tool_calls', []):
-            step_by_call_id[tool_call['tool_call_id']] = step
+            tool_call_id = tool_call['tool_call_id']
+            if isinstance(tool_call_id, str) and tool_call_id:
+                step_by_call_id[tool_call_id] = step
 
     return steps, step_ids
 
