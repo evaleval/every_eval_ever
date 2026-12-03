@@ -477,14 +477,18 @@ def harbor_pass_at_k(trials: Iterable[HarborTrial]) -> dict[int, float]:
     up to the fewest trials any task has.
     """
     successes: dict[str, list[int]] = defaultdict(list)
+    seen_keys: set[str] = set()
     for trial in trials:
         if not reward_is_valid(trial.result):
             continue
         rewards = trial.rewards
+        if not rewards:
+            continue
         if len(rewards) != 1:
             return {}
-        value = next(iter(rewards.values()))
-        if value not in (0, 1):
+        key, value = next(iter(rewards.items()))
+        seen_keys.add(key)
+        if len(seen_keys) > 1 or value not in (0, 1):
             return {}
         successes[str(trial.result['task_name'])].append(int(value))
     if not successes:
@@ -562,7 +566,7 @@ def _recorded_scores(
     return scores
 
 
-def _computed_scores(group: _Group, reward_keys: list[str]) -> list[_Score]:
+def _computed_scores(group: _Group) -> list[_Score]:
     valid = [
         trial.rewards
         for trial in group.trials
@@ -580,9 +584,10 @@ def _computed_scores(group: _Group, reward_keys: list[str]) -> list[_Score]:
         'trials_converted': str(len(group.trials)),
         'trials_with_valid_reward': str(len(valid)),
     }
+    valid_keys = sorted({key for reward in valid for key in reward})
     scores = []
     for name, value in harbor_mean(valid).items():
-        reward_key = name if len(reward_keys) > 1 else reward_keys[0]
+        reward_key = name if len(valid_keys) > 1 else valid_keys[0]
         scores.append(
             _Score(reward_key, 'mean', float(value), len(valid), dict(details))
         )
@@ -777,7 +782,8 @@ def _sample_rows(
         else None
     )
     exceptions = recorded_exceptions(trial.result)
-    metadata = _string_metadata(
+    valid_reward = reward_is_valid(trial.result)
+    base_metadata = _string_metadata(
         {
             'input_source': input_source,
             'harbor_trial_id': trial.result.get('id'),
@@ -794,7 +800,7 @@ def _sample_rows(
             'agent_version': agent_info.get('version'),
             'n_cache_tokens': agent_result.get('n_cache_tokens'),
             'cost_usd': agent_result.get('cost_usd'),
-            'reward_valid': str(reward_is_valid(trial.result)).lower(),
+            'reward_valid': str(valid_reward).lower(),
             'exception_type': ','.join(
                 str(exception.get('exception_type')) for exception in exceptions
             ),
@@ -805,9 +811,17 @@ def _sample_rows(
     error = _error(trial)
     rows = []
     for reward_key in reward_keys or [None]:
-        score = rewards.get(reward_key) if reward_key is not None else None
+        raw_score = rewards.get(reward_key) if reward_key is not None else None
+        score = raw_score if valid_reward else None
+        row_metadata = dict(base_metadata)
         row_error = error
-        if score is None:
+        if not valid_reward and raw_score is not None:
+            row_metadata['raw_verifier_reward'] = str(raw_score)
+            invalid_reason = "Harbor marked this trial's reward invalid"
+            row_error = (
+                f'{error}\n{invalid_reason}' if error else invalid_reason
+            )
+        elif score is None:
             missing = (
                 f'the verifier recorded no {reward_key!r} reward for this trial'
                 if rewards
@@ -838,7 +852,7 @@ def _sample_rows(
                 token_usage=token_usage,
                 performance=performance,
                 error=row_error,
-                metadata=metadata,
+                metadata=row_metadata,
             )
         )
     return rows
@@ -853,11 +867,23 @@ def _trace_row(
     sample_hash: str | None,
     result_ids: Mapping[str, str],
 ) -> dict[str, Any]:
-    scores = [
-        {'evaluation_result_id': result_ids[key], 'score': value}
-        for key, value in trial.rewards.items()
-        if key in result_ids
-    ]
+    valid_reward = reward_is_valid(trial.result)
+    scores = (
+        [
+            {'evaluation_result_id': result_ids[key], 'score': value}
+            for key, value in trial.rewards.items()
+            if key in result_ids
+        ]
+        if valid_reward
+        else []
+    )
+    additional_details: dict[str, str] | None = None
+    if not valid_reward:
+        additional_details = {'reward_valid': 'false'}
+        if trial.rewards:
+            additional_details['raw_verifier_rewards'] = json.dumps(
+                trial.rewards, sort_keys=True, ensure_ascii=False
+            )
     row: dict[str, Any] = {
         'schema_version': SCHEMA_VERSION,
         'evaluation_id': evaluation_id,
@@ -869,6 +895,7 @@ def _trace_row(
         'scores': scores or None,
         'trace': trial.trajectory,
         'linked_traces': dict(trial.linked) or None,
+        'additional_details': additional_details,
     }
     TraceLog.model_validate(row)
     return row
@@ -1069,13 +1096,17 @@ def _convert_group(
         if isinstance(stats, Mapping)
         else ()
     )
+    valid_reward_keys = _reward_keys(
+        trial for trial in group.trials if reward_is_valid(trial.result)
+    )
     reward_keys = sorted(
-        set(_reward_keys(group.trials)) | {str(key) for key in recorded_keys}
+        set(valid_reward_keys or _reward_keys(group.trials))
+        | {str(key) for key in recorded_keys}
     )
     scores = (
         _recorded_scores(group, reward_keys, stats, job_result or {})
         if isinstance(stats, Mapping) and stats.get('metrics')
-        else _computed_scores(group, reward_keys)
+        else _computed_scores(group)
     )
     if not scores:
         raise ValueError(
