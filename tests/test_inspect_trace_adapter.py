@@ -360,15 +360,19 @@ def test_a_conversation_without_tools_gets_a_trace_row():
     ]
 
 
-def test_rows_carry_the_epoch_and_the_epochs_own_scores():
+def test_rows_carry_the_epoch_and_keep_zero_tool_call_rollouts_in_agentic_runs():
     epochs = [
         tool_using_sample(epoch=epoch, scores={'match': NS(value=value)})
         for epoch, value in ((1, 'C'), (2, 'I'))
     ]
-    chat = sample([message('user', 'hi'), message('assistant', 'yo', id='m')])
+    direct_answer = sample(
+        [message('user', 'hi'), message('assistant', 'yo', id='m')],
+        epoch=3,
+        scores={'match': NS(value='I')},
+    )
 
     rows = trace_rows(
-        [*epochs, chat],
+        [*epochs, direct_answer],
         evaluation_id='bench/model/1',
         evaluation_name='bench',
         model_id='openai/gpt-x',
@@ -382,13 +386,64 @@ def test_rows_carry_the_epoch_and_the_epochs_own_scores():
     assert [(row['sample_id'], row['rollout_id']) for row in rows] == [
         ('task-1', '1'),
         ('task-1', '2'),
+        ('task-1', '3'),
     ]
     assert [row['scores'] for row in rows] == [
         [{'evaluation_result_id': 'match:accuracy', 'score': 1.0}],
         [{'evaluation_result_id': 'match:accuracy', 'score': 0.0}],
+        [{'evaluation_result_id': 'match:accuracy', 'score': 0.0}],
     ]
     for row in rows:
         TraceLog.model_validate(row)
+
+
+def test_pure_single_turn_run_emits_no_traces_unless_tools_were_offered():
+    chat = sample([message('user', 'hi'), message('assistant', 'yo', id='m1')])
+    assert (
+        trace_rows(
+            [chat],
+            evaluation_id='bench/model/1',
+            evaluation_name='bench',
+            model_id='openai/gpt-x',
+            agent_name='generate',
+            agent_version='unknown',
+            default_model='openai/gpt-x',
+        )
+        == []
+    )
+
+    offered_tools = sample(
+        [message('user', 'hi'), message('assistant', 'yo', id='m1')],
+        events=[model_event('m1')],
+    )
+    rows = trace_rows(
+        [offered_tools],
+        evaluation_id='bench/model/1',
+        evaluation_name='bench',
+        model_id='openai/gpt-x',
+        agent_name='react',
+        agent_version='unknown',
+        default_model='openai/gpt-x',
+    )
+    assert len(rows) == 1
+    TraceLog.model_validate(rows[0])
+
+
+def test_negative_derived_prompt_tokens_are_omitted():
+    trace = build(
+        tool_using_sample(
+            events=[
+                model_event(
+                    'm1', input_tokens=5, output_tokens=10, total_tokens=0
+                )
+            ]
+        )
+    )
+
+    metrics = trace['steps'][2]['metrics']
+    assert 'prompt_tokens' not in metrics
+    assert metrics['completion_tokens'] == 10
+    assert metrics['extra'] == {'input_tokens': 5, 'total_tokens': 0}
 
 
 def test_an_unparseable_score_is_left_out_rather_than_guessed():
@@ -538,3 +593,22 @@ def test_root_tool_definitions_are_the_roots_own():
     assert [
         tool['function']['name'] for tool in trace['agent']['tool_definitions']
     ] == ['researcher', 'transfer_to_writer', 'submit']
+
+
+def test_an_empty_subagent_span_is_skipped_rather_than_emitting_zero_steps():
+    trace = build(
+        tool_using_sample(
+            events=[
+                NS(
+                    event='span_begin',
+                    id='empty-sub',
+                    parent_id=None,
+                    type='agent',
+                    name='crashed-worker',
+                    timestamp='2026-02-07T11:27:00+00:00',
+                ),
+            ]
+        )
+    )
+
+    assert 'subagent_trajectories' not in trace

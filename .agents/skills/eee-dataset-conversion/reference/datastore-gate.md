@@ -80,12 +80,15 @@ a copy of those rules here. Every document in `linked_traces` is checked the sam
   `<uuid>_traces.jsonl` by its full repo-relative path, the declared file must
   exist, and a traces file must have a sibling aggregate that points back at it.
 - Every row's `evaluation_id` and `model_id` must equal the aggregate's;
-  `detailed_traces.total_rows` must equal the real row count; ≥1 row.
+  `detailed_traces.total_rows` must equal the real row count; ≥1 row; any non-null
+  `scores[].evaluation_result_id` must match an `evaluation_results[].evaluation_result_id`
+  on the aggregate.
 - **A traces file needs no samples file.** When the aggregate declares both, the two
   are joined on (`sample_id`, `rollout_id`), in both directions: every traces row must
   join a samples row, and every `multi_turn` or `agentic` samples row must join a
   traces row. A row that names no `rollout_id` joins on `sample_id` alone, so a
-  sample-level row joins every rollout of its sample.
+  sample-level row joins every rollout of its sample. Any `answer_attribution[].step_id`
+  on a samples row must name an existing step of its joined trace.
 - `(sample_id, rollout_id)` must be unique within the file — two rollouts of one sample
   need distinct `rollout_id`s, and two rows with no `rollout_id` collide.
 - *Warning* (`check_trace_media_paths`): an image/audio `path`, a

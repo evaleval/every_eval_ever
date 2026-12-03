@@ -32,8 +32,9 @@ Nothing is shared between adapters. Each run stages into its own temporary
 directory and uploads only what it validated, so one adapter's failure cannot
 reach another adapter's records.
 
-A staged record is up to three files in one model directory, and nothing else
-may be staged under `data/`:
+A staged record is up to three files in one model directory (each optionally
+carrying one supported compression suffix, such as `.gz` or `.zst`), and
+nothing else may be staged under `data/`:
 
 | File | What it is | Declared in the aggregate by |
 |---|---|---|

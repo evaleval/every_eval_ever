@@ -219,8 +219,10 @@ A *rollout* is one attempt at one sample; in Inspect that is one *epoch* of one 
 sample. Its *trace* is the full record of that attempt — messages, tool calls and tool
 results. The converter labels each sample by its transcript: `agentic` when it contains
 a tool call or a tool result, `multi_turn` when it has more than one assistant message
-and no tool use, `single_turn` otherwise. For every `agentic` or `multi_turn` sample it
-writes one row to `<uuid>_traces.jsonl`: an Every Eval Ever envelope around a trace in
+and no tool use, `single_turn` otherwise. When a run is multi-turn or agentic (any
+sample is `agentic` or `multi_turn`, or offered tools in a model event), it writes one
+row per rollout with messages to `<uuid>_traces.jsonl` so 0-tool-call rollouts are not
+silently dropped: an Every Eval Ever envelope around a trace in
 ATIF, the
 [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md)
 from the Harbor project. Inspect does not export ATIF itself, so the converter builds it

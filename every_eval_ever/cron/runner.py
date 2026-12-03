@@ -32,6 +32,7 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.adapters.catalog import ADAPTERS as _ALL_ADAPTERS
 from every_eval_ever.adapters.catalog import AdapterSpec
 from every_eval_ever.converters import SCHEMA_VERSION
@@ -526,8 +527,8 @@ def discover_records(
     if not data_root.is_dir():
         return []
 
-    aggregates: dict[str, Path] = {}
-    companions: dict[str, dict[str, Path]] = {
+    aggregates: dict[str, tuple[Path, str]] = {}
+    companions: dict[str, dict[str, tuple[Path, str]]] = {
         kind: {} for kind in _COMPANION_NAMES
     }
     problems: list[str] = []
@@ -551,15 +552,29 @@ def discover_records(
             )
             continue
         repo_path = PurePosixPath(*parts).as_posix()
-        if _AGGREGATE_NAME.fullmatch(filename):
-            aggregates[repo_path] = path
-        elif (kind := _companion_kind(filename)) is not None:
-            companions[kind][repo_path] = path
+        logical_filename = eee_io.strip_compression_suffix_text(filename)
+        logical_repo_path = eee_io.strip_compression_suffix_text(repo_path)
+        if _AGGREGATE_NAME.fullmatch(logical_filename):
+            if logical_repo_path in aggregates:
+                problems.append(
+                    f'{relative.as_posix()}: duplicate physical variant of '
+                    f'{logical_repo_path}'
+                )
+            else:
+                aggregates[logical_repo_path] = (path, repo_path)
+        elif (kind := _companion_kind(logical_filename)) is not None:
+            if logical_repo_path in companions[kind]:
+                problems.append(
+                    f'{relative.as_posix()}: duplicate physical variant of '
+                    f'{logical_repo_path}'
+                )
+            else:
+                companions[kind][logical_repo_path] = (path, repo_path)
         else:
             problems.append(
                 f'{relative.as_posix()}: filename is not one of '
                 '{uuid4}.json, {uuid4}_samples.jsonl or '
-                '{uuid4}_traces.jsonl'
+                '{uuid4}_traces.jsonl (optionally compressed)'
             )
 
     if problems:
@@ -569,17 +584,27 @@ def discover_records(
         )
 
     records = []
-    for repo_path, path in sorted(aggregates.items()):
-        payload = strict_json_loads(path.read_text(encoding='utf-8'))
+    for logical_repo_path, (path, repo_path) in sorted(aggregates.items()):
+        try:
+            payload = strict_json_loads(eee_io.read_eee_text(path))
+        except (
+            eee_io.CodecUnavailableError,
+            eee_io.CompressedReadError,
+            OSError,
+            UnicodeError,
+        ) as exc:
+            raise StagingError(
+                f'{spec.key}: could not read {repo_path}: {exc}'
+            ) from exc
         if not isinstance(payload, dict):
             raise StagingError(
                 f'{spec.key}: {repo_path} does not contain a JSON object'
             )
         samples, samples_repo_path = _claim_companion(
-            companions, 'samples', repo_path
+            companions, 'samples', logical_repo_path
         )
         traces, traces_repo_path = _claim_companion(
-            companions, 'traces', repo_path
+            companions, 'traces', logical_repo_path
         )
         model_info = payload.get('model_info')
         records.append(
@@ -603,7 +628,8 @@ def discover_records(
         )
 
     orphans = [
-        f'{kind} files with no sibling aggregate: {", ".join(sorted(left))}'
+        f'{kind} files with no sibling aggregate: '
+        f'{", ".join(sorted(rp for _, rp in left.values()))}'
         for kind, left in companions.items()
         if left
     ]
@@ -621,18 +647,23 @@ def _companion_kind(filename: str) -> str | None:
 
 
 def _claim_companion(
-    staged: dict[str, dict[str, Path]], kind: str, aggregate_repo_path: str
+    staged: dict[str, dict[str, tuple[Path, str]]],
+    kind: str,
+    logical_aggregate_repo_path: str,
 ) -> tuple[Path | None, str | None]:
     """Remove and return an aggregate's staged companion of one kind.
 
     Returns the staged file and its datastore path, or ``(None, None)`` when
     the aggregate has no companion of that kind.
     """
-    repo_path = (
-        aggregate_repo_path.removesuffix('.json') + _COMPANION_SUFFIXES[kind]
+    logical_repo_path = (
+        logical_aggregate_repo_path.removesuffix('.json')
+        + _COMPANION_SUFFIXES[kind]
     )
-    path = staged[kind].pop(repo_path, None)
-    return path, (repo_path if path is not None else None)
+    claimed = staged[kind].pop(logical_repo_path, None)
+    if claimed is None:
+        return None, None
+    return claimed
 
 
 def record_fingerprint(payload: dict[str, Any]) -> str:
@@ -839,19 +870,18 @@ def build_upload_tree(
     upload_dir = Path(upload_dir)
     written: list[Path] = []
     for record in records:
-        payload = strict_json_loads(
-            record.aggregate.read_text(encoding='utf-8')
-        )
+        payload = strict_json_loads(eee_io.read_eee_text(record.aggregate))
         stamped = stamp_cron_provenance(
             payload, adapter=adapter, run_date=run_date, run_url=run_url
         )
         target = upload_dir / record.repo_path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
+        encoded = (
             json.dumps(stamped, indent=2, ensure_ascii=False, allow_nan=False)
-            + '\n',
-            encoding='utf-8',
-        )
+            + '\n'
+        ).encode('utf-8')
+        with eee_io.open_eee_binary(target, 'wb') as handle:
+            handle.write(encoded)
         written.append(target)
         for companion, companion_repo_path in record.companions:
             # Copied byte for byte: the aggregate's declared checksum is over

@@ -43,6 +43,31 @@ def is_agentic_sample(sample: Any) -> bool:
     return False
 
 
+def sample_offered_tools(sample: Any) -> bool:
+    """True when any model event on the sample offered tools to the model."""
+    for event in _flat_events(getattr(sample, 'events', None) or []):
+        if getattr(event, 'event', None) != 'model':
+            continue
+        if getattr(event, 'tools', None):
+            return True
+    return False
+
+
+def is_multi_call_run(samples: Sequence[Any]) -> bool:
+    """True when a run is multi-turn or agentic at the run level.
+
+    Any sample that used tools, took more than one assistant turn, or was
+    offered tools makes the run emit traces for every sample with messages so
+    0-tool-call rollouts (direct answers, refusals, early failures) are not
+    silently dropped.
+    """
+    return any(
+        interaction_type(sample) != 'single_turn'
+        or sample_offered_tools(sample)
+        for sample in samples
+    )
+
+
 def interaction_type(sample: Any) -> str:
     """Classify a sample as ``agentic``, ``multi_turn`` or ``single_turn``.
 
@@ -180,15 +205,20 @@ def _step_metrics(usage: Any) -> dict[str, Any] | None:
     output_tokens = getattr(usage, 'output_tokens', None)
     total_tokens = getattr(usage, 'total_tokens', None)
     metrics: dict[str, Any] = {}
-    if total_tokens is not None and output_tokens is not None:
+    if (
+        total_tokens is not None
+        and output_tokens is not None
+        and output_tokens >= 0
+        and total_tokens >= output_tokens
+    ):
         metrics['prompt_tokens'] = total_tokens - output_tokens
-    if output_tokens is not None:
+    if output_tokens is not None and output_tokens >= 0:
         metrics['completion_tokens'] = output_tokens
     cache_read = getattr(usage, 'input_tokens_cache_read', None)
-    if cache_read is not None:
+    if cache_read is not None and cache_read >= 0:
         metrics['cached_tokens'] = cache_read
     total_cost = getattr(usage, 'total_cost', None)
-    if total_cost is not None:
+    if total_cost is not None and total_cost >= 0:
         metrics['cost_usd'] = total_cost
     extra = {
         name: value
@@ -718,6 +748,9 @@ def build_trace(
                 _timestamp(getattr(spans[span][1], 'timestamp', None)) or ''
             ),
         ):
+            child = subagent(span_id)
+            if not child['steps']:
+                continue
             _, passed = _nearest_agent(span_id, spans)
             call_id = next(
                 (call_ids[span] for span in passed if span in call_ids),
@@ -725,7 +758,7 @@ def build_trace(
             )
             _attach_subagent(
                 parent,
-                subagent(span_id),
+                child,
                 call_id,
                 getattr(spans[span_id][1], 'timestamp', None),
             )
@@ -733,6 +766,51 @@ def build_trace(
     # Agents with no agent above them, other than the root, hang off the root.
     attach_children(trace, *dict.fromkeys((root_span, None)))
     return trace
+
+
+def trace_row(
+    sample: Any,
+    *,
+    evaluation_id: str,
+    evaluation_name: str,
+    model_id: str,
+    agent_name: str,
+    agent_version: str,
+    default_model: str | None,
+    agent_extra: dict[str, Any] | None = None,
+    scorer_emissions: ScorerEmissions | None = None,
+    parse_score: ScoreParser | None = None,
+) -> dict[str, Any] | None:
+    """Build one traces row for an Inspect sample, or None if it has no steps."""
+    trace = build_trace(
+        sample,
+        agent_name=agent_name,
+        agent_version=agent_version,
+        default_model=default_model,
+        agent_extra=agent_extra,
+    )
+    if not trace['steps']:
+        return None
+    scores = []
+    if scorer_emissions is not None and parse_score is not None:
+        for result_id, scorer_name in scorer_emissions(sample):
+            own = (getattr(sample, 'scores', None) or {}).get(scorer_name)
+            value = parse_score(getattr(own, 'value', None))
+            if value is not None:
+                scores.append(
+                    {'evaluation_result_id': result_id, 'score': value}
+                )
+    epoch = getattr(sample, 'epoch', None)
+    return {
+        'schema_version': SCHEMA_VERSION,
+        'evaluation_id': evaluation_id,
+        'model_id': model_id,
+        'evaluation_name': evaluation_name,
+        'sample_id': str(sample.id),
+        'rollout_id': str(epoch) if epoch is not None else None,
+        'scores': scores or None,
+        'trace': trace,
+    }
 
 
 def trace_rows(
@@ -748,42 +826,30 @@ def trace_rows(
     scorer_emissions: ScorerEmissions | None = None,
     parse_score: ScoreParser | None = None,
 ) -> list[dict[str, Any]]:
-    """Build one traces row per multi_turn or agentic sample of an Inspect log.
+    """Build traces rows for a multi-turn or agentic Inspect run.
 
     ``rollout_id`` is the sample's epoch. ``scores`` holds the epoch's own
     value under each scorer, before Inspect reduces epochs to one score.
-    A single_turn sample produces no row.
+    A pure single-turn run without tools produces no rows; in a multi-turn or
+    agentic run, every rollout with messages is emitted so 0-tool-call
+    rollouts are not silently dropped.
     """
+    if not is_multi_call_run(samples):
+        return []
     rows: list[dict[str, Any]] = []
     for sample in samples:
-        if interaction_type(sample) == 'single_turn':
-            continue
-        scores = []
-        if scorer_emissions is not None and parse_score is not None:
-            for result_id, scorer_name in scorer_emissions(sample):
-                own = (getattr(sample, 'scores', None) or {}).get(scorer_name)
-                value = parse_score(getattr(own, 'value', None))
-                if value is not None:
-                    scores.append(
-                        {'evaluation_result_id': result_id, 'score': value}
-                    )
-        epoch = getattr(sample, 'epoch', None)
-        rows.append(
-            {
-                'schema_version': SCHEMA_VERSION,
-                'evaluation_id': evaluation_id,
-                'model_id': model_id,
-                'evaluation_name': evaluation_name,
-                'sample_id': str(sample.id),
-                'rollout_id': str(epoch) if epoch is not None else None,
-                'scores': scores or None,
-                'trace': build_trace(
-                    sample,
-                    agent_name=agent_name,
-                    agent_version=agent_version,
-                    default_model=default_model,
-                    agent_extra=agent_extra,
-                ),
-            }
+        row = trace_row(
+            sample,
+            evaluation_id=evaluation_id,
+            evaluation_name=evaluation_name,
+            model_id=model_id,
+            agent_name=agent_name,
+            agent_version=agent_version,
+            default_model=default_model,
+            agent_extra=agent_extra,
+            scorer_emissions=scorer_emissions,
+            parse_score=parse_score,
         )
+        if row is not None:
+            rows.append(row)
     return rows

@@ -24,6 +24,7 @@ from huggingface_hub import CommitOperationAdd
 
 # Imported as a module, not by name: the retry helpers are replaced in tests
 # and both commit paths have to see the replacement.
+from every_eval_ever import io as eee_io
 from every_eval_ever.cron import store
 from every_eval_ever.io import SAMPLES_SUFFIX, TRACES_SUFFIX
 
@@ -514,10 +515,11 @@ class DatastoreSubmitter:
 
 def _record_key(path_in_repo: str) -> str:
     """Return the aggregate a staged datastore path belongs to."""
+    logical = eee_io.strip_compression_suffix_text(path_in_repo)
     for suffix in COMPANION_SUFFIXES:
-        if path_in_repo.endswith(suffix):
-            return path_in_repo[: -len(suffix)] + '.json'
-    return path_in_repo
+        if logical.endswith(suffix):
+            return logical[: -len(suffix)] + '.json'
+    return logical
 
 
 def _batches(

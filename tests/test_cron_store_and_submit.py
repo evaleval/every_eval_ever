@@ -1179,8 +1179,11 @@ def test_a_traces_companion_stays_in_its_records_commit(
     'path',
     [
         'data/hle/org/model/abc.json',
+        'data/hle/org/model/abc.json.gz',
         'data/hle/org/model/abc_samples.jsonl',
+        'data/hle/org/model/abc_samples.jsonl.gz',
         'data/hle/org/model/abc_traces.jsonl',
+        'data/hle/org/model/abc_traces.jsonl.zst',
     ],
 )
 def test_every_file_of_a_record_is_keyed_on_its_aggregate(path) -> None:

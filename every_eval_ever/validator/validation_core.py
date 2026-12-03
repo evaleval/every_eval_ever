@@ -109,6 +109,8 @@ class TraceFileSummary:
     rollouts: frozenset[Rollout] = frozenset()
     duplicate_rollouts: tuple[Rollout, ...] = ()
     local_media_paths: tuple[str, ...] = ()
+    score_result_ids: frozenset[str] = frozenset()
+    step_counts: tuple[tuple[Rollout, int], ...] = ()
 
 
 CheckScope = Literal['aggregate', 'instance', 'trace', 'file']
@@ -680,37 +682,110 @@ def _iter_jsonl_objects(content: str, label: str):
         yield row
 
 
+def _row_score_result_ids(row: dict[str, Any]) -> set[str]:
+    result_ids: set[str] = set()
+    scores = row.get('scores')
+    if not isinstance(scores, list):
+        return result_ids
+    for entry in scores:
+        if not isinstance(entry, dict):
+            continue
+        result_id = entry.get('evaluation_result_id')
+        if isinstance(result_id, str):
+            result_ids.add(result_id)
+    return result_ids
+
+
+def _row_step_count(row: dict[str, Any]) -> int:
+    trace = row.get('trace')
+    steps = trace.get('steps') if isinstance(trace, dict) else None
+    return len(steps) if isinstance(steps, list) else 0
+
+
 def _summarize_traces_text(content: str) -> TraceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
     rollouts: set[Rollout] = set()
+    score_result_ids: set[str] = set()
+    step_counts: dict[Rollout, int] = {}
     line_count = 0
     for row in _iter_jsonl_objects(content, 'traces'):
         line_count += 1
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
-        rollouts.add(_row_rollout(row))
+        rollout = _row_rollout(row)
+        rollouts.add(rollout)
+        score_result_ids |= _row_score_result_ids(row)
+        step_counts[rollout] = _row_step_count(row)
     return TraceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
         sample_ids=frozenset(sample_id for sample_id, _ in rollouts),
         rollouts=frozenset(rollouts),
+        score_result_ids=frozenset(score_result_ids),
+        step_counts=tuple(
+            sorted(
+                step_counts.items(),
+                key=lambda item: (item[0][0], item[0][1] or ''),
+            )
+        ),
     )
 
 
 def _rollouts_in_samples_text(
     content: str,
-) -> tuple[frozenset[Rollout], frozenset[Rollout]]:
-    """Return every samples row's rollout, and those of multi-call rows."""
+) -> tuple[
+    frozenset[Rollout],
+    frozenset[Rollout],
+    frozenset[tuple[Rollout, int]],
+]:
+    """Return all sample rollouts, multi-call rollouts, and step citations."""
     every: set[Rollout] = set()
     multi_call: set[Rollout] = set()
+    step_citations: set[tuple[Rollout, int]] = set()
     for row in _iter_jsonl_objects(content, 'samples'):
         rollout = _row_rollout(row)
         every.add(rollout)
         if _is_multi_call_row(row):
             multi_call.add(rollout)
-    return frozenset(every), frozenset(multi_call)
+        attributions = row.get('answer_attribution')
+        if isinstance(attributions, list):
+            for item in attributions:
+                if not isinstance(item, dict):
+                    continue
+                step_id = item.get('step_id')
+                if isinstance(step_id, int) and not isinstance(step_id, bool):
+                    step_citations.add((rollout, step_id))
+    return frozenset(every), frozenset(multi_call), frozenset(step_citations)
+
+
+def _dangling_step_citations(
+    citations: frozenset[tuple[Rollout, int]],
+    step_counts: tuple[tuple[Rollout, int], ...],
+) -> list[tuple[Rollout, int, int | None]]:
+    """Return ``(rollout, step_id, max_steps)`` for step_ids absent from their trace."""
+    by_rollout = dict(step_counts)
+    by_sample: dict[str, list[int]] = {}
+    for (sample_id, _), count in step_counts:
+        by_sample.setdefault(sample_id, []).append(count)
+
+    bad: list[tuple[Rollout, int, int | None]] = []
+    for rollout, step_id in sorted(
+        citations, key=lambda item: (item[0][0], item[0][1] or '', item[1])
+    ):
+        sample_id, rollout_id = rollout
+        if rollout in by_rollout:
+            max_steps: int | None = by_rollout[rollout]
+        elif (sample_id, None) in by_rollout:
+            max_steps = by_rollout[(sample_id, None)]
+        elif rollout_id is None and sample_id in by_sample:
+            max_steps = max(by_sample[sample_id])
+        else:
+            max_steps = None
+        if max_steps is None or step_id < 1 or step_id > max_steps:
+            bad.append((rollout, step_id, max_steps))
+    return bad
 
 
 def _rollouts_without_a_match(
@@ -787,6 +862,20 @@ def _compare_aggregate_and_traces(
             f'file: declared {total_rows}, found {traces.line_count}'
         )
 
+    if traces.score_result_ids:
+        known_result_ids = {
+            result.get('evaluation_result_id')
+            for result in (aggregate_data.get('evaluation_results') or [])
+            if isinstance(result, dict)
+            and isinstance(result.get('evaluation_result_id'), str)
+        }
+        unknown_result_ids = sorted(traces.score_result_ids - known_result_ids)
+        if unknown_result_ids:
+            errors.append(
+                'traces scores reference evaluation_result_id(s) absent from '
+                f'aggregate evaluation_results: {unknown_result_ids!r}'
+            )
+
     # Where the run publishes a samples file, every trace must join a
     # samples row and every multi_turn or agentic samples row a trace.
     try:
@@ -801,11 +890,14 @@ def _compare_aggregate_and_traces(
         and read_repo_file is not None
     ):
         try:
-            sample_rollouts, multi_call_rollouts = _rollouts_in_samples_text(
-                read_repo_file(samples_path)
-            )
+            (
+                sample_rollouts,
+                multi_call_rollouts,
+                step_citations,
+            ) = _rollouts_in_samples_text(read_repo_file(samples_path))
         except (OSError, ValueError):
             sample_rollouts = None  # reported by the samples companion check
+            step_citations = frozenset()
         if sample_rollouts is not None:
             unmatched = _rollouts_without_a_match(
                 traces.rollouts, sample_rollouts
@@ -828,6 +920,23 @@ def _compare_aggregate_and_traces(
                     'of every multi_turn or agentic sample must be a row of '
                     'the traces file'
                 )
+            if step_citations:
+                dangling = _dangling_step_citations(
+                    step_citations, traces.step_counts
+                )
+                if dangling:
+                    bad_rollout, bad_step, max_steps = dangling[0]
+                    detail_msg = (
+                        f'trace has {max_steps} step(s)'
+                        if max_steps is not None
+                        else 'no matching trace row exists'
+                    )
+                    errors.append(
+                        f'{len(dangling)} answer_attribution.step_id '
+                        f'reference(s) in {samples_path!r} do not match a '
+                        f'step in their trace, e.g. step_id {bad_step} on '
+                        f'{_describe_rollout(bad_rollout)} ({detail_msg})'
+                    )
     return errors
 
 
@@ -2001,6 +2110,8 @@ def validate_trace_file(
     seen_rollouts: set[Rollout] = set()
     duplicate_rollouts: set[Rollout] = set()
     local_media_paths: set[str] = set()
+    score_result_ids: set[str] = set()
+    step_counts: dict[Rollout, int] = {}
     content_valid = True
     truncated = {
         'loc': '(truncated)',
@@ -2034,6 +2145,8 @@ def validate_trace_file(
                     duplicate_rollouts.add(rollout)
                 seen_rollouts.add(rollout)
                 local_media_paths |= _local_references_in_row(data)
+                score_result_ids |= _row_score_result_ids(data)
+                step_counts[rollout] = _row_step_count(data)
             if not line_errors:
                 continue
 
@@ -2068,6 +2181,13 @@ def validate_trace_file(
             sorted(duplicate_rollouts, key=lambda item: (item[0], item[1] or ''))
         ),
         local_media_paths=tuple(sorted(local_media_paths)),
+        score_result_ids=frozenset(score_result_ids),
+        step_counts=tuple(
+            sorted(
+                step_counts.items(),
+                key=lambda item: (item[0][0], item[0][1] or ''),
+            )
+        ),
     )
 
     if run_semantic_checks:

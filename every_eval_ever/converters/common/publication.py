@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import shutil
+import tempfile
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -20,11 +24,14 @@ from every_eval_ever.helpers.io import (
 from every_eval_ever.instance_level_types import InstanceLevelEvaluationLog
 from every_eval_ever.trace_types import TraceLog
 
+_COPY_CHUNK_BYTES = 1 << 20
+
 
 @dataclass(frozen=True)
 class _PreparedArtifact:
     path: Path
-    content: bytes
+    content: bytes | None = None
+    source_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -116,6 +123,7 @@ def _prepare_companion_artifact(
     staged_output_dir: Path | None,
     collection_override: str | None,
     compression: eee_io.Compression,
+    compress_scratch: Path | None,
 ) -> _PreparedArtifact | None:
     detailed = getattr(log, kind.field)
     if detailed is None:
@@ -157,31 +165,6 @@ def _prepare_companion_artifact(
             f'converter {kind.label} artifact was not staged at {source_path}'
         )
 
-    uncompressed_content = source_path.read_bytes()
-    lines = uncompressed_content.splitlines()
-    if len(lines) != detailed.total_rows:
-        raise ValueError(
-            f'staged {kind.label} row count is {len(lines)}, expected '
-            f'{detailed.total_rows}'
-        )
-    for line_number, line in enumerate(lines, start=1):
-        if not line.strip():
-            raise ValueError(
-                f'staged {kind.label} artifact contains a blank row at '
-                f'{line_number}'
-            )
-        row = kind.row_model.model_validate_json(line)
-        if row.evaluation_id != log.evaluation_id:
-            raise ValueError(
-                f'{kind.label} row {line_number} evaluation_id does not match '
-                'the aggregate'
-            )
-        if row.model_id != log.model_info.id:
-            raise ValueError(
-                f'{kind.label} row {line_number} model_id does not match the '
-                'aggregate'
-            )
-
     algorithm = getattr(
         detailed.hash_algorithm, 'value', detailed.hash_algorithm
     )
@@ -189,14 +172,44 @@ def _prepare_companion_artifact(
         raise ValueError(
             f'unsupported {kind.hash_label} hash algorithm: {algorithm!r}'
         )
-    staged_checksum = hashlib.sha256(uncompressed_content).hexdigest()
+
+    staged_digest = hashlib.sha256()
+    line_count = 0
+    with source_path.open('rb') as handle:
+        for line_number, raw_line in enumerate(handle, start=1):
+            staged_digest.update(raw_line)
+            line_count = line_number
+            line = raw_line.rstrip(b'\r\n')
+            if not line.strip():
+                raise ValueError(
+                    f'staged {kind.label} artifact contains a blank row at '
+                    f'{line_number}'
+                )
+            row = kind.row_model.model_validate_json(line)
+            if row.evaluation_id != log.evaluation_id:
+                raise ValueError(
+                    f'{kind.label} row {line_number} evaluation_id does not '
+                    'match the aggregate'
+                )
+            if row.model_id != log.model_info.id:
+                raise ValueError(
+                    f'{kind.label} row {line_number} model_id does not match '
+                    'the aggregate'
+                )
+
+    if line_count != detailed.total_rows:
+        raise ValueError(
+            f'staged {kind.label} row count is {line_count}, expected '
+            f'{detailed.total_rows}'
+        )
+
+    staged_checksum = staged_digest.hexdigest()
     if staged_checksum != detailed.checksum:
         raise ValueError(
             f'staged {kind.label} checksum does not match '
             f'{kind.field}.checksum'
         )
 
-    content = eee_io.compress_bytes(uncompressed_content, compression)
     physical_name = eee_io.add_compression_suffix(
         Path(expected_name), compression
     ).name
@@ -206,12 +219,31 @@ def _prepare_companion_artifact(
         log.model_info.developer,
         physical_name,
     )
+    if compression == eee_io.COMPRESSION_NONE:
+        published_source = source_path
+        published_checksum = staged_checksum
+    else:
+        assert compress_scratch is not None
+        compressed_path = (
+            compress_scratch / f'{uuid.uuid4().hex}_{physical_name}'
+        )
+        with (
+            source_path.open('rb') as src,
+            eee_io.open_eee_binary(compressed_path, 'wb') as dst,
+        ):
+            shutil.copyfileobj(src, dst, length=_COPY_CHUNK_BYTES)
+        with compressed_path.open('rb') as compressed_handle:
+            published_checksum = hashlib.file_digest(
+                compressed_handle, 'sha256'
+            ).hexdigest()
+        published_source = compressed_path
+
     detailed.file_path = physical_repo_path
-    detailed.checksum = hashlib.sha256(content).hexdigest()
+    detailed.checksum = published_checksum
 
     return _PreparedArtifact(
         path=output_dir / physical_name,
-        content=content,
+        source_path=published_source,
     )
 
 
@@ -272,92 +304,116 @@ def publish_evaluation_logs(
     planned_keys: set[eee_io.ResultKey] = set()
     route_owners: dict[Path, tuple[str, str]] = {}
 
-    for raw_log, file_uuid in zip(logs, file_uuids):
-        log = EvaluationLog.model_validate(raw_log.model_dump())
-        output_dir = _output_dir(base_output_dir, log, collection_override)
-        _reject_base_below_data(base_output_dir, output_dir)
-        source_data = log.evaluation_results[0].source_data
-        route_owner = (
-            collection_override or source_data.dataset_name,
-            log.model_info.id,
+    needs_compress_scratch = (
+        samples_compression != eee_io.COMPRESSION_NONE
+        or traces_compression != eee_io.COMPRESSION_NONE
+    )
+    scratch_ctx = (
+        tempfile.TemporaryDirectory()
+        if needs_compress_scratch
+        else contextlib.nullcontext(None)
+    )
+    with scratch_ctx as compress_scratch_str:
+        compress_scratch = (
+            Path(compress_scratch_str)
+            if compress_scratch_str is not None
+            else None
         )
-        existing_owner = route_owners.get(output_dir)
-        if existing_owner is not None and existing_owner != route_owner:
-            raise ValueError(
-                'distinct collection/model identities resolve to the same '
-                f'datastore directory {output_dir}: {existing_owner!r} and '
-                f'{route_owner!r}'
+        for raw_log, file_uuid in zip(logs, file_uuids):
+            log = EvaluationLog.model_validate(raw_log.model_dump())
+            output_dir = _output_dir(base_output_dir, log, collection_override)
+            _reject_base_below_data(base_output_dir, output_dir)
+            source_data = log.evaluation_results[0].source_data
+            route_owner = (
+                collection_override or source_data.dataset_name,
+                log.model_info.id,
             )
-        route_owners[output_dir] = route_owner
-
-        companions = [
-            companion
-            for companion in (
-                _prepare_companion_artifact(
-                    kind,
-                    log,
-                    file_uuid,
-                    output_dir,
-                    staged_root,
-                    collection_override,
-                    compression,
+            existing_owner = route_owners.get(output_dir)
+            if existing_owner is not None and existing_owner != route_owner:
+                raise ValueError(
+                    'distinct collection/model identities resolve to the same '
+                    f'datastore directory {output_dir}: {existing_owner!r} and '
+                    f'{route_owner!r}'
                 )
-                for kind, compression in (
-                    (_SAMPLES, samples_compression),
-                    (_TRACES, traces_compression),
-                )
-            )
-            if companion is not None
-        ]
-        aggregate_base = output_dir / f'{file_uuid}.json'
-        aggregate_path = eee_io.add_compression_suffix(
-            aggregate_base, aggregate_compression
-        )
-        aggregate_bytes = (
-            json.dumps(
-                log.model_dump(mode='json', exclude_none=True),
-                indent=2,
-                ensure_ascii=False,
-                allow_nan=False,
-            )
-            + '\n'
-        ).encode('utf-8')
-        aggregate = _PreparedArtifact(
-            path=aggregate_path,
-            content=eee_io.compress_bytes(
-                aggregate_bytes, aggregate_compression
-            ),
-        )
+            route_owners[output_dir] = route_owner
 
-        artifacts = [*companions, aggregate]
-        for artifact in artifacts:
-            key = eee_io.logical_result_key(artifact.path)
-            if key is None:
-                raise AssertionError(f'not an EEE result path: {artifact.path}')
-            if key in planned_keys:
-                raise FileExistsError(
-                    'batch would create multiple physical variants of one '
-                    f'logical EEE result: {artifact.path}'
+            companions = [
+                companion
+                for companion in (
+                    _prepare_companion_artifact(
+                        kind,
+                        log,
+                        file_uuid,
+                        output_dir,
+                        staged_root,
+                        collection_override,
+                        compression,
+                        compress_scratch,
+                    )
+                    for kind, compression in (
+                        (_SAMPLES, samples_compression),
+                        (_TRACES, traces_compression),
+                    )
                 )
-            _reject_existing_variant(artifact.path)
-            planned_keys.add(key)
-            prepared.append(artifact)
-        aggregate_paths.append(aggregate_path)
-
-    created: list[Path] = []
-    created_dirs: list[Path] = []
-    try:
-        for artifact in prepared:
-            created_dirs.extend(
-                _create_parent_directories(artifact.path.parent)
+                if companion is not None
+            ]
+            aggregate_base = output_dir / f'{file_uuid}.json'
+            aggregate_path = eee_io.add_compression_suffix(
+                aggregate_base, aggregate_compression
             )
-            with artifact.path.open('xb') as handle:
-                created.append(artifact.path)
-                handle.write(artifact.content)
-    except Exception:
-        for path in reversed(created):
-            path.unlink(missing_ok=True)
-        _remove_empty_directories(created_dirs)
-        raise
+            aggregate_bytes = (
+                json.dumps(
+                    log.model_dump(mode='json', exclude_none=True),
+                    indent=2,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                )
+                + '\n'
+            ).encode('utf-8')
+            aggregate = _PreparedArtifact(
+                path=aggregate_path,
+                content=eee_io.compress_bytes(
+                    aggregate_bytes, aggregate_compression
+                ),
+            )
+
+            artifacts = [*companions, aggregate]
+            for artifact in artifacts:
+                key = eee_io.logical_result_key(artifact.path)
+                if key is None:
+                    raise AssertionError(
+                        f'not an EEE result path: {artifact.path}'
+                    )
+                if key in planned_keys:
+                    raise FileExistsError(
+                        'batch would create multiple physical variants of one '
+                        f'logical EEE result: {artifact.path}'
+                    )
+                _reject_existing_variant(artifact.path)
+                planned_keys.add(key)
+                prepared.append(artifact)
+            aggregate_paths.append(aggregate_path)
+
+        created: list[Path] = []
+        created_dirs: list[Path] = []
+        try:
+            for artifact in prepared:
+                created_dirs.extend(
+                    _create_parent_directories(artifact.path.parent)
+                )
+                with artifact.path.open('xb') as handle:
+                    created.append(artifact.path)
+                    if artifact.source_path is not None:
+                        with artifact.source_path.open('rb') as src:
+                            shutil.copyfileobj(
+                                src, handle, length=_COPY_CHUNK_BYTES
+                            )
+                    elif artifact.content is not None:
+                        handle.write(artifact.content)
+        except Exception:
+            for path in reversed(created):
+                path.unlink(missing_ok=True)
+            _remove_empty_directories(created_dirs)
+            raise
 
     return aggregate_paths

@@ -794,3 +794,81 @@ def test_rollout_scores_are_optional_and_typed():
     assert list(SCHEMA.iter_errors(bad))
     with pytest.raises(ValidationError):
         TraceLog.model_validate(bad)
+
+
+def test_trace_score_result_ids_must_match_aggregate_results(tmp_path):
+    data = aggregate()
+    data['evaluation_results'][0]['evaluation_result_id'] = 'bench.accuracy'
+
+    good_row = trace_row(
+        scores=[{'evaluation_result_id': 'bench.accuracy', 'score': 1.0}]
+    )
+    good_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        TRACES_REPO_PATH: jsonl([good_row]),
+    }
+    assert validate_traces(tmp_path, [good_row], good_files).valid is True
+    assert validate_aggregate_with(tmp_path, data, good_files).valid is True
+
+    bad_row = trace_row(
+        scores=[{'evaluation_result_id': 'nonexistent.metric', 'score': 1.0}]
+    )
+    bad_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        TRACES_REPO_PATH: jsonl([bad_row]),
+    }
+    trace_report = validate_traces(tmp_path, [bad_row], bad_files)
+    assert trace_report.valid is False
+    assert any(
+        'nonexistent.metric' in message for message in messages(trace_report)
+    )
+
+    agg_report = validate_aggregate_with(tmp_path, data, bad_files)
+    assert agg_report.valid is False
+    assert any(
+        'nonexistent.metric' in message for message in messages(agg_report)
+    )
+
+
+def test_answer_attribution_step_id_must_exist_in_joined_trace(tmp_path):
+    data = aggregate(samples=True)
+    trace = trace_row(rollout_id='1')
+
+    def sample_citing(step_id: int) -> dict:
+        row = sample_row(
+            sample_id='sample-1',
+            rollout_id='1',
+            interaction_type='agentic',
+            output=None,
+        )
+        row['answer_attribution'] = [
+            {
+                'step_id': step_id,
+                'source': 'trace.steps',
+                'extracted_value': 'a.txt',
+                'extraction_method': 'match',
+                'is_terminal': True,
+            }
+        ]
+        return row
+
+    good_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl([sample_citing(3)]),
+        TRACES_REPO_PATH: jsonl([trace]),
+    }
+    assert validate_traces(tmp_path, [trace], good_files).valid is True
+    assert validate_aggregate_with(tmp_path, data, good_files).valid is True
+
+    bad_files = {
+        AGGREGATE_REPO_PATH: json.dumps(data),
+        SAMPLES_REPO_PATH: jsonl([sample_citing(99)]),
+        TRACES_REPO_PATH: jsonl([trace]),
+    }
+    trace_report = validate_traces(tmp_path, [trace], bad_files)
+    assert trace_report.valid is False
+    assert any('step_id 99' in message for message in messages(trace_report))
+
+    agg_report = validate_aggregate_with(tmp_path, data, bad_files)
+    assert agg_report.valid is False
+    assert any('step_id 99' in message for message in messages(agg_report))

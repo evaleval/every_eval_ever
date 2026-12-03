@@ -40,7 +40,11 @@ transcript in the samples row.
 - A traces file needs no samples file: a source with transcripts and no per-item
   scores publishes aggregate + traces.
 - **A trace holds what the source recorded.** Never synthesize steps from a final
-  answer, and never pad a `single_turn` sample into a trace to make a run look uniform.
+  answer, and do not emit a traces file for a purely `single_turn` run. Inside a
+  multi-turn or agentic run whose source recorded transcripts per rollout (such as
+  Inspect or Harbor), keep recorded 1-turn / 0-tool-call rollouts in the traces file so
+  rollout-level metrics like `pass@k` do not silently drop refusals, direct answers, or
+  early failures.
 
 ## The row: an EEE envelope around an ATIF trajectory
 `trace` holds an **ATIF** object — Harbor's Agent Trajectory Interchange Format,

@@ -1316,3 +1316,98 @@ def test_validation_of_an_empty_tree_is_not_publishable(tmp_path) -> None:
 
     assert not summary.publishable
     assert summary.valid == 0
+
+
+def test_discover_and_stamp_support_compressed_aggregates_and_companions(
+    tmp_path,
+) -> None:
+    from every_eval_ever import io as eee_io
+
+    staging = tmp_path / 'staging'
+    folder = staging / 'data' / COLLECTION / 'demo-org' / 'demo-model'
+    folder.mkdir(parents=True)
+
+    agg = record_without_samples()
+    traces_text = (
+        json.dumps(
+            {
+                'schema_version': runner.SCHEMA_VERSION,
+                'evaluation_id': agg['evaluation_id'],
+                'model_id': agg['model_info']['id'],
+                'sample_id': 's1',
+                'trace': {
+                    'schema_version': 'ATIF-v1.8',
+                    'agent': {'name': 'demo', 'version': '1.0'},
+                    'steps': [
+                        {'step_id': 1, 'source': 'user', 'message': 'hi'},
+                        {'step_id': 2, 'source': 'agent', 'message': 'ok'},
+                    ],
+                },
+            }
+        )
+        + '\n'
+    ).encode('utf-8')
+    traces_gz = eee_io.compress_bytes(traces_text, 'gz')
+    traces_path = folder / f'{UUID_A}_traces.jsonl.gz'
+    traces_path.write_bytes(traces_gz)
+
+    agg['detailed_traces'] = {
+        'format': 'jsonl',
+        'file_path': (
+            f'data/{COLLECTION}/demo-org/demo-model/{UUID_A}_traces.jsonl.gz'
+        ),
+        'trace_format': 'ATIF',
+        'hash_algorithm': 'sha256',
+        'checksum': hashlib.sha256(traces_gz).hexdigest(),
+        'total_rows': 1,
+    }
+    agg_path = folder / f'{UUID_A}.json.gz'
+    agg_path.write_bytes(
+        eee_io.compress_bytes(json.dumps(agg).encode('utf-8'), 'gz')
+    )
+
+    spec = AdapterSpec(
+        key='demo',
+        module='demo.adapter',
+        collections=(COLLECTION,),
+    )
+    records = runner.discover_records(staging, spec)
+    assert len(records) == 1
+    assert records[0].repo_path.endswith(f'{UUID_A}.json.gz')
+    assert records[0].traces_repo_path is not None
+    assert records[0].traces_repo_path.endswith(f'{UUID_A}_traces.jsonl.gz')
+
+    summary = runner.validate_staging(staging)
+    assert summary.publishable, summary.problems
+
+    upload_dir = tmp_path / 'upload'
+    runner.build_upload_tree(
+        records, upload_dir, adapter='demo', run_date=date(2026, 12, 1)
+    )
+    stamped_agg = upload_dir / records[0].repo_path
+    stamped_traces = upload_dir / records[0].traces_repo_path
+    assert stamped_traces.read_bytes() == traces_gz
+    stamped_payload = json.loads(eee_io.read_eee_text(stamped_agg))
+    assert (
+        stamped_payload['source_metadata']['additional_details']['cron_adapter']
+        == 'demo'
+    )
+
+
+def test_discover_records_rejects_duplicate_compression_variants(
+    tmp_path,
+) -> None:
+    from every_eval_ever import io as eee_io
+
+    staging = tmp_path / 'staging'
+    folder = staging / 'data' / COLLECTION / 'demo-org' / 'demo-model'
+    folder.mkdir(parents=True)
+    raw = json.dumps(record_without_samples()).encode('utf-8')
+    (folder / f'{UUID_A}.json').write_bytes(raw)
+    (folder / f'{UUID_A}.json.gz').write_bytes(eee_io.compress_bytes(raw, 'gz'))
+
+    spec = AdapterSpec(
+        key='demo', module='demo.adapter', collections=(COLLECTION,)
+    )
+    with pytest.raises(runner.StagingError, match='duplicate physical variant'):
+        runner.discover_records(staging, spec)
