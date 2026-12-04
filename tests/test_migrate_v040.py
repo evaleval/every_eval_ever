@@ -51,6 +51,16 @@ JUDGE = (
 )
 
 
+# What every trace the migration derives says about where it came from.
+DERIVED_PROVENANCE = {
+    'trace_source': 'derived_from_messages',
+    'trace_omissions': (
+        'no timestamps, token metrics, tool definitions or per-rollout '
+        'scores: the stored messages do not record them'
+    ),
+}
+
+
 def _fixture_json(relative: str) -> dict:
     return json.loads((FIXTURES / relative).read_text(encoding='utf-8'))
 
@@ -87,8 +97,6 @@ def _migrated_agentic_row(source: dict) -> dict:
         if key == 'messages':
             continue
         expected[key] = copy.deepcopy(value)
-        if key == 'sample_hash':
-            expected['rollout_id'] = str(source['metadata']['epoch'])
     expected['schema_version'] = TARGET
     del expected['evaluation']['is_correct']
     return expected
@@ -393,7 +401,9 @@ def test_a_different_value_already_under_the_destination_key_is_an_error():
     metric_config['llm_scoring'] = scoring
     metric_config['additional_details'] = {'llm_scoring': '{"judges": []}'}
 
-    with pytest.raises(MigrationError, match="additional_details\\['llm_scoring'\\]"):
+    with pytest.raises(
+        MigrationError, match="additional_details\\['llm_scoring'\\]"
+    ):
         migrate_aggregate(record)
 
     metric_config['additional_details'] = {
@@ -532,7 +542,7 @@ def test_a_row_with_messages_is_refused_without_a_placement():
     assert 'messages' not in migrate_sample_row(row)
 
 
-def test_a_placement_restates_turn_idx_as_the_step_and_sets_the_rollout():
+def test_a_placement_restates_turn_idx_as_the_step():
     row = _fixture_rows(AGENTIC)[0]
     row['answer_attribution'] = [
         {
@@ -573,9 +583,9 @@ def test_a_placement_restates_turn_idx_as_the_step_and_sets_the_rollout():
 
     assert row == before
     assert 'messages' not in migrated
-    assert migrated['rollout_id'] == '1'
-    keys = list(migrated)
-    assert keys[keys.index('sample_hash') + 1] == 'rollout_id'
+    # The stored score may be reduced across epochs, so the row stays
+    # sample-level: the trace has the rollout, the samples row does not.
+    assert 'rollout_id' not in migrated
     assert migrated['answer_attribution'] == [
         {
             'step_id': 4,
@@ -611,15 +621,13 @@ def test_a_placement_restates_turn_idx_as_the_step_and_sets_the_rollout():
     assert migrate_sample_row(migrated) == migrated
 
 
-def test_rollout_id_goes_after_sample_id_when_there_is_no_sample_hash():
+def test_a_migrated_samples_row_keeps_its_epoch_but_names_no_rollout():
     row = _fixture_rows(AGENTIC)[0]
-    del row['sample_hash']
 
     migrated = migrate_sample_row(row, TracePlacement('2'))
 
-    keys = list(migrated)
-    assert keys[keys.index('sample_id') + 1] == 'rollout_id'
-    assert migrated['rollout_id'] == '2'
+    assert 'rollout_id' not in migrated
+    assert migrated['metadata']['epoch'] == row['metadata']['epoch']
 
 
 def test_a_placement_without_a_rollout_id_adds_none_and_a_stated_one_is_kept():
@@ -782,7 +790,8 @@ def test_one_trace_per_sample_and_epoch(helper_calls):
             'rollout_id': epoch,
             'trace': {'placeholder': index},
             'additional_details': {
-                'derived_from': 'instance-level messages of a 0.3.0 record'
+                **DERIVED_PROVENANCE,
+                'derived_from': 'instance-level messages of a 0.3.0 record',
             },
         }
         for index, epoch in enumerate(('1', '2'), start=1)
@@ -808,13 +817,12 @@ def test_derived_from_names_the_version_the_row_was_stored_under(helper_calls):
     rows = _fixture_rows(AGENTIC)[:1]
     rows[0]['schema_version'] = 'instance_level_eval_0.2.2'
 
-    (trace_row,) = trace_rows_from_samples(
-        rows, _fixture_json(AGENTIC)
-    )
+    (trace_row,) = trace_rows_from_samples(rows, _fixture_json(AGENTIC))
 
     assert trace_row['schema_version'] == TARGET
     assert trace_row['additional_details'] == {
-        'derived_from': 'instance-level messages of a 0.2.2 record'
+        **DERIVED_PROVENANCE,
+        'derived_from': 'instance-level messages of a 0.2.2 record',
     }
 
 
@@ -839,9 +847,7 @@ def test_other_epoch_values_mean_no_rollout_id(helper_calls, epoch):
     rows = _fixture_rows(AGENTIC)[:1]
     rows[0]['metadata']['epoch'] = epoch
 
-    (trace_row,) = trace_rows_from_samples(
-        rows, _fixture_json(AGENTIC)
-    )
+    (trace_row,) = trace_rows_from_samples(rows, _fixture_json(AGENTIC))
 
     assert 'rollout_id' not in trace_row
     assert len(helper_calls) == 1
@@ -982,7 +988,9 @@ def test_frozen_030_conversion_migrates_and_validates(datastore):
         'total_rows',
     ]
     assert detail['checksum'] == hashlib.sha256(samples_bytes).hexdigest()
-    assert detail['checksum'] != source['detailed_evaluation_results']['checksum']
+    assert (
+        detail['checksum'] != source['detailed_evaluation_results']['checksum']
+    )
     assert detail['total_rows'] == 1
     assert 'detailed_traces' not in migrated
     # Everything else is as stored, in the source file's own JSON style.
@@ -1114,9 +1122,12 @@ def test_multi_turn_result_moves_its_transcript_to_a_trace_and_validates(
         'source': 'agent',
         'message': source['messages'][12]['content'],
     }
-    assert json.loads(aggregate_path.read_text(encoding='utf-8'))[
-        'detailed_traces'
-    ]['total_rows'] == 1
+    assert (
+        json.loads(aggregate_path.read_text(encoding='utf-8'))[
+            'detailed_traces'
+        ]['total_rows']
+        == 1
+    )
     _assert_validates(datastore, AGENTIC)
 
     before = _snapshot(datastore)
@@ -1156,11 +1167,7 @@ def test_dry_run_changes_nothing_on_disk(datastore):
 
 def test_migrated_result_is_unchanged_by_a_second_run(datastore):
     for path in (DEMO, AGENTIC, JUDGE):
-        assert (
-            migrate_result(
-                datastore / path, write=True).status
-            == 'migrated'
-        )
+        assert migrate_result(datastore / path, write=True).status == 'migrated'
     before = _snapshot(datastore)
 
     reports = [
@@ -1373,7 +1380,9 @@ def test_cli_dry_run_reports_and_writes_nothing(datastore, capsys):
     before = _snapshot(datastore)
 
     code = migrate_v040.main(
-        [str(datastore / 'data' / '*' / '*' / '*' / '*'),]
+        [
+            str(datastore / 'data' / '*' / '*' / '*' / '*'),
+        ]
     )
 
     out = capsys.readouterr().out
@@ -1593,7 +1602,7 @@ def test_missing_deployment_metadata_on_030_fails_untouched_with_its_messages(
     assert report.failures == [
         "aggregate: model_info.additional_details: missing 'deployment_type' "
         '(expected self_deployed|externally_managed|unknown)',
-        "aggregate: model_info.additional_details: missing "
+        'aggregate: model_info.additional_details: missing '
         "'model_availability' (expected open_weights|closed_weights|unknown)",
     ]
     assert _snapshot(datastore) == before
@@ -1672,16 +1681,16 @@ def test_a_record_that_cannot_be_rewritten_reports_one_migration_failure(
             '[min_score=N, max_score=N]',
         ),
         (
-            "aggregate: samples evaluation_id values must match the aggregate "
+            'aggregate: samples evaluation_id values must match the aggregate '
             "evaluation_id 'bench/a/1'; got ['f3a1c0de-4b2e-4c1a-9f6d-"
             "1b7e5a2c8d40_samples']",
-            "aggregate: samples evaluation_id values must match the aggregate "
+            'aggregate: samples evaluation_id values must match the aggregate '
             "evaluation_id '...'; got ['...']",
         ),
         (
-            "aggregate: detailed_evaluation_results -> hash_algorithm: Input "
+            'aggregate: detailed_evaluation_results -> hash_algorithm: Input '
             "should be 'sha256' or 'md5'",
-            "aggregate: detailed_evaluation_results -> hash_algorithm: Input "
+            'aggregate: detailed_evaluation_results -> hash_algorithm: Input '
             "should be 'sha256' or 'md5'",
         ),
     ],
@@ -1713,14 +1722,14 @@ def test_failure_tally_counts_results_per_reason(datastore):
     ]
     assert tally == [
         (
-            "aggregate: model_info.additional_details: missing "
+            'aggregate: model_info.additional_details: missing '
             "'deployment_type' (expected "
             'self_deployed|externally_managed|unknown)',
             2,
             datastore / DEMO,
         ),
         (
-            "aggregate: model_info.additional_details: missing "
+            'aggregate: model_info.additional_details: missing '
             "'model_availability' (expected "
             'open_weights|closed_weights|unknown)',
             2,
@@ -1738,7 +1747,9 @@ def test_failure_tally_counts_results_per_reason(datastore):
 def test_cli_prints_the_failure_tally_and_writes_the_report(
     datastore, capsys, tmp_path
 ):
-    _restamp(datastore / DEMO, file_path='./' + _samples_path(datastore / DEMO).name)
+    _restamp(
+        datastore / DEMO, file_path='./' + _samples_path(datastore / DEMO).name
+    )
     _drop_deployment_metadata(datastore / AGENTIC)
     report_path = tmp_path / 'report.json'
     before = _snapshot(datastore / 'data')
@@ -1760,7 +1771,7 @@ def test_cli_prints_the_failure_tally_and_writes_the_report(
         'Failure reasons (results affected, reason, one example):'
     )
     assert tally_lines[1] == (
-        "       1  aggregate: model_info.additional_details: missing "
+        '       1  aggregate: model_info.additional_details: missing '
         "'deployment_type' (expected "
         f'self_deployed|externally_managed|unknown)  [{datastore / AGENTIC}]'
     )
@@ -1853,7 +1864,8 @@ def test_agentic_result_gets_a_traces_file_and_validates(datastore):
         assert row['evaluation_id'] == migrated['evaluation_id']
         assert row['model_id'] == migrated['model_info']['id']
         assert row['additional_details'] == {
-            'derived_from': 'instance-level messages of a 0.3.0 record'
+            **DERIVED_PROVENANCE,
+            'derived_from': 'instance-level messages of a 0.3.0 record',
         }
         assert 'scores' not in row
     assert _rows(_samples_path(aggregate_path)) == [
@@ -1927,9 +1939,13 @@ def test_cli_reports_and_writes_traces(datastore, capsys):
     written = capsys.readouterr().out
 
     assert 'would migrate: ' in dry_run and 'traces 2' in dry_run
-    assert written.strip().splitlines()[-1].startswith(
-        'Summary (written): 1 result(s): 1 migrated, 0 unchanged, 0 failed; '
-        'samples rows rewritten 4; traces 2'
+    assert (
+        written.strip()
+        .splitlines()[-1]
+        .startswith(
+            'Summary (written): 1 result(s): 1 migrated, 0 unchanged, 0 failed; '
+            'samples rows rewritten 4; traces 2'
+        )
     )
     assert len(_rows(_traces_path(datastore / AGENTIC))) == 2
     _assert_validates(datastore, AGENTIC)
@@ -1950,7 +1966,10 @@ def test_legacy_agentic_record_gets_traces_and_validates(datastore):
     assert [row['rollout_id'] for row in rows] == ['1', '2']
     assert all(
         row['additional_details']
-        == {'derived_from': 'instance-level messages of a 0.2.2 record'}
+        == {
+            **DERIVED_PROVENANCE,
+            'derived_from': 'instance-level messages of a 0.2.2 record',
+        }
         for row in rows
     )
     aggregate = json.loads(aggregate_path.read_text(encoding='utf-8'))
@@ -1979,12 +1998,12 @@ def test_integer_epochs_give_one_traces_row_each(datastore):
     assert [
         row['rollout_id'] for row in _rows(_traces_path(aggregate_path))
     ] == ['1', '2']
-    # The samples rows keep the epoch as stored and name the rollout as the
-    # traces file does.
+    # The samples rows keep the epoch as stored and stay sample-level: each
+    # joins every trace of its sample.
     assert [
-        (row['metadata']['epoch'], row['rollout_id'])
+        (row['metadata']['epoch'], row.get('rollout_id'))
         for row in _rows(_samples_path(aggregate_path))
-    ] == [(1, '1'), (1, '1'), (2, '2'), (2, '2')]
+    ] == [(1, None), (1, None), (2, None), (2, None)]
     _assert_validates(datastore, AGENTIC)
 
 
@@ -2083,9 +2102,7 @@ def test_pre_030_does_not_overwrite_invalid_deployment_value(datastore):
     report = migrate_result(aggregate_path, write=True)
 
     assert report.status == 'failed'
-    assert any(
-        "got 'local_gpu'" in failure for failure in report.failures
-    )
+    assert any("got 'local_gpu'" in failure for failure in report.failures)
     assert _snapshot(datastore) == before
 
 
@@ -2293,7 +2310,10 @@ def test_022_single_turn_with_missing_deployment_and_samples_stem_eval_id_migrat
     assert report.status == 'migrated', report.error
     assert report.stored_schema_version == '0.2.2'
     assert report.changes['samples evaluation_id repaired'] == 1
-    assert report.changes['detailed_evaluation_results.file_path made canonical'] == 1
+    assert (
+        report.changes['detailed_evaluation_results.file_path made canonical']
+        == 1
+    )
     assert (
         report.changes[
             'model_info.additional_details.deployment_type set to unknown'
@@ -2382,7 +2402,7 @@ def test_022_multi_turn_with_missing_deployment_and_agg_id_samples_suffix_migrat
     source_agg = _fixture_json(AGENTIC)
     row = _wordle_row()
     row['schema_version'] = 'instance_level_eval_0.2.2'
-    row['evaluation_id'] = f"{source_agg['evaluation_id']}_samples"
+    row['evaluation_id'] = f'{source_agg["evaluation_id"]}_samples'
     _write_rows(aggregate_path, [row])
     _restamp(
         aggregate_path,
@@ -2478,9 +2498,7 @@ def test_multi_benchmark_same_sample_id_derives_distinct_traces_per_eval_name():
     row_b['sample_id'] = 'shared-sample-1'
     row_b['messages'][1]['content'] = 'different benchmark prompt'
 
-    trace_rows = trace_rows_from_samples(
-        [row_a, row_b], _fixture_json(AGENTIC)
-    )
+    trace_rows = trace_rows_from_samples([row_a, row_b], _fixture_json(AGENTIC))
 
     assert len(trace_rows) == 2
     for trace_row in trace_rows:

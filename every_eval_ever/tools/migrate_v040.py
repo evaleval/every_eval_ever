@@ -25,8 +25,11 @@ the report; existing values are never overwritten.
 Samples rows lose ``evaluation.is_correct`` and ``messages``. The transcript
 of every ``multi_turn`` or ``agentic`` row moves to a ``<uuid>_traces.jsonl``
 companion, one row per ``(evaluation_name, sample_id, rollout_id)``, declared
-under ``detailed_traces``; the row gains the rollout's ``rollout_id`` when it
-names one, and each ``answer_attribution[].turn_idx`` becomes the ``step_id``
+under ``detailed_traces``, with the row's ``metadata.epoch`` as the trace's
+``rollout_id``. The samples row itself gains no ``rollout_id``: an older
+converter may have stored a score reduced across epochs there, so it stays a
+sample-level row and joins every trace of its sample. Each
+``answer_attribution[].turn_idx`` becomes the ``step_id``
 of the trace step that holds the message it named (a ``turn_idx`` of 0 on a
 row without messages is dropped). For pre-0.3.0 records whose samples rows
 wrote ``<uuid>_samples`` (this result's sibling samples filename stem) or
@@ -86,6 +89,7 @@ from every_eval_ever.helpers.details import (
 from every_eval_ever.helpers.traces import (
     steps_from_messages,
     trace_from_messages,
+    trace_provenance,
     write_traces,
 )
 from every_eval_ever.schema import get_schema_version
@@ -549,8 +553,8 @@ def migrate_aggregate(
 class TracePlacement:
     """Where the transcript of a samples row is held in the traces file.
 
-    ``rollout_id`` is the rollout's identifier there, None when the row names
-    no epoch. ``steps_by_turn`` maps the ``turn_idx`` of a message to one
+    ``rollout_id`` is the identifier of the trace that holds it, None when the
+    row names no epoch; the samples row is not given it. ``steps_by_turn`` maps the ``turn_idx`` of a message to one
     ``(step_id, is_tool_message)`` pair per message that carries that index.
     """
 
@@ -618,9 +622,9 @@ def migrate_sample_row(
     ``step_id`` of the step holding the one message with that ``turn_idx``; a
     ``source`` of exactly ``messages[<turn_idx>].content`` that names a
     message other than a tool message becomes
-    ``trace.steps[<step_id>].message``; and the placement's ``rollout_id``,
-    when it has one, is set on a row that states none. Without it, a
-    ``turn_idx`` of 0 is dropped.
+    ``trace.steps[<step_id>].message``. No ``rollout_id`` is added: a stored
+    score may be reduced across epochs, so the row stays sample-level.
+    Without a placement, a ``turn_idx`` of 0 is dropped.
 
     Raises ``MigrationError`` when ``schema_version`` is missing, is not a
     version number (``instance_level_eval_<x.y.z>`` counts as one) or is newer
@@ -650,15 +654,6 @@ def migrate_sample_row(
         ]
         if restated != attribution:
             migrated['answer_attribution'] = restated
-    if (
-        placement is not None
-        and placement.rollout_id is not None
-        and migrated.get('rollout_id') is None
-    ):
-        anchor = 'sample_hash' if 'sample_hash' in migrated else 'sample_id'
-        migrated = _insert_after(
-            migrated, anchor, 'rollout_id', placement.rollout_id
-        )
     return migrated
 
 
@@ -848,7 +843,14 @@ class _TraceDeriver:
             model_name=self._model_name,
         )
         trace_row['additional_details'] = {
-            'derived_from': f'instance-level messages of a {version} record'
+            **trace_provenance(
+                'derived_from_messages',
+                [
+                    'no timestamps, token metrics, tool definitions or '
+                    'per-rollout scores: the stored messages do not record them'
+                ],
+            ),
+            'derived_from': f'instance-level messages of a {version} record',
         }
         return placement, trace_row
 
