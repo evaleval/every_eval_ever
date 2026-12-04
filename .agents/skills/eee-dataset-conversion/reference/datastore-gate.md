@@ -91,8 +91,9 @@ a copy of those rules here. Every document in `linked_traces` is checked the sam
   with non-null `rollout_id`s, and a `sample_id` must not mix omitted/null
   `evaluation_name` with explicit `evaluation_name`s.
 - **A traces file needs no samples file.** When the aggregate declares both, the two
-  are joined in both directions: every traces row must join at least one samples row,
-  and every `multi_turn` or `agentic` samples row must join at least one traces row.
+  are joined: every traces row must join at least one samples row. A `multi_turn` or
+  `agentic` samples row needs no traces row (the source may not have kept its
+  transcript), but when it names a `rollout_id` it can join only that rollout's trace.
   - **`evaluation_name` scoping**: a trace with an explicit `evaluation_name` joins
     only samples rows with that exact `evaluation_name`. A trace with
     `evaluation_name` omitted/null joins only when its `sample_id` appears under a

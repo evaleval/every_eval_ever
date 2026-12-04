@@ -186,5 +186,5 @@ What the gate then re-derives and compares (all hard errors — see
 `reference/datastore-gate.md`): every sample's `evaluation_id` and `model_id` equal
 the aggregate's · `total_rows` equals the real line count · at least one row · no blank
 rows · `hash_algorithm=sha256` and the checksum matches the staged bytes (publisher) ·
-aggregate and sidecar share one uuid and one directory · every `multi_turn`/`agentic`
-row joins a traces row. See `templates/instance_sidecar.py`.
+aggregate and sidecar share one uuid and one directory · every traces row joins a
+samples row. See `templates/instance_sidecar.py`.

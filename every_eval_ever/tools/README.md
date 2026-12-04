@@ -182,7 +182,9 @@ In the companions:
   `helpers.traces.trace_from_messages`, with the aggregate's `model_info.name` as
   `agent.model_name`. A rollout is a `sample_id` together with the samples row's
   `metadata.epoch`; the first samples row of a rollout supplies the messages, and the
-  samples rows of a rollout that names an epoch gain it as `rollout_id`. The stored rows
+  epoch becomes the trace row's `rollout_id`. The samples rows gain no `rollout_id`: the
+  converter that wrote them may have stored a score reduced across epochs, so they stay
+  sample-level rows, keep `metadata.epoch`, and each joins every trace of its sample. The stored rows
   do not say which agent ran, so `agent.name` and `agent.version` are `unknown`; because
   it comes from stored messages, a derived trace has no timestamps or token metrics, the
   row has no `scores`, and it is marked `additional_details.derived_from`.

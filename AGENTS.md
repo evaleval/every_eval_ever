@@ -21,8 +21,9 @@ convert external eval sources into it.
     one `InstanceLevelEvaluationLog` per sample × result (what was graded; never a
     transcript).
   - `<uuid>_traces.jsonl` — `trace_types.py` + `trace.schema.json` — one
-    `TraceLog` per rollout (one attempt at one sample), for every sample that took more
-    than one model call: an EEE envelope around an unmodified ATIF trajectory (Harbor's
+    `TraceLog` per rollout (one attempt at one sample), for samples that took more than
+    one model call when the source kept the transcript: an EEE envelope around an
+    unmodified ATIF trajectory (Harbor's
     Agent Trajectory Interchange Format). Joined to samples rows by `sample_id` +
     `rollout_id`.
 - `every_eval_ever/adapters/<name>/adapter.py` — one-off source adapters (run via `uv run python -m every_eval_ever.adapters.<name>.adapter`).

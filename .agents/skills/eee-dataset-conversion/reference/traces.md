@@ -18,7 +18,7 @@ happened as a traces file and link it to the aggregate. Samples rows →
 | one model call, inside a multi-turn or agentic run that records a transcript per rollout (a direct answer, a refusal, an early failure) | One traces row for it too, so rollout-level metrics like `pass@k` see every attempt (see below). |
 | several model calls: a conversation, a game loop, an agent run with tools | One traces row for the attempt, and the same `rollout_id` on its samples row. |
 | an ATIF file already (a Harbor trial's `agent/trajectory.json`) | One traces row holding that object unmodified. |
-| a per-item score for a multi-call attempt, but no transcript | No samples row for it: a `multi_turn`/`agentic` samples row without a traces row is rejected. Publish the aggregate and say so in the PR. |
+| a per-item score for a multi-call attempt, but no transcript | The samples row on its own: the score is a measurement, the transcript is just not available. Say in `metadata` why (Harbor writes `trace_missing`). Never invent a trace to fill the gap. |
 
 More than one model call for a sample? Write a trace row for that attempt; never put a
 transcript in the samples row.
@@ -39,8 +39,8 @@ transcript in the samples row.
   (`evaluation_name`, `sample_id`), or mix null and explicit `evaluation_name` for the
   same `sample_id`.
 - When the run has a samples file, the join is scoped by `evaluation_name` and
-  asymmetric on `rollout_id: null`: every traces row must join a samples row, and every
-  `multi_turn`/`agentic` samples row must join a traces row. An explicit `rollout_id`
+  asymmetric on `rollout_id: null`: every traces row must join a samples row; a
+  `multi_turn`/`agentic` samples row may have no trace. An explicit `rollout_id`
   on a samples row matches only that exact `rollout_id` on a trace (never
   `rollout_id: null`); a samples row with `rollout_id: null` (single unlabelled attempt
   or reduced score) matches any trace of its sample; a trace with `rollout_id: null`
@@ -73,6 +73,7 @@ provides (run-level metadata) or the envelope's `additional_details` (strings on
 | `rollout_id` | Optional string: the *source's own* name for the attempt (Inspect epoch, Harbor trial name, a run timestamp), equal to the samples row's `rollout_id`. Required when a sample has multiple rollouts or when samples rows carry explicit `rollout_id`s (a trace with `rollout_id: null` joins only samples rows with `rollout_id: null`). Do not mix null and non-null `rollout_id` for the same (`evaluation_name`, `sample_id`). Don't number rollouts yourself when the source names them. |
 | `scores` | Optional list of `{evaluation_result_id, score}`: this rollout's own score under each aggregate result. See below. |
 | `sample_hash` | Optional; same recipe as the samples file (`instance-level.md`). |
+| `additional_details` | Strings only. Every producer sets `trace_source`, and `trace_omissions` when it knows the trace leaves something out. See §Provenance. |
 | `linked_traces` | Optional map of path → ATIF document, for a rollout the source wrote as **several** ATIF files. See §One rollout, several ATIF files. |
 
 **`scores` is the source's per-rollout score, or absent.** The samples row holds the
@@ -196,6 +197,21 @@ which is the root agent's. When others took part, name each where ATIF puts it:
 If no single model is "the evaluated one", the run is a multi-agent system: several
 peers, a debate, a team on several models. EEE cannot yet file that correctly (#377).
 Don't pick one model to file it under. Raise it in the PR.
+
+## Provenance: where a trace came from
+
+A native ATIF file, a trace built from a harness's log, and one rebuilt from stored
+messages are not equally complete, and a reader cannot tell them apart from the steps.
+Say which in the row's `additional_details`, using
+`helpers.traces.trace_provenance(source, omissions)`:
+
+| Key | Value |
+|---|---|
+| `trace_source` | `native_atif` when the source wrote ATIF and the trace is that document (Harbor); `converted` when you built it from the source's own log (Inspect); `derived_from_messages` when it was rebuilt from a stored samples row's `messages` (the 0.4.0 migration) |
+| `trace_omissions` | only when the trace is known to leave something out of what the source recorded, as one `; `-separated string. Examples: `2 image part(s) left out (inline data)`, `referenced trajectory file 'x.json' is not in the trial`. |
+
+Absent `trace_omissions` means nothing is known to be missing, not that the trace is
+proven complete. Fill it from what you dropped or could not carry, never from a guess.
 
 ## What has no home yet
 

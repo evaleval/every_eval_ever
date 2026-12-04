@@ -47,8 +47,8 @@ sharing one UUID4 and one folder:
   what was graded. Only if you have per-item data and want it. Never a transcript.
 - **Traces `<uuid>_traces.jsonl`** — one row per *rollout* (one attempt at one
   sample): what happened in that attempt, as its messages, tool calls and tool
-  results. Required for every sample that took more than one model call (a
-  conversation, a game loop, an agent run) and has a samples row.
+  results. Write one for every sample that took more than one model call (a
+  conversation, a game loop, an agent run) when the source kept its transcript.
 
 More than one model call for a sample? Write a trace row for that attempt; never put a
 transcript in the samples row.

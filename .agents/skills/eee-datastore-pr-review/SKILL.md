@@ -148,7 +148,8 @@ the final answer of the row's trace, and that each `answer_attribution[].step_id
 names a step containing the extracted value.
 
 **Read the traces.** A `_traces.jsonl` file holds the transcript of one rollout — one
-attempt at one sample — per row, for every sample that took more than one model call.
+attempt at one sample — per row, for samples that took more than one model call and
+whose transcript the source kept.
 It is the most likely place in a PR for leaked secrets and mismatched data. The
 validator checks its shape and its joins, not its content — apply
 `reference/traces.md` to a sample of rows from every changed file.

@@ -11,15 +11,16 @@ A traces file produced by `every_eval_ever.tools.migrate_v040` from the `message
 an older record's samples rows is marked by `additional_details.derived_from` on each
 row. It carries no `scores`, timestamps or token metrics, its `agent.name` and
 `agent.version` are `unknown`, and its `rollout_id` is the samples row's
-`metadata.epoch`. Those are what the stored record supports; do not ask for them to be
-filled in.
+`metadata.epoch`. The migrated samples rows name no `rollout_id`, because the stored
+score may be one reduced across epochs; each joins every trace of its sample. Those
+are what the stored record supports; do not ask for them to be filled in.
 
 ## What the validator already settled
 
 A clean `validate` run establishes the row shape, the file's pairing with its
 aggregate, and its joins: every traces row joins a samples row on (`sample_id`,
-`rollout_id`) when the run has a samples file, every `multi_turn` or `agentic` samples
-row joins a traces row, and no samples row carries a transcript
+`rollout_id`) when the run has a samples file, a samples row that names a rollout
+joins only that rollout's trace, and no samples row carries a transcript
 (`../../eee-dataset-conversion/reference/datastore-gate.md` §traces). It also checks
 that every embedded sub-agent reference resolves, that every `linked_traces` document
 is valid ATIF, and that a null `evaluation.score` comes with an `error`. Do not
@@ -60,6 +61,8 @@ problems concentrate.
 |---|---|---|
 | **The trace belongs to the sample it names** | Compare the opening user step with the samples row for the same `sample_id` and `rollout_id` (`input.raw`), and the closing agent step with that row's `output` where it has one. With no samples file, compare against the source dataset's task text. | A misjoined file: every row is individually valid and all of them are wrong. Blocker. |
 | **Attributions point at the cited content** | For samples rows with `answer_attribution[].step_id`, open that `step_id` in the row's trace and confirm the step contains `extracted_value`. The validator checks that the step exists in the trace, not that it says so. | A shifted citation, typically off by the tool messages folded into observations. Have it recomputed from the transcript. |
+| **Provenance is stated and true** | Each row's `additional_details.trace_source` should match how the PR's adapter produced it (`native_atif` only when the trace is the source's own ATIF file). Where the adapter dropped or could not carry something (inline images, a referenced file), `trace_omissions` should say so. | A converted trace labelled `native_atif`, or a silent omission. Ask for the label or the `trace_omissions` entry. |
+| **Missing transcripts are the source's, not the adapter's** | A `multi_turn` or `agentic` samples row may have no trace. Check against the source that the transcript really is absent there (Harbor marks such rows `metadata.trace_missing`), not dropped by the adapter. | A transcript the source has but the PR left out. Ask for it. |
 | **Every multi-call sample has its own transcript** | Where several samples share a trace's opening and closing steps, or a `multi_turn`/`agentic` sample's trace is a single prompt and answer, compare with the source. | Copied or synthesized traces. A trace holds what the source recorded; ask where the steps came from. |
 | **Rollout count is the source's** | Count rows per `sample_id`; compare with the attempts/epochs/trials the source says it ran. `rollout_id` should be the source's own identifier, not a counter the adapter invented when the source has one. | Missing rollouts (only successes kept?) or duplicated ones. Ask what was dropped and why. |
 | **`scores` are the source's per-rollout scores** | Compare each row's `scores[].score` with the samples row's `evaluation.score`. One rollout per sample: they should agree. Several: the sample score should be the source's stated reduction (mean, max, …) of the rollout scores. | The same value on every rollout of a sample whose sample score is a fraction means the reduced score was copied down. That is invented data: have `scores` removed or sourced. |

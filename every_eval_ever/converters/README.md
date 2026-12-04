@@ -372,12 +372,15 @@ Samples and traces, one rollout per trial:
 | trace `linked_traces` | every other ATIF file of the trial, unmodified: the files a `subagent_trajectory_ref.trajectory_path` or `continued_trajectory_ref` names (keyed as the reference spells it), then any other ATIF file in `agent/` (keyed by its name). Terminus-2 writes its context-summarization runs this way. A reference outside `agent/`, a URL or an absolute path is not followed. |
 | trace `scores` | the trial's rewards, under the result ids above |
 
-A trial is reported in the conversion report, and left out of the samples and traces
-files, when its `agent/trajectory.json` is missing, empty, not ATIF (some harnesses
-write their own log under that name) or not valid ATIF; its reward still counts in the
-aggregate. Other JSON files in `agent/` that are not ATIF (a harness's native log, an
-empty file) are listed as exclusions and not carried. The command exits non-zero when
-any trial was reported, after publishing the rest.
+A trial whose `agent/trajectory.json` is missing, empty, not ATIF (some harnesses
+write their own log under that name) or not valid ATIF gets no trace row. It keeps its
+samples rows: `interaction_type` is `agentic`, the reason is in `metadata.trace_missing`,
+and the input is the task's `instruction.md`, so this needs `--tasks_dir`. Without an
+instruction there is no input to record, and the trial is reported in the conversion
+report and left out of the samples file; its reward still counts in the aggregate. Other
+JSON files in `agent/` that are not ATIF (a harness's native log, an empty file) are
+listed as exclusions and not carried. The command exits non-zero when any trial was
+reported, after publishing the rest.
 
 ### HELM
 

@@ -209,8 +209,9 @@ Each row is a small Every Eval Ever envelope around a trace in **ATIF**, the [Ag
 | `evaluation_name` *(optional)* | The eval the trace belongs to, when a run covers several. |
 | `rollout_id` *(optional)* | The source's own identifier for this attempt, equal to the samples row's `rollout_id`. Needed when a sample was attempted more than once. |
 | `scores` *(optional)* | This rollout's own score under each aggregate result, when the source scores rollouts individually — what pass@k, pass^k and task-clustered uncertainty are computed from. |
+| `additional_details` *(optional)* | Strings only. `trace_source` says where the trace came from (`native_atif`, `converted`, `derived_from_messages`), and `trace_omissions` names anything it is known to leave out. |
 | `linked_traces` *(optional)* | The rollout's other ATIF files, when the source wrote it as several (Harbor's context-summarization files), keyed by the path the trace references them by. |
-| `sample_hash`, `additional_details` *(optional)* | As in the samples file. |
+| `sample_hash` *(optional)* | As in the samples file. |
 
 Inside `trace`, a step is a system prompt, a user message, or one agent turn together with its tool calls and the observations they returned; steps may also carry timestamps, reasoning, and token and cost metrics. [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) is the full specification.
 
@@ -249,7 +250,7 @@ uv run python -m every_eval_ever validate \
 
 Run the command from the repository root and use `data/...` paths. File type is determined by file name: `<uuid>.json` validates against `EvaluationLog`, `<uuid>_samples.jsonl` validates each line against `InstanceLevelEvaluationLog`, and `<uuid>_traces.jsonl` validates each line against `TraceLog`. Paths must be exactly `data/<collection>/<developer>/<model>/<uuid>.json` or a matching `<uuid>_samples.jsonl` / `<uuid>_traces.jsonl`, each optionally followed by one compression suffix. Directory arguments are not accepted; use a fixed-depth or explicit recursive glob to select local files.
 
-When a companion exists, it must be in the same folder as its aggregate and use the same UUID. The aggregate must provide the companion's full repository-relative path (for example, `data/<collection>/<developer>/<model>/<uuid>_samples.jsonl`) in `detailed_evaluation_results.file_path` for samples or `detailed_traces.file_path` for traces, and the JSONL must have that aggregate beside it. Their evaluation IDs, model IDs, and declared row count must agree. A traces file does not require a samples file. When both exist they are joined on `sample_id` and `rollout_id`: every trace must join a samples row, and every `multi_turn` or `agentic` samples row must join a trace.
+When a companion exists, it must be in the same folder as its aggregate and use the same UUID. The aggregate must provide the companion's full repository-relative path (for example, `data/<collection>/<developer>/<model>/<uuid>_samples.jsonl`) in `detailed_evaluation_results.file_path` for samples or `detailed_traces.file_path` for traces, and the JSONL must have that aggregate beside it. Their evaluation IDs, model IDs, and declared row count must agree. A traces file does not require a samples file. When both exist they are joined on `sample_id` and `rollout_id`: every trace must join a samples row. A `multi_turn` or `agentic` samples row whose transcript the source did not keep needs no trace; its score is published on its own.
 
 Local validation checks only the files present in the local checkout and their expected siblings. The PR bot remains responsible for checking every changed datastore path against the complete PR branch.
 
