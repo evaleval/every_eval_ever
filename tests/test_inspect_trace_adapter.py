@@ -612,3 +612,40 @@ def test_an_empty_subagent_span_is_skipped_rather_than_emitting_zero_steps():
     )
 
     assert 'subagent_trajectories' not in trace
+
+
+def test_rows_say_the_trace_was_converted_and_what_it_left_out():
+    with_image = sample(
+        [
+            message(
+                'user',
+                [
+                    NS(type='text', text='What is this?'),
+                    NS(type='image', image='data:image/png;base64,AAAA'),
+                ],
+            ),
+            message(
+                'assistant',
+                'A cat.',
+                id='m1',
+                model=None,
+                tool_calls=[tool_call('c1')],
+            ),
+        ]
+    )
+
+    rows = trace_rows(
+        [tool_using_sample(), with_image],
+        evaluation_id='bench/model/1',
+        evaluation_name='bench',
+        model_id='openai/gpt-x',
+        agent_name='react',
+        agent_version='unknown',
+        default_model=None,
+    )
+
+    assert rows[0]['additional_details'] == {'trace_source': 'converted'}
+    assert rows[1]['additional_details'] == {
+        'trace_source': 'converted',
+        'trace_omissions': '1 image part(s) left out (inline data)',
+    }

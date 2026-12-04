@@ -73,7 +73,7 @@ from every_eval_ever.helpers.io import (
     datastore_output_dir,
     datastore_repo_file_path,
 )
-from every_eval_ever.helpers.traces import stage_traces
+from every_eval_ever.helpers.traces import stage_traces, trace_provenance
 from every_eval_ever.instance_level_types import (
     Evaluation,
     Input,
@@ -720,13 +720,25 @@ def _sample_rows(
         input_source = 'first user step of agent/trajectory.json'
         input_ = Input(raw=first_user, reference=[])
         sample_hash = None
+    elif trial.trajectory is None:
+        raise ValueError(
+            f'{trial.trajectory_problem} and no task instruction was given '
+            '(--tasks_dir), so the trial has no input to record; its reward '
+            'still counts in the aggregate'
+        )
     else:
         raise ValueError(
             'no task instruction was given and agent/trajectory.json has no '
             'user step to take the input from'
         )
 
-    interaction_type = _interaction(trajectory)
+    # A trial is one agent's attempt at a task; with no usable trajectory
+    # there are no steps to classify, so it is recorded as the agent run it is.
+    interaction_type = (
+        _interaction(trajectory)
+        if trial.trajectory is not None
+        else InteractionType.agentic
+    )
     output = None
     if interaction_type == InteractionType.single_turn:
         final = next(
@@ -786,6 +798,9 @@ def _sample_rows(
     base_metadata = _string_metadata(
         {
             'input_source': input_source,
+            'trace_missing': trial.trajectory_problem
+            if trial.trajectory is None
+            else None,
             'harbor_trial_id': trial.result.get('id'),
             'task_checksum': trial.result.get('task_checksum'),
             'task_path': task_id.get('path')
@@ -877,9 +892,23 @@ def _trace_row(
         if valid_reward
         else []
     )
-    additional_details: dict[str, str] | None = None
+    linked = dict(trial.linked)
+    unresolved = sorted(
+        reference
+        for document in (trial.trajectory, *linked.values())
+        for reference in _file_references(document)
+        # A URL resolves for a reader; only a file that was not carried is missing.
+        if reference not in linked and '://' not in reference
+    )
+    additional_details: dict[str, str] = trace_provenance(
+        'native_atif',
+        [
+            f'referenced trajectory file {reference!r} is not in the trial'
+            for reference in unresolved
+        ],
+    )
     if not valid_reward:
-        additional_details = {'reward_valid': 'false'}
+        additional_details['reward_valid'] = 'false'
         if trial.rewards:
             additional_details['raw_verifier_rewards'] = json.dumps(
                 trial.rewards, sort_keys=True, ensure_ascii=False
@@ -894,7 +923,7 @@ def _trace_row(
         'rollout_id': trial.name,
         'scores': scores or None,
         'trace': trial.trajectory,
-        'linked_traces': dict(trial.linked) or None,
+        'linked_traces': linked or None,
         'additional_details': additional_details,
     }
     TraceLog.model_validate(row)
@@ -1152,18 +1181,6 @@ def _convert_group(
     trace_rows: list[dict[str, Any]] = []
     for trial in group.trials:
         source_ref = str(trial.path)
-        if trial.trajectory is None:
-            failures.append(
-                SourceRecordFailure(
-                    source_ref=source_ref,
-                    reason=(
-                        f'{trial.trajectory_problem}, so the trial has no trace '
-                        'and its samples rows cannot be published; its reward '
-                        'still counts in the aggregate'
-                    ),
-                )
-            )
-            continue
         try:
             rows = _sample_rows(
                 trial,
@@ -1174,13 +1191,19 @@ def _convert_group(
                 reward_keys=reward_keys,
                 options=options,
             )
-            trace = _trace_row(
-                trial,
-                evaluation_id=evaluation_id,
-                evaluation_name=dataset_name,
-                model_id=model_info.id,
-                sample_hash=rows[0].sample_hash,
-                result_ids=result_ids,
+            # A trial without a usable trajectory keeps its samples rows;
+            # it just has no trace row.
+            trace = (
+                _trace_row(
+                    trial,
+                    evaluation_id=evaluation_id,
+                    evaluation_name=dataset_name,
+                    model_id=model_info.id,
+                    sample_hash=rows[0].sample_hash,
+                    result_ids=result_ids,
+                )
+                if trial.trajectory is not None
+                else None
             )
         except (ValueError, ValidationError) as exc:
             failures.append(
@@ -1188,7 +1211,8 @@ def _convert_group(
             )
             continue
         sample_rows.extend(rows)
-        trace_rows.append(trace)
+        if trace is not None:
+            trace_rows.append(trace)
 
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,

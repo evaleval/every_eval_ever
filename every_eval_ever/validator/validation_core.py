@@ -86,7 +86,6 @@ class ValidationContext:
 
 # One attempt at one sample: (evaluation_name or None, sample_id, rollout_id or None).
 Rollout = tuple[str | None, str, str | None]
-_MULTI_CALL_INTERACTION_TYPES = frozenset({'multi_turn', 'agentic'})
 
 
 def _rollout_sort_key(rollout: Rollout) -> tuple[bool, str, str, bool, str]:
@@ -113,7 +112,6 @@ class InstanceFileSummary:
         tuple[str | None, str | None, float], ...
     ] = ()
     rollouts: frozenset[Rollout] = frozenset()
-    multi_call_rollouts: frozenset[Rollout] = frozenset()
     step_citations: frozenset[tuple[Rollout, int]] = frozenset()
 
 
@@ -377,17 +375,6 @@ def _is_legacy_instance_row(row: Any) -> bool:
     )
 
 
-def _is_multi_call_row(row: dict[str, Any]) -> bool:
-    """True for a row whose transcript must be a row of the traces file.
-
-    Rows still stamped with a legacy schema version (e.g. 0.2.2 or 0.3.0)
-    carry their transcript in ``messages``.
-    """
-    return row.get(
-        'interaction_type'
-    ) in _MULTI_CALL_INTERACTION_TYPES and not _is_legacy_instance_row(row)
-
-
 def _record_non_binary_score(
     row: dict[str, Any],
     non_binary_scores: dict[tuple[str | None, str | None], float],
@@ -419,7 +406,6 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
     model_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     rollouts: set[Rollout] = set()
-    multi_call_rollouts: set[Rollout] = set()
     step_citations: set[tuple[Rollout, int]] = set()
     line_count = 0
     for source_line, line in enumerate(content.split('\n'), start=1):
@@ -443,8 +429,6 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
         _record_non_binary_score(row, non_binary_scores)
         rollout = _row_rollout(row)
         rollouts.add(rollout)
-        if _is_multi_call_row(row):
-            multi_call_rollouts.add(rollout)
         for step_id in _row_step_citations(row):
             step_citations.add((rollout, step_id))
     return InstanceFileSummary(
@@ -452,7 +436,6 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
         rollouts=frozenset(rollouts),
-        multi_call_rollouts=frozenset(multi_call_rollouts),
         step_citations=frozenset(step_citations),
         non_binary_scores_by_result=tuple(
             (rid, name, score)
@@ -504,22 +487,6 @@ def _compare_aggregate_and_samples(
         errors.append(
             'detailed_evaluation_results.total_rows does not match the '
             f'companion file: declared {total_rows}, found {samples.line_count}'
-        )
-
-    if (
-        samples.multi_call_rollouts
-        and aggregate_data.get('detailed_traces') is None
-    ):
-        example = min(
-            samples.multi_call_rollouts,
-            key=_rollout_sort_key,
-        )
-        errors.append(
-            f'the samples file has {len(samples.multi_call_rollouts)} '
-            'multi_turn or agentic rollout(s), e.g. '
-            f'{_describe_rollout(example)}, but the aggregate declares no '
-            'detailed_traces; the transcript of every multi_turn or agentic '
-            'sample must be a row of a traces file'
         )
 
     if samples.step_citations and aggregate_data.get('detailed_traces') is None:
@@ -943,45 +910,6 @@ def _unmatched_trace_rollouts(
     return sorted(unmatched, key=_rollout_sort_key)
 
 
-def _untraced_sample_rollouts(
-    multi_call_rollouts: frozenset[Rollout],
-    trace_rollouts: frozenset[Rollout],
-    colliding_sample_ids: frozenset[str],
-) -> list[Rollout]:
-    """Return multi-call sample rollouts that join no row of ``trace_rollouts``.
-
-    A sample with an explicit ``rollout_id`` requires a trace with that exact
-    ``rollout_id``; a sample with ``rollout_id=None`` matches any trace for the
-    same ``(evaluation_name, sample_id)``. A trace with ``evaluation_name=None``
-    can satisfy a sample only when ``sample_id`` does not collide across
-    ``evaluation_name``s in the samples file.
-    """
-    trace_eval_samples = {
-        (t_eval, t_sample) for t_eval, t_sample, _ in trace_rollouts
-    }
-    untraced: list[Rollout] = []
-    for sample in multi_call_rollouts:
-        s_eval, s_sample, s_rollout = sample
-        candidate_evals: tuple[str | None, ...] = (
-            (s_eval,)
-            if s_eval is None or s_sample in colliding_sample_ids
-            else (s_eval, None)
-        )
-        if s_rollout is not None:
-            matched = any(
-                (cand_eval, s_sample, s_rollout) in trace_rollouts
-                for cand_eval in candidate_evals
-            )
-        else:
-            matched = any(
-                (cand_eval, s_sample) in trace_eval_samples
-                for cand_eval in candidate_evals
-            )
-        if not matched:
-            untraced.append(sample)
-    return sorted(untraced, key=_rollout_sort_key)
-
-
 def _describe_sample(eval_name: str | None, sample_id: str) -> str:
     if eval_name is None:
         return f'sample_id {sample_id!r}'
@@ -1034,17 +962,6 @@ def _compare_samples_and_traces(
             f'samples file {samples_path!r}, e.g. '
             f'{_describe_rollout(unmatched[0])}; every trace must '
             'join a samples row by evaluation_name, sample_id and rollout_id'
-        )
-    untraced = _untraced_sample_rollouts(
-        samples.multi_call_rollouts, traces.rollouts, colliding_ids
-    )
-    if untraced:
-        errors.append(
-            f'{len(untraced)} multi_turn or agentic rollout(s) in '
-            f'the samples file {samples_path!r} have no trace row, '
-            f'e.g. {_describe_rollout(untraced[0])}; the transcript '
-            'of every multi_turn or agentic sample must be a row of '
-            'the traces file'
         )
     if samples.step_citations:
         dangling = _dangling_step_citations(
@@ -1617,8 +1534,13 @@ def check_model_deployment(data: dict[str, Any]) -> list[str]:
     ``deployment_type`` describes who controlled the inference deployment;
     ``model_availability`` describes whether model weights are available.
     Neither value constrains the other. This rule deliberately performs no
-    provider-specific existence check.
+    provider-specific existence check. A record stamped with a version before
+    0.3.0, which introduced both axes, is left alone; migrating it to 0.4.0
+    records a missing axis as ``unknown``.
     """
+    version = _schema_version_tuple(data.get('schema_version'))
+    if version is not None and version < (0, 3, 0):
+        return []
     warnings: list[str] = []
 
     def check_one(model_info: Any, location: str) -> None:
@@ -2157,7 +2079,6 @@ def validate_instance_file(
     redacted_sample_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     rollouts: set[Rollout] = set()
-    multi_call_rollouts: set[Rollout] = set()
     step_citations: set[tuple[Rollout, int]] = set()
     content_valid = True
     try:
@@ -2183,8 +2104,6 @@ def validate_instance_file(
                 _record_non_binary_score(data, non_binary_scores)
                 rollout = _row_rollout(data)
                 rollouts.add(rollout)
-                if _is_multi_call_row(data):
-                    multi_call_rollouts.add(rollout)
                 for step_id in _row_step_citations(data):
                     step_citations.add((rollout, step_id))
             if not line_errors:
@@ -2234,7 +2153,6 @@ def validate_instance_file(
         content_valid=content_valid,
         redacted_sample_ids=frozenset(redacted_sample_ids),
         rollouts=frozenset(rollouts),
-        multi_call_rollouts=frozenset(multi_call_rollouts),
         step_citations=frozenset(step_citations),
         non_binary_scores_by_result=tuple(
             (rid, name, score)

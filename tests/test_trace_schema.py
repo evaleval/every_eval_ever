@@ -555,7 +555,9 @@ def test_a_multi_call_samples_row_joins_its_trace_by_rollout(
 
 
 @pytest.mark.parametrize('interaction_type', ['multi_turn', 'agentic'])
-def test_every_multi_call_rollout_needs_a_trace_row(tmp_path, interaction_type):
+def test_a_multi_call_rollout_may_have_no_trace(tmp_path, interaction_type):
+    # A score is publishable without its transcript: rollout 2's trace is
+    # missing, and only the trace that exists has to join.
     samples = [
         sample_row(interaction_type=interaction_type, rollout_id=rollout_id)
         for rollout_id in ('1', '2')
@@ -565,13 +567,11 @@ def test_every_multi_call_rollout_needs_a_trace_row(tmp_path, interaction_type):
 
     for report in (
         validate_traces(tmp_path, traces, repo_files),
+        validate_samples(tmp_path, samples, repo_files),
         validate_aggregate_with(tmp_path, data, repo_files),
     ):
-        assert report.valid is False
-        assert any(
-            'have no trace row' in m and "rollout_id '2'" in m
-            for m in messages(report)
-        )
+        assert report.valid is True, report.errors
+        assert report.warnings == []
 
 
 def test_a_trace_of_a_rollout_the_samples_file_lacks_is_rejected(tmp_path):
@@ -699,16 +699,11 @@ def test_trace_with_explicit_evaluation_name_joins_only_matching_eval(tmp_path):
 
     for report in (
         validate_traces(tmp_path, traces, repo_files),
-        validate_samples(tmp_path, samples, repo_files),
         validate_aggregate_with(tmp_path, data, repo_files),
     ):
         assert report.valid is False
         assert any(
             'join no row of the samples file' in m and "'bench_b'" in m
-            for m in messages(report)
-        )
-        assert any(
-            'have no trace row' in m and "'bench_a'" in m
             for m in messages(report)
         )
 
@@ -795,7 +790,9 @@ def test_multi_benchmark_disjoint_sample_ids_allow_omitted_trace_evaluation_name
 
 
 @pytest.mark.parametrize('interaction_type', ['multi_turn', 'agentic'])
-def test_multi_call_samples_rows_need_a_traces_file(tmp_path, interaction_type):
+def test_multi_call_samples_rows_need_no_traces_file(
+    tmp_path, interaction_type
+):
     samples = [sample_row(interaction_type=interaction_type, rollout_id='1')]
     data = aggregate(samples=True)
     del data['detailed_traces']
@@ -808,8 +805,8 @@ def test_multi_call_samples_rows_need_a_traces_file(tmp_path, interaction_type):
         validate_samples(tmp_path, samples, repo_files),
         validate_aggregate_with(tmp_path, data, repo_files),
     ):
-        assert report.valid is False
-        assert any('declares no detailed_traces' in m for m in messages(report))
+        assert report.valid is True, report.errors
+        assert report.warnings == []
 
 
 def test_single_turn_samples_rows_need_no_trace(tmp_path):

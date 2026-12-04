@@ -26,6 +26,14 @@ from every_eval_ever.helpers.io import (
 from every_eval_ever.trace_types import TraceLog
 
 ATIF_VERSION = 'ATIF-v1.8'
+
+#: ``additional_details`` keys that say where a traces row's trace came from.
+TRACE_SOURCE_KEY = 'trace_source'
+TRACE_OMISSIONS_KEY = 'trace_omissions'
+#: ``trace_source`` values: the source wrote ATIF and the trace is that
+#: document; the trace was built from the source's own log (its messages and
+#: events); or it was rebuilt from the ``messages`` of a stored samples row.
+TRACE_SOURCES = ('native_atif', 'converted', 'derived_from_messages')
 _ROLE_SOURCES = {'system': 'system', 'user': 'user', 'assistant': 'agent'}
 
 
@@ -205,6 +213,26 @@ def trace_from_messages(
     if notes:
         trace['notes'] = notes
     return trace
+
+
+def trace_provenance(
+    source: str, omissions: Sequence[str] = ()
+) -> dict[str, str]:
+    """Return the ``additional_details`` entries that describe a trace's origin.
+
+    ``source`` is one of ``TRACE_SOURCES``. ``omissions`` names what the
+    trace is known to leave out of what the source recorded (dropped inline
+    images, a referenced file that was not carried); they are joined into one
+    ``trace_omissions`` string, absent when there are none.
+    """
+    if source not in TRACE_SOURCES:
+        raise ValueError(
+            f'trace_source must be one of {TRACE_SOURCES!r}, got {source!r}'
+        )
+    details = {TRACE_SOURCE_KEY: source}
+    if omissions:
+        details[TRACE_OMISSIONS_KEY] = '; '.join(omissions)
+    return details
 
 
 def write_traces(

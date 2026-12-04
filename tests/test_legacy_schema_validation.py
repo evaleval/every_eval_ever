@@ -557,6 +557,21 @@ def test_030_aggregate_enforces_deployment_metadata_and_canonical_path():
     )
 
 
+def test_deployment_metadata_is_checked_only_from_030():
+    from every_eval_ever.validator.validation_core import check_model_deployment
+
+    legacy = _valid_022_aggregate()
+    assert 'additional_details' not in legacy['model_info']
+    # 0.2.2 predates the deployment axes, so their absence is not an error.
+    assert check_model_deployment(legacy) == []
+
+    current = copy.deepcopy(legacy)
+    current['schema_version'] = '0.3.0'
+    assert any(
+        'deployment_type' in msg for msg in check_model_deployment(current)
+    )
+
+
 def test_030_aggregate_rejects_v040_only_fields():
     with_traces = _valid_030_aggregate()
     with_traces['detailed_traces'] = {

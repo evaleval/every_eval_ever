@@ -194,6 +194,34 @@ def test_without_a_job_result_the_score_is_harbors_default_mean(synthetic):
     assert set(scores) == {'reward:mean', 'tests_passed:mean'}
 
 
+def test_a_trial_without_usable_atif_keeps_its_samples_rows_given_its_task(
+    tmp_path,
+):
+    tasks = tmp_path / 'tasks'
+    for task in ('fix-bug', 'long-task', 'crash', 'native-log', 'broken-atif'):
+        (tasks / task).mkdir(parents=True)
+        (tasks / task / 'instruction.md').write_text(f'Please {task}.\n')
+
+    result = convert_directory(
+        SYNTHETIC_JOB,
+        HarborConversionOptions(tasks_dir=tasks),
+        staged_output_dir=tmp_path / 'staged',
+    )
+    rows = staged(tmp_path / 'staged')
+
+    # Its score is a measurement in its own right; only the trace is missing.
+    assert result.failures == []
+    without = [
+        row for row in rows['samples'] if row['sample_id'] == 'native-log'
+    ]
+    assert without
+    assert all(row['interaction_type'] == 'agentic' for row in without)
+    assert without[0]['metadata']['trace_missing'].startswith(
+        'agent/trajectory.json is not ATIF'
+    )
+    assert 'native-log' not in {row['sample_id'] for row in rows['traces']}
+
+
 def test_a_trial_without_usable_atif_is_reported_and_left_out(synthetic):
     result, tmp_path = synthetic
 
@@ -233,6 +261,37 @@ def test_a_cancelled_trial_keeps_its_rows_with_a_null_score(synthetic):
             'the verifier recorded no reward for this trial'
         )
         assert row['metadata']['reward_valid'] == 'false'
+
+
+def test_a_referenced_file_that_was_not_carried_is_named_as_an_omission(
+    tmp_path,
+):
+    job = tmp_path / 'job'
+    shutil.copytree(SYNTHETIC_JOB, job)
+    # The trace still names this summarization file, but it is gone.
+    (
+        job
+        / 'long-task__Gg5Hh6I'
+        / 'agent'
+        / 'trajectory.summarization-1-summary.json'
+    ).unlink()
+
+    convert_directory(
+        job, HarborConversionOptions(), staged_output_dir=tmp_path / 'staged'
+    )
+    row = next(
+        row
+        for row in staged(tmp_path / 'staged')['traces']
+        if row['rollout_id'] == 'long-task__Gg5Hh6I'
+    )
+
+    assert row['additional_details'] == {
+        'trace_source': 'native_atif',
+        'trace_omissions': (
+            "referenced trajectory file 'trajectory.summarization-1-summary.json' "
+            'is not in the trial'
+        ),
+    }
 
 
 def test_the_trials_other_atif_files_ride_along_unmodified(synthetic):
@@ -562,11 +621,14 @@ def test_explicit_reward_valid_false_excludes_reward_everywhere(
         assert traces[rollout]['scores'] == [
             {'evaluation_result_id': 'reward:mean', 'score': 0.0}
         ]
-        assert 'additional_details' not in traces[rollout]
+        assert traces[rollout]['additional_details'] == {
+            'trace_source': 'native_atif'
+        }
 
     for rollout in ('fix-bug__invalid_no_exc', 'fix-bug__invalid_with_exc'):
         assert 'scores' not in traces[rollout]
         assert traces[rollout]['additional_details'] == {
+            'trace_source': 'native_atif',
             'reward_valid': 'false',
             'raw_verifier_rewards': '{"reward": 1.0}',
         }
@@ -619,6 +681,7 @@ def test_invalidating_exception_without_reward_valid_excludes_recorded_reward(
     traces = {row['rollout_id']: row for row in read_jsonl(files['traces'])}
     assert 'scores' not in traces['fix-bug__rate_limited']
     assert traces['fix-bug__rate_limited']['additional_details'] == {
+        'trace_source': 'native_atif',
         'reward_valid': 'false',
         'raw_verifier_rewards': '{"reward": 1.0}',
     }
@@ -653,6 +716,7 @@ def test_invalid_trial_extra_reward_key_does_not_corrupt_aggregate_or_score_type
     traces = {row['rollout_id']: row for row in read_jsonl(files['traces'])}
     assert 'scores' not in traces['fix-bug__invalid_extra']
     assert traces['fix-bug__invalid_extra']['additional_details'] == {
+        'trace_source': 'native_atif',
         'reward_valid': 'false',
         'raw_verifier_rewards': '{"extra": 0.25, "reward": 0.5}',
     }

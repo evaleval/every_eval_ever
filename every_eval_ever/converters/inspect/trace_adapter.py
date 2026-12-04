@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from every_eval_ever.converters import SCHEMA_VERSION
-from every_eval_ever.helpers.traces import ATIF_VERSION
+from every_eval_ever.helpers.traces import ATIF_VERSION, trace_provenance
 
 _ATTACHMENT_PREFIX = 'attachment://'
 _ROLE_SOURCES = {'system': 'system', 'user': 'user', 'assistant': 'agent'}
@@ -810,7 +810,37 @@ def trace_row(
         'rollout_id': str(epoch) if epoch is not None else None,
         'scores': scores or None,
         'trace': trace,
+        'additional_details': trace_provenance(
+            'converted', _omission_summary(trace)
+        ),
     }
+
+
+def _omission_summary(trace: dict[str, Any]) -> list[str]:
+    """Count the content the trace left out, by type and reason.
+
+    The steps say what was left out in ``extra.omitted_content``; sub-agent
+    trajectories are counted too.
+    """
+    counts: dict[tuple[str, str], int] = {}
+
+    def walk(trajectory: dict[str, Any]) -> None:
+        for step in trajectory.get('steps', []):
+            parts = [step.get('extra') or {}]
+            for result in (step.get('observation') or {}).get('results', []):
+                parts.append(result.get('extra') or {})
+            for extra in parts:
+                for item in extra.get('omitted_content') or []:
+                    key = (str(item.get('type')), str(item.get('reason')))
+                    counts[key] = counts.get(key, 0) + 1
+        for sub in trajectory.get('subagent_trajectories') or []:
+            walk(sub)
+
+    walk(trace)
+    return [
+        f'{count} {kind} part(s) left out ({reason})'
+        for (kind, reason), count in sorted(counts.items())
+    ]
 
 
 def trace_rows(
