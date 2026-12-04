@@ -569,11 +569,15 @@ def test_multi_epoch_unparseable_score_does_not_use_cross_epoch_reduction():
         ]
 
     assert rows_count == 3
+    # Epoch 1's own value is not a number: it gets no score, not the reduction
+    # and not a guess from the response.
     assert [(row.rollout_id, row.evaluation.score) for row in rows] == [
-        ('1', 0.0),
+        ('1', None),
         ('2', 1.0),
         ('3', 1.0),
     ]
+    assert "scorer 'choice' recorded" in rows[0].error
+    assert rows[0].metadata['scorer_value'] == '{"ast": 0}'
     assert adapter.item_score_type == ItemScoreType.binary
 
 
@@ -715,7 +719,9 @@ def test_multi_scorer_unparseable_score_does_not_borrow_other_scorer():
     assert rows_count == 2
     by_result_id = {row.evaluation_result_id: row for row in rows}
     assert by_result_id['scorer_a:accuracy'].evaluation.score == 1.0
-    assert by_result_id['scorer_b:accuracy'].evaluation.score == 0.0
+    unscored = by_result_id['scorer_b:accuracy']
+    assert unscored.evaluation.score is None
+    assert "scorer 'scorer_b' recorded 'unknown'" in unscored.error
 
 
 def test_score_value_ci_fallback_without_reductions():
@@ -746,29 +752,27 @@ def test_non_binary_numeric_score_preserves_raw_value():
     assert instance_log.evaluation.score == 0.6
 
 
-def test_unparseable_score_value_falls_back_to_response_reference_match():
+@pytest.mark.parametrize(
+    'response',
+    ['target_answer', 'non_matching_answer'],
+    ids=['match', 'mismatch'],
+)
+def test_an_unparseable_score_is_null_whatever_the_response(response):
     sample = _make_synthetic_sample(
         sample_id='sample_3',
         target='target_answer',
-        response_content='target_answer',
+        response_content=response,
         score_value='unknown',
         scorer_name='choice',
     )
 
     instance_log = _convert_single_synthetic_sample(sample, reductions=None)
 
-    assert instance_log.evaluation.score == 1.0
-
-
-def test_unparseable_score_value_falls_back_to_reference_mismatch():
-    sample = _make_synthetic_sample(
-        sample_id='sample_3b',
-        target='target_answer',
-        response_content='non_matching_answer',
-        score_value='unknown',
-        scorer_name='choice',
+    # Matching the response against the target is not the eval's scorer, so
+    # it is not used to stand in for one.
+    assert instance_log.evaluation.score is None
+    assert instance_log.error == (
+        "No score: scorer 'choice' recorded 'unknown', which is not a numeric "
+        'score.'
     )
-
-    instance_log = _convert_single_synthetic_sample(sample, reductions=None)
-
-    assert instance_log.evaluation.score == 0.0
+    assert instance_log.metadata['scorer_value'] == '"unknown"'

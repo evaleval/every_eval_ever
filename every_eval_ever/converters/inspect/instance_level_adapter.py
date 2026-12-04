@@ -303,7 +303,6 @@ class InspectInstanceLevelDataAdapter:
     def _resolve_evaluation_score(
         self,
         sample: EvalSample,
-        response_in_reference: bool,
         reductions_by_sample_and_scorer: Dict[
             Tuple[str, str], Tuple[float, bool]
         ],
@@ -311,15 +310,19 @@ class InspectInstanceLevelDataAdapter:
         scorer_name: str | None = None,
         *,
         allow_reductions: bool = True,
-    ) -> float:
+    ) -> Tuple[float | None, str | None]:
         """Resolve one rollout row's score, preferring the rollout's own value.
+
+        Returns ``(score, reason)``: the score, or ``None`` with the reason
+        the log holds no usable score for this row.
 
         ``scorer_name`` is the scorer whose aggregate result this row joins to.
         Each row represents one ``(sample_id, rollout_id)`` attempt, so
         ``sample.scores[scorer_name].value`` is preferred whenever it parses
         directly. ``reductions`` is only consulted as a fallback when the
         rollout's own score is missing or unparseable and ``allow_reductions``
-        is true (single-epoch runs, never cross-epoch reductions).
+        is true (single-epoch runs, never cross-epoch reductions). No score is
+        inferred from the response.
         """
         sample_id = self._normalize_sample_id(getattr(sample, 'id', None))
         sample_scores = sample.scores or {}
@@ -331,7 +334,7 @@ class InspectInstanceLevelDataAdapter:
                     getattr(own_score, 'value', None)
                 )
                 if parsed_score is not None:
-                    return parsed_score
+                    return parsed_score, None
 
             if allow_reductions:
                 matched = reductions_by_sample_and_scorer.get(
@@ -339,12 +342,16 @@ class InspectInstanceLevelDataAdapter:
                 )
                 if matched is not None:
                     score, _ = matched
-                    return score
+                    return score, None
 
             # Do not borrow another scorer's value when the row's own scorer
             # was present on the sample but could not be parsed.
             if scorer_name in sample_scores:
-                return 1.0 if response_in_reference else 0.0
+                value = getattr(sample_scores[scorer_name], 'value', None)
+                return None, (
+                    f'scorer {scorer_name!r} recorded {value!r}, which is not '
+                    'a numeric score'
+                )
 
         if sample_scores:
             for score in sample_scores.values():
@@ -352,7 +359,7 @@ class InspectInstanceLevelDataAdapter:
                     getattr(score, 'value', None)
                 )
                 if parsed_score is not None:
-                    return parsed_score
+                    return parsed_score, None
 
         if allow_reductions:
             if sample_scores:
@@ -363,15 +370,52 @@ class InspectInstanceLevelDataAdapter:
                     )
                     if matched is not None:
                         score, _ = matched
-                        return score
+                        return score, None
 
             sample_reduction_scores = reductions_by_sample.get(sample_id, [])
             unique_sample_reduction_scores = set(sample_reduction_scores)
             if len(unique_sample_reduction_scores) == 1:
                 score, _ = unique_sample_reduction_scores.pop()
-                return score
+                return score, None
 
-        return 1.0 if response_in_reference else 0.0
+        if scorer_name is not None:
+            return None, f'the log holds no score from scorer {scorer_name!r}'
+        if sample_scores:
+            recorded = ', '.join(
+                f'{name!r} recorded {getattr(score, "value", None)!r}'
+                for name, score in sample_scores.items()
+            )
+            return None, f'scorer {recorded}, which is not a numeric score'
+        return None, 'the log holds no score for this sample'
+
+    @staticmethod
+    def _row_error(
+        sample: EvalSample, unscored_reason: str | None
+    ) -> str | None:
+        """The sample's own error and, for an unscored row, why it has no score."""
+        parts = []
+        if sample.error:
+            parts.append(f'{sample.error.message}\n{sample.error.traceback}')
+        if unscored_reason:
+            parts.append(f'No score: {unscored_reason}.')
+        return '\n'.join(parts) or None
+
+    @staticmethod
+    def _raw_scorer_value(
+        sample: EvalSample, scorer_name: str | None, unscored_reason: str | None
+    ) -> Dict[str, str]:
+        """The scorer's value as recorded, for a row whose score is null."""
+        scores = sample.scores or {}
+        if not unscored_reason or not scores:
+            return {}
+        if scorer_name is None and len(scores) == 1:
+            scorer_name = next(iter(scores))
+        own = scores.get(scorer_name) if scorer_name is not None else None
+        if own is None:
+            return {}
+        return {
+            'scorer_value': json.dumps(getattr(own, 'value', None), default=str)
+        }
 
     def _scorer_emissions(
         self,
@@ -525,14 +569,14 @@ class InspectInstanceLevelDataAdapter:
                 else:
                     sample_output = None
 
-                response_in_reference = response in sample_input.reference
-                evaluation_score = self._resolve_evaluation_score(
-                    sample,
-                    response_in_reference,
-                    reductions_by_sample_and_scorer,
-                    reductions_by_sample,
-                    scorer_name,
-                    allow_reductions=allow_reductions,
+                evaluation_score, unscored_reason = (
+                    self._resolve_evaluation_score(
+                        sample,
+                        reductions_by_sample_and_scorer,
+                        reductions_by_sample,
+                        scorer_name,
+                        allow_reductions=allow_reductions,
+                    )
                 )
 
                 evaluation = Evaluation(
@@ -563,9 +607,7 @@ class InspectInstanceLevelDataAdapter:
                     evaluation=evaluation,
                     token_usage=token_usage,
                     performance=performance,
-                    error=f'{sample.error.message}\n{sample.error.traceback}'
-                    if sample.error
-                    else None,
+                    error=self._row_error(sample, unscored_reason),
                     metadata={
                         # `stop_reason` is documented as reflecting the first
                         # choice; guard against empty `choices` so it is only
@@ -574,6 +616,9 @@ class InspectInstanceLevelDataAdapter:
                         if sample.output.choices and sample.output.stop_reason
                         else '',
                         'epoch': str(sample.epoch),
+                        **self._raw_scorer_value(
+                            sample, scorer_name, unscored_reason
+                        ),
                     },
                 )
 
