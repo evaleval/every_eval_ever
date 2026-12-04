@@ -53,6 +53,7 @@ from every_eval_ever.eval_types import (
     Uncertainty,
 )
 from every_eval_ever.helpers import eval_card_registry as registry_mod
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
@@ -685,7 +686,7 @@ def _model_info(
     return ModelInfo(
         name=resolved.slug,
         id=resolved.model_id,
-        developer=developer.canonical_id or resolved.developer,
+        developer=developer.canonical_id or developer_for(resolved.developer),
         inference_platform=resolved.inference_platform,
         inference_engine=engine,
         additional_details=_stringify(
@@ -748,6 +749,7 @@ def _generation_config(
     ref: str,
     prompts: Optional[Dict[str, str]] = None,
     missing_prompts: Optional[Dict[str, str]] = None,
+    best_of: Optional[str] = None,
 ) -> Optional[GenerationConfig]:
     """Map the upstream completion kwargs onto ``generation_config``.
 
@@ -761,8 +763,12 @@ def _generation_config(
         missing_prompts: Same keys, with why the text is absent. A snapshot saved
             before prompt text was recorded has neither dict, and leaves the
             typed value unset with ``prompt_template_status`` saying so.
+        best_of: ``N`` of a ``-best-of-N`` slug, recorded as
+            ``additional_details.best_of``.
     """
     if not config:
+        if best_of:
+            return GenerationConfig(additional_details={'best_of': best_of})
         return None
     kwargs = identity_mod.completions_kwargs(config)
     max_tokens = None
@@ -791,6 +797,7 @@ def _generation_config(
     details = {
         'fn_completions': identity_mod.completions_fn(config),
         'upstream_completions_kwargs': extra or None,
+        'best_of': best_of,
     }
     if template_path:
         # The path distinguishes same-model variants (e.g. the `_concise` /
@@ -986,6 +993,7 @@ class AlpacaEvalAdapter:
                     ref,
                     self.snapshot.model_prompts,
                     self.snapshot.missing_model_prompts,
+                    resolved.best_of,
                 ),
                 metrics,
                 benchmark,

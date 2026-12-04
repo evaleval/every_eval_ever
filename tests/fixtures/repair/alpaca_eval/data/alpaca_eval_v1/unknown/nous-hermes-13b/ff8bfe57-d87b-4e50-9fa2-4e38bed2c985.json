@@ -1,0 +1,73 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "alpaca_eval_v1/nous-hermes-13b/1776272217.462968",
+  "retrieved_timestamp": "1776272217.462968",
+  "source_metadata": {
+    "source_name": "AlpacaEval 1.0",
+    "source_type": "documentation",
+    "source_organization_name": "Stanford CRFM / Tatsu Lab",
+    "source_organization_url": "https://github.com/tatsu-lab/alpaca_eval",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "alpaca_eval",
+    "version": "1.0",
+    "additional_details": {
+      "annotator": "alpaca_eval_gpt4",
+      "baseline_model": "text_davinci_003",
+      "github": "https://github.com/tatsu-lab/alpaca_eval"
+    }
+  },
+  "model_info": {
+    "name": "nous-hermes-13b",
+    "id": "nous-hermes-13b"
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Win Rate",
+      "source_data": {
+        "dataset_name": "AlpacaEval 1.0",
+        "source_type": "url",
+        "url": [
+          "https://github.com/tatsu-lab/alpaca_eval"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Fraction of outputs preferred over the text_davinci_003 baseline by the alpaca_eval_gpt4 judge.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.654658,
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.0167,
+            "method": "bootstrap"
+          }
+        }
+      }
+    },
+    {
+      "evaluation_name": "Average Response Length",
+      "source_data": {
+        "dataset_name": "AlpacaEval 1.0",
+        "source_type": "url",
+        "url": [
+          "https://github.com/tatsu-lab/alpaca_eval"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Mean number of tokens in model responses.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100000.0
+      },
+      "score_details": {
+        "score": 844.0
+      }
+    }
+  ]
+}

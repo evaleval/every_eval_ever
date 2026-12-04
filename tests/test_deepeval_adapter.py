@@ -246,6 +246,15 @@ def test_model_name_defaults_to_id_and_can_be_overridden(tmp_path):
     assert log.model_info.developer == 'example'
 
 
+def test_a_run_naming_no_evaluation_fails_instead_of_naming_the_harness(
+    tmp_path,
+):
+    payload = _run_payload()
+    payload.pop('testFile')
+    with pytest.raises(ValueError, match='datasetAlias'):
+        _convert_payload(payload, tmp_path)
+
+
 def test_dataset_alias_wins_over_test_file_stem(tmp_path):
     payload = _run_payload(
         datasetAlias='support-dataset',
