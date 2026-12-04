@@ -45,7 +45,7 @@ PRODUCT_NAMES = [
         r'^sonar-reasoning',
         r'^jamba-reasoning',
         r'^phi-4(-mini)?-reasoning',
-        r'^grok-.*reasoning',
+        r'^grok-[\d.-]+-fast-(non-)?reasoning$',
         r'^gemini-.*-thinking-exp',
     )
 ]

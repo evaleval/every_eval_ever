@@ -85,6 +85,7 @@ PEELED = [
         {'reasoning_effort': 'max'},
     ),
     ('athene-v2-chat-0-shot', 'athene-v2-chat', {'prompting': '0-shot'}),
+    ('grok-4-20-0309-non-reasoning', 'grok-4-20-0309', {'reasoning': 'false'}),
 ]
 
 
@@ -107,7 +108,7 @@ KEPT = [
     'deepseek-r1-hide-reasoning',
     'sonar-reasoning-pro',
     'phi-4-reasoning-plus',
-    'grok-4-fast-reasoning',
+    'grok-4-fast-reasoning', 'grok-4-1-fast-non-reasoning',
     'gpt-4o-2024-08-06',
     'claude-3-5-sonnet-20241022',
     'Qwen3-8B-FP8',
