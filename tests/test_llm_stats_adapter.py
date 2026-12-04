@@ -333,6 +333,17 @@ def test_generic_bounds_use_documented_max_and_reject_unbounded_negative():
     ) == (0.0, 100.0, 'percent', 'inferred_percent_from_score')
     with pytest.raises(ValueError, match='no documented adapter-specific'):
         adapter.metric_bounds_and_unit(-1.0, None, {'id': 'example'})
+    # No documented bounds: no scale is guessed from the score.
+    for score in (50.0, 1500.0):
+        assert adapter.metric_bounds_and_unit(
+            score, None, {'id': 'example'}
+        ) == (None, None, None, 'undocumented')
+    assert adapter.metric_bounds_and_unit(50.0, '%', {'id': 'example'}) == (
+        0.0,
+        100.0,
+        'percent',
+        'source_unit_percent',
+    )
 
 
 def vending_bench_2_payload() -> dict:
@@ -765,3 +776,125 @@ def test_missing_model_and_benchmark_identity_fails_with_count():
         assert 'model identity is required' in str(exc)
     else:
         raise AssertionError('expected missing identities to fail')
+
+
+def single_score_payload(model: dict, benchmark: dict, score: float) -> dict:
+    return {
+        'models': [model],
+        'benchmarks': [benchmark],
+        'scores': [
+            {
+                'id': f'{benchmark["id"]}::{model["id"]}',
+                'model_id': model['id'],
+                'benchmark_id': benchmark['id'],
+                'score': score,
+                'self_reported': True,
+            }
+        ],
+    }
+
+
+GPT_OSS = {
+    'id': 'gpt-oss-120b-high',
+    'name': 'GPT OSS 120B High',
+    'provider': {'slug': 'openai', 'name': 'OpenAI'},
+}
+CODEFORCES = {'id': 'codeforces', 'name': 'CodeForces', 'max_score': 3000}
+
+
+@pytest.mark.parametrize('benchmark_id', ['codeforces', 'cfeval'])
+def test_elo_ratings_are_unbounded_and_validate(tmp_path: Path, benchmark_id):
+    benchmark = {**CODEFORCES, 'id': benchmark_id}
+    result = adapter.convert_logs(
+        single_score_payload(GPT_OSS, benchmark, 2134.0),
+        retrieved_timestamp='1234567890.0',
+    )
+    [bundle] = result.records
+    metric = bundle.log.evaluation_results[0].metric_config
+    assert (metric.min_score, metric.max_score) == (
+        float('-inf'),
+        float('inf'),
+    )
+    assert metric.metric_unit == 'elo'
+    [path] = adapter.export_logs(
+        result.records, tmp_path / 'data' / 'llm-stats'
+    )
+    report = validate_file(path)
+    assert report.valid, report.errors
+
+
+def test_codeforces_value_at_most_one_is_excluded_not_published():
+    result = adapter.convert_logs(
+        single_score_payload(GPT_OSS, CODEFORCES, 0.851),
+        retrieved_timestamp='1234567890.0',
+    )
+    assert result.records == []
+    assert result.failures == []
+    [exclusion] = result.exclusions
+    assert 'not an Elo rating' in exclusion.reason
+
+
+def test_undocumented_bounds_are_left_unknown(tmp_path: Path):
+    benchmark = {'id': 'lmarena-text', 'name': 'LMArena Text'}
+    result = adapter.convert_logs(
+        single_score_payload(GPT_OSS, benchmark, 1483.0),
+        retrieved_timestamp='1234567890.0',
+    )
+    metric = result.records[0].log.evaluation_results[0].metric_config
+    assert metric.score_type is None
+    assert metric.min_score is None and metric.max_score is None
+    assert metric.additional_details['bounds_status'] == 'unknown'
+    [path] = adapter.export_logs(
+        result.records, tmp_path / 'data' / 'llm-stats'
+    )
+    assert validate_file(path).valid
+
+
+def test_effort_tier_stated_by_the_display_name_leaves_the_id():
+    benchmark = {'id': 'gpqa', 'name': 'GPQA', 'max_score': 1}
+    [bundle] = adapter.make_logs(
+        single_score_payload(GPT_OSS, benchmark, 0.8),
+        retrieved_timestamp='1234567890.0',
+    )
+    info = bundle.log.model_info
+    assert info.id == 'openai/gpt-oss-120b'
+    assert info.additional_details['reasoning_effort'] == 'high'
+    assert info.additional_details['raw_model_id'] == 'gpt-oss-120b-high'
+    assert bundle.log.evaluation_id == (
+        'llm-stats/first_party/openai_gpt-oss-120b-high/1234567890.0'
+    )
+
+
+def test_effort_tier_not_in_the_display_name_stays_in_the_id():
+    model = {
+        'id': 'drex-max',
+        'name': 'Drex',
+        'provider': {'slug': 'decision', 'name': 'Decision'},
+    }
+    benchmark = {'id': 'gpqa', 'name': 'GPQA', 'max_score': 1}
+    [bundle] = adapter.make_logs(
+        single_score_payload(model, benchmark, 0.8),
+        retrieved_timestamp='1234567890.0',
+    )
+    assert bundle.log.model_info.id == 'decision/drex-max'
+    assert 'reasoning_effort' not in bundle.log.model_info.additional_details
+
+
+@pytest.mark.parametrize(
+    'provider,developer',
+    [('qwen', 'alibaba'), ('zai-org', 'zai'), ('mistral', 'mistralai')],
+)
+def test_developer_is_the_registry_org(provider, developer):
+    model = {
+        'id': 'some-model',
+        'name': 'Some Model',
+        'provider': {'slug': provider, 'name': provider},
+    }
+    benchmark = {'id': 'gpqa', 'name': 'GPQA', 'max_score': 1}
+    [bundle] = adapter.make_logs(
+        single_score_payload(model, benchmark, 0.8),
+        retrieved_timestamp='1234567890.0',
+    )
+    assert bundle.log.model_info.developer == developer
+    assert bundle.log.model_info.id == f'{developer}/some-model'
+    assert bundle.developer == developer

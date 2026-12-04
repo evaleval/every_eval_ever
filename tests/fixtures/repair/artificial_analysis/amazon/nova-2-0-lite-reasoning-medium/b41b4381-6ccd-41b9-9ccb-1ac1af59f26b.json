@@ -1,0 +1,220 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "artificial-analysis-llms/amazon/nova-2-0-lite-reasoning-medium/1796158557.391318",
+  "retrieved_timestamp": "1796158557.391318",
+  "source_metadata": {
+    "source_name": "Artificial Analysis LLM API and website",
+    "source_type": "documentation",
+    "source_organization_name": "Artificial Analysis",
+    "source_organization_url": "https://artificialanalysis.ai/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "api_endpoint": "https://artificialanalysis.ai/api/v2/language/models/free",
+      "api_reference_url": "https://artificialanalysis.ai/api-reference",
+      "methodology_url": "https://artificialanalysis.ai/methodology",
+      "attribution_url": "https://artificialanalysis.ai/",
+      "attribution_required": "true",
+      "endpoint_scope": "llms",
+      "leaderboard_url": "https://artificialanalysis.ai/leaderboards/models",
+      "critpt_v2_url": "https://artificialanalysis.ai/evaluations/critpt-v2",
+      "api_tier": "free",
+      "api_intelligence_index_version": "5",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-12-01",
+      "cron_adapter": "artificial_analysis",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46743072879",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "Artificial Analysis",
+    "version": "unknown",
+    "additional_details": {
+      "api_reference_url": "https://artificialanalysis.ai/api-reference"
+    }
+  },
+  "model_info": {
+    "name": "Nova 2.0 Lite (Medium)",
+    "id": "amazon/nova-2-0-lite-reasoning-medium",
+    "developer": "amazon",
+    "inference_platform": "unknown",
+    "additional_details": {
+      "raw_model_id": "fbdf8da1-b341-448c-b3cb-8aff1d8f70b9",
+      "raw_model_name": "Nova 2.0 Lite (Medium)",
+      "raw_model_slug": "nova-2-0-lite-reasoning-medium",
+      "raw_creator_id": "bb5a4e55-7969-4ab4-8702-3b9fd6547dc2",
+      "raw_creator_name": "Amazon",
+      "raw_creator_slug": "null",
+      "release_date": "2025-10-29",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "artificial_analysis.gpqa",
+      "evaluation_name": "artificial_analysis.gpqa",
+      "source_data": {
+        "dataset_name": "Artificial Analysis website",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/leaderboards/models"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Benchmark score on GPQA Diamond.",
+        "metric_id": "artificial_analysis.gpqa",
+        "metric_name": "GPQA Diamond",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_metric_field": "gpqa-diamond",
+          "bound_strategy": "fixed"
+        }
+      },
+      "score_details": {
+        "score": 0.767676767676768,
+        "details": {
+          "raw_model_id": "fbdf8da1-b341-448c-b3cb-8aff1d8f70b9",
+          "raw_value_field": "site_scores.gpqa-diamond"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "artificial_analysis.critpt",
+      "evaluation_name": "artificial_analysis.critpt",
+      "source_data": {
+        "dataset_name": "Artificial Analysis website",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/leaderboards/models"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Artificial Analysis leaderboard 'critpt' score.",
+        "metric_id": "artificial_analysis.critpt",
+        "metric_name": "CritPt",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_metric_field": "critpt",
+          "bound_strategy": "fixed"
+        }
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "raw_model_id": "fbdf8da1-b341-448c-b3cb-8aff1d8f70b9",
+          "raw_value_field": "site_scores.critpt"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "artificial_analysis.price_1m_input_tokens",
+      "evaluation_name": "artificial_analysis.price_1m_input_tokens",
+      "source_data": {
+        "dataset_name": "Artificial Analysis LLM API",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/api/v2/language/models/free"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Price per 1M input tokens in USD.",
+        "metric_id": "artificial_analysis.price_1m_input_tokens",
+        "metric_name": "Price per 1M input tokens",
+        "metric_kind": "cost",
+        "metric_unit": "usd_per_1m_tokens",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "raw_metric_field": "price_1m_input_tokens",
+          "bound_strategy": "unbounded"
+        }
+      },
+      "score_details": {
+        "score": 0.3,
+        "details": {
+          "raw_model_id": "fbdf8da1-b341-448c-b3cb-8aff1d8f70b9",
+          "raw_value_field": "pricing.price_1m_input_tokens"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "artificial_analysis.median_output_tokens_per_second",
+      "evaluation_name": "artificial_analysis.median_output_tokens_per_second",
+      "source_data": {
+        "dataset_name": "Artificial Analysis LLM API",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/api/v2/language/models/free"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Median output generation speed reported by Artificial Analysis.",
+        "metric_id": "artificial_analysis.median_output_tokens_per_second",
+        "metric_name": "Median output tokens per second",
+        "metric_kind": "throughput",
+        "metric_unit": "tokens_per_second",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "raw_metric_field": "median_output_tokens_per_second",
+          "bound_strategy": "unbounded"
+        }
+      },
+      "score_details": {
+        "score": 154.0,
+        "details": {
+          "raw_model_id": "fbdf8da1-b341-448c-b3cb-8aff1d8f70b9",
+          "raw_value_field": "performance.median_output_tokens_per_second"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "artificial_analysis.median_time_to_first_token_seconds",
+      "evaluation_name": "artificial_analysis.median_time_to_first_token_seconds",
+      "source_data": {
+        "dataset_name": "Artificial Analysis LLM API",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/api/v2/language/models/free"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Median time to first token reported by Artificial Analysis.",
+        "metric_id": "artificial_analysis.median_time_to_first_token_seconds",
+        "metric_name": "Median time to first token",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "raw_metric_field": "median_time_to_first_token_seconds",
+          "bound_strategy": "unbounded"
+        }
+      },
+      "score_details": {
+        "score": 16.76,
+        "details": {
+          "raw_model_id": "fbdf8da1-b341-448c-b3cb-8aff1d8f70b9",
+          "raw_value_field": "performance.median_time_to_first_token_seconds"
+        }
+      }
+    }
+  ]
+}
