@@ -71,11 +71,17 @@ from every_eval_ever.helpers import (
     default_failure_report_path,
     get_developer,
     raw_capture,
-    require_identity,
     sanitize_filename,
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import (
+    DEVELOPER_PATTERNS,
+    canonical_developer,
+    developer_for,
+)
+from every_eval_ever.helpers.eval_card_registry import Registry
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 SRC = 'paperswithcode'
 PWC_SITE = 'https://paperswithcode.com'
@@ -235,42 +241,241 @@ def dedupe(items: Iterable[Any]) -> list[Any]:
 # ---------------------------------------------------------------------------
 
 
-def model_identity(
-    model_name: Any, hf_model_url: Any
-) -> tuple[str, str, str, str]:
-    """Return (model_id, developer, model_slug, display_name).
+_REPO_ID_DISPLAY = re.compile(r'^([A-Za-z0-9][\w.\-]+)/([\w.\-]+)$')
 
-    Prefers the HF url, which names the publishing org directly and keeps
-    HF-true casing. Otherwise the developer comes from the shared helper, and a
-    name the helper does not know raises: PwC publishes a bare method name with
-    no owning organization for much of its data, and a placeholder developer
-    would both assert an untrue identity and route unrelated models into one
-    ``unknown/`` directory. Extend ``helpers.get_developer`` to admit a model.
+#: Model-id prefixes rewritten to another namespace (decided policy).
+ID_PREFIX_REWRITES = {'google-deepmind': 'google'}
 
-    Effort/mode tiers baked into PwC model names (e.g. 'GPT-5.5 Pro (xhigh)')
-    are preserved in the slug rather than stripped -- collapsing them is the
-    eval-card-registry's job.
+#: Run settings PwC spells into model names that ``split_run_settings`` does not
+#: peel: (trailing pattern, setting key, value or None for the ``v`` group).
+_PWC_SETTING_TOKENS: list[tuple[re.Pattern[str], str, str | None]] = [
+    (
+        re.compile(r'-(?P<v>\d+-\d+-shot(?:-cot)?(?:-sc)?)$'),
+        'prompting',
+        None,
+    ),
+    (re.compile(r'-(?P<v>\d+-shot(?:-cot)?(?:-sc)?)$'), 'prompting', None),
+    (re.compile(r'-few-shot(?P<v>-cot)?$'), 'prompting', 'few-shot'),
+    (re.compile(r'-one-shot$'), 'prompting', '1-shot'),
+    (re.compile(r'-zero-shot$'), 'prompting', '0-shot'),
+    (re.compile(r'-cot-sc$'), 'prompting', 'cot-sc'),
+    (re.compile(r'-single-attempt$'), 'attempts', '1'),
+    (re.compile(r'-multi-turn$'), 'harness', 'multi-turn'),
+    (re.compile(r'-general$'), 'config_label', 'general'),
+    (re.compile(r'-(?P<v>\d+)-frames$'), 'frames', None),
+    (re.compile(r'-w-(?:subs|subtitles)$'), 'subtitles', 'enabled'),
+    (re.compile(r'-with-fallbacks?$'), 'fallbacks', 'enabled'),
+    (re.compile(r'-default-fallback$'), 'fallbacks', 'default'),
+]
+
+#: Families only their lab serves (API models): a third party cannot publish a
+#: finetune under these names, so a tail after the family is a product tier.
+_CLOSED_FAMILIES = frozenset(
+    {
+        'claude',
+        'gemini',
+        'grok',
+        'nova',
+        'palm',
+        'o1',
+        'o3',
+        'o4',
+        'gpt',
+        'command',
+        'luminous',
+        'j1',
+        'j2',
+        'jurassic',
+    }
+)
+_OPEN_GPT_PREFIXES = ('gpt-oss', 'gpt-2', 'gpt2', 'gpt-1')
+
+#: Tokens that name a training method, a system or a comparison rather than a
+#: released model ("qwen3-8b-with-grpo", "gpt-4o-enhanced-rag").
+_METHOD_TOKENS = frozenset(
+    'with w vs via from to on using rag ft sft rl rlhf dpo grpo ppo gkd lora '
+    'qlora distilled trained tuned finetuned merged pruned ours'.split()
+)
+
+#: Tokens a lab's own release name is made of, besides version/size numbers.
+_MODEL_WORDS = frozenset(
+    'instruct it chat base pt hf vl vision video audio speech coder code math '
+    'mini nano micro small medium large xl xxl lite flash pro ultra max plus '
+    'turbo fast preview exp experimental latest omni thinking think reasoning '
+    'reasoner moe fp8 bf16 int4 int8 awq gptq gguf mlx sonnet opus haiku '
+    'instant image edit tts embedding embed ocr mamba oss next air long '
+    'maverick scout behemoth guard zero multimodal dense realtime search deep '
+    'research open'.split()
+)
+_MODEL_NUMBER = re.compile(
+    r'^(?:v?\d+(?:\.\d+)*[a-z]?|\d+(?:\.\d+)?[bmkt]|a\d+(?:\.\d+)?b|e\d+b'
+    r'|\d+x\d+(?:\.\d+)?b|\d+e|[a-z]\d+(?:\.\d+)*[a-z]?|\d+(?:\.\d+)?[a-z]\d+'
+    r'|[a-z])$'
+)
+_FAMILIES_LONGEST_FIRST = sorted(DEVELOPER_PATTERNS, key=len, reverse=True)
+_FAMILY_TOKENS = tuple(
+    sorted(
+        {p for p in DEVELOPER_PATTERNS if '-' not in p}
+        | {'deepseek', 'r1', 'hermes', 'nemotron', 'tulu', 'dolphin'},
+        key=len,
+        reverse=True,
+    )
+)
+
+
+@dataclass(frozen=True)
+class ModelIdentity:
+    """Who a PwC row's model is, and the run settings its name carried."""
+
+    model_id: str
+    developer: str  # canonical registry org
+    namespace: str  # the id prefix and the datastore folder
+    model_slug: str
+    display: str
+    settings: dict[str, str]
+    raw_model_id: str  # the id as spelled before settings were peeled
+
+
+def peel_model_settings(
+    slug: str, display: str | None = None
+) -> tuple[str, dict[str, str]]:
+    """Split trailing run settings off a model slug: ``(base, settings)``.
+
+    A shot range (``3-5-shot``) is only read as one when *display* spells it
+    so; slugging joins ``(T=8, 10-shot)`` into ``t-8-10-shot`` as well.
+    """
+    settings: dict[str, str] = {}
+    name = slug
+    changed = True
+    while changed:
+        changed = False
+        for pattern, key, value in _PWC_SETTING_TOKENS:
+            m = pattern.search(name)
+            if not m or key in settings or not name[: m.start()]:
+                continue
+            if (
+                pattern is _PWC_SETTING_TOKENS[0][0]
+                and display is not None
+                and m.group('v').split('-shot')[0] + '-shot'
+                not in display.lower()
+            ):
+                continue
+            settings[key] = value if value is not None else m.group('v')
+            name = name[: m.start()]
+            changed = True
+            break
+        if changed:
+            continue
+        base, more = split_run_settings(name)
+        if more and base != name and not set(more) & set(settings):
+            settings.update(more)
+            name = base
+            changed = True
+    return name, settings
+
+
+def _token_ok(token: str) -> bool:
+    if token in _MODEL_WORDS or _MODEL_NUMBER.match(token):
+        return True
+    for word in (*_FAMILY_TOKENS, *_MODEL_WORDS):
+        if token.startswith(word) and _MODEL_NUMBER.match(token[len(word) :]):
+            return True
+    return token in _FAMILY_TOKENS
+
+
+def is_release_name(base_slug: str) -> bool:
+    """True when *base_slug* reads as a lab's release, not a method built on one.
+
+    A name containing a method token is never a release. A closed (API-only)
+    family accepts any other tail; an open-weight family's name must be made
+    only of family, version/size and release words, since anything else there
+    is a third party's finetune or method whose author the record does not name.
+    """
+    slug = base_slug.replace('deepseek-r1-distill', 'deepseek-r1')
+    slug = re.sub(r'^deepseek-llm\b', 'deepseek', slug)
+    tokens = slug.split('-')
+    if any(t in _METHOD_TOKENS for t in tokens):
+        return False
+    family = next(
+        (p for p in _FAMILIES_LONGEST_FIRST if slug.startswith(p)), None
+    )
+    if family in _CLOSED_FAMILIES and not (
+        family == 'gpt' and slug.startswith(_OPEN_GPT_PREFIXES)
+    ):
+        return True
+    rest = slug[len(family) :] if family else slug
+    return all(_token_ok(t) for t in rest.split('-') if t)
+
+
+def model_identity(model_name: Any, hf_model_url: Any) -> ModelIdentity:
+    """Resolve a PwC row's model identity.
+
+    An HF model url names the publisher and keeps HF casing. Without one, the
+    display name is slugged (a ``/`` in it is text, never a namespace), its run
+    settings are peeled into ``settings``, and the publisher comes from the
+    shared family table. Raises ``ValueError`` for a name that does not read as
+    a known lab's release (a research method, a system, a finetune by an author
+    the row does not name).
     """
     display = str(model_name or '').strip()
     if not display:
         raise ValueError('PwC row has no model name')
+    display_base, settings = peel_model_settings(slugify(display, ''), display)
     if hf_model_url:
         m = HF_MODEL_RE.match(str(hf_model_url).strip())
         if m:
-            dev, mdl = m.group(1), m.group(2)
-            return f'{dev}/{mdl}', dev, mdl, display
-    dev = slugify(
-        require_identity(
-            get_developer(display),
-            f'developer for PwC model {display!r} (no HF url; not in '
-            'helpers.get_developer)',
-        ),
-        '',
-    )
-    mdl = slugify(display, '')
-    if not dev or not mdl:
+            namespace, mdl = m.group(1), m.group(2)
+            raw_id = f'{namespace}/{mdl}'
+            namespace = ID_PREFIX_REWRITES.get(namespace, namespace)
+            return ModelIdentity(
+                model_id=f'{namespace}/{mdl}',
+                developer=developer_for(namespace) or namespace,
+                namespace=namespace,
+                model_slug=mdl,
+                display=display,
+                settings=settings,
+                raw_model_id=raw_id,
+            )
+    m = _REPO_ID_DISPLAY.match(display)
+    if m and canonical_developer(m.group(1)):
+        # The display name is a repo id under a registered organization.
+        namespace = ID_PREFIX_REWRITES.get(m.group(1), m.group(1))
+        return ModelIdentity(
+            model_id=f'{namespace}/{m.group(2)}',
+            developer=developer_for(namespace) or namespace,
+            namespace=namespace,
+            model_slug=m.group(2),
+            display=display,
+            settings={},
+            raw_model_id=display,
+        )
+    full_slug = slugify(display, '')
+    if not display_base:
         raise ValueError(f'PwC model name has no usable slug: {display!r}')
-    return f'{dev}/{mdl}', dev, mdl, display
+    if (
+        ' + ' in display
+        and slugify(display.split(' + ')[0], '') != display_base
+    ):
+        raise ValueError(
+            f'PwC model {display!r} names a system combining components, '
+            'not one model'
+        )
+    namespace = get_developer(display_base)
+    if namespace == 'unknown' or not is_release_name(display_base):
+        raise ValueError(
+            f'PwC model {display!r} has no HF url and does not read as a known '
+            "lab's release; its author is not stated, so it is not attributed"
+        )
+    namespace = ID_PREFIX_REWRITES.get(namespace, namespace)
+    return ModelIdentity(
+        model_id=f'{namespace}/{display_base}',
+        developer=developer_for(namespace) or namespace,
+        namespace=namespace,
+        model_slug=display_base,
+        display=display,
+        settings=settings,
+        raw_model_id=f'{namespace}/{full_slug}',
+    )
 
 
 def extract_hf_dataset_repo(hf_url: str) -> str | None:
@@ -329,14 +534,6 @@ def build_source_data(dataset: dict[str, Any]):
     return SourceDataPrivate(
         dataset_name=name, source_type='other', additional_details=details
     )
-
-
-def _finite_bounds(lo: float, hi: float) -> tuple[float, float]:
-    """Ensure a usable, VALID finite [min, max] (hi strictly > lo)."""
-    lo, hi = float(lo), float(hi)
-    if hi <= lo:
-        hi = lo + 1.0
-    return lo, hi
 
 
 # ---------------------------------------------------------------------------
@@ -610,9 +807,9 @@ class ResolvedMetric:
     metric_id: str
     metric_kind: str
     lower_is_better: bool
-    score_type: str
-    min_score: float
-    max_score: float
+    score_type: str | None
+    min_score: float | None  # None = range unknown (unresolved metric)
+    max_score: float | None
     resolved: bool  # True = came from the registry snapshot
     detail: dict[str, Any]
 
@@ -621,7 +818,8 @@ class MetricResolver:
     """Resolve a PwC metric name to canonical bounds/direction from the vendored
     registry snapshot (Tier 1). Unknown metrics are recorded and, unless the
     caller opts into a fallback, cause the run to fail closed (Tier 2); with
-    ``allow_unresolved`` they get an observed-range proxy (Tier 3).
+    ``allow_unresolved`` they are emitted with no bounds and
+    ``bounds_status: unknown`` (Tier 3).
 
     Unbounded canonical bounds are ``null`` in the registry snapshot; they are
     emitted as ``+/-inf``, which serializes to the JSON string
@@ -691,8 +889,9 @@ class MetricResolver:
         there is not coerced to ``False`` -- that would assert higher-is-better.
         It falls back to PwC's own per-metric ``direction``, and only if that is
         absent too is the direction unknown. The schema requires a bool, so an
-        unknown direction is emitted as ``False`` and tagged, never silently
-        wrong: the strict gate fails on it, best-effort keeps it flagged.
+        unknown direction is emitted as ``False`` with ``polarity: unknown`` in
+        the metric's ``additional_details`` (the converters' marker): the strict
+        gate fails on it, best-effort keeps it flagged.
 
         Returns ``(lower_is_better, source)`` with source in
         {``registry``, ``pwc_source``, ``unknown``}.
@@ -788,6 +987,7 @@ class MetricResolver:
             )
             detail['direction_source'] = dir_source
             if dir_source == 'unknown':
+                detail['polarity'] = 'unknown'
                 self.direction_unknown.setdefault(metric_name, set())
                 if dataset_slug:
                     self.direction_unknown[metric_name].add(dataset_slug)
@@ -802,21 +1002,23 @@ class MetricResolver:
                 detail=detail,
             )
         # Unresolved: an unknown metric OR an ambiguous collision. Both fail closed
-        # by default and are salvageable with --allow-unresolved (observed-range
-        # bounds), so a collision is handled by the SAME gate as any un-vetted
+        # by default and are salvageable with --allow-unresolved (no bounds,
+        # marked unknown), so a collision is handled by the SAME gate as any un-vetted
         # metric -- no separate flag.
         self.unresolved.setdefault(metric_name, set())
         if dataset_slug:
             self.unresolved[metric_name].add(dataset_slug)
         self.unresolved_reason[metric_name] = (tier, candidates)
-        lo, hi = _finite_bounds(min(0.0, obs_min), obs_max)
         lib, dir_source = self._direction(None, metric_name)
         detail = {
-            'bound_source': 'observed_unresolved',
+            'bound_source': 'unresolved',
+            'bounds_status': 'unknown',
             'match_tier': tier,
             'pwc_metric_direction': self.pwc_directions.get(metric_name),
             'direction_source': dir_source,
         }
+        if dir_source == 'unknown':
+            detail['polarity'] = 'unknown'
         # NB: an unresolved metric is already caught by the unresolved gate, so its
         # unknown direction is not *also* tracked in direction_unknown (no double
         # count); the direction_source flag is still recorded for transparency.
@@ -826,9 +1028,9 @@ class MetricResolver:
             metric_id=f'{SRC}.{snake(metric_name)}',
             metric_kind=snake(metric_name),
             lower_is_better=lib,
-            score_type='continuous',
-            min_score=lo,
-            max_score=hi,
+            score_type=None,
+            min_score=None,
+            max_score=None,
             resolved=False,
             detail=detail,
         )
@@ -867,7 +1069,9 @@ def build_metric_config(
         # true after a rescale; PwC's declaration is kept as `pwc_scale`.
         metric_unit=_metric_unit_from_bounds(resolved),
         lower_is_better=resolved.lower_is_better,
-        score_type=ScoreType(resolved.score_type),
+        score_type=ScoreType(resolved.score_type)
+        if resolved.score_type
+        else None,
         min_score=resolved.min_score,
         max_score=resolved.max_score,
         additional_details=stringify_details(
@@ -933,6 +1137,13 @@ def score_details(
     )
 
 
+def canonical_benchmark(dataset_name: Any) -> str | None:
+    """The registry's benchmark id for a PwC dataset name, or None."""
+    if not isinstance(dataset_name, str) or not dataset_name.strip():
+        return None
+    return Registry().benchmark(dataset_name.strip()).canonical_id
+
+
 def _clean_harness(harness: Any) -> str | None:
     """PwC 'harness' is often an agent scaffold or 'Not reported' -- not a classic
     eval library. Normalise obvious non-values to None."""
@@ -965,7 +1176,9 @@ def build_results(
     group_scales = group_scales or {}
     ds_slug = dataset.get('slug') or slugify(dataset.get('name'))
     task_slug = (task or {}).get('slug') or 'unknown-task'
-    eval_name = f'{SRC}.{snake(task_slug)}.{snake(ds_slug)}'
+    eval_name = canonical_benchmark(dataset.get('name')) or (
+        f'{SRC}.{snake(task_slug)}.{snake(ds_slug)}'
+    )
     src_data = build_source_data(dataset)
     ts = ev.get('evaluated_on') or (
         str(ev.get('created_at') or '')[:10] or None
@@ -1087,27 +1300,31 @@ def model_availability(open_flags: set[bool | None], repo_linked: bool) -> str:
 
 
 def build_model_info(
-    model_id: str,
-    developer: str,
-    display_name: str,
+    identity: ModelIdentity,
     ev: dict[str, Any],
     open_flags: set[bool | None],
     repo_linked: bool,
 ) -> ModelInfo:
     return ModelInfo(
-        name=display_name,
-        id=model_id,
-        developer=developer,
+        name=identity.display,
+        id=identity.model_id,
+        developer=identity.developer,
         additional_details=stringify_details(
             {
-                'raw_model_name': display_name,
+                'raw_model_name': identity.display,
+                'raw_model_id': identity.raw_model_id
+                if identity.raw_model_id != identity.model_id
+                else None,
+                **identity.settings,
                 'hf_model_url': ev.get('hf_model_url'),
                 'num_parameters': ev.get('num_parameters'),
                 # `is_open` is a claim about the weights, so it names
                 # model_availability. deployment_type keeps the schema's
                 # `unknown`: PwC records what the model is, never how the party
                 # reporting the number reached it.
-                'model_availability': model_availability(open_flags, repo_linked),
+                'model_availability': model_availability(
+                    open_flags, repo_linked
+                ),
             }
         ),
     )
@@ -1136,7 +1353,9 @@ def _partition_out_of_range(
     for res in results:
         cfg = res.metric_config
         score = res.score_details.score
-        in_range = cfg.min_score <= score <= cfg.max_score
+        in_range = (cfg.min_score is None or cfg.min_score <= score) and (
+            cfg.max_score is None or score <= cfg.max_score
+        )
         (keep if in_range else out).append(res)
     return keep, out
 
@@ -1164,12 +1383,12 @@ def build_logs(
     """
     # Keyed on the case-folded model id, so rows that spell one model two ways
     # land in one log rather than one each (see `canonical_spelling`).
-    groups: dict[str, list[EvaluationResult]] = defaultdict(list)
-    harnesses: dict[str, set[str]] = defaultdict(set)
-    open_flags: dict[str, set[bool | None]] = defaultdict(set)
-    repo_linked: dict[str, bool] = defaultdict(bool)
-    spellings: dict[str, set[tuple[str, str, str]]] = defaultdict(set)
-    first_row: dict[str, tuple[str, dict[str, Any]]] = {}
+    groups: dict[tuple, list[EvaluationResult]] = defaultdict(list)
+    harnesses: dict[tuple, set[str]] = defaultdict(set)
+    open_flags: dict[tuple, set[bool | None]] = defaultdict(set)
+    repo_linked: dict[tuple, bool] = defaultdict(bool)
+    spellings: dict[tuple, set[tuple[str, str, str]]] = defaultdict(set)
+    first_row: dict[tuple, tuple[ModelIdentity, dict[str, Any]]] = {}
     failures: list[SourceRecordFailure] = []
     total = 0
 
@@ -1228,7 +1447,7 @@ def build_logs(
         if not results:
             continue
         try:
-            model_id, developer, model_slug, display = model_identity(
+            identity = model_identity(
                 ev.get('model_name'), ev.get('hf_model_url')
             )
         except ValueError as exc:
@@ -1240,22 +1459,29 @@ def build_logs(
                 )
             )
             continue
-        key = model_id.lower()
+        # One log per model and run setting: 'Claude Opus 4.8 (Max)' and
+        # 'Claude Opus 4.8 (High)' are one model under two settings.
+        key = (
+            identity.model_id.lower(),
+            tuple(sorted(identity.settings.items())),
+        )
         groups[key].extend(results)
         harness = _clean_harness(ev.get('harness'))
         if harness:
             harnesses[key].add(harness)
         open_flags[key].add(coerce_bool(ev.get('is_open')))
         repo_linked[key] |= bool(ev.get('hf_model_url'))
-        spellings[key].add((model_id, developer, model_slug))
+        spellings[key].add(
+            (identity.model_id, identity.namespace, identity.model_slug)
+        )
         # The remaining model fields repeat across a model's rows; take the first
         # row of the spelling that wins, so name and url agree with the id.
-        first_row.setdefault(model_id, (display, ev))
+        first_row.setdefault((identity.model_id, key[1]), (identity, ev))
 
     bundles: list[LogBundle] = []
     for key, results in sorted(groups.items()):
-        model_id, developer, model_slug = canonical_spelling(spellings[key])
-        display, model_row = first_row[model_id]
+        model_id, namespace, model_slug = canonical_spelling(spellings[key])
+        identity, model_row = first_row[(model_id, key[1])]
         # eval_library is reserved for the eval *harness* (inspect_ai/lm-eval/helm).
         # PwC's `harness` column is usually an agent scaffold (SWE-agent, OpenHands)
         # or "Not reported" -- NOT a harness -- so eval_library stays 'unknown' and
@@ -1266,10 +1492,14 @@ def build_logs(
             if harness_set
             else None
         )
+        settings_tag = ''.join(f'__{k}-{v}' for k, v in key[1])
         log = EvaluationLog(
             schema_version=SCHEMA_VERSION,
-            # STABLE anchor: model id + dump version -> idempotent per dump, never `now`.
-            evaluation_id=f'{SRC}/{model_id.replace("/", "_")}/{dump_version}',
+            # STABLE anchor: model id + settings + dump version -> idempotent
+            # per dump, never `now`.
+            evaluation_id=(
+                f'{SRC}/{model_id.replace("/", "_")}{settings_tag}/{dump_version}'
+            ),
             retrieved_timestamp=retrieved_ts,
             source_metadata=build_source_metadata(
                 dump_version, source_bucket, dump_file
@@ -1280,9 +1510,7 @@ def build_logs(
                 additional_details=eval_lib_details,
             ),
             model_info=build_model_info(
-                model_id,
-                developer,
-                display,
+                identity,
                 model_row,
                 open_flags[key],
                 repo_linked[key],
@@ -1292,7 +1520,7 @@ def build_logs(
             ),
         )
         bundles.append(
-            LogBundle(log=log, developer=developer, model=model_slug)
+            LogBundle(log=log, developer=namespace, model=model_slug)
         )
     return SourceConversionResult(
         source_name='Papers with Code',
@@ -1630,7 +1858,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         '--allow-unresolved',
         action='store_true',
         help='Narrow relaxation: tolerate ONLY unresolved/ambiguous metrics '
-        '(emit with observed-range bounds, labelled), while STILL failing on '
+        '(emit with no bounds, marked bounds_status=unknown), while STILL failing on '
         'other imperfections (unknown direction, scale anomaly). Without it the '
         'run fails closed on unresolved metrics so CI never ships un-vetted bounds.',
     )
@@ -1778,7 +2006,7 @@ def _report_unresolved(
             "open each metric's paper (paper_url is kept in the source rows / prior "
             'output), deduce the bound; if the paper is not enough, register '
             'name-only with null bounds (or leave unresolved). --allow-unresolved '
-            'emits them now with observed-range bounds (labelled bound_source) so '
+            'emits them now with no bounds (marked bounds_status=unknown) so '
             'data keeps flowing while you work through them:\n'
             + '\n'.join(bespoke)
         )
@@ -2047,8 +2275,8 @@ def run(args: argparse.Namespace) -> int:
     )
     if resolver.unresolved:
         print(
-            f'WARNING: {len(resolver.unresolved)} metric(s) used observed-range '
-            f'fallback (--allow-unresolved): '
+            f'WARNING: {len(resolver.unresolved)} metric(s) emitted with '
+            f'unknown bounds (--allow-unresolved): '
             f'{sorted(resolver.unresolved)}. Upstream them to the registry.'
         )
     if resolver.unbounded_emitted:

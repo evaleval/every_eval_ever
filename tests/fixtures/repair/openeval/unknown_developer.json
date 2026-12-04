@@ -1,0 +1,107 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "openeval/unknown_stablelm-base-alpha-3b/c6be6c9e5931/1777396894.905239",
+  "retrieved_timestamp": "1777396894.905239",
+  "source_metadata": {
+    "source_name": "OpenEval",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Human-Centered Eval",
+    "source_organization_url": "https://open-eval.github.io/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "hf_repo": "human-centered-eval/OpenEval",
+      "hf_dataset_url": "https://huggingface.co/datasets/human-centered-eval/OpenEval",
+      "github_url": "https://github.com/open-eval/OpenEval",
+      "hf_revision": "main",
+      "hf_commit": "94f811223f6bff9d5cd56a3fa0758dcf50eaf487",
+      "downloaded_response_shards": "13",
+      "total_response_shards": "13",
+      "include_instances": "false",
+      "partial_export": "false",
+      "allow_unknown_benchmark": "false",
+      "source_role": "aggregator"
+    }
+  },
+  "eval_library": {
+    "name": "OpenEval",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "stablelm-base-alpha-3b",
+    "id": "unknown/stablelm-base-alpha-3b",
+    "developer": "unknown",
+    "additional_details": {
+      "raw_model_name": "stablelm-base-alpha-3b",
+      "model_size": "3b"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "culturalbench::quasi-prefix-exact-match",
+      "evaluation_name": "openeval.culturalbench.quasi-prefix-exact-match",
+      "source_data": {
+        "dataset_name": "culturalbench",
+        "source_type": "hf_dataset",
+        "hf_repo": "human-centered-eval/OpenEval",
+        "hf_split": "train",
+        "samples_number": 1227,
+        "additional_details": {
+          "benchmark_name": "culturalbench",
+          "paper_url": "https://aclanthology.org/2025.acl-long.1247/",
+          "dataset_url": "https://huggingface.co/datasets/kellycyy/CulturalBench",
+          "source_urls_json": "[\"https://huggingface.co/datasets/human-centered-eval/OpenEval\",\"https://github.com/open-eval/OpenEval\",\"https://huggingface.co/datasets/kellycyy/CulturalBench\"]"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean OpenEval score for quasi_prefix_exact_match on culturalbench.",
+        "metric_id": "openeval.culturalbench.quasi-prefix-exact-match",
+        "metric_name": "quasi_prefix_exact_match",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "benchmark_tags_json": "[\"cultural knowledge\",\"culture\"]",
+          "aggregation": "mean",
+          "raw_metric_name": "quasi_prefix_exact_match",
+          "response_count": "1227",
+          "unique_sample_count": "1227",
+          "score_values_are_binary": "true",
+          "bounds_source": "binary_values",
+          "metric_models_json": "[]",
+          "extra_artifact_types_json": "[]"
+        }
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "min_instance_score": "0.0",
+          "max_instance_score": "0.0",
+          "response_count": "1227",
+          "example_response_ids_json": "[\"culturalbench_20260307T223011Z_0_stablelm-base-alpha-3b_0\",\"culturalbench_20260307T223011Z_1_stablelm-base-alpha-3b_0\",\"culturalbench_20260307T223011Z_2_stablelm-base-alpha-3b_0\",\"culturalbench_20260307T223011Z_3_stablelm-base-alpha-3b_0\",\"culturalbench_20260307T223011Z_4_stablelm-base-alpha-3b_0\"]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.0,
+            "method": "analytic"
+          },
+          "standard_deviation": 0.0,
+          "num_samples": 1227
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0,
+          "top_p": 1.0,
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "do_sample": "false",
+          "generation_config_hash": "c6be6c9e5931"
+        }
+      }
+    }
+  ]
+}

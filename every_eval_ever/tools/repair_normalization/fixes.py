@@ -163,3 +163,28 @@ def unbound_observed_max(
     ).startswith('observed'):
         details.pop('bound_strategy')
     return result
+
+
+def has_invented_org(record: Dict[str, Any]) -> bool:
+    """True when the id's org was cut from the model name itself (``<stem>/<stem>-<tail>``)."""
+    model_id = str((record.get('model_info') or {}).get('id') or '')
+    if '/' not in model_id:
+        return False
+    prefix, name = model_id.split('/', 1)
+    prefix, name = prefix.lower(), name.lower()
+    return name == prefix or name.startswith(f'{prefix}-')
+
+
+def drop_or_flag(record: Dict[str, Any], reason: str) -> None:
+    """For a record whose model the fixed adapter cannot attribute.
+
+    Returns ``None`` (delete) only when the published attribution is itself
+    empty or invented: an ``unknown`` developer, or an org cut from the model
+    name. Otherwise the record is kept and flagged: its current org may be
+    right, and deleting it would be a guess.
+    """
+    from every_eval_ever.tools.repair_normalization.core import LeaveInPlace
+
+    if is_unattributed(record) or has_invented_org(record):
+        return None
+    raise LeaveInPlace(reason)

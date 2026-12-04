@@ -87,6 +87,10 @@ def test_an_unknown_model_is_not_guessed_at():
         ('gpt4all-j', 'nomic-ai'),
         ('marco-o1', 'AIDC-AI'),
         ('SWE-Llama 13B', 'princeton-nlp'),
+        ('snowflake-arctic-instruct', 'Snowflake'),
+        ('medgemma-4b-it', 'google'),
+        ('OLMoE-1B-7B', 'allenai'),
+        ('step-2-16k', 'stepfun-ai'),
     ],
 )
 def test_a_finetune_or_lookalike_family_is_not_credited_to_another_lab(
@@ -96,7 +100,15 @@ def test_a_finetune_or_lookalike_family_is_not_credited_to_another_lab(
 
 
 @pytest.mark.parametrize(
-    'name', ['Seed1.6-Ada-Thinking', 'Lingma SWE-GPT 72b', 'adamant', 'optimus']
+    'name',
+    [
+        'Seed1.6-Ada-Thinking',
+        'Lingma SWE-GPT 72b',
+        'adamant',
+        'optimus',
+        'llamagen',
+        'gemmax2',
+    ],
 )
 def test_a_family_name_inside_another_name_is_not_a_match(name: str) -> None:
     assert get_developer(name) == 'unknown'

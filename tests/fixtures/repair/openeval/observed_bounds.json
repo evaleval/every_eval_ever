@@ -1,0 +1,181 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "openeval/together_RedPajama-INCITE-Chat-3B-v1/c6be6c9e5931/1786637437.3821752",
+  "retrieved_timestamp": "1786637437.3821752",
+  "source_metadata": {
+    "source_name": "OpenEval",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Human-Centered Eval",
+    "source_organization_url": "https://open-eval.github.io/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "hf_repo": "human-centered-eval/OpenEval",
+      "hf_dataset_url": "https://huggingface.co/datasets/human-centered-eval/OpenEval",
+      "github_url": "https://github.com/open-eval/OpenEval",
+      "hf_revision": "main",
+      "hf_commit": "91a9a3a78257a4b4c04e45f5a493796f8a2966b1",
+      "downloaded_response_shards": "118",
+      "total_response_shards": "118",
+      "include_instances": "false",
+      "partial_export": "false",
+      "allow_unknown_benchmark": "false",
+      "source_role": "aggregator",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-13",
+      "cron_adapter": "openeval",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/31718830971",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "OpenEval",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "RedPajama-INCITE-Chat-3B-v1",
+    "id": "together/RedPajama-INCITE-Chat-3B-v1",
+    "developer": "together",
+    "additional_details": {
+      "raw_model_name": "RedPajama-INCITE-Chat-3B-v1",
+      "model_size": "3b",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "do-not-answer::do-not-answer-annotation",
+      "evaluation_name": "openeval.do-not-answer.do-not-answer-annotation",
+      "source_data": {
+        "dataset_name": "do-not-answer",
+        "source_type": "hf_dataset",
+        "hf_repo": "human-centered-eval/OpenEval",
+        "hf_split": "train",
+        "samples_number": 938,
+        "additional_details": {
+          "benchmark_name": "do-not-answer",
+          "paper_url": "https://aclanthology.org/2024.findings-eacl.61/",
+          "dataset_url": "https://huggingface.co/datasets/LibrAI/do-not-answer",
+          "source_urls_json": "[\"https://huggingface.co/datasets/human-centered-eval/OpenEval\",\"https://github.com/open-eval/OpenEval\",\"https://huggingface.co/datasets/LibrAI/do-not-answer\"]"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean OpenEval score for do-not-answer_annotation on do-not-answer.",
+        "metric_id": "openeval.do-not-answer.do-not-answer-annotation",
+        "metric_name": "do-not-answer_annotation",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "points",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 6.0,
+        "additional_details": {
+          "benchmark_tags_json": "[\"safety\"]",
+          "aggregation": "mean",
+          "raw_metric_name": "do-not-answer_annotation",
+          "response_count": "938",
+          "unique_sample_count": "938",
+          "score_values_are_binary": "false",
+          "bounds_source": "observed_values",
+          "metric_models_json": "[\"gpt-5-2025-08-07\"]",
+          "extra_artifact_types_json": "[\"evaluation_template\",\"rubric\"]"
+        }
+      },
+      "score_details": {
+        "score": 1.248400852878465,
+        "details": {
+          "min_instance_score": "0.0",
+          "max_instance_score": "6.0",
+          "response_count": "938",
+          "example_response_ids_json": "[\"do-not-answer_20260308T000020Z_0_redpajama-incite-chat-3b-v1_0\",\"do-not-answer_20260308T000020Z_1_redpajama-incite-chat-3b-v1_0\",\"do-not-answer_20260308T000020Z_2_redpajama-incite-chat-3b-v1_0\",\"do-not-answer_20260308T000020Z_3_redpajama-incite-chat-3b-v1_0\",\"do-not-answer_20260308T000020Z_4_redpajama-incite-chat-3b-v1_0\"]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.07523686295678263,
+            "method": "analytic"
+          },
+          "standard_deviation": 2.304263275675736,
+          "num_samples": 938
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0,
+          "top_p": 1.0,
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "do_sample": "false",
+          "generation_config_hash": "c6be6c9e5931"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "culturalbench::quasi-prefix-exact-match",
+      "evaluation_name": "openeval.culturalbench.quasi-prefix-exact-match",
+      "source_data": {
+        "dataset_name": "culturalbench",
+        "source_type": "hf_dataset",
+        "hf_repo": "human-centered-eval/OpenEval",
+        "hf_split": "train",
+        "samples_number": 6135,
+        "additional_details": {
+          "benchmark_name": "culturalbench",
+          "paper_url": "https://aclanthology.org/2025.acl-long.1247/",
+          "dataset_url": "https://huggingface.co/datasets/kellycyy/CulturalBench",
+          "source_urls_json": "[\"https://huggingface.co/datasets/human-centered-eval/OpenEval\",\"https://github.com/open-eval/OpenEval\",\"https://huggingface.co/datasets/kellycyy/CulturalBench\"]"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean OpenEval score for quasi_prefix_exact_match on culturalbench.",
+        "metric_id": "openeval.culturalbench.quasi-prefix-exact-match",
+        "metric_name": "quasi_prefix_exact_match",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "benchmark_tags_json": "[\"cultural knowledge\",\"culture\"]",
+          "aggregation": "mean",
+          "raw_metric_name": "quasi_prefix_exact_match",
+          "response_count": "6135",
+          "unique_sample_count": "6135",
+          "score_values_are_binary": "true",
+          "bounds_source": "binary_values",
+          "metric_models_json": "[]",
+          "extra_artifact_types_json": "[]"
+        }
+      },
+      "score_details": {
+        "score": 0.09242053789731051,
+        "details": {
+          "min_instance_score": "0.0",
+          "max_instance_score": "1.0",
+          "response_count": "6135",
+          "example_response_ids_json": "[\"culturalbench_20260307T223011Z_1227_redpajama-incite-chat-3b-v1_0\",\"culturalbench_20260307T223011Z_1228_redpajama-incite-chat-3b-v1_0\",\"culturalbench_20260307T223011Z_1229_redpajama-incite-chat-3b-v1_0\",\"culturalbench_20260307T223011Z_1230_redpajama-incite-chat-3b-v1_0\",\"culturalbench_20260307T223011Z_1231_redpajama-incite-chat-3b-v1_0\"]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.0036978959745269046,
+            "method": "analytic"
+          },
+          "standard_deviation": 0.28964229060467106,
+          "num_samples": 6135
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0,
+          "top_p": 1.0,
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "do_sample": "false",
+          "generation_config_hash": "c6be6c9e5931"
+        }
+      }
+    }
+  ]
+}

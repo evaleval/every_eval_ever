@@ -236,29 +236,131 @@ def test_parse_metric_value_edge_cases():
 
 
 def test_model_identity_prefers_hf_url_casing():
-    mid, dev, slug, name = adapter.model_identity(
+    identity = adapter.model_identity(
         'MoGe-2', 'https://huggingface.co/Ruicheng/moge-2-vitl'
     )
-    assert mid == 'Ruicheng/moge-2-vitl'  # HF-true casing preserved
-    assert dev == 'Ruicheng'
+    assert identity.model_id == 'Ruicheng/moge-2-vitl'  # HF-true casing
+    assert identity.namespace == 'Ruicheng'
+    assert identity.developer == 'ruicheng'  # not in the registry: slugged
 
 
 def test_model_identity_guesses_developer_from_name():
-    mid, dev, slug, name = adapter.model_identity('GPT-5.5 Pro (xhigh)', None)
-    assert dev == 'openai'
-    assert name == 'GPT-5.5 Pro (xhigh)'  # raw display name preserved
+    identity = adapter.model_identity('GPT-5.5 Pro (xhigh)', None)
+    assert identity.model_id == 'openai/gpt-5.5-pro'
+    assert identity.developer == 'openai'
+    assert identity.settings == {'reasoning_effort': 'xhigh'}
+    assert identity.raw_model_id == 'openai/gpt-5.5-pro-xhigh'
+    assert identity.display == 'GPT-5.5 Pro (xhigh)'  # raw display name kept
 
 
 def test_collection_url_is_not_read_as_a_model_identity():
     # huggingface.co/collections/<owner>/<slug> is a collection page, not a
     # model repo. It must not resolve to the `collections/<owner>` identity;
     # the URL is ignored and the developer comes from the display name.
-    mid, dev, slug, name = adapter.model_identity(
+    identity = adapter.model_identity(
         'GPT-5.5 Pro (xhigh)',
         'https://huggingface.co/collections/openai/reasoning-o1',
     )
-    assert dev == 'openai'
-    assert not mid.startswith('collections/')
+    assert identity.developer == 'openai'
+    assert not identity.model_id.startswith('collections/')
+
+
+@pytest.mark.parametrize(
+    'display,model_id,settings',
+    [
+        # a '/' in a display name is text, never a namespace
+        (
+            'Claude Opus 4.7 w/ tools',
+            'anthropic/claude-opus-4.7',
+            {'tools': 'enabled'},
+        ),
+        ('Jamba (3-shot CoT)', 'ai21labs/jamba', {'prompting': '3-shot-cot'}),
+        (
+            'Gemma 2 27B (3-5-shot)',
+            'google/gemma-2-27b',
+            {'prompting': '3-5-shot'},
+        ),
+        (
+            'OLMo 2 7B Instruct (4-shot)',
+            'allenai/olmo-2-7b-instruct',
+            {'prompting': '4-shot'},
+        ),
+        (
+            'Claude Sonnet 4 (Thinking 16K)',
+            'anthropic/claude-sonnet-4',
+            {'thinking_budget': '16k', 'reasoning': 'true'},
+        ),
+        (
+            'Gemini 3 Pro (single attempt)',
+            'google/gemini-3-pro',
+            {'attempts': '1'},
+        ),
+        (
+            'GPT-5.6 Luna + LongHorizon-Harness',
+            'openai/gpt-5.6-luna',
+            {'harness': 'longhorizon'},
+        ),
+        ('Qwen3-8B', 'Qwen/qwen3-8b', {}),
+        ('Qwen3-Max', 'Qwen/qwen3-max', {}),
+        ('GPT-J-6B', 'EleutherAI/gpt-j-6b', {}),
+        (
+            'DeepSeek-R1-Distill-Qwen-7B',
+            'deepseek-ai/deepseek-r1-distill-qwen-7b',
+            {},
+        ),
+        (
+            'nvidia/nemotron-3.5-asr-streaming-0.6b',
+            'nvidia/nemotron-3.5-asr-streaming-0.6b',
+            {},
+        ),
+    ],
+)
+def test_bare_names_resolve_to_the_model_and_its_settings(
+    display, model_id, settings
+):
+    identity = adapter.model_identity(display, None)
+    assert identity.model_id == model_id
+    assert identity.settings == settings
+
+
+@pytest.mark.parametrize(
+    'display',
+    [
+        'DRCT/Conv-B',  # a bogus slash split
+        'Agent S3 w/ bBoN (N=10) w/ GPT-5',  # an agent system
+        'GLM-5 (744B) + IndexCache (1/2)',  # a method on a model
+        'GLM-4.7 + SAM',
+        'Qwen-3-4B with T3RL',  # a method finetune whose author is unstated
+        'Qwen2.5-Math-7B + Label-Free Bias-Only TTRL',
+        'A3PO (Deepseek-R1-Distill-Qwen-7B)',
+        'ADA-Track',  # not OpenAI's ada
+        'DNA-GPT',
+        'daVinci-LLM-3B',
+        'OptiMer',
+        'LlamaGen XL (policy-tuned)',
+        'GPT-4o enhanced RAG (MedCPT, k=16)',
+    ],
+)
+def test_names_that_are_not_a_labs_release_are_not_attributed(display):
+    with pytest.raises(ValueError):
+        adapter.model_identity(display, None)
+
+
+def test_one_model_under_two_settings_makes_two_logs():
+    rows = _rows(('f', None), model_name='Claude Opus 4.8 (Max)') + [
+        {**row, 'id': '88880'}
+        for row in _rows(('f', None), model_name='Claude Opus 4.8 (High)')
+    ]
+    bundles = _build(evaluations=rows)
+    by_effort = {
+        b.log.model_info.additional_details['reasoning_effort']: b.log
+        for b in bundles
+    }
+    assert set(by_effort) == {'max', 'high'}
+    assert {log.model_info.id for log in by_effort.values()} == {
+        'anthropic/claude-opus-4.8'
+    }
+    assert len({log.evaluation_id for log in by_effort.values()}) == 2
 
 
 def test_unestablished_developer_is_reported_not_dropped(tmp_path):
@@ -452,9 +554,9 @@ def test_canonical_spelling_prefers_the_hf_url_over_the_slug():
     assert adapter.canonical_spelling({slug}) == slug
     # urls that disagree in case still resolve to one, and to the same one
     other = ('moonshotai/KIMI-K2.5', 'moonshotai', 'KIMI-K2.5')
-    assert adapter.canonical_spelling({hf, other}) == adapter.canonical_spelling(
-        {other, hf}
-    )
+    assert adapter.canonical_spelling(
+        {hf, other}
+    ) == adapter.canonical_spelling({other, hf})
 
 
 def _availability(*flags, url=None):
@@ -725,6 +827,25 @@ def test_resolver_unresolved_is_recorded_and_falls_back():
     assert m.resolved is False
     assert m.metric_id == 'paperswithcode.madeupmetricxyz'
     assert 'some-bench' in r.unresolved['MadeUpMetricXYZ']
+    # no bound is made up from the observed range, and no direction is guessed
+    assert (m.min_score, m.max_score, m.score_type) == (None, None, None)
+    assert m.detail['bounds_status'] == 'unknown'
+    assert m.detail['polarity'] == 'unknown'
+
+
+def test_unresolved_metric_is_published_without_bounds():
+    cfg = next(
+        r.metric_config
+        for b in _build()
+        for r in b.log.evaluation_results
+        if r.metric_config.metric_name == 'CustomZMetric'
+    )
+    assert cfg.min_score is None and cfg.max_score is None
+    assert cfg.score_type is None
+    assert cfg.additional_details['bounds_status'] == 'unknown'
+    # PwC states this metric's direction, so it is not marked unknown
+    assert 'polarity' not in cfg.additional_details
+    assert cfg.lower_is_better is False
 
 
 def test_fail_closed_report_names_metrics_and_next_step():
@@ -818,8 +939,12 @@ def test_dump_version_retains_subday_suffix_for_distinct_same_day_dumps():
     assert adapter.dump_version_from_path('pwc_20260716.dump') == '20260716'
     # Two dumps on the same date keep their _HHMMSS suffix, so they get distinct
     # versions -> distinct evaluation_ids rather than colliding on the date.
-    v1 = adapter.dump_version_from_path('paperswithcode_hf_20260716_031511.dump')
-    v2 = adapter.dump_version_from_path('paperswithcode_hf_20260716_144207.dump')
+    v1 = adapter.dump_version_from_path(
+        'paperswithcode_hf_20260716_031511.dump'
+    )
+    v2 = adapter.dump_version_from_path(
+        'paperswithcode_hf_20260716_144207.dump'
+    )
     assert v1 == '20260716_031511'
     assert v2 == '20260716_144207'
     assert v1 != v2
@@ -934,7 +1059,9 @@ def test_a_rescaled_score_carries_its_spread_on_the_same_scale():
 
 def test_an_unrescaled_score_does_not_repeat_its_spread():
     """Repeating an unchanged figure under a second key only invites drift."""
-    sd = adapter.score_details({'id': '1'}, '0.337 ± 0.0082', 0.337, '0.0082', {}, None)
+    sd = adapter.score_details(
+        {'id': '1'}, '0.337 ± 0.0082', 0.337, '0.0082', {}, None
+    )
 
     assert sd.details['reported_uncertainty'] == '0.0082'
     assert 'reported_uncertainty_canonical' not in sd.details

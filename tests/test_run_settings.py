@@ -85,6 +85,8 @@ PEELED = [
         {'reasoning_effort': 'max'},
     ),
     ('athene-v2-chat-0-shot', 'athene-v2-chat', {'prompting': '0-shot'}),
+    ('llama-3-8b-3-shot-cot', 'llama-3-8b', {'prompting': '3-shot-cot'}),
+    ('olmo-2-7b-5-shot', 'olmo-2-7b', {'prompting': '5-shot'}),
     (
         'gemini-3.1-pro (xhigh thinking)',
         'gemini-3.1-pro',

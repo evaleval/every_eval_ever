@@ -26,6 +26,13 @@ DEVELOPER_PATTERNS = {
     't5': 'google',
     'flan-t5': 'google',
     'flan-ul2': 'google',
+    'flan-palm': 'google',
+    'flan-u-palm': 'google',
+    'med-palm': 'google',
+    't5gemma': 'google',
+    'recurrentgemma': 'google',
+    'medgemma': 'google',
+    'embeddinggemma': 'google',
     'ul2': 'google',
     'text-bison': 'google',
     'text-unicorn': 'google',
@@ -39,6 +46,7 @@ DEVELOPER_PATTERNS = {
     'devstral': 'mistralai',
     # Alibaba models
     'qwen': 'Qwen',
+    'qwq': 'Qwen',
     # Microsoft models
     'phi': 'microsoft',
     'tnlg': 'microsoft',
@@ -77,8 +85,12 @@ DEVELOPER_PATTERNS = {
     'yi': '01-ai',
     'solar': 'upstage',
     'arctic': 'Snowflake',
+    'snowflake-arctic': 'Snowflake',
+    'step': 'stepfun-ai',
     'dbrx': 'databricks',
     'olmo': 'allenai',
+    'olmoe': 'allenai',
+    'olmocr': 'allenai',
     'nova': 'amazon',
     'grok': 'xai',
     'whisper': 'openai',
@@ -178,9 +190,9 @@ def _family_match(lower_name: str, pattern: str) -> bool:
     if not lower_name.startswith(pattern):
         return False
     rest = lower_name[len(pattern) :]
-    # A short family name must end at a token boundary or a version digit, so
-    # 'ada' does not claim 'adamant' and 'o3' does not claim 'o3de'.
-    return not rest or not rest[0].isalpha() or len(pattern) >= 4
+    # The family must end at a token boundary or a version digit, so 'ada'
+    # does not claim 'adamant' and 'llama' does not claim 'llamagen'.
+    return not rest or not rest[0].isalpha()
 
 
 def get_model_id(model_name: str, developer: Optional[str] = None) -> str:
