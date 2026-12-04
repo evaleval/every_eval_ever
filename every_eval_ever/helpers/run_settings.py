@@ -59,9 +59,17 @@ _ROUTING_TAIL = re.compile(
 
 #: (pattern for one trailing token, setting key, value or None for the match)
 _TOKENS: list[Tuple[re.Pattern[str], str, Optional[str]]] = [
-    (re.compile(rf'{_SEP}(?:none-)?provider-adapter$'), 'harness', 'provider-adapter'),
+    (
+        re.compile(rf'{_SEP}(?:none-)?provider-adapter$'),
+        'harness',
+        'provider-adapter',
+    ),
     (re.compile(rf'{_SEP}atria-evaluation$'), 'harness', 'atria-evaluation'),
-    (re.compile(rf'{_SEP}w-(?:ctx-manage|context-management)$'), 'harness', 'context-management'),
+    (
+        re.compile(rf'{_SEP}w-(?:ctx-manage|context-management)$'),
+        'harness',
+        'context-management',
+    ),
     (re.compile(rf'{_SEP}agent-swarm$'), 'harness', 'agent-swarm'),
     (re.compile(rf'{_SEP}claude-code$'), 'harness', 'claude-code'),
     (re.compile(rf'{_SEP}codex-harness$'), 'harness', 'codex'),
@@ -80,12 +88,30 @@ _TOKENS: list[Tuple[re.Pattern[str], str, Optional[str]]] = [
     (re.compile(rf'{_SEP}zero-shot$'), 'prompting', '0-shot'),
     (re.compile(rf'{_SEP}best-of-(?P<v>\d+)$'), 'best_of', None),
     (re.compile(rf'{_SEP}default$'), 'config_label', 'default'),
-    (re.compile(rf'{_SEP}(?P<v>{"|".join(EFFORT_TIERS)})-(?:effort|reasoning)$'), 'reasoning_effort', None),
-    (re.compile(rf'{_SEP}(?P<v>{"|".join(EFFORT_TIERS)})thinking$'), 'reasoning_effort', None),
-    (re.compile(rf'{_SEP}(?P<v>{"|".join(EFFORT_TIERS)})$'), 'reasoning_effort', None),
+    (
+        re.compile(
+            rf'{_SEP}(?P<v>{"|".join(EFFORT_TIERS)})-(?:effort|reasoning)$'
+        ),
+        'reasoning_effort',
+        None,
+    ),
+    (
+        re.compile(rf'{_SEP}(?P<v>{"|".join(EFFORT_TIERS)})thinking$'),
+        'reasoning_effort',
+        None,
+    ),
+    (
+        re.compile(rf'{_SEP}(?P<v>{"|".join(EFFORT_TIERS)})$'),
+        'reasoning_effort',
+        None,
+    ),
     (re.compile(rf'{_SEP}thinking{_SEP}(?P<v>\d+k)$'), 'thinking_budget', None),
     (re.compile(rf'{_SEP}(?P<v>\d+k){_SEP}thinking$'), 'thinking_budget', None),
-    (re.compile(rf'{_SEP}(?:no|non){_SEP}?(?:thinking|reasoning)$'), 'reasoning', 'false'),
+    (
+        re.compile(rf'{_SEP}(?:no|non){_SEP}?(?:thinking|reasoning)$'),
+        'reasoning',
+        'false',
+    ),
     (re.compile(rf'{_SEP}nothinking$'), 'reasoning', 'false'),
     (re.compile(rf'{_SEP}(?:thinking|reasoning)$'), 'reasoning', 'true'),
 ]
@@ -106,17 +132,27 @@ def _parse_parenthetical(body: str) -> Optional[Dict[str, str]]:
             continue
         if part in EFFORT_TIERS:
             settings['reasoning_effort'] = part
-        elif part.endswith(' effort') and part[: -len(' effort')] in EFFORT_TIERS:
+        elif (
+            part.endswith(' effort') and part[: -len(' effort')] in EFFORT_TIERS
+        ):
             settings['reasoning_effort'] = part[: -len(' effort')]
         elif part in ('reasoning', 'thinking', 'adaptive reasoning'):
             settings['reasoning'] = 'true'
-        elif part in ('non-reasoning', 'no thinking', 'no think', 'non-thinking', 'nothinking'):
+        elif part in (
+            'non-reasoning',
+            'no thinking',
+            'no think',
+            'non-thinking',
+            'nothinking',
+        ):
             settings['reasoning'] = 'false'
         elif m := re.fullmatch(r'(\d+k)(?: thinking)?', part):
             settings['thinking_budget'] = m.group(1)
             if part.endswith('thinking'):
                 settings['reasoning'] = 'true'
-        elif m := re.fullmatch(r'thinking (' + '|'.join(EFFORT_TIERS) + ')', part):
+        elif m := re.fullmatch(
+            r'thinking (' + '|'.join(EFFORT_TIERS) + ')', part
+        ):
             settings['reasoning'] = 'true'
             settings['reasoning_effort'] = m.group(1)
         else:

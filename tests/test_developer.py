@@ -41,7 +41,9 @@ SAME_MODEL_TWO_SPELLINGS = [
 def test_one_model_gets_one_developer_however_it_is_spelled(
     slashed: str, bare: str
 ) -> None:
-    assert get_developer(bare) == get_developer(slashed) == slashed.split('/')[0]
+    assert (
+        get_developer(bare) == get_developer(slashed) == slashed.split('/')[0]
+    )
 
 
 def test_a_closed_model_keeps_its_company_because_it_has_no_namespace():
@@ -101,7 +103,10 @@ def test_a_family_name_inside_another_name_is_not_a_match(name: str) -> None:
 
 
 def test_canonical_developer_folds_namespaces_to_the_company():
-    from every_eval_ever.helpers.developer import canonical_developer, developer_for
+    from every_eval_ever.helpers.developer import (
+        canonical_developer,
+        developer_for,
+    )
 
     assert canonical_developer('Qwen') == 'alibaba'
     assert canonical_developer('meta-llama') == 'meta'

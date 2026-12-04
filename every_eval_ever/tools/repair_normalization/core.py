@@ -35,55 +35,71 @@ from every_eval_ever.helpers.io import datastore_repo_file_path
 from every_eval_ever.schema import get_schema_version
 from every_eval_ever.validator.check_duplicate_entries import normalized_hash
 
-#: Collection -> adapter package whose ``repair.fix_record`` repairs it.
+#: Collection -> module whose ``fix_record`` repairs it.
 COLLECTION_REPAIRS: Dict[str, str] = {
-    'artificial-analysis-llms': 'artificial_analysis',
-    'llm-stats': 'llm_stats',
-    'vals-ai': 'vals_ai',
-    'epoch-ai-benchmarking': 'epoch_ai',
-    'hle': 'hle',
-    'livebench': 'livebench',
-    'paperswithcode': 'paperswithcode',
-    'openeval': 'openeval',
-    'wild': 'wild',
-    'exgentic': 'exgentic',
-    'hal': 'hal',
-    'lexam': 'lexam',
-    'lm-harmony': 'lm_harmony',
-    'arc-agi': 'arc_agi',
-    'tau-bench': 'tau_bench',
-    'mmlu-pro': 'mmlu_pro',
-    'multi-swe-bench-leaderboard': 'multi_swe_bench',
-    'swe-bench-verified-leaderboard': 'swe_bench_verified',
-    'swe-polybench-leaderboard': 'swe_polybench',
-    'terminal-bench-2.0': 'terminal_bench',
-    'terminal-bench-2.1': 'terminal_bench',
-    'bfcl': 'bfcl',
-    'global-mmlu-lite': 'global_mmlu_lite',
-    'cocoabench': 'cocoabench',
-    'apex-agents': 'mercor_eval',
-    'apex-v1': 'mercor_eval',
-    'aixamine_hallucination': 'aixamine',
-    'aixamine_code_security': 'aixamine',
-    'aixamine_model_data_privacy': 'aixamine',
-    'aixamine_over_refusal': 'aixamine',
-    'aixamine_safety_alignment': 'aixamine',
-    'helm_classic': 'helm',
-    'helm_capabilities': 'helm',
-    'helm_safety': 'helm',
-    'helm_instruct': 'helm',
-    'helm_lite': 'helm',
-    'helm_mmlu': 'helm',
-    'hfopenllm_v2': 'hfopenllm_v2',
-    'mt-bench': 'mt_bench',
-    'open-medical-llm-leaderboard': 'open_medical_llm',
-    'reward-bench': 'rewardbench',
-    'reward-bench-2': 'rewardbench',
-    'vectara-hallucination-leaderboard': 'vectara_hallucination_leaderboard',
-    'livecodebenchpro': 'livecodebenchpro',
-    'sciarena': 'sciarena',
-    'alpaca_eval_v1': 'alpaca_eval',
-    'alpaca_eval_v2': 'alpaca_eval',
+    'artificial-analysis-llms': 'every_eval_ever.adapters.artificial_analysis.repair',
+    'llm-stats': 'every_eval_ever.adapters.llm_stats.repair',
+    'vals-ai': 'every_eval_ever.adapters.vals_ai.repair',
+    'epoch-ai-benchmarking': 'every_eval_ever.adapters.epoch_ai.repair',
+    'hle': 'every_eval_ever.adapters.hle.repair',
+    'livebench': 'every_eval_ever.adapters.livebench.repair',
+    'paperswithcode': 'every_eval_ever.adapters.paperswithcode.repair',
+    'openeval': 'every_eval_ever.adapters.openeval.repair',
+    'wild': 'every_eval_ever.adapters.wild.repair',
+    'exgentic': 'every_eval_ever.adapters.exgentic.repair',
+    'hal-assistantbench': 'every_eval_ever.adapters.hal.repair',
+    'hal-corebench-hard': 'every_eval_ever.adapters.hal.repair',
+    'hal-gaia': 'every_eval_ever.adapters.hal.repair',
+    'hal-online-mind2web': 'every_eval_ever.adapters.hal.repair',
+    'hal-scicode': 'every_eval_ever.adapters.hal.repair',
+    'hal-scienceagentbench': 'every_eval_ever.adapters.hal.repair',
+    'hal-swebench-verified-mini': 'every_eval_ever.adapters.hal.repair',
+    'hal-taubench-airline': 'every_eval_ever.adapters.hal.repair',
+    'hal-usaco': 'every_eval_ever.adapters.hal.repair',
+    'lexam': 'every_eval_ever.adapters.lexam.repair',
+    'lm-harmony': 'every_eval_ever.adapters.lm_harmony.repair',
+    'arc-agi': 'every_eval_ever.adapters.arc_agi.repair',
+    'tau-bench': 'every_eval_ever.adapters.tau_bench.repair',
+    'mmlu-pro': 'every_eval_ever.adapters.mmlu_pro.repair',
+    'multi-swe-bench-leaderboard': 'every_eval_ever.adapters.multi_swe_bench.repair',
+    'swe-bench-verified-leaderboard': 'every_eval_ever.adapters.swe_bench_verified.repair',
+    'swe-polybench-leaderboard': 'every_eval_ever.adapters.swe_polybench.repair',
+    'terminal-bench-2.0': 'every_eval_ever.adapters.terminal_bench.repair',
+    'terminal-bench-2.1': 'every_eval_ever.adapters.terminal_bench.repair',
+    'terminal-bench-3.0': 'every_eval_ever.adapters.terminal_bench.repair',
+    'terminal-bench-4.0': 'every_eval_ever.adapters.terminal_bench.repair',
+    'bfcl': 'every_eval_ever.adapters.bfcl.repair',
+    'global-mmlu-lite': 'every_eval_ever.adapters.global_mmlu_lite.repair',
+    'cocoabench': 'every_eval_ever.adapters.cocoabench.repair',
+    'apex-agents': 'every_eval_ever.adapters.mercor_eval.repair',
+    'apex-v1': 'every_eval_ever.adapters.mercor_eval.repair',
+    'aixamine_adversarial_robustness': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_code_security': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_cybersecurity_knowledge': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_fairness_bias': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_hallucination': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_jailbreak': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_model_data_privacy': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_ood_robustness': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_over_refusal': 'every_eval_ever.adapters.aixamine.repair',
+    'aixamine_safety_alignment': 'every_eval_ever.adapters.aixamine.repair',
+    'helm_air_bench': 'every_eval_ever.adapters.helm.repair',
+    'helm_capabilities': 'every_eval_ever.adapters.helm.repair',
+    'helm_classic': 'every_eval_ever.adapters.helm.repair',
+    'helm_instruct': 'every_eval_ever.adapters.helm.repair',
+    'helm_lite': 'every_eval_ever.adapters.helm.repair',
+    'helm_mmlu': 'every_eval_ever.adapters.helm.repair',
+    'helm_safety': 'every_eval_ever.adapters.helm.repair',
+    'hfopenllm_v2': 'every_eval_ever.adapters.hfopenllm_v2.repair',
+    'mt-bench': 'every_eval_ever.adapters.mt_bench.repair',
+    'open-medical-llm': 'every_eval_ever.adapters.open_medical_llm.repair',
+    'reward-bench': 'every_eval_ever.adapters.rewardbench.repair',
+    'reward-bench-2': 'every_eval_ever.adapters.rewardbench.repair',
+    'vectara-hallucination-leaderboard': 'every_eval_ever.adapters.vectara_hallucination_leaderboard.repair',
+    'livecodebenchpro': 'every_eval_ever.adapters.livecodebenchpro.repair',
+    'sciarena': 'every_eval_ever.adapters.sciarena.repair',
+    'alpaca_eval_v1': 'every_eval_ever.converters.alpaca_eval.repair',
+    'alpaca_eval_v2': 'every_eval_ever.converters.alpaca_eval.repair',
 }
 
 LEGACY_SCHEMA_VERSIONS = {'0.1.0', '0.2.0', '0.2.1', '0.2.2', '0.2.3'}
@@ -108,9 +124,7 @@ Fixer = Callable[[Dict[str, Any]], Optional[Dict[str, Any]]]
 
 
 def load_fixer(collection: str) -> Fixer:
-    package = COLLECTION_REPAIRS[collection]
-    module = importlib.import_module(f'every_eval_ever.adapters.{package}.repair')
-    return module.fix_record
+    return importlib.import_module(COLLECTION_REPAIRS[collection]).fix_record
 
 
 def upgrade_legacy(record: Dict[str, Any]) -> Dict[str, Any]:
@@ -215,29 +229,43 @@ def plan_collection(
         try:
             original = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, json.JSONDecodeError) as exc:
-            actions.append(RecordAction(collection, old_repo, 'failed', f'unreadable: {exc}'))
+            actions.append(
+                RecordAction(
+                    collection, old_repo, 'failed', f'unreadable: {exc}'
+                )
+            )
             continue
         try:
             fixed = fixer(upgrade_legacy(original))
         except Unrepairable as exc:
-            actions.append(RecordAction(collection, old_repo, 'failed', str(exc)))
+            actions.append(
+                RecordAction(collection, old_repo, 'failed', str(exc))
+            )
             continue
         if fixed is None:
             actions.append(
-                RecordAction(collection, old_repo, 'delete', 'fixer: not attributable')
+                RecordAction(
+                    collection, old_repo, 'delete', 'fixer: not attributable'
+                )
             )
             continue
         if fixed == original:
-            actions.append(RecordAction(collection, old_repo, 'unchanged', record=original))
+            actions.append(
+                RecordAction(collection, old_repo, 'unchanged', record=original)
+            )
             continue
-        actions.append(RecordAction(collection, old_repo, 'rewrite', 'fixer', record=fixed))
+        actions.append(
+            RecordAction(collection, old_repo, 'rewrite', 'fixer', record=fixed)
+        )
 
     _dedupe(actions)
     for action in actions:
         if action.action == 'rewrite':
             _address(action, data_root)
         elif action.action == 'delete':
-            action.delete_sidecars = _existing_sidecars(action.old_path, data_root)
+            action.delete_sidecars = _existing_sidecars(
+                action.old_path, data_root
+            )
     return actions
 
 
@@ -254,7 +282,10 @@ def _dedupe(actions: List[RecordAction]) -> None:
     """Keep the earliest of records that say the same thing about the same model."""
     groups: Dict[tuple, List[RecordAction]] = {}
     for action in actions:
-        if action.action not in ('unchanged', 'rewrite') or action.record is None:
+        if (
+            action.action not in ('unchanged', 'rewrite')
+            or action.record is None
+        ):
             continue
         info = action.record.get('model_info') or {}
         key = (str(info.get('id')), content_key(action.record))
@@ -264,7 +295,11 @@ def _dedupe(actions: List[RecordAction]) -> None:
             continue
         # Prefer a record that needs no rewrite, then the earliest retrieval.
         members.sort(
-            key=lambda a: (a.action != 'unchanged', _timestamp(a.record), a.old_path)
+            key=lambda a: (
+                a.action != 'unchanged',
+                _timestamp(a.record),
+                a.old_path,
+            )
         )
         keeper = members[0]
         for duplicate in members[1:]:
@@ -281,7 +316,10 @@ def _address(action: RecordAction, data_root: Path) -> None:
     new_uuid = str(uuid.uuid4())
     try:
         action.new_path = datastore_repo_file_path(
-            action.collection, info.get('id'), info.get('developer'), f'{new_uuid}.json'
+            action.collection,
+            info.get('id'),
+            info.get('developer'),
+            f'{new_uuid}.json',
         )
     except ValueError as exc:
         action.action, action.reason, action.record = 'failed', str(exc), None
@@ -293,7 +331,10 @@ def _address(action: RecordAction, data_root: Path) -> None:
         suffix = old_sidecar[len(str(old_dir / old_uuid)) :]
         action.sidecars[old_sidecar] = str(new_dir / f'{new_uuid}{suffix}')
     detailed = record.get('detailed_evaluation_results')
-    if isinstance(detailed, dict) and detailed.get('file_path') in action.sidecars:
+    if (
+        isinstance(detailed, dict)
+        and detailed.get('file_path') in action.sidecars
+    ):
         detailed['file_path'] = action.sidecars[detailed['file_path']]
 
 
@@ -326,7 +367,9 @@ def apply_validation(actions: List[RecordAction], staging: Path) -> None:
     problems: Dict[str, List[str]] = {}
     for report in reports:
         messages = [f'{e["loc"]}: {e["msg"]}' for e in report['errors']]
-        messages += [f'warning: {w["loc"]}: {w["msg"]}' for w in report['warnings']]
+        messages += [
+            f'warning: {w["loc"]}: {w["msg"]}' for w in report['warnings']
+        ]
         if messages:
             name = PurePosixPath(str(report['file']).replace('\\', '/')).name
             problems[name.split('_')[0].removesuffix('.json')] = messages

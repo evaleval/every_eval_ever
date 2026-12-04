@@ -13,7 +13,9 @@ from every_eval_ever.tools.repair_normalization.core import RecordAction
 DEFAULT_OPS_PER_COMMIT = 600
 
 
-def download(api: Any, repo_id: str, collections: Iterable[str], local_dir: Path) -> Path:
+def download(
+    api: Any, repo_id: str, collections: Iterable[str], local_dir: Path
+) -> Path:
     """Mirror ``data/<collection>/`` for each collection into *local_dir*; return its data root."""
     from huggingface_hub import snapshot_download
 
@@ -40,7 +42,9 @@ def _operations(action: RecordAction, staging: Path) -> List[Any]:
         )
         for new in action.sidecars.values():
             ops.append(
-                CommitOperationAdd(path_in_repo=new, path_or_fileobj=str(staging / new))
+                CommitOperationAdd(
+                    path_in_repo=new, path_or_fileobj=str(staging / new)
+                )
             )
     if action.action in ('rewrite', 'delete'):
         ops.append(CommitOperationDelete(path_in_repo=action.old_path))
@@ -54,7 +58,9 @@ def _sidecars_of(action: RecordAction) -> List[str]:
 
 
 def _present(api: Any, repo_id: str, path: str) -> bool:
-    return bool(api.file_exists(repo_id=repo_id, filename=path, repo_type='dataset'))
+    return bool(
+        api.file_exists(repo_id=repo_id, filename=path, repo_type='dataset')
+    )
 
 
 def commit(
@@ -85,7 +91,9 @@ def commit(
     batches = [batch for batch in batches if batch]
 
     for index, batch in enumerate(batches, 1):
-        operations = [op for action in batch for op in _operations(action, staging)]
+        operations = [
+            op for action in batch for op in _operations(action, staging)
+        ]
         collections = sorted({action.collection for action in batch})
         title = f'{message} ({", ".join(collections)}; batch {index}/{len(batches)})'
         for attempt in range(1, store.COMMIT_ATTEMPTS + 1):
@@ -104,7 +112,9 @@ def commit(
             except Exception as exc:
                 if not _present(api, repo_id, batch[0].old_path):
                     break
-                if attempt < store.COMMIT_ATTEMPTS and store.is_commit_conflict(exc):
+                if attempt < store.COMMIT_ATTEMPTS and store.is_commit_conflict(
+                    exc
+                ):
                     store.wait_before_retry(attempt)
                     continue
                 raise

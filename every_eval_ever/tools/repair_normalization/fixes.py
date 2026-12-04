@@ -65,7 +65,9 @@ def canonicalize_developer(record: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def replace_id_prefix(record: Dict[str, Any], mapping: Dict[str, str]) -> Dict[str, Any]:
+def replace_id_prefix(
+    record: Dict[str, Any], mapping: Dict[str, str]
+) -> Dict[str, Any]:
     """Rewrite ``model_info.id``'s org prefix by an explicit old -> new map."""
     out = copy.deepcopy(record)
     info = out.get('model_info') or {}
@@ -117,7 +119,8 @@ def reattribute_bare_name(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def map_results(
-    record: Dict[str, Any], fn: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]]
+    record: Dict[str, Any],
+    fn: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]],
 ) -> Optional[Dict[str, Any]]:
     """Apply *fn* to every result (``None`` drops it); ``None`` if none remain."""
     out = copy.deepcopy(record)
@@ -155,8 +158,8 @@ def unbound_observed_max(
     if config.get('max_score') not in (None, 'Infinity', float('inf')):
         config['max_score'] = 'Infinity'
     details = config.get('additional_details')
-    if isinstance(details, dict) and str(details.get('bound_strategy', '')).startswith(
-        'observed'
-    ):
+    if isinstance(details, dict) and str(
+        details.get('bound_strategy', '')
+    ).startswith('observed'):
         details.pop('bound_strategy')
     return result

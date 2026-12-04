@@ -12,7 +12,9 @@ import pytest
 
 from every_eval_ever.tools.repair_normalization import core, fixes, hub
 
-FIXTURE = Path(__file__).parent / 'data' / '98ea850e-7019-4728-a558-8b1819ec47c2.json'
+FIXTURE = (
+    Path(__file__).parent / 'data' / '98ea850e-7019-4728-a558-8b1819ec47c2.json'
+)
 COLLECTION = 'hfopenllm_v2'
 OLD_UUID = '98ea850e-7019-4728-a558-8b1819ec47c2'
 
@@ -35,8 +37,8 @@ def _path(uuid: str = OLD_UUID, dev: str = 'TencentARC') -> str:
 
 
 def test_every_registered_collection_has_a_fixer_module():
-    for collection, package in core.COLLECTION_REPAIRS.items():
-        module = importlib.import_module(f'every_eval_ever.adapters.{package}.repair')
+    for collection, module_name in core.COLLECTION_REPAIRS.items():
+        module = importlib.import_module(module_name)
         assert callable(module.fix_record), collection
 
 
@@ -77,7 +79,9 @@ def test_a_changed_record_moves_to_a_fresh_uuid_with_its_sidecar(tmp_path):
     assert OLD_UUID not in action.new_path
     [(old_sidecar, new_sidecar)] = action.sidecars.items()
     assert old_sidecar.endswith(f'{OLD_UUID}_samples.jsonl')
-    assert action.record['detailed_evaluation_results']['file_path'] == new_sidecar
+    assert (
+        action.record['detailed_evaluation_results']['file_path'] == new_sidecar
+    )
 
     staging = tmp_path / 'staging'
     core.stage([action], data_root, staging)
@@ -114,7 +118,10 @@ def test_duplicates_that_converge_after_the_fix_keep_the_earliest(tmp_path):
     data_root = _tree(
         tmp_path, {_path(): late, _path(other, dev='tencentarc-old'): early}
     )
-    actions = {a.old_path: a for a in core.plan_collection(data_root, COLLECTION, fixer=lambda r: r)}
+    actions = {
+        a.old_path: a
+        for a in core.plan_collection(data_root, COLLECTION, fixer=lambda r: r)
+    }
     assert actions[_path(other, dev='tencentarc-old')].action == 'unchanged'
     assert actions[_path()].action == 'delete'
     assert 'duplicate of' in actions[_path()].reason
@@ -123,7 +130,9 @@ def test_duplicates_that_converge_after_the_fix_keep_the_earliest(tmp_path):
 def test_cron_stamps_do_not_make_two_records_different():
     a = core.upgrade_legacy(_record())
     b = copy.deepcopy(a)
-    b['source_metadata'].setdefault('additional_details', {})['cron_run_date'] = '2026-01-01'
+    b['source_metadata'].setdefault('additional_details', {})[
+        'cron_run_date'
+    ] = '2026-01-01'
     assert core.content_key(a) == core.content_key(b)
 
 
@@ -149,8 +158,12 @@ def test_commit_batches_never_split_a_record(tmp_path):
     record = core.upgrade_legacy(_record())
     actions = []
     for i in range(5):
-        action = core.RecordAction(COLLECTION, _path(f'{i:08d}-0000-4000-8000-000000000000'),
-                                   'rewrite', record=record)
+        action = core.RecordAction(
+            COLLECTION,
+            _path(f'{i:08d}-0000-4000-8000-000000000000'),
+            'rewrite',
+            record=record,
+        )
         action.new_path = _path(f'{i:08d}-1111-4111-8111-111111111111')
         (tmp_path / action.new_path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / action.new_path).write_text('{}')
@@ -193,7 +206,10 @@ def test_canonicalize_developer_is_idempotent():
 
 @pytest.mark.parametrize(
     'name,expected',
-    [('openai/GPT-J-6B', 'EleutherAI/GPT-J-6B'), ('google/Palmyra-X-43B', 'Writer/Palmyra-X-43B')],
+    [
+        ('openai/GPT-J-6B', 'EleutherAI/GPT-J-6B'),
+        ('google/Palmyra-X-43B', 'Writer/Palmyra-X-43B'),
+    ],
 )
 def test_reattribute_bare_name_fixes_lookalike_families(name, expected):
     record = core.upgrade_legacy(_record())
@@ -203,15 +219,29 @@ def test_reattribute_bare_name_fixes_lookalike_families(name, expected):
     assert fixes.reattribute_bare_name(fixed) == fixed
 
 
-def test_the_cli_dry_run_writes_a_report_and_commits_nothing(tmp_path, monkeypatch):
+def test_the_cli_dry_run_writes_a_report_and_commits_nothing(
+    tmp_path, monkeypatch
+):
     from every_eval_ever.tools.repair_normalization import __main__ as cli
 
     record = core.upgrade_legacy(_record())
     data_root = _tree(tmp_path / 'mirror', {_path(): record})
-    monkeypatch.setattr(core, 'load_fixer', lambda c: (lambda r: r))
+    monkeypatch.setattr(core, 'load_fixer', lambda c: lambda r: r)
     report = tmp_path / 'report.json'
-    code = cli.main(['--collection', COLLECTION, '--local-data', str(data_root),
-                     '--workdir', str(tmp_path / 'work'), '--report', str(report)])
+    code = cli.main(
+        [
+            '--collection',
+            COLLECTION,
+            '--local-data',
+            str(data_root),
+            '--workdir',
+            str(tmp_path / 'work'),
+            '--report',
+            str(report),
+        ]
+    )
     assert code == 0
-    assert json.loads(report.read_text())['counts'] == {COLLECTION: {'unchanged': 1}}
+    assert json.loads(report.read_text())['counts'] == {
+        COLLECTION: {'unchanged': 1}
+    }
     shutil.rmtree(tmp_path / 'work')
