@@ -1,0 +1,89 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "wild/llama-3.2-1b/ifeval/1778173032.0",
+  "evaluation_timestamp": "1778173032.0",
+  "retrieved_timestamp": "1787839755.6749582",
+  "source_metadata": {
+    "source_name": "WILD-raw",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Kensho",
+    "source_organization_url": "https://huggingface.co/datasets/kensho/WILD-raw",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "dataset_url": "https://huggingface.co/datasets/kensho/WILD-raw",
+      "paper_url": "https://arxiv.org/abs/2604.01418",
+      "note": "Item-level evals run by Kensho with the Inspect AI framework (WILD paper).",
+      "dataset_revision": "06af2cc48c351a9c67b9caec4dff7d1c43d451dd",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-27",
+      "cron_adapter": "wild",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/33080415898",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "inspect_ai",
+    "version": "unknown",
+    "additional_details": {
+      "note": "Run with the Inspect AI framework (WILD paper)."
+    }
+  },
+  "model_info": {
+    "name": "llama-3.2-1b",
+    "id": "llama-3.2-1b",
+    "developer": "meta",
+    "additional_details": {
+      "wild_model_id": "llama-3.2-1b",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "ifeval",
+      "evaluation_name": "wild.ifeval",
+      "source_data": {
+        "dataset_name": "ifeval",
+        "source_type": "hf_dataset",
+        "hf_repo": "google/IFEval",
+        "samples_number": 541
+      },
+      "metric_config": {
+        "evaluation_description": "Mean binary item correctness on wild.ifeval (WILD-raw).",
+        "metric_id": "accuracy",
+        "metric_name": "accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "aggregation_level": "overall",
+          "aggregation": "micro"
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "n_items": "541",
+          "n_correct": "269",
+          "n_items_with_token_usage": "541",
+          "mean_input_tokens": "80.9",
+          "mean_output_tokens": "474.2"
+        }
+      },
+      "score_details": {
+        "score": 0.49722735674676527,
+        "details": {
+          "n_items": "541",
+          "n_correct": "269"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.021496348503460702,
+            "method": "analytic"
+          },
+          "num_samples": 541
+        }
+      }
+    }
+  ]
+}

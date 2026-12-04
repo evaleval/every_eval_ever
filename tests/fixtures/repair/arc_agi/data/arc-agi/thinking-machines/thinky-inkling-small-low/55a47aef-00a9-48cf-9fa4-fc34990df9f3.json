@@ -1,0 +1,204 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "arc-agi/thinking-machines/thinky-inkling-small-low/1786637127.6753032",
+  "retrieved_timestamp": "1786637127.6753032",
+  "source_metadata": {
+    "source_name": "ARC Prize leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "ARC Prize Foundation",
+    "source_organization_url": "https://arcprize.org",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_url": "https://arcprize.org/leaderboard",
+      "evaluations_url": "https://arcprize.org/media/data/evaluations.json",
+      "models_url": "https://arcprize.org/media/data/models.json",
+      "providers_url": "https://arcprize.org/media/data/providers.json",
+      "filtered_to_display_true": "True",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-13",
+      "cron_adapter": "arc_agi",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/31718830971",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "ARC Prize leaderboard",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Inkling Small (Low)",
+    "id": "thinking-machines/thinky-inkling-small-low",
+    "developer": "thinking-machines",
+    "additional_details": {
+      "raw_model_id": "thinky-inkling-small-low",
+      "raw_model_aliases_json": "[\"thinky-inkling-small-low\"]",
+      "source_display_name": "Inkling Small (Low)",
+      "source_provider_id": "Thinking Machines",
+      "source_model_type": "CoT",
+      "source_model_group": "thinky-inkling-small",
+      "model_release_date": "2026-07-30T00:00:00.000Z",
+      "paper_url": "https://thinkingmachines.ai/news/inkling-small/",
+      "source_provider_display_name": "Thinking Machines",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "v1_Public_Eval::score",
+      "evaluation_name": "v1_Public_Eval",
+      "source_data": {
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "source_type": "url",
+        "url": [
+          "https://arcprize.org/media/data/evaluations.json",
+          "https://arcprize.org/leaderboard"
+        ],
+        "additional_details": {
+          "dataset_id": "v1_Public_Eval",
+          "dataset_display_name": "ARC-AGI-1 Public"
+        }
+      },
+      "metric_config": {
+        "metric_id": "score",
+        "metric_name": "ARC score",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_metric_field": "score"
+        }
+      },
+      "score_details": {
+        "score": 0.66125,
+        "details": {
+          "datasetId": "v1_Public_Eval",
+          "costPerTask": "0.021636156000000007",
+          "resultsUrl": "/results/thinky-inkling-small",
+          "raw_model_id": "thinky-inkling-small-low",
+          "raw_model_aliases_json": "[\"thinky-inkling-small-low\"]"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "v1_Public_Eval::cost_per_task",
+      "evaluation_name": "v1_Public_Eval",
+      "source_data": {
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "source_type": "url",
+        "url": [
+          "https://arcprize.org/media/data/evaluations.json",
+          "https://arcprize.org/leaderboard"
+        ],
+        "additional_details": {
+          "dataset_id": "v1_Public_Eval",
+          "dataset_display_name": "ARC-AGI-1 Public"
+        }
+      },
+      "metric_config": {
+        "metric_id": "cost_per_task",
+        "metric_name": "Cost per task",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 77.16309638,
+        "additional_details": {
+          "raw_metric_field": "costPerTask"
+        }
+      },
+      "score_details": {
+        "score": 0.021636156000000007,
+        "details": {
+          "datasetId": "v1_Public_Eval",
+          "score": "0.66125",
+          "resultsUrl": "/results/thinky-inkling-small",
+          "raw_model_id": "thinky-inkling-small-low",
+          "raw_model_aliases_json": "[\"thinky-inkling-small-low\"]"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "v1_Semi_Private::score",
+      "evaluation_name": "v1_Semi_Private",
+      "source_data": {
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "source_type": "url",
+        "url": [
+          "https://arcprize.org/media/data/evaluations.json",
+          "https://arcprize.org/leaderboard"
+        ],
+        "additional_details": {
+          "dataset_id": "v1_Semi_Private",
+          "dataset_display_name": "ARC-AGI-1"
+        }
+      },
+      "metric_config": {
+        "metric_id": "score",
+        "metric_name": "ARC score",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_metric_field": "score"
+        }
+      },
+      "score_details": {
+        "score": 0.525,
+        "details": {
+          "datasetId": "v1_Semi_Private",
+          "costPerTask": "0.026465645999999992",
+          "resultsUrl": "/results/thinky-inkling-small",
+          "raw_model_id": "thinky-inkling-small-low",
+          "raw_model_aliases_json": "[\"thinky-inkling-small-low\"]"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "v1_Semi_Private::cost_per_task",
+      "evaluation_name": "v1_Semi_Private",
+      "source_data": {
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "source_type": "url",
+        "url": [
+          "https://arcprize.org/media/data/evaluations.json",
+          "https://arcprize.org/leaderboard"
+        ],
+        "additional_details": {
+          "dataset_id": "v1_Semi_Private",
+          "dataset_display_name": "ARC-AGI-1"
+        }
+      },
+      "metric_config": {
+        "metric_id": "cost_per_task",
+        "metric_name": "Cost per task",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 77.16309638,
+        "additional_details": {
+          "raw_metric_field": "costPerTask"
+        }
+      },
+      "score_details": {
+        "score": 0.026465645999999992,
+        "details": {
+          "datasetId": "v1_Semi_Private",
+          "score": "0.525",
+          "resultsUrl": "/results/thinky-inkling-small",
+          "raw_model_id": "thinky-inkling-small-low",
+          "raw_model_aliases_json": "[\"thinky-inkling-small-low\"]"
+        }
+      }
+    }
+  ]
+}
