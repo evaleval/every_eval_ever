@@ -60,10 +60,12 @@ def test_thinking_tails_are_not_peeled():
     assert 'reasoning_effort' not in fixed['model_info']['additional_details']
 
 
-def test_codeforces_value_at_most_one_is_dropped():
+def test_codeforces_value_at_most_one_keeps_its_value_without_a_scale():
     fixed = fix_record(_record(PRO_MAX))
-    assert _result(fixed, 'llm_stats.codeforces') is None
-    assert _result(fixed, 'llm_stats.browsecomp') is not None
+    config = _result(fixed, 'llm_stats.codeforces')['metric_config']
+    assert config.get('max_score') is None
+    assert config['additional_details']['bounds_status'] == 'unknown'
+    assert config.get('metric_unit') != 'elo'
 
 
 def test_developer_and_prefix_follow_the_registry_org():
@@ -108,7 +110,9 @@ def test_fix_is_idempotent_and_does_not_mutate(rel):
 
 def test_a_record_left_without_results_is_removed():
     record = _record(PRO_MAX)
-    record['evaluation_results'] = [_result(record, 'llm_stats.codeforces')]
+    codeforces = _result(record, 'llm_stats.codeforces')
+    codeforces['score_details']['score'] = None
+    record['evaluation_results'] = [codeforces]
     assert fix_record(record) is None
 
 

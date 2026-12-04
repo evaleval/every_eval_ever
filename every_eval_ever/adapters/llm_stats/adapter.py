@@ -1547,10 +1547,6 @@ def lower_is_better(benchmark: dict[str, Any]) -> bool:
     return False
 
 
-class NonRatingScore(ValueError):
-    """A score on an Elo-rated benchmark that cannot be a rating."""
-
-
 def metric_bounds_and_unit(
     score_value: float,
     raw_unit: str | None,
@@ -1576,10 +1572,8 @@ def metric_bounds_and_unit(
     normalized_unit = normalize_metric_unit(raw_unit)
     if normalize_slug(benchmark_source_id(benchmark)) in ELO_BENCHMARK_IDS:
         if score_value <= 1.0:
-            raise NonRatingScore(
-                f'{benchmark_source_id(benchmark)} score {score_value} is not '
-                'an Elo rating'
-            )
+            # Not a rating (LLM Stats does not say what it is): no scale claimed.
+            return None, None, None, 'undocumented'
         return float('-inf'), float('inf'), 'elo', 'elo_unbounded'
 
     if normalize_slug(benchmark_source_id(benchmark)) == (
@@ -2014,14 +2008,6 @@ def convert_logs(
             key = (record_key, relationship)
             groups[key].append(result)
             model_infos[key] = (model_info, developer, model_slug)
-        except NonRatingScore as exc:
-            source_exclusions.append(
-                SourceRecordExclusion(
-                    source_ref=source_ref,
-                    reason=str(exc),
-                    source_record=score,
-                )
-            )
         except Exception as exc:
             score_failures.append(
                 SourceRecordFailure(

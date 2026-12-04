@@ -31,6 +31,7 @@ DEVELOPER_PATTERNS = {
     'text-unicorn': 'google',
     # Meta models
     'llama': 'meta-llama',
+    'meta-llama': 'meta-llama',
     'opt': 'facebook',  # OPT ships under facebook/, not meta-llama/
     # Mistral models
     'mistral': 'mistralai',
@@ -80,6 +81,7 @@ DEVELOPER_PATTERNS = {
     'olmo': 'allenai',
     'nova': 'amazon',
     'grok': 'xai',
+    'whisper': 'openai',
     'kimi': 'moonshotai',
 }
 
@@ -104,6 +106,8 @@ _FINETUNE_MARKERS = [
             'nemotron': 'nvidia',
             'dracarys': 'abacusai',
             'dolphin': 'cognitivecomputations',
+            'swallow': 'tokyotech-llm',
+            'allam': 'humain-ai',
         }.items(),
         key=lambda item: len(item[0]),
         reverse=True,
@@ -203,6 +207,12 @@ def get_model_id(model_name: str, developer: Optional[str] = None) -> str:
     return f'{dev}/{model_name}'
 
 
+#: Values that say the developer is not known; never an org.
+PLACEHOLDER_DEVELOPERS = frozenset(
+    {'unknown', 'unattributed', 'none', 'null', 'n/a', 'na', '-'}
+)
+
+
 def canonical_developer(value: Optional[str]) -> Optional[str]:
     """Return the eval-card-registry org id for a namespace, org name or slug.
 
@@ -213,6 +223,8 @@ def canonical_developer(value: Optional[str]) -> Optional[str]:
     the value, so a caller keeps the source's own spelling rather than a guess.
     """
     if not isinstance(value, str) or not value.strip():
+        return None
+    if value.strip().lower() in PLACEHOLDER_DEVELOPERS:
         return None
     from every_eval_ever.helpers.eval_card_registry import Registry
 
@@ -230,6 +242,8 @@ def developer_for(value: Optional[str]) -> Optional[str]:
     if canonical:
         return canonical
     if not isinstance(value, str) or not value.strip():
+        return None
+    if value.strip().lower() in PLACEHOLDER_DEVELOPERS:
         return None
     slug = re.sub(r'[^a-z0-9.]+', '-', value.strip().lower()).strip('-')
     return slug or None

@@ -23,6 +23,7 @@ Sample and trace sidecars move with their aggregate.
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib
 import json
 import shutil
@@ -120,6 +121,15 @@ class Unrepairable(Exception):
     """A record the fixer cannot correct from what the record itself says."""
 
 
+class LeaveInPlace(Exception):
+    """A record deliberately kept as it is and flagged for a maintainer.
+
+    Unlike :class:`Unrepairable` this is an expected outcome (a decision the
+    fixer refuses to make, such as deleting a row that may be legitimate), so
+    it does not fail the run.
+    """
+
+
 Fixer = Callable[[Dict[str, Any]], Optional[Dict[str, Any]]]
 
 
@@ -139,19 +149,30 @@ def upgrade_legacy(record: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(record)
     out['schema_version'] = get_schema_version()
     model_info = out.setdefault('model_info', {})
+    _stamp_deployment_axes(model_info)
+    if model_info.get('inference_platform') == 'unknown':
+        model_info.pop('inference_platform')
+    for result in out.get('evaluation_results') or []:
+        scoring = ((result or {}).get('metric_config') or {}).get('llm_scoring')
+        for judge in (scoring or {}).get('judges') or []:
+            if isinstance(judge, dict) and isinstance(
+                judge.get('model_info'), dict
+            ):
+                _stamp_deployment_axes(judge['model_info'])
+    top_source = out.pop('source_data', None)
+    if isinstance(top_source, dict):
+        for result in out.get('evaluation_results') or []:
+            result.setdefault('source_data', copy.deepcopy(top_source))
+    return out
+
+
+def _stamp_deployment_axes(model_info: Dict[str, Any]) -> None:
     details = model_info.get('additional_details')
     if not isinstance(details, dict):
         details = {}
         model_info['additional_details'] = details
     details.setdefault('deployment_type', 'unknown')
     details.setdefault('model_availability', 'unknown')
-    if model_info.get('inference_platform') == 'unknown':
-        model_info.pop('inference_platform')
-    top_source = out.pop('source_data', None)
-    if isinstance(top_source, dict):
-        for result in out.get('evaluation_results') or []:
-            result.setdefault('source_data', copy.deepcopy(top_source))
-    return out
 
 
 def content_key(record: Dict[str, Any]) -> str:
@@ -184,7 +205,7 @@ def _timestamp(record: Dict[str, Any]) -> float:
 class RecordAction:
     collection: str
     old_path: str
-    action: str  # unchanged | rewrite | delete | failed
+    action: str  # unchanged | rewrite | delete | flagged | failed
     reason: str = ''
     new_path: Optional[str] = None
     record: Optional[Dict[str, Any]] = None
@@ -237,6 +258,11 @@ def plan_collection(
             continue
         try:
             fixed = fixer(upgrade_legacy(original))
+        except LeaveInPlace as exc:
+            actions.append(
+                RecordAction(collection, old_repo, 'flagged', str(exc))
+            )
+            continue
         except Unrepairable as exc:
             actions.append(
                 RecordAction(collection, old_repo, 'failed', str(exc))
@@ -339,20 +365,60 @@ def _address(action: RecordAction, data_root: Path) -> None:
 
 
 def stage(actions: List[RecordAction], data_root: Path, staging: Path) -> None:
-    """Write every rewritten record and its moved sidecars under *staging*/data."""
+    """Write every rewritten record and its moved sidecars under *staging*/data.
+
+    A moved sidecar's rows name the record's model, so each row's ``model_id``
+    follows the corrected ``model_info.id``, and the aggregate's checksum is
+    recomputed over the rewritten file.
+    """
     if staging.exists():
         shutil.rmtree(staging)
     for action in actions:
         if action.action != 'rewrite' or action.new_path is None:
             continue
+        record = action.record
+        assert record is not None
+        model_id = (record.get('model_info') or {}).get('id')
+        detailed = record.get('detailed_evaluation_results')
+        for old, new in action.sidecars.items():
+            target = staging / new
+            target.parent.mkdir(parents=True, exist_ok=True)
+            content = _retarget_rows(
+                (data_root.parent / old).read_bytes(), model_id
+            )
+            target.write_bytes(content)
+            if isinstance(detailed, dict) and detailed.get('file_path') == new:
+                if detailed.get('checksum') is not None:
+                    detailed['checksum'] = hashlib.sha256(content).hexdigest()
         target = staging / action.new_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
-            json.dumps(action.record, indent=2, ensure_ascii=False) + '\n',
+            json.dumps(record, indent=2, ensure_ascii=False) + '\n',
             encoding='utf-8',
         )
-        for old, new in action.sidecars.items():
-            shutil.copyfile(data_root.parent / old, staging / new)
+
+
+def _retarget_rows(content: bytes, model_id: Any) -> bytes:
+    """Set ``model_id`` on every JSONL row that has one; other bytes are kept."""
+    if not isinstance(model_id, str):
+        return content
+    lines = content.decode('utf-8').splitlines(keepends=True)
+    out = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            out.append(line)
+            continue
+        row = json.loads(stripped)
+        if (
+            isinstance(row, dict)
+            and 'model_id' in row
+            and row['model_id'] != model_id
+        ):
+            row['model_id'] = model_id
+            line = json.dumps(row, ensure_ascii=False) + '\n'
+        out.append(line)
+    return ''.join(out).encode('utf-8')
 
 
 def apply_validation(actions: List[RecordAction], staging: Path) -> None:

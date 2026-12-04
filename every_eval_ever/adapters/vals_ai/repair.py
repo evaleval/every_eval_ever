@@ -24,7 +24,10 @@ from every_eval_ever.adapters.vals_ai.adapter import (
     model_identity,
     stated_route_settings,
 )
-from every_eval_ever.tools.repair_normalization.core import Unrepairable
+from every_eval_ever.tools.repair_normalization.core import (
+    LeaveInPlace,
+    Unrepairable,
+)
 
 
 def _stated_settings(record: Dict[str, Any]) -> Dict[str, set]:
@@ -52,8 +55,10 @@ def fix_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             details.get('vals_baseline_model'),
             _stated_settings(record),
         )
-    except UnattributableRouteError:
-        return None
+    except UnattributableRouteError as exc:
+        raise LeaveInPlace(
+            f'unattributable hosted route {raw_id!r}: {exc}'
+        ) from exc
     except ValueError as exc:
         raise Unrepairable(str(exc)) from exc
 

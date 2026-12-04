@@ -115,3 +115,6 @@ def test_canonical_developer_folds_namespaces_to_the_company():
     assert developer_for('Moonshot AI') == 'moonshotai'
     assert developer_for('Some New Lab') == 'some-new-lab'
     assert developer_for('') is None
+    assert canonical_developer('unknown') is None
+    assert developer_for('Unknown') is None
+    assert get_developer('whisper-large-v3') == 'openai'

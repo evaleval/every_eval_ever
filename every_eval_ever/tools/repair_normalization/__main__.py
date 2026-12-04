@@ -59,19 +59,30 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _markdown(counts: dict, failed: List[core.RecordAction]) -> str:
+def _markdown(
+    counts: dict,
+    failed: List[core.RecordAction],
+    flagged: List[core.RecordAction],
+) -> str:
     lines = [
-        '| collection | unchanged | rewrite | delete | failed |',
-        '|---|---|---|---|---|',
+        '| collection | unchanged | rewrite | delete | flagged | failed |',
+        '|---|---|---|---|---|---|',
     ]
     for collection, per in sorted(counts.items()):
         lines.append(
             f'| {collection} | {per.get("unchanged", 0)} | {per.get("rewrite", 0)} | '
-            f'{per.get("delete", 0)} | {per.get("failed", 0)} |'
+            f'{per.get("delete", 0)} | {per.get("flagged", 0)} | {per.get("failed", 0)} |'
         )
     if failed:
         lines += ['', f'{len(failed)} record(s) left in place:', '']
         lines += [f'- `{a.old_path}`: {a.reason}' for a in failed[:50]]
+    if flagged:
+        lines += [
+            '',
+            f'{len(flagged)} record(s) kept and flagged for review:',
+            '',
+        ]
+        lines += [f'- `{a.old_path}`: {a.reason}' for a in flagged[:50]]
     return '\n'.join(lines) + '\n'
 
 
@@ -123,7 +134,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         + '\n',
         encoding='utf-8',
     )
-    summary = _markdown(counts, failed)
+    flagged = [a for a in actions if a.action == 'flagged']
+    summary = _markdown(counts, failed, flagged)
     print(summary)
     print(f'report: {report}')
     if os.environ.get('GITHUB_STEP_SUMMARY'):

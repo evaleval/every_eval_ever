@@ -903,8 +903,10 @@ def test_host_own_namespace_is_not_the_developer(tmp_path: Path):
 
 
 def test_unattributable_hosted_route_goes_to_the_failure_report():
-    raw_id = 'groq/whisper-large-v3'
-    result = _single_row_logs(raw_id, {'accuracy': 80.0, 'provider': 'Groq'})
+    raw_id = 'fireworks/ember-1'
+    result = _single_row_logs(
+        raw_id, {'accuracy': 80.0, 'provider': 'Fireworks'}
+    )
     assert any(raw_id in failure.source_ref for failure in result.failures)
     assert all(
         bundle.log.model_info.additional_details['vals_model_id'] != raw_id

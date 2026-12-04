@@ -107,8 +107,11 @@ def _fix_result(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     score = (result.get('score_details') or {}).get('score')
 
     if _benchmark_id(result) in ELO_BENCHMARK_IDS:
-        if not isinstance(score, (int, float)) or score <= 1.0:
+        if not isinstance(score, (int, float)):
             return None
+        if score <= 1.0:
+            _unbound(config, result)
+            return result
         config['score_type'] = 'continuous'
         config['min_score'] = '-Infinity'
         config['max_score'] = 'Infinity'

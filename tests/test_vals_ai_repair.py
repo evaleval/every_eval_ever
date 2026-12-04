@@ -78,8 +78,19 @@ def test_registry_org_replaces_route_alias():
     assert info['developer'] == 'mistralai'
 
 
-def test_unattributable_hosted_route_is_removed():
-    assert fix_record(_record(WHISPER)) is None
+def test_whisper_on_a_host_is_attributed_to_openai():
+    info = fix_record(_record(WHISPER))['model_info']
+    assert info['developer'] == 'openai'
+    assert info['inference_platform']
+
+
+def test_unattributable_hosted_route_is_kept_and_flagged():
+    record = _record(WHISPER)
+    record['model_info']['additional_details']['vals_model_id'] = (
+        'fireworks/ember-1'
+    )
+    with pytest.raises(core.LeaveInPlace):
+        fix_record(record)
 
 
 @pytest.mark.parametrize(
@@ -136,7 +147,7 @@ def test_fixed_records_pass_the_validator(tmp_path):
     assert not [a for a in actions if a.action == 'failed'], [
         (a.old_path, a.reason) for a in actions if a.action == 'failed'
     ]
-    assert by_old[WHISPER].action == 'delete'
+    assert by_old[WHISPER].action == 'rewrite'
     assert by_old[CLEAN].action == 'unchanged'
     assert by_old[FIREWORKS].new_path.startswith(
         f'data/{COLLECTION}/deepseek/deepseek-v3p2/'

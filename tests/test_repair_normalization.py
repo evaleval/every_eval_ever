@@ -245,3 +245,59 @@ def test_the_cli_dry_run_writes_a_report_and_commits_nothing(
         COLLECTION: {'unchanged': 1}
     }
     shutil.rmtree(tmp_path / 'work')
+
+
+def test_moved_sidecar_rows_follow_the_corrected_model_id(tmp_path):
+    import hashlib
+
+    record = core.upgrade_legacy(_record())
+    sidecar = _path().replace('.json', '_samples.jsonl')
+    record['detailed_evaluation_results'] = {
+        'format': 'jsonl',
+        'file_path': sidecar,
+        'checksum': 'stale',
+    }
+    data_root = _tree(tmp_path, {_path(): record})
+    (tmp_path / sidecar).write_text(
+        json.dumps({'model_id': 'TencentARC/LLaMA-Pro-8B-Instruct', 'x': 1})
+        + '\n'
+    )
+
+    def fixer(r):
+        out = copy.deepcopy(r)
+        out['model_info']['id'] = 'tencent/LLaMA-Pro-8B-Instruct'
+        return out
+
+    [action] = core.plan_collection(data_root, COLLECTION, fixer=fixer)
+    staging = tmp_path / 'staging'
+    core.stage([action], data_root, staging)
+    [new_sidecar] = action.sidecars.values()
+    content = (staging / new_sidecar).read_bytes()
+    assert json.loads(content)['model_id'] == 'tencent/LLaMA-Pro-8B-Instruct'
+    detailed = action.record['detailed_evaluation_results']
+    assert detailed['checksum'] == hashlib.sha256(content).hexdigest()
+
+
+def test_leave_in_place_is_flagged_not_failed(tmp_path):
+    data_root = _tree(tmp_path, {_path(): _record()})
+
+    def fixer(r):
+        raise core.LeaveInPlace('maybe the host is the developer')
+
+    [action] = core.plan_collection(data_root, COLLECTION, fixer=fixer)
+    assert action.action == 'flagged'
+
+
+def test_legacy_judges_get_the_deployment_axes():
+    record = _record()
+    record['evaluation_results'][0].setdefault('metric_config', {})[
+        'llm_scoring'
+    ] = {'judges': [{'model_info': {'id': 'openai/gpt-4o', 'name': 'gpt-4o'}}]}
+    upgraded = core.upgrade_legacy(record)
+    judge = upgraded['evaluation_results'][0]['metric_config']['llm_scoring'][
+        'judges'
+    ][0]
+    assert (
+        judge['model_info']['additional_details']['deployment_type']
+        == 'unknown'
+    )

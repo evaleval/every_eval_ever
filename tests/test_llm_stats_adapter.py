@@ -823,15 +823,18 @@ def test_elo_ratings_are_unbounded_and_validate(tmp_path: Path, benchmark_id):
     assert report.valid, report.errors
 
 
-def test_codeforces_value_at_most_one_is_excluded_not_published():
+def test_codeforces_value_at_most_one_is_published_without_a_scale():
     result = adapter.convert_logs(
         single_score_payload(GPT_OSS, CODEFORCES, 0.851),
         retrieved_timestamp='1234567890.0',
     )
-    assert result.records == []
     assert result.failures == []
-    [exclusion] = result.exclusions
-    assert 'not an Elo rating' in exclusion.reason
+    [bundle] = result.records
+    [evaluation] = bundle.log.evaluation_results
+    metric = evaluation.metric_config
+    assert evaluation.score_details.score == 0.851
+    assert metric.min_score is None and metric.max_score is None
+    assert metric.metric_unit != 'elo'
 
 
 def test_undocumented_bounds_are_left_unknown(tmp_path: Path):

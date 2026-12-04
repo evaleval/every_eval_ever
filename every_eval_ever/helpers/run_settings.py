@@ -32,7 +32,9 @@ PRODUCT_NAMES = [
         r'^gpt-?2-medium$',
         r'^phi-3(\.5)?-medium',
         r'^kimi-k2-thinking',
-        r'^qwen3[-.].*thinking',
+        r'^qwen3[-.].*thinking-\d{4}',
+        r'^qwen3-next-.*thinking',
+        r'^qwen3-vl-.*thinking',
         r'^qwq',
         r'^glm-4\.\dv.*thinking',
         r'^(ring|ling)-',
@@ -42,7 +44,7 @@ PRODUCT_NAMES = [
         r'^trinity-.*thinking',
         r'^lfm.*thinking',
         r'deepseek-r1-hide-reasoning',
-        r'^sonar-reasoning',
+        r'sonar-reasoning',
         r'^jamba-reasoning',
         r'^phi-4(-mini)?-reasoning',
         r'^grok-[\d.-]+-fast-(non-)?reasoning$',
@@ -54,7 +56,7 @@ _SEP = r'[-_ ]'
 _DATE_TAIL = re.compile(r'(?P<date>[-_](?:\d{4}-\d{2}-\d{2}|\d{8}))$')
 _PAREN_TAIL = re.compile(r'\s*\((?P<body>[^()]*)\)\s*$')
 _ROUTING_TAIL = re.compile(
-    r':(?P<tag>free|nitro|online|exacto|extended|floor|beta|0)$', re.IGNORECASE
+    r':(?P<tag>free|nitro|online|exacto|extended|floor|beta)$', re.IGNORECASE
 )
 
 #: (pattern for one trailing token, setting key, value or None for the match)
@@ -105,7 +107,11 @@ _TOKENS: list[Tuple[re.Pattern[str], str, Optional[str]]] = [
         'reasoning_effort',
         None,
     ),
-    (re.compile(rf'{_SEP}thinking{_SEP}(?P<v>\d+k)$'), 'thinking_budget', None),
+    (
+        re.compile(rf'{_SEP}thinking{_SEP}(?P<v>\d+k|auto)$'),
+        'thinking_budget',
+        None,
+    ),
     (re.compile(rf'{_SEP}(?P<v>\d+k){_SEP}thinking$'), 'thinking_budget', None),
     (
         re.compile(rf'{_SEP}(?:no|non){_SEP}?(?:thinking|reasoning)$'),
@@ -151,10 +157,11 @@ def _parse_parenthetical(body: str) -> Optional[Dict[str, str]]:
             if part.endswith('thinking'):
                 settings['reasoning'] = 'true'
         elif m := re.fullmatch(
-            r'thinking (' + '|'.join(EFFORT_TIERS) + ')', part
+            rf'thinking ({"|".join(EFFORT_TIERS)})|({"|".join(EFFORT_TIERS)}) thinking',
+            part,
         ):
             settings['reasoning'] = 'true'
-            settings['reasoning_effort'] = m.group(1)
+            settings['reasoning_effort'] = m.group(1) or m.group(2)
         else:
             return None
     return settings or None
