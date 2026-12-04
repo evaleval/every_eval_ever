@@ -102,7 +102,8 @@ _TOKENS: list[Tuple[re.Pattern[str], str, Optional[str]]] = [
         None,
     ),
     (
-        re.compile(rf'{_SEP}(?P<v>{"|".join(EFFORT_TIERS)})$'),
+        # HELM's '-safety-block-none' is a safety-filter setting, not effort.
+        re.compile(rf'(?<!block){_SEP}(?P<v>{"|".join(EFFORT_TIERS)})$'),
         'reasoning_effort',
         None,
     ),

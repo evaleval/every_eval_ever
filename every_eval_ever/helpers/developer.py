@@ -19,6 +19,7 @@ DEVELOPER_PATTERNS = {
     'o4': 'openai',
     # Anthropic models
     'claude': 'anthropic',
+    'anthropic-lm': 'anthropic',
     # Google models
     'gemini': 'google',
     'gemma': 'google',

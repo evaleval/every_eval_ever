@@ -357,11 +357,17 @@ def _address(action: RecordAction, data_root: Path) -> None:
         suffix = old_sidecar[len(str(old_dir / old_uuid)) :]
         action.sidecars[old_sidecar] = str(new_dir / f'{new_uuid}{suffix}')
     detailed = record.get('detailed_evaluation_results')
-    if (
-        isinstance(detailed, dict)
-        and detailed.get('file_path') in action.sidecars
+    if isinstance(detailed, dict) and isinstance(
+        detailed.get('file_path'), str
     ):
-        detailed['file_path'] = action.sidecars[detailed['file_path']]
+        current = detailed['file_path']
+        for old, new in action.sidecars.items():
+            if current == old:
+                detailed['file_path'] = new
+            elif '/' not in current and current == PurePosixPath(old).name:
+                # Older records name the sidecar by file name alone; the
+                # validator wants the full repository path.
+                detailed['file_path'] = new
 
 
 def stage(actions: List[RecordAction], data_root: Path, staging: Path) -> None:
@@ -387,7 +393,10 @@ def stage(actions: List[RecordAction], data_root: Path, staging: Path) -> None:
                 (data_root.parent / old).read_bytes(), model_id
             )
             target.write_bytes(content)
-            if isinstance(detailed, dict) and detailed.get('file_path') == new:
+            if isinstance(detailed, dict) and detailed.get('file_path') in (
+                new,
+                PurePosixPath(new).name,
+            ):
                 if detailed.get('checksum') is not None:
                     detailed['checksum'] = hashlib.sha256(content).hexdigest()
         target = staging / action.new_path
@@ -402,7 +411,9 @@ def _retarget_rows(content: bytes, model_id: Any) -> bytes:
     """Set ``model_id`` on every JSONL row that has one; other bytes are kept."""
     if not isinstance(model_id, str):
         return content
-    lines = content.decode('utf-8').splitlines(keepends=True)
+    # Split on newlines only: JSON strings may hold U+2028 and other separators.
+    lines = [line + '\n' for line in content.decode('utf-8').split('\n')]
+    lines[-1] = lines[-1][:-1]
     out = []
     for line in lines:
         stripped = line.strip()

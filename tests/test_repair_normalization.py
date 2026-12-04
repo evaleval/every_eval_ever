@@ -301,3 +301,32 @@ def test_legacy_judges_get_the_deployment_axes():
         judge['model_info']['additional_details']['deployment_type']
         == 'unknown'
     )
+
+
+def test_a_bare_sidecar_file_name_follows_the_move_and_odd_separators_survive(
+    tmp_path,
+):
+    record = core.upgrade_legacy(_record())
+    sidecar = _path().replace('.json', '_samples.jsonl')
+    record['detailed_evaluation_results'] = {
+        'format': 'jsonl',
+        'file_path': f'{OLD_UUID}_samples.jsonl',
+    }
+    data_root = _tree(tmp_path, {_path(): record})
+    row = {'model_id': 'TencentARC/LLaMA-Pro-8B-Instruct', 'text': 'a b\x85c'}
+    (tmp_path / sidecar).write_text(json.dumps(row, ensure_ascii=False) + '\n')
+
+    def fixer(r):
+        out = copy.deepcopy(r)
+        out['model_info']['id'] = 'tencent/LLaMA-Pro-8B-Instruct'
+        return out
+
+    [action] = core.plan_collection(data_root, COLLECTION, fixer=fixer)
+    [new_sidecar] = action.sidecars.values()
+    assert (
+        action.record['detailed_evaluation_results']['file_path'] == new_sidecar
+    )
+    core.stage([action], data_root, tmp_path / 'staging')
+    staged = json.loads((tmp_path / 'staging' / new_sidecar).read_text())
+    assert staged['text'] == 'a b\x85c'
+    assert staged['model_id'] == 'tencent/LLaMA-Pro-8B-Instruct'

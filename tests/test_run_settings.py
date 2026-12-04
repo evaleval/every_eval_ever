@@ -127,6 +127,7 @@ KEPT = [
     'claude-3-5-sonnet-20241022',
     'Qwen3-8B-FP8',
     'Gopher (280B)',
+    'claude-3-haiku-safety-block-none',
     'gpt-5-mini',
     'olmo-3-7b-think',
     'jamba-reasoning-3b',
