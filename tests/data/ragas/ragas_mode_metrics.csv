@@ -1,0 +1,3 @@
+user_input,retrieved_contexts,response,reference,factual_correctness(mode=f1),noise_sensitivity(mode=relevant)
+What is the capital of France?,['Paris is the capital of France.'],Paris.,Paris is the capital of France.,1.0,0.0
+What is the capital of Germany?,['Berlin is the capital of Germany.'],Berlin.,Berlin is the capital of Germany.,1.0,0.0

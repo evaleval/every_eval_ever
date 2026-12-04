@@ -30,6 +30,7 @@ class SupportedLibrary(Enum):
     INSPECT_AI = 'inspect-ai'
     HELM = 'helm'
     DEEPEVAL = 'deepeval'
+    RAGAS = 'ragas'
     CUSTOM = 'custom'
 
 

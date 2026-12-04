@@ -644,6 +644,47 @@ def _cmd_convert_sayf_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_convert_ragas(args: argparse.Namespace) -> int:
+    from every_eval_ever.converters.ragas.adapter import RagasAdapter
+
+    adapter = RagasAdapter()
+    metadata = _common_metadata(args)
+    metadata['model_id'] = args.model_id
+    if args.model_name:
+        metadata['model_name'] = args.model_name
+    if args.dataset_name:
+        metadata['dataset_name'] = args.dataset_name
+
+    log_path = Path(args.log_path)
+    input_result: SourceConversionResult[Any] | None = None
+    if log_path.is_file():
+        logs = adapter.transform_from_file(log_path, metadata)
+    elif log_path.is_dir():
+        input_result = adapter.transform_from_directory_result(
+            log_path, metadata
+        )
+        logs = input_result.records
+    else:
+        raise FileNotFoundError(f'Path is not a file or directory: {log_path}')
+
+    if not logs and input_result is None:
+        raise ValueError(f'RAGAS conversion produced no logs from {log_path}')
+
+    output_dir = Path(args.output_dir)
+    eval_uuids = [str(uuid.uuid4()) for _ in logs]
+    paths = (
+        publish_evaluation_logs(logs, output_dir, eval_uuids) if logs else []
+    )
+    for path in paths:
+        print(path)
+
+    _save_partial_conversion_report(input_result, output_dir, 'ragas_inputs')
+    if input_result is not None:
+        input_result.raise_if_incomplete()
+    print(f'Converted {len(paths)} evaluation log(s).')
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='every_eval_ever',
@@ -720,6 +761,7 @@ def build_parser() -> argparse.ArgumentParser:
         'alpaca_eval',
         'sayf_eval',
         'deepeval',
+        'ragas',
     ]:
         source_parser = convert_subparsers.add_parser(
             source,
@@ -892,6 +934,30 @@ def build_parser() -> argparse.ArgumentParser:
                     'evaluation details.'
                 ),
             )
+        if source == 'ragas':
+            source_parser.add_argument(
+                '--model_id',
+                '--model-id',
+                required=True,
+                help='HF format id of the model under test '
+                '(e.g. meta-llama/Llama-3.1-8B). RAGAS exports do not '
+                'record it, so it must be provided manually.',
+            )
+            source_parser.add_argument(
+                '--model_name',
+                '--model-name',
+                default=None,
+                help='Display name of the model under test. '
+                'Defaults to --model_id.',
+            )
+            source_parser.add_argument(
+                '--dataset_name',
+                '--dataset-name',
+                default=None,
+                help='Name of the evaluation dataset. '
+                'Defaults to the export file stem (the file name '
+                'without its extension).',
+            )
         if source == 'sayf_eval':
             source_parser.add_argument(
                 '--collection_prefix',
@@ -944,6 +1010,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_convert_sayf_eval(args)
         if args.source == 'deepeval':
             return _cmd_convert_deepeval(args)
+        if args.source == 'ragas':
+            return _cmd_convert_ragas(args)
 
     parser.print_help()
     return 1
