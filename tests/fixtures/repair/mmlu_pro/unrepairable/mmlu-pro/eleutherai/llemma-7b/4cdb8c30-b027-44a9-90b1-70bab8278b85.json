@@ -1,6 +1,6 @@
 {
   "schema_version": "0.3.0",
-  "evaluation_id": "mmlu-pro/huggingface_smollm-135m/tiger-lab/1786651006.8453333",
+  "evaluation_id": "mmlu-pro/eleutherai_llemma-7b/tiger-lab/1786651006.8453333",
   "retrieved_timestamp": "1786651006.8453333",
   "source_metadata": {
     "source_name": "MMLU-Pro Leaderboard",
@@ -26,12 +26,12 @@
     "version": "unknown"
   },
   "model_info": {
-    "name": "SmolLM-135M",
-    "id": "huggingface/smollm-135m",
-    "developer": "huggingface",
+    "name": "Llemma-7B",
+    "id": "eleutherai/llemma-7b",
+    "developer": "eleutherai",
     "additional_details": {
-      "raw_model_name": "SmolLM-135M",
-      "size_billions_parameters": "0.135",
+      "raw_model_name": "Llemma-7B",
+      "size_billions_parameters": "7.0",
       "leaderboard_data_source": "TIGER-Lab",
       "deployment_type": "unknown",
       "model_availability": "unknown"
@@ -72,7 +72,7 @@
         }
       },
       "score_details": {
-        "score": 0.1122
+        "score": 0.2345
       }
     },
     {
@@ -109,7 +109,7 @@
         }
       },
       "score_details": {
-        "score": 0.1227
+        "score": 0.3724
       }
     },
     {
@@ -146,7 +146,7 @@
         }
       },
       "score_details": {
-        "score": 0.1191
+        "score": 0.251
       }
     },
     {
@@ -183,7 +183,7 @@
         }
       },
       "score_details": {
-        "score": 0.1051
+        "score": 0.1829
       }
     },
     {
@@ -220,7 +220,7 @@
         }
       },
       "score_details": {
-        "score": 0.1073
+        "score": 0.2659
       }
     },
     {
@@ -257,7 +257,7 @@
         }
       },
       "score_details": {
-        "score": 0.1173
+        "score": 0.3009
       }
     },
     {
@@ -294,7 +294,7 @@
         }
       },
       "score_details": {
-        "score": 0.0939
+        "score": 0.2384
       }
     },
     {
@@ -331,7 +331,7 @@
         }
       },
       "score_details": {
-        "score": 0.1247
+        "score": 0.2139
       }
     },
     {
@@ -368,7 +368,7 @@
         }
       },
       "score_details": {
-        "score": 0.0945
+        "score": 0.1522
       }
     },
     {
@@ -405,7 +405,7 @@
         }
       },
       "score_details": {
-        "score": 0.1153
+        "score": 0.148
       }
     },
     {
@@ -442,7 +442,7 @@
         }
       },
       "score_details": {
-        "score": 0.114
+        "score": 0.2161
       }
     },
     {
@@ -479,7 +479,7 @@
         }
       },
       "score_details": {
-        "score": 0.1563
+        "score": 0.1964
       }
     },
     {
@@ -516,7 +516,7 @@
         }
       },
       "score_details": {
-        "score": 0.097
+        "score": 0.2571
       }
     },
     {
@@ -553,7 +553,7 @@
         }
       },
       "score_details": {
-        "score": 0.109
+        "score": 0.2957
       }
     },
     {
@@ -590,7 +590,7 @@
         }
       },
       "score_details": {
-        "score": 0.1136
+        "score": 0.2165
       }
     }
   ]

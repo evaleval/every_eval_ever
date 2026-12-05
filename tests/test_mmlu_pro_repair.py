@@ -64,7 +64,15 @@ def test_registry_orgs_replace_the_override_table():
 
 
 def test_unattributed_names_are_removed():
-    assert fix_record(_records()['unknown/smollm-135m']) is None
+    assert fix_record(_records()['unknown/llemma-7b']) is None
+
+
+def test_a_family_the_shared_helper_knows_leaves_unknown():
+    info = fix_record(_records()['unknown/smollm-135m'])['model_info']
+    assert (info['id'], info['developer']) == (
+        'huggingface/smollm-135m',
+        'huggingface',
+    )
 
 
 def test_a_name_only_the_removed_table_attributed_is_left_for_review():
@@ -100,4 +108,5 @@ def test_the_fixed_records_validate_and_duplicates_are_removed(tmp_path):
         'data/mmlu-pro/LGAI-EXAONE/exaone-3.5-2.4b-instruct',
         'data/mmlu-pro/openai/gpt-5',
         'data/mmlu-pro/minimax/minimax-m1',
+        'data/mmlu-pro/huggingface/smollm-135m',
     }

@@ -262,7 +262,7 @@ def test_current_live_model_families_have_stable_developers():
 
 
 @pytest.mark.parametrize(
-    'model', ['Llemma-7B', 'RRD2.5-9B', 'Doubao-1.5-Pro', 'SmolLM-135M']
+    'model', ['Llemma-7B', 'RRD2.5-9B', 'Doubao-1.5-Pro', 'MAmmoTH2-7B']
 )
 def test_model_with_no_attributable_developer_is_a_failure(model):
     with pytest.raises(ValueError, match='no developer could be attributed'):

@@ -18,7 +18,7 @@ _KEEP_WHOLE = re.compile(r'^seed[\d.]+(?:-[a-z]+)?-thinking$', re.IGNORECASE)
 
 #: Community finetunes the shared developer helper does not know yet,
 #: matched as a whole token: the finetune's author, not the base model's lab.
-_FINETUNE_AUTHORS = {'smaug': 'abacusai'}
+_FINETUNE_AUTHORS: dict[str, str] = {}
 
 #: Registry orgs named after another lab's model family; never an answer
 #: for a model whose name merely starts with that word.

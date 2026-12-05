@@ -45,9 +45,15 @@ DEVELOPER_PATTERNS = {
     'mistral': 'mistralai',
     'mixtral': 'mistralai',
     'devstral': 'mistralai',
+    'mathstral': 'mistralai',
+    'ministral': 'mistralai',
     # Alibaba models
     'qwen': 'Qwen',
     'qwq': 'Qwen',
+    # Hugging Face models
+    'smollm': 'HuggingFaceTB',
+    'smollm2': 'HuggingFaceTB',
+    'zephyr': 'HuggingFaceH4',
     # Microsoft models
     'phi': 'microsoft',
     'tnlg': 'microsoft',
@@ -83,6 +89,7 @@ DEVELOPER_PATTERNS = {
     'yalm': 'yandex',
     'glm': 'zai-org',
     'deepseek': 'deepseek-ai',
+    'deepseekmath': 'deepseek-ai',
     'yi': '01-ai',
     'solar': 'upstage',
     'arctic': 'Snowflake',
@@ -118,6 +125,7 @@ _FINETUNE_MARKERS = [
             'swe-llama': 'princeton-nlp',
             'nemotron': 'nvidia',
             'dracarys': 'abacusai',
+            'smaug': 'abacusai',
             'dolphin': 'cognitivecomputations',
             'swallow': 'tokyotech-llm',
             'allam': 'humain-ai',
