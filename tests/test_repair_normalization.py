@@ -330,3 +330,33 @@ def test_a_bare_sidecar_file_name_follows_the_move_and_odd_separators_survive(
     staged = json.loads((tmp_path / 'staging' / new_sidecar).read_text())
     assert staged['text'] == 'a b\x85c'
     assert staged['model_id'] == 'tencent/LLaMA-Pro-8B-Instruct'
+
+
+def test_a_dedupe_view_ignores_provenance_that_changes_per_republication(
+    tmp_path,
+):
+    early = core.upgrade_legacy(_record())
+    late = copy.deepcopy(early)
+    early['retrieved_timestamp'] = '100'
+    late['retrieved_timestamp'] = '200'
+    late['evaluation_id'] = 'another-id'
+    early['model_info']['additional_details'] = {'commit': 'aaa'}
+    late['model_info']['additional_details'] = {'commit': 'bbb'}
+    other = 'aaaaaaaa-1111-4111-8111-111111111111'
+    data_root = _tree(tmp_path, {_path(): late, _path(other): early})
+
+    def view(record):
+        out = copy.deepcopy(record)
+        out['model_info'].pop('additional_details')
+        return out
+
+    plain = core.plan_collection(data_root, COLLECTION, fixer=lambda r: r)
+    assert [a.action for a in plain].count('delete') == 0
+    viewed = {
+        a.old_path: a
+        for a in core.plan_collection(
+            data_root, COLLECTION, fixer=lambda r: r, dedupe_view=view
+        )
+    }
+    assert viewed[_path(other)].action == 'unchanged'
+    assert viewed[_path()].action == 'delete'

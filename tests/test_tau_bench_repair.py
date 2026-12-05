@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from every_eval_ever.adapters.tau_bench.repair import fix_record
+from every_eval_ever.adapters.tau_bench.repair import dedupe_view, fix_record
 from every_eval_ever.tools.repair_normalization import core
 
 DATA = Path(__file__).parent / 'fixtures' / 'repair' / 'tau_bench' / 'data'
@@ -108,3 +108,18 @@ def test_the_fixed_records_validate(tmp_path):
     ]
     assert [a.action for a in actions].count('delete') == 1
     assert [a.action for a in actions].count('rewrite') == 8
+
+
+def test_republications_at_a_new_commit_dedupe():
+    record = fix_record(next(iter(_records().values())))
+    assert record is not None
+    details = record['source_metadata']['additional_details']
+    commit = details.get('submission_commit') or 'abc123'
+    details['submission_commit'] = commit
+    details['submission_source_url'] = f'https://example.org/blob/{commit}/x'
+    again = json.loads(json.dumps(record).replace(commit, 'def456'))
+    assert core.content_key(record) != core.content_key(again)
+    assert core.content_key(dedupe_view(record)) == core.content_key(
+        dedupe_view(again)
+    )
+    assert 'is_new' not in record['model_info'].get('additional_details', {})

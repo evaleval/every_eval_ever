@@ -131,10 +131,19 @@ class LeaveInPlace(Exception):
 
 
 Fixer = Callable[[Dict[str, Any]], Optional[Dict[str, Any]]]
+#: Returns a copy of a record without provenance that changes on every
+#: republication of the same results (for example a source commit).
+DedupeView = Callable[[Dict[str, Any]], Dict[str, Any]]
 
 
 def load_fixer(collection: str) -> Fixer:
     return importlib.import_module(COLLECTION_REPAIRS[collection]).fix_record
+
+
+def load_dedupe_view(collection: str) -> Optional[DedupeView]:
+    """The repair module's optional ``dedupe_view``, or None."""
+    module = importlib.import_module(COLLECTION_REPAIRS[collection])
+    return getattr(module, 'dedupe_view', None)
 
 
 def upgrade_legacy(record: Dict[str, Any]) -> Dict[str, Any]:
@@ -240,10 +249,19 @@ def _repo_path(data_root: Path, path: Path) -> str:
 
 
 def plan_collection(
-    data_root: Path, collection: str, fixer: Optional[Fixer] = None
+    data_root: Path,
+    collection: str,
+    fixer: Optional[Fixer] = None,
+    dedupe_view: Optional[DedupeView] = None,
 ) -> List[RecordAction]:
-    """Decide what happens to every aggregate of one collection under *data_root*."""
-    fixer = fixer or load_fixer(collection)
+    """Decide what happens to every aggregate of one collection under *data_root*.
+
+    Without *fixer*, the collection's repair module supplies ``fix_record``
+    and, when it defines one, ``dedupe_view``.
+    """
+    if fixer is None:
+        fixer = load_fixer(collection)
+        dedupe_view = dedupe_view or load_dedupe_view(collection)
     actions: List[RecordAction] = []
     for path in _aggregate_paths(data_root, collection):
         old_repo = _repo_path(data_root, path)
@@ -284,7 +302,7 @@ def plan_collection(
             RecordAction(collection, old_repo, 'rewrite', 'fixer', record=fixed)
         )
 
-    _dedupe(actions)
+    _dedupe(actions, dedupe_view)
     for action in actions:
         if action.action == 'rewrite':
             _address(action, data_root)
@@ -304,7 +322,9 @@ def _existing_sidecars(aggregate_path: str, data_root: Path) -> List[str]:
     ]
 
 
-def _dedupe(actions: List[RecordAction]) -> None:
+def _dedupe(
+    actions: List[RecordAction], dedupe_view: Optional[DedupeView] = None
+) -> None:
     """Keep the earliest of records that say the same thing about the same model."""
     groups: Dict[tuple, List[RecordAction]] = {}
     for action in actions:
@@ -314,7 +334,8 @@ def _dedupe(actions: List[RecordAction]) -> None:
         ):
             continue
         info = action.record.get('model_info') or {}
-        key = (str(info.get('id')), content_key(action.record))
+        view = dedupe_view(action.record) if dedupe_view else action.record
+        key = (str(info.get('id')), content_key(view))
         groups.setdefault(key, []).append(action)
     for members in groups.values():
         if len(members) < 2:

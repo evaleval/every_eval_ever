@@ -49,6 +49,7 @@ def fix_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not isinstance(details, dict):
         details = {}
         info['additional_details'] = details
+    details.pop('is_new', None)  # volatile leaderboard flag; no longer emitted
     label = str(details.get('raw_model_organization') or info.get('developer'))
     try:
         developer = organization_slug(label)
@@ -80,6 +81,9 @@ def fix_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             },
         }
         result['evaluation_name'] = benchmark_name(submission, _domain(result))
+        args = (result.get('generation_config') or {}).get('generation_args')
+        if isinstance(args, dict) and args.get('max_attempts') == 1:
+            args.pop('max_attempts')  # older runs wrote it without a source
         metric = result.setdefault('metric_config', {})
         if metric.get('metric_kind') == 'cost':
             metric['score_type'] = 'continuous'
@@ -89,3 +93,42 @@ def fix_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if isinstance(score_details, dict) and 'model_id' in score_details:
             score_details['model_id'] = model_id
     return out
+
+
+def _without(value: Any, commits: set) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: _without(v, commits)
+            for k, v in value.items()
+            if k != 'submission_commit'
+        }
+    if isinstance(value, list):
+        return [_without(v, commits) for v in value]
+    if isinstance(value, str):
+        for commit in commits:
+            value = value.replace(commit, '')
+    return value
+
+
+def _commits(value: Any) -> set:
+    if isinstance(value, dict):
+        found = (
+            {str(value['submission_commit'])}
+            if value.get('submission_commit')
+            else set()
+        )
+        for v in value.values():
+            found |= _commits(v)
+        return found
+    if isinstance(value, list):
+        return set().union(*(_commits(v) for v in value)) if value else set()
+    return set()
+
+
+def dedupe_view(record: Dict[str, Any]) -> Dict[str, Any]:
+    """*record* without its source commit, here or inside URLs.
+
+    The leaderboard republishes an unchanged submission (same
+    ``submission_sha256``) at every new commit of its repo.
+    """
+    return _without(record, _commits(record))
