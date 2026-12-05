@@ -105,6 +105,11 @@ re-hosting bytes that are already durably stored.
 | `typed_decisions` | Local run rows + predictions JSONL (typed-decisions) | Converts one typed-decisions run (two local JSONL files) into `data/typed-decisions/`: one aggregate accuracy over all typed decisions (choice/noul/score) plus a per-decision `*_samples.jsonl` sidecar. Local inputs only — not scheduled. |
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
+| `kaggle_benchmarks` | Kaggle Benchmarks leaderboard API | Reads `/api/v1/benchmarks/<owner>/<slug>/leaderboard` for the benchmarks pinned in `kaggle_benchmarks/benchmarks.json` (Kaggle has no public list; `--benchmark owner/slug` overrides) into `data/kaggle-benchmarks/`: one record per benchmark × leaderboard row, one result per task. |
+| `lmarena` | HuggingFace (`lmarena-ai/leaderboard-dataset`) | Converts LMArena's published leaderboards into `data/lmarena/`: one record per (arena config, model, publish date), one Arena Score (or Agent Arena IPS score) per category, with CI, variance and vote count. |
+| `evalplus` | EvalPlus leaderboard JSON (`evalplus.github.io/results.json`) | Converts per-model greedy pass@1 on HumanEval, HumanEval+, MBPP and MBPP+ into `data/evalplus/`: one record per model, one result per benchmark the leaderboard scored. |
+| `bigcodebench` | BigCodeBench leaderboard JSON (`results.json` + `results-hard.json`) | Converts calibrated pass@1 on Complete/Instruct × full/hard into `data/bigcodebench/`: one record per model, up to four results. |
+| `euroeval` | HF bucket `EuroEval/results` (EuroEval's own EEE 0.2.1 records) | Maps each EuroEval result file (one per model × dataset × split × shot setting) into the current schema in `data/euroeval/`, keeping EuroEval's scores, uncertainties and timestamps. |
 
 ### Artificial Analysis
 
@@ -551,3 +556,67 @@ accuracy over a silently reduced denominator.
 the canonical `{"raw", "reference"}` payload. Per-decision probabilities stay
 in `output.raw` as JSON, so nothing is lost to the flattened
 `answer_attribution`.
+
+### Kaggle Benchmarks
+
+```bash
+uv run python -m every_eval_ever.adapters.kaggle_benchmarks.adapter --output-dir /tmp/kaggle/data/kaggle-benchmarks
+```
+
+Kaggle runs every model itself, so records are `documentation` / `third_party`.
+Kaggle publishes no list of benchmarks, so the adapter reads the `owner/slug`
+pairs pinned in `benchmarks.json`. Only `percentages` tasks whose every value
+lies in [0, 1] get [0, 1] bounds. Booleans become binary 0/1, and the rating
+columns listed in `rating_tasks` use `elo` with unknown bounds. Every other
+task gets `bounds_status: unknown`. Configs, agents and harnesses go into
+`generation_config`, never into the model id. A task cell with no result is
+reported as an exclusion. Rows whose developer can't be attributed go to the
+failure report.
+
+### LMArena
+
+```bash
+uv run python -m every_eval_ever.adapters.lmarena.adapter --output-dir /tmp/lmarena/data/lmarena
+```
+
+Reads only the `latest` split. `--publish-date YYYY-MM-DD` converts the
+leaderboards published on that date from the `full` split, and a leaderboard
+gets the same `evaluation_id` from either split. Style-controlled and raw
+configs are separate evaluations (`lmarena.text_style_control.overall` vs
+`lmarena.text.overall`). Arena Scores use the registry metric `elo`. Effort,
+thinking and search markers in a display name ("(High)", "(Thinking)") go into
+`model_info.additional_details`, not the model id. Configs whose columns the
+dataset card doesn't document are excluded and listed in the report.
+
+### EvalPlus and BigCodeBench
+
+```bash
+uv run python -m every_eval_ever.adapters.evalplus.adapter --output-dir /tmp/evalplus/data/evalplus
+uv run python -m every_eval_ever.adapters.bigcodebench.adapter --output-dir /tmp/bcb/data/bigcodebench
+```
+
+Scores stay on the leaderboards' percent scale (bounds 0–100), under the
+registry's `pass-at-1` metric. A cell the leaderboard left null gets no result.
+The page's "Average" view is computed in the browser, so it isn't emitted.
+A Hugging Face link gives the model id; otherwise the display name must match
+a pinned registry canonical, or the row goes to the failure report. Settings
+in display names, such as `(temperature=1, reasoning=low)`, go into
+`generation_config`. Refresh the pins with `--refresh-registry-pins`.
+
+### EuroEval
+
+```bash
+uv run python -m every_eval_ever.adapters.euroeval.adapter --output-dir data/euroeval [--model ID] [--language da] [--input-dir MIRROR]
+```
+
+EuroEval already writes EEE (schema 0.2.1) to the public HF bucket
+`EuroEval/results`, one file per model × dataset × split × shot setting. The
+adapter maps each file field by field into the current schema; a field it
+doesn't know fails the record rather than being dropped. Model, org, benchmark,
+metric and harness are checked against the registry. A model id the registry
+can't place, and that names no org (flat API ids, LiteLLM provider prefixes
+such as `ollama_chat/`), fails the record. MCC and `bias_ambig` results use the
+range EuroEval's own code gives (−100 to 100) where a record stores 0 as the
+minimum; the stored value is kept in `euroeval_stored_min_score`. Superseded
+`_history/` copies and randomly initialised `fresh-*` baselines are excluded.
+A full fetch is about 130k small files; `--input-dir` replays a local mirror.

@@ -64,6 +64,7 @@ every_eval_ever = [
     "adapters/**/*.md",
     "adapters/**/*.sh",
     "adapters/**/registry_snapshot.json",
+    "adapters/kaggle_benchmarks/benchmarks.json",
     "cron/*.md",
     "cron/flat_acknowledged_conflicts.txt",
     "tools/*.md",

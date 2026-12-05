@@ -672,6 +672,75 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='kaggle_benchmarks',
+        module='every_eval_ever.adapters.kaggle_benchmarks.adapter',
+        collections=('kaggle-benchmarks',),
+        timeout_minutes=30,
+        skip_if_unchanged=False,
+        notes=(
+            'Reads the public per-benchmark leaderboard endpoint for the '
+            'owner/slug pairs pinned in kaggle_benchmarks/benchmarks.json '
+            '(Kaggle has no public benchmark list); '
+            'cohere-labs/global-mmlu-lite is left to global_mmlu_lite. No '
+            '--emit-source-version: a version token would need every '
+            'leaderboard fetched, which is the run itself. A full run takes '
+            'about 7 minutes with a 1 s delay between requests.'
+        ),
+    ),
+    AdapterSpec(
+        key='lmarena',
+        module='every_eval_ever.adapters.lmarena.adapter',
+        collections=('lmarena',),
+        notes=(
+            'Reads every config of lmarena-ai/leaderboard-dataset (CC BY '
+            '4.0), split latest, at the commit it resolves; '
+            '--emit-source-version prints that commit sha. Configs whose '
+            'columns the dataset card does not document are reported as '
+            'exclusions.'
+        ),
+    ),
+    AdapterSpec(
+        key='evalplus',
+        module='every_eval_ever.adapters.evalplus.adapter',
+        collections=('evalplus',),
+        cadence='weekly',
+        weekday=2,
+        notes=(
+            'Reads https://evalplus.github.io/results.json (Apache-2.0); '
+            '--emit-source-version hashes it. Rows with no Hugging Face link '
+            'and no pinned registry canonical land in the failure report.'
+        ),
+    ),
+    AdapterSpec(
+        key='bigcodebench',
+        module='every_eval_ever.adapters.bigcodebench.adapter',
+        collections=('bigcodebench',),
+        cadence='weekly',
+        weekday=2,
+        notes=(
+            'Reads results.json and results-hard.json from '
+            'bigcode-bench.github.io (Apache-2.0); --emit-source-version '
+            'hashes both. Models with no Hugging Face link and no pinned '
+            'registry canonical land in the failure report.'
+        ),
+    ),
+    AdapterSpec(
+        key='euroeval',
+        module='every_eval_ever.adapters.euroeval.adapter',
+        collections=('euroeval',),
+        cadence='weekly',
+        weekday=3,
+        timeout_minutes=60,
+        notes=(
+            'Reads the EEE 0.2.1 records EuroEval writes to the public HF '
+            'bucket EuroEval/results (~130k files, ~480 MB; a full fetch is '
+            'about 30 minutes with 16 workers) and maps each into the current '
+            'schema. --emit-source-version prints the bucket updatedAt, file '
+            'count and size. The raw snapshot sits near the 512 MB '
+            'raw_capture cap.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
