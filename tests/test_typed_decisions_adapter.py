@@ -115,7 +115,7 @@ def test_fixture_conversion_matches_official_scorer():
     assert len(result.records) == 1
     evaluation_result = result.records[0].evaluation_results[0]
     assert evaluation_result.score_details.score == EXPECTED_ACCURACY
-    assert evaluation_result.score_details.details == {
+    assert evaluation_result.score_details.additional_details == {
         'n_cases': '3',
         'n_decisions': '15',
         'accuracy_choice': '0.75',
@@ -307,7 +307,7 @@ def test_score_uses_probability_argmax_not_rounded_expectation(
     )
     instances, stats, _ = adapter.convert(args)
     assert instances[0].answer_attribution[0].extracted_value == '0'
-    assert instances[0].evaluation.is_correct is False
+    assert instances[0].evaluation.score == 0.0
     assert stats['accuracy'] == 0.0
 
 
@@ -348,7 +348,7 @@ def test_choice_exact_match(tmp_path: Path):
     )
     instances, stats, _ = adapter.convert(args)
     assert instances[0].answer_attribution[0].extracted_value == 'b'
-    assert instances[0].evaluation.is_correct is False
+    assert instances[0].evaluation.score == 0.0
 
 
 def test_zh_variant_identity(tmp_path: Path):

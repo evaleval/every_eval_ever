@@ -28,6 +28,10 @@ class ConverterCase:
     # silently dropped score, task, or sidecar fails, without restating the whole record.
     aggregates: int
     sidecars: int = 0
+    # Traces files (`<uuid>_traces.jsonl`), and the rows across them:
+    # one per rollout the source recorded an agent transcript for.
+    traces: int = 0
+    trace_rows: int | None = None
     # Total `evaluation_results` across every aggregate. For a converter that emits more
     # results than are worth listing in `scores`, this is what catches one going missing.
     results: int | None = None
@@ -56,10 +60,12 @@ class ConverterCase:
     extra_argv: tuple[str, ...] = ()
     # Upstream key paths the converter cannot work without, `*` matching any one key.
     required_source_paths: tuple[str, ...] = ()
+    # Distinguishes a second case for the same converter.
+    name: str | None = None
 
     @property
     def id(self) -> str:
-        return self.source
+        return self.name or self.source
 
     def source_payload(self) -> Any:
         return json.loads(self.log_path.read_text(encoding='utf-8'))
@@ -132,6 +138,56 @@ CASES: tuple[ConverterCase, ...] = (
             'results.scores.*.metrics',
             'results.total_samples',
         ),
+    ),
+    ConverterCase(
+        source='inspect',
+        name='inspect-agentic',
+        # A GAIA run in which the model drives a browser and a shell, so every
+        # sample has a tool-use transcript to publish as a trace.
+        log_path=REPO_ROOT
+        / 'tests/data/inspect'
+        / '2026-02-07T11-26-57+00-00_gaia_4V8zHbbRKpU5Yv2BMoBcjE.json',
+        aggregates=1,
+        sidecars=1,
+        results=1,
+        # Two samples under one result.
+        sidecar_rows=2,
+        traces=1,
+        # One epoch per sample, so one rollout each.
+        trace_rows=2,
+        model_id='openai/gpt-4.1-mini-2025-04-14',
+        metric_names=frozenset({'accuracy'}),
+        metric_ids=frozenset({'accuracy'}),
+        required_source_paths=(
+            'samples.*.messages.*.tool_calls',
+            'samples.*.events',
+            'samples.*.epoch',
+        ),
+    ),
+    ConverterCase(
+        source='harbor',
+        # Two trials of a Terminal-Bench 2.0 job from Harbor's public leaderboard
+        # (Apache-2.0), with the job's own result.json, so the aggregate carries
+        # the metric Harbor computed over all 445 trials of the job.
+        log_path=REPO_ROOT
+        / 'tests/data/harbor/terminal-bench-2.0/Terminus2__GLM-4.7'
+        / '2026-01-27__12-34-00',
+        # Harbor records the API the agent called (openai/glm-4.7:cloud); the
+        # submission's metadata.yaml names the model, which is Z-AI's GLM 4.7.
+        extra_argv=('--model_id', 'zai-org/GLM-4.7'),
+        aggregates=1,
+        sidecars=1,
+        results=1,
+        # One reward key, so one row per trial.
+        sidecar_rows=2,
+        traces=1,
+        trace_rows=2,
+        model_id='zai-org/GLM-4.7',
+        scores={'terminal-bench/reward:mean': 0.3303370786516854},
+        metric_names=frozenset({'reward'}),
+        metric_ids=frozenset({'harbor.reward'}),
+        # `--log_path` is a job directory, not one file.
+        required_source_paths=(),
     ),
     ConverterCase(
         source='helm',

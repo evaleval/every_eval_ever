@@ -88,7 +88,7 @@ def test_rows_become_task_category_and_overall_results(converted):
     )
     assert 'livebench/instruction_following' in scores
     levels = {
-        result.evaluation_name: result.score_details.details[
+        result.evaluation_name: result.score_details.additional_details[
             'aggregation_level'
         ]
         for result in log.evaluation_results
@@ -151,8 +151,8 @@ def test_a_resolved_model_takes_its_registry_id_and_keeps_the_site_org():
     log, developer, model = result.records[0]
     assert log.model_info.id == 'Qwen/Qwen3-235B-A22B-Instruct-2507'
     assert (developer, model) == ('Qwen', 'Qwen3-235B-A22B-Instruct-2507')
-    # the organization is still the one the site states
-    assert log.model_info.developer == 'Alibaba'
+    # the developer is the canonical org of the one the site states
+    assert log.model_info.developer == 'alibaba'
     details = log.model_info.additional_details
     assert details['livebench_organization'] == 'Alibaba'
     assert details['model_registry_id'] == 'Qwen/Qwen3-235B-A22B-Instruct-2507'
@@ -173,7 +173,7 @@ def test_a_model_the_site_leaves_unlabeled_takes_the_registry_organization(
     assert log.evaluation_id == 'livebench/2026-01-08/zephyr-7b-beta'
     assert log.model_info.name == 'zephyr-7b-beta'
     assert log.model_info.id == 'HuggingFaceH4/zephyr-7b-beta'
-    assert log.model_info.developer == 'Hugging Face'
+    assert log.model_info.developer == 'huggingface'
     details = log.model_info.additional_details
     assert details['model_registry_review_status'] == 'reviewed'
     assert details['developer_registry_id'] == 'huggingface'
@@ -236,10 +236,9 @@ def test_one_publisher_files_under_one_directory():
     details = qwen[0].model_info.additional_details
     assert details['model_registry_id'] == 'qwen/qwen3-235b-a22b-instruct-2507'
     # an id built from the site's organization follows the same spelling
-    assert claude[0].model_info.id == (
-        'Anthropic/claude-opus-4-5-20251101-high-effort'
-    )
+    assert claude[0].model_info.id == 'Anthropic/claude-opus-4-5-20251101'
     assert claude[1] == 'Anthropic'
+    assert claude[0].model_info.developer == 'anthropic'
 
 
 def test_the_pinned_map_ships_with_the_adapter():
@@ -311,7 +310,7 @@ def test_release_is_preserved_without_inventing_evaluation_dates(
             '2026-01-08'
         )
         for result in payload['evaluation_results']:
-            assert 'evaluation_timestamp' not in result
+            assert 'evaluation_results_timestamp' not in result
             assert result['source_data']['additional_details']['release'] == (
                 '2026-01-08'
             )
@@ -326,3 +325,102 @@ def test_records_validate_at_their_datastore_path(converted, tmp_path):
     for path in paths:
         report = validate_file(path)
         assert report.valid, report.errors
+
+
+def test_effort_leaves_the_model_id(converted):
+    log = converted.records[1][0]
+    assert log.model_info.id == 'anthropic/claude-opus-4-5-20251101'
+    assert log.model_info.name == 'claude-opus-4-5-20251101-high-effort'
+    details = log.model_info.additional_details
+    assert details['reasoning_effort'] == 'high'
+    assert details['raw_model_id'] == 'claude-opus-4-5-20251101-high-effort'
+    # the record's identity stays the source's
+    assert log.evaluation_id == (
+        'livebench/2026-01-08/claude-opus-4-5-20251101-high-effort'
+    )
+
+
+@pytest.mark.parametrize(
+    ('name', 'expected'),
+    [
+        (
+            'claude-opus-4-5-20251101-thinking-64k-high-effort',
+            (
+                'claude-opus-4-5-20251101',
+                {
+                    'reasoning_effort': 'high',
+                    'reasoning': 'true',
+                    'thinking_budget': '64k',
+                },
+            ),
+        ),
+        (
+            'gpt-5.1-2025-11-13-nothinking',
+            ('gpt-5.1-2025-11-13', {'reasoning': 'false'}),
+        ),
+        (
+            'gemini-2.5-pro-06-05-highthinking',
+            (
+                'gemini-2.5-pro-06-05',
+                {'reasoning_effort': 'high', 'reasoning': 'true'},
+            ),
+        ),
+        ('qwen3-32b-thinking', ('qwen3-32b', {'reasoning': 'true'})),
+        (
+            'claude-sonnet-4-6-thinking-auto-low-effort',
+            (
+                'claude-sonnet-4-6',
+                {
+                    'reasoning_effort': 'low',
+                    'reasoning': 'true',
+                    'thinking_budget': 'auto',
+                },
+            ),
+        ),
+        # shipped names and non-setting tails stay whole
+        (
+            'Qwen3-235B-A22B-Thinking-2507',
+            ('Qwen3-235B-A22B-Thinking-2507', {}),
+        ),
+        ('kimi-k2-thinking', ('kimi-k2-thinking', {})),
+        ('gpt-5.1-codex-max', ('gpt-5.1-codex-max', {})),
+        ('perplexity-sonar-reasoning', ('perplexity-sonar-reasoning', {})),
+        ('amazon.nova-lite-v1:0', ('amazon.nova-lite-v1:0', {})),
+    ],
+)
+def test_run_settings_split(name, expected):
+    assert adapter.split_model_settings(name) == expected
+
+
+def test_a_pinned_mode_id_is_not_used_as_the_model():
+    mode = {
+        **QWEN,
+        'canonical_id': 'google/gemini-3-1-pro-preview-high',
+        'org_id': 'google',
+    }
+    model_id, developer, details = adapter.model_identity(
+        'gemini-3.1-pro-preview-high',
+        'Google',
+        Registry(),
+        {'gemini-3.1-pro-preview-high': mode},
+    )
+    assert model_id == 'google/gemini-3.1-pro-preview'
+    assert developer == 'google'
+    assert 'model_registry_id' not in details
+    assert details['reasoning_effort'] == 'high'
+
+
+def test_a_finetune_filed_under_its_base_lab_goes_to_its_author():
+    model_id, developer, details = adapter.model_identity(
+        'Llama-3.1-Nemotron-70B-Instruct-HF', 'Meta', Registry(), {}
+    )
+    assert (model_id, developer) == (
+        'nvidia/Llama-3.1-Nemotron-70B-Instruct-HF',
+        'nvidia',
+    )
+    assert details['livebench_organization'] == 'Meta'
+
+
+def test_an_unknown_organization_places_no_model():
+    with pytest.raises(ValueError, match='no organization'):
+        adapter.model_identity('starling-lm-7b-beta', 'Unknown', Registry(), {})

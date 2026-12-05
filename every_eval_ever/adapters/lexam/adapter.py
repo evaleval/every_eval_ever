@@ -39,8 +39,6 @@ from every_eval_ever.eval_types import (
     GenerationArgs,
     GenerationConfig,
     InferenceEngine,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -52,7 +50,11 @@ from every_eval_ever.eval_types import (
     Uncertainty,
 )
 from every_eval_ever.helpers import raw_capture
-from every_eval_ever.helpers.developer import get_developer
+from every_eval_ever.helpers.details import (
+    llm_scoring_details,
+    merge_details,
+)
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
@@ -163,9 +165,7 @@ Model's Answer:
 Your Judgment:
 """
 
-# Paper §4 aggregates the three judges by pointwise minimum. No value in the
-# schema's AggregationMethod enum says that, so `aggregation_method` is left
-# unset and this goes in additional_details rather than a wrong typed value.
+# Paper §4 aggregates the three judges by pointwise minimum.
 JUDGE_AGGREGATION = 'pointwise_minimum'
 
 # Inference settings, stated per model group (Reasoning / Large / Small).
@@ -190,8 +190,8 @@ REASONING_TEMPERATURE = {
 }
 REASONING_TOP_P = {'QwQ-32B': 0.95, 'Qwen3-235B': 0.95}
 REASONING_TOP_K = {'Qwen3-235B': 20.0}
+REASONING_EFFORT = {'O3-mini': 'high'}
 REASONING_EXTRA_DETAILS = {
-    'O3-mini': {'reasoning_effort': 'high'},
     'Claude-3.7-Sonnet': {'reasoning_budget_tokens': '4096'},
 }
 # §3.3 says lighteval standardized the conventional models and did not support
@@ -329,8 +329,8 @@ class ModelIdentity:
 
     @property
     def developer(self) -> str:
-        """Developer, from the repo-wide helper: the id's org prefix."""
-        return get_developer(self.model_id)
+        """Developer: the registry's company org (`developer_org_id`)."""
+        return self.developer_org_id
 
 
 _MODEL_IDENTITIES = {
@@ -844,7 +844,7 @@ def _judge_model_info(
     return ModelInfo(
         name=name,
         id=model_id,
-        developer=model_id.split('/')[0],
+        developer=developer_for(model_id.split('/')[0]),
         additional_details={
             'deployment_type': deployment,
             'model_availability': availability,
@@ -852,44 +852,42 @@ def _judge_model_info(
     )
 
 
-def _open_question_judge_scoring() -> LlmScoring:
-    return LlmScoring(
-        judges=[
-            JudgeConfig(
-                model_info=_judge_model_info(
+def _open_question_judge_scoring() -> dict[str, str]:
+    return llm_scoring_details(
+        [
+            {
+                'model_info': _judge_model_info(
                     'gpt-4o',
                     JUDGE_MODEL_IDS[0],
                     'closed_weights',
                     'externally_managed',
                 ),
-            ),
-            JudgeConfig(
-                model_info=_judge_model_info(
+            },
+            {
+                'model_info': _judge_model_info(
                     'DeepSeek-V3',
                     JUDGE_MODEL_IDS[1],
                     'open_weights',
                     'unknown',
                 ),
-            ),
-            JudgeConfig(
-                model_info=_judge_model_info(
+            },
+            {
+                'model_info': _judge_model_info(
                     'Qwen3-32B',
                     JUDGE_MODEL_IDS[2],
                     'open_weights',
                     'unknown',
                 ),
-            ),
+            },
         ],
-        input_prompt=JUDGE_USER_PROMPT_TEMPLATE,
+        JUDGE_USER_PROMPT_TEMPLATE,
         additional_details={
             'judge_system_prompt': JUDGE_SYSTEM_PROMPT,
             'judge_prompt_version': '20250324',
             'aggregation': JUDGE_AGGREGATION,
             'aggregation_note': (
                 'Pointwise minimum of the three judge scores per question, '
-                'then averaged over questions. The schema '
-                'AggregationMethod enum has no minimum option, so no typed '
-                'value is set.'
+                'then averaged over questions.'
             ),
             'validation': 'human expert validated',
             'source': f'{GITHUB_REPO_URL}/blob/main/customized_judge_async.py',
@@ -913,7 +911,7 @@ def _score_details(
 
     Both leaderboard columns are percentages, so the MCQ score is divided onto
     `[0, 1]` while the judge score stays on `[0, 100]`; the raw percentage is
-    kept in `details`. A paper standard error is attached, rescaled with the
+    kept in `additional_details`. A paper standard error is attached, rescaled with the
     score, only while the scraped score still equals the paper's.
     """
     published_percent = round(score, 2)
@@ -928,7 +926,7 @@ def _score_details(
         return ScoreDetails(
             score=canonical,
             uncertainty=Uncertainty(num_samples=samples),
-            details=details,
+            additional_details=details,
         )
     return ScoreDetails(
         score=canonical,
@@ -939,7 +937,10 @@ def _score_details(
             ),
             num_samples=samples,
         ),
-        details={**details, 'standard_error_source': PAPER_TABLE_CITATION},
+        additional_details={
+            **details,
+            'standard_error_source': PAPER_TABLE_CITATION,
+        },
     )
 
 
@@ -963,8 +964,10 @@ def _build_open_question_result(
             score_type=ScoreType.continuous,
             min_score=OPEN_QUESTION_METRIC.canonical_min,
             max_score=OPEN_QUESTION_METRIC.canonical_max,
-            llm_scoring=_open_question_judge_scoring(),
-            additional_details=_metric_details(OPEN_QUESTION_METRIC),
+            additional_details=merge_details(
+                _metric_details(OPEN_QUESTION_METRIC),
+                _open_question_judge_scoring(),
+            ),
         ),
         score_details=_score_details(
             score, label, 'open', OPEN_QUESTION_METRIC
@@ -1045,6 +1048,7 @@ def _generation_config(identity: ModelIdentity, label: str) -> GenerationConfig:
             temperature=REASONING_TEMPERATURE.get(label),
             top_p=REASONING_TOP_P.get(label),
             top_k=REASONING_TOP_K.get(label),
+            reasoning_effort=REASONING_EFFORT.get(label),
         )
         details.update(REASONING_EXTRA_DETAILS.get(label, {}))
         if label in REASONING_TOP_P or label in REASONING_TOP_K:

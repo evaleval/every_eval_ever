@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     Format,
@@ -23,115 +24,6 @@ from every_eval_ever.instance_level_types import (
 )
 
 from .utils import evaluation_result_id
-
-# Binary correctness metric names in lm-evaluation-harness whose per-sample
-# score in {0.0, 1.0} represents a true correctness verdict under v0.3.0.
-_BINARY_CORRECTNESS_METRIC_NAMES: frozenset[str] = frozenset(
-    {
-        'acc',
-        'acc_all',
-        'acc_norm',
-        'accuracy',
-        'contains',
-        'correct',
-        'em',
-        'exact_match',
-        'flexible_match',
-        'ifeval_strict_accuracy',
-        'inst_level_loose_acc',
-        'inst_level_strict_acc',
-        'is_correct',
-        'math_verify',
-        'mc1',
-        'mc2',
-        'pass',
-        'passed',
-        'prefix_exact_match',
-        'prompt_level_loose_acc',
-        'prompt_level_strict_acc',
-        'quasi_exact_match',
-        'strict_match',
-    }
-)
-_BINARY_CORRECTNESS_METRIC_PREFIXES: tuple[str, ...] = ('pass@', 'pass_at_')
-
-# Continuous, graded, or error metrics where even a 1.0 sample value is never
-# a binary correctness claim.
-_NON_BINARY_METRIC_NAMES: frozenset[str] = frozenset(
-    {
-        'bertscore',
-        'bits_per_byte',
-        'bleu',
-        'brier_score',
-        'byte_perplexity',
-        'cer',
-        'chrf',
-        'chrf++',
-        'cider',
-        'edit_distance',
-        'error',
-        'errored',
-        'f1',
-        'f1_score',
-        'fail',
-        'failed',
-        'kendall',
-        'loglikelihood',
-        'mae',
-        'matthews_corrcoef',
-        'meteor',
-        'mse',
-        'pearson',
-        'perplexity',
-        'rmse',
-        'rouge',
-        'rouge1',
-        'rouge2',
-        'rouge_l',
-        'rougel',
-        'rougelsum',
-        'sacrebleu',
-        'spearman',
-        'std',
-        'stderr',
-        'ter',
-        'wer',
-        'word_perplexity',
-    }
-)
-_NON_BINARY_METRIC_PREFIXES: tuple[str, ...] = (
-    'bertscore_',
-    'bleu_',
-    'chrf_',
-    'rouge',
-)
-
-
-def _is_correct_for_metric(
-    metric_name: str | None,
-    score: float,
-    raw_value: Any = None,
-) -> bool:
-    """Decide ``is_correct`` for an lm-eval sample metric under v0.3.0.
-
-    Graded, continuous, error/failure, and non-binary metrics always emit
-    ``False``; only known binary correctness metrics with ``score == 1.0``
-    (or boolean ``True``) emit ``True``.
-    """
-    if metric_name is None or score not in (0.0, 1.0):
-        return False
-    base = metric_name.split(',', 1)[0].strip().lower()
-    if (
-        base in _NON_BINARY_METRIC_NAMES
-        or base.startswith(_NON_BINARY_METRIC_PREFIXES)
-        or base.endswith('_stderr')
-    ):
-        return False
-    if base in _BINARY_CORRECTNESS_METRIC_NAMES or base.startswith(
-        _BINARY_CORRECTNESS_METRIC_PREFIXES
-    ):
-        return bool(raw_value) if isinstance(raw_value, bool) else score == 1.0
-    return False
 
 
 class LMEvalInstanceLevelAdapter:
@@ -221,9 +113,14 @@ class LMEvalInstanceLevelAdapter:
 
         file_hash = hashlib.sha256(out_file.read_bytes()).hexdigest()
 
+        item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in logs),
+            (log.evaluation_result_id for log in logs),
+        )
         return DetailedEvaluationResults(
             format=Format.jsonl,
             file_path=repository_file_path,
+            item_score_type=item_score_type,
             hash_algorithm=HashAlgorithm.sha256,
             checksum=file_hash,
             total_rows=len(logs),
@@ -256,7 +153,7 @@ class LMEvalInstanceLevelAdapter:
 
         metrics = sample.get('metrics', [])
         scored = [
-            (metric_name, float(sample[metric_name]), sample[metric_name])
+            (metric_name, float(sample[metric_name]))
             for metric_name in metrics
             if isinstance(sample.get(metric_name), (int, float))
         ]
@@ -282,7 +179,6 @@ class LMEvalInstanceLevelAdapter:
 
         answer_attribution = [
             AnswerAttributionItem(
-                turn_idx=0,
                 source='output.raw',
                 extracted_value=raw_output,
                 extraction_method=extraction_method,
@@ -292,7 +188,7 @@ class LMEvalInstanceLevelAdapter:
 
         # A sample whose metrics are all non-numeric still belongs in the
         # sidecar, with no aggregate result to point at.
-        emissions = scored or [(None, 0.0, None)]
+        emissions = scored or [(None, 0.0)]
 
         return [
             InstanceLevelEvaluationLog(
@@ -315,12 +211,7 @@ class LMEvalInstanceLevelAdapter:
                 ),
                 output=Output(raw=[raw_output]),
                 answer_attribution=answer_attribution,
-                evaluation=Evaluation(
-                    score=score,
-                    is_correct=_is_correct_for_metric(
-                        metric_name, score, raw_value
-                    ),
-                ),
+                evaluation=Evaluation(score=score),
                 metadata={
                     'doc_hash': str(sample.get('doc_hash', '')),
                     'prompt_hash': str(sample.get('prompt_hash', '')),
@@ -331,7 +222,7 @@ class LMEvalInstanceLevelAdapter:
                     ),
                 },
             )
-            for metric_name, score, raw_value in emissions
+            for metric_name, score in emissions
         ]
 
     def _is_multiple_choice(self, sample: dict[str, Any]) -> bool:

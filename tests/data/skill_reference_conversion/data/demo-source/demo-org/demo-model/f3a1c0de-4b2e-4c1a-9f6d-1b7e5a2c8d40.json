@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.3.0",
+  "schema_version": "0.4.0",
   "evaluation_id": "demo-source/demo-org_demo-model/1750000000",
   "evaluation_timestamp": "1750000000",
   "retrieved_timestamp": "1750000001",
@@ -54,8 +54,17 @@
   "detailed_evaluation_results": {
     "format": "jsonl",
     "file_path": "data/demo-source/demo-org/demo-model/f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_samples.jsonl",
+    "item_score_type": "binary",
     "hash_algorithm": "sha256",
-    "checksum": "6bbefcb149f63071c5d7abeb4c57f23f9a0e517dbc11f7ca4728c8b1c63e6cd8",
+    "checksum": "450f7f7d5c9f62e97a67d37019707e45eaf622a7750c4d348d44fd7041e21292",
+    "total_rows": 1
+  },
+  "detailed_traces": {
+    "format": "jsonl",
+    "file_path": "data/demo-source/demo-org/demo-model/f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40_traces.jsonl",
+    "trace_format": "ATIF",
+    "hash_algorithm": "sha256",
+    "checksum": "c59d7a2b3427a20f46f7573ae5ff1892021ad4d01e0b89de1831217fc23ae35e",
     "total_rows": 1
   }
 }

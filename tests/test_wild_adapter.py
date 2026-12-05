@@ -138,7 +138,7 @@ def test_instances(tmp_path):
     assert det["format"] == "jsonl" and det["total_rows"] == 6
     inst = json.loads(next((out / "openai" / "gpt-x").glob("*_samples.jsonl")).read_text().splitlines()[0])
     assert inst["interaction_type"] == "single_turn"
-    assert inst["evaluation"]["is_correct"] in (True, False)
+    assert inst["evaluation"]["score"] in (0.0, 1.0)
     assert inst["token_usage"]["total_tokens"] == inst["token_usage"]["input_tokens"] + inst["token_usage"]["output_tokens"]
     assert inst["evaluation_name"].startswith("wild.mmlu.")
     # output.raw is the model's FULL generation (assistant turn), NOT the parsed answer
@@ -174,8 +174,8 @@ def test_make_instance_rejects_fractional_scores_and_maps_binary():
 
     one = adapter.make_instance({**base_row, "score": 1.0}, "wild/m/mmlu/1", "org/m", False)
     zero = adapter.make_instance({**base_row, "score": 0.0}, "wild/m/mmlu/1", "org/m", False)
-    assert one is not None and one.evaluation.is_correct is True
-    assert zero is not None and zero.evaluation.is_correct is False
+    assert one is not None and one.evaluation.score == 1.0
+    assert zero is not None and zero.evaluation.score == 0.0
 
 
 def test_rerun_needs_replace_existing(tmp_path):
@@ -307,24 +307,26 @@ def test_model_ids_without_a_namespace_still_name_a_publisher(tmp_path):
     _flat_id_parquet(pqt, ["gpt-4o", "claude-3-haiku", "llama-3.1-8b", "nova-pro"])
     out = _out(tmp_path)
     adapter.run(_args(pqt, out))
-    # The publisher is the namespace the model is published under, not its
-    # parent company, so a bare llama name files where `meta-llama/...` files.
+    # A flat id files under its developer, the registry org: a bare llama name
+    # belongs to `meta`, not the `meta-llama` HF namespace.
     assert {p.relative_to(out).parts[:2] for p in out.rglob("*.json")} == {
         ("openai", "gpt-4o"), ("anthropic", "claude-3-haiku"),
-        ("meta-llama", "llama-3.1-8b"), ("amazon", "nova-pro")}
+        ("meta", "llama-3.1-8b"), ("amazon", "nova-pro")}
     for path in out.rglob("*.json"):
         assert validate_file(path).valid
 
 
-def test_a_model_that_names_no_publisher_is_named_in_the_error(tmp_path):
-    # the path helper's own refusal says only "model_info.developer must be known",
-    # which does not say which of the run's models it was
+def test_a_model_that_names_no_publisher_goes_to_the_failure_report(tmp_path):
     pqt = tmp_path / "w.parquet"
-    _flat_id_parquet(pqt, ["entirely-novel-model"])
+    _flat_id_parquet(pqt, ["entirely-novel-model", "gpt-4o"])
     out = _out(tmp_path)
-    with pytest.raises(SystemExit, match="entirely-novel-model"):
+    with pytest.raises(SourceRecordsError, match="entirely-novel-model"):
         adapter.run(_args(pqt, out))
-    assert not list(out.rglob("*.json*"))
+    published = {p.relative_to(out).parts[:2] for p in out.rglob("*.json")
+                 if not p.name.startswith("_")}
+    assert ("openai", "gpt-4o") in published
+    assert not any("entirely-novel-model" in part for parts in published
+                   for part in parts)
 
 
 def test_bare_models_flag_is_an_error(monkeypatch):

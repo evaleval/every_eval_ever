@@ -81,11 +81,104 @@ class ScoreType(Enum):
     levels = 'levels'
 
 
-class AggregationMethod(Enum):
-    majority_vote = 'majority_vote'
-    average = 'average'
-    weighted_average = 'weighted_average'
-    median = 'median'
+class MetricConfig(BaseModel):
+    evaluation_description: str | None = Field(
+        None, description='Description of the evaluation'
+    )
+    metric_id: str | None = Field(
+        None,
+        description='Stable metric identifier for joining/deduping/querying. Use a canonical global id when applicable (e.g. accuracy, f1_macro, auroc, rmse, pass_at_k). For benchmark/leaderboard-specific metrics, use a namespaced id (e.g. rewardbench.overall, lmarena.elo).',
+    )
+    metric_name: str | None = Field(
+        None,
+        description='Display name for the metric (e.g. Accuracy, F1-macro, pass@1).',
+    )
+    metric_kind: str | None = Field(
+        None,
+        description='Normalized metric family/type used for safe aggregation (e.g. accuracy, f1, auroc, rmse, mae, pass_rate, elo).',
+    )
+    metric_unit: str | None = Field(
+        None,
+        description='Unit of the metric values (e.g. proportion, percent, points, ms, tokens).',
+    )
+    metric_parameters: dict[str, str | float | bool | None] | None = Field(
+        None,
+        description='Metric-specific parameters (e.g. {"k": 1} for pass@k).',
+    )
+    lower_is_better: bool = Field(
+        ..., description='Whether a lower score is better'
+    )
+    score_type: ScoreType | None = Field(None, description='Type of score')
+    level_names: list[str] | None = Field(
+        None, description='Names of the score levels'
+    )
+    level_metadata: list[str] | None = Field(
+        None, description='Additional Description for each Score Level'
+    )
+    has_unknown_level: bool | None = Field(
+        None,
+        description='Indicates whether there is an Unknown Level - if True, then a score of -1 will be treated as Unknown',
+    )
+    min_score: float | None = Field(
+        None,
+        description='Minimum possible score for a continuous metric. Use -inf if unbounded below; null means not provided.',
+    )
+
+    max_score: float | None = Field(
+        None,
+        description='Maximum possible score for a continuous metric. Use inf if unbounded above; null means not provided.',
+    )
+
+    additional_details: dict[str, str] | None = Field(
+        None,
+        description='Additional parameters (key-value pairs, all values must be strings)',
+    )
+
+    # --- validators (added by every_eval_ever.post_codegen) ---
+
+    @field_validator('min_score', 'max_score', mode='before')
+    @classmethod
+    def validate_bound_wire_type(cls, value):
+        if value == 'Infinity':
+            return float('inf')
+        if value == '-Infinity':
+            return float('-inf')
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(
+                'metric bounds must be JSON numbers or the exact strings '
+                "'Infinity'/'-Infinity'"
+            )
+        return value
+
+    @model_validator(mode='after')
+    def validate_score_type_requirements(self):
+        if self.score_type == ScoreType.levels:
+            if self.level_names is None:
+                raise ValueError("score_type 'levels' requires level_names")
+            if self.has_unknown_level is None:
+                raise ValueError(
+                    "score_type 'levels' requires has_unknown_level"
+                )
+        elif self.score_type == ScoreType.continuous:
+            if self.min_score is None:
+                raise ValueError("score_type 'continuous' requires min_score")
+            if self.max_score is None:
+                raise ValueError("score_type 'continuous' requires max_score")
+        for name in ('min_score', 'max_score'):
+            value = getattr(self, name)
+            if value is not None and value != value:
+                raise ValueError(f'{name} must not be NaN')
+        return self
+
+    @field_serializer('min_score', 'max_score', when_used='json')
+    def _serialize_bound(self, value):
+        if value == float('inf'):
+            return 'Infinity'
+        if value == float('-inf'):
+            return '-Infinity'
+        return value
 
 
 class StandardError(BaseModel):
@@ -136,57 +229,13 @@ class Uncertainty(BaseModel):
 
 class ScoreDetails(BaseModel):
     score: float = Field(..., description='The score for the evaluation')
-    details: dict[str, str] | None = Field(
-        None,
-        description='Additional parameters (key-value pairs, all values must be strings)',
-    )
     uncertainty: Uncertainty | None = Field(
         None,
         description='Quantification of uncertainty around the reported score',
     )
-
-
-class AvailableTool(BaseModel):
-    name: str | None = Field(None, description='e.g. bash, calculator, ...')
-    description: str | None = None
-    parameters: dict[str, str] | None = Field(
-        None,
-        description='Additional parameters (key-value pairs, all values must be strings)',
-    )
-
-
-class AgenticEvalConfig(BaseModel):
-    available_tools: list[AvailableTool] | None = Field(
-        None,
-        description='List of all available tools with their configurations',
-    )
     additional_details: dict[str, str] | None = Field(
         None,
         description='Additional parameters (key-value pairs, all values must be strings)',
-    )
-
-
-class EvalPlan(BaseModel):
-    name: str | None = None
-    steps: list[str] | None = Field(
-        None,
-        description='Array of evaluation plan steps (each step is a JSON-serialized string)',
-    )
-    config: dict[str, str] | None = Field(
-        None,
-        description='Additional parameters (key-value pairs, all values must be strings)',
-    )
-
-
-class EvalLimits(BaseModel):
-    time_limit: int | None = Field(
-        None, description='Time limit for evaluation.'
-    )
-    message_limit: int | None = Field(
-        None, description='Message limit for evaluation.'
-    )
-    token_limit: int | None = Field(
-        None, description='Token limit for evaluation.'
     )
 
 
@@ -219,16 +268,15 @@ class GenerationArgs(BaseModel):
         None,
         description='Input prompt template for task (should contain agentic info if needed).',
     )
-    agentic_eval_config: AgenticEvalConfig | None = Field(
-        None, description='General configuration for agentic evaluations.'
+    reasoning_effort: str | None = Field(
+        None, description='Reasoning effort requested for the evaluation.'
     )
-    eval_plan: EvalPlan | None = Field(
-        None,
-        description='Plan (solvers) used in evaluation. Solvers are crucial parts of Inspect evaluations which can serve a wide variety of purposes like providing system prompts, prompt engineering, model generation or multi-turn dialog.',
+    verbosity: str | None = Field(
+        None, description='Verbosity level requested for the model output.'
     )
-    eval_limits: EvalLimits | None = Field(
+    max_reasoning_tokens: conint(ge=1) | None = Field(
         None,
-        description='Listed evaluation limits like time limit, message limit, token limit.',
+        description='Maximum number of reasoning tokens the model may generate',
     )
     sandbox: Sandbox | None = None
     max_attempts: int | None = Field(
@@ -254,6 +302,11 @@ class Format(Enum):
     jsonl = 'jsonl'
 
 
+class ItemScoreType(Enum):
+    binary = 'binary'
+    continuous = 'continuous'
+
+
 class HashAlgorithm(Enum):
     sha256 = 'sha256'
     md5 = 'md5'
@@ -264,10 +317,14 @@ class DetailedEvaluationResults(BaseModel):
         ..., description='Format of the detailed evaluation results'
     )
     file_path: constr(
-        pattern=r'^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_samples\.jsonl$'
+        pattern=r'^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_samples\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
     ) = Field(
         ...,
         description='Canonical repository-relative path to the detailed evaluation results file, rooted at data/',
+    )
+    item_score_type: ItemScoreType = Field(
+        ...,
+        description="Whether every per-item evaluation.score in the companion JSONL is strictly binary {0, 1} ('binary', ready for binary IRT) or continuous/graded/multi-epoch averaged ('continuous', filter out of binary IRT).",
     )
     hash_algorithm: HashAlgorithm | None = Field(
         None,
@@ -277,6 +334,37 @@ class DetailedEvaluationResults(BaseModel):
     total_rows: int | None = Field(
         None,
         description='Total number of rows in the detailed evaluation results file',
+    )
+    additional_details: dict[str, str] | None = Field(
+        None,
+        description='Additional parameters (key-value pairs, all values must be strings)',
+    )
+
+
+class TraceFormat(Enum):
+    ATIF = 'ATIF'
+
+
+class DetailedTraces(BaseModel):
+    format: Format = Field(
+        ..., description='Container format of the traces file'
+    )
+    file_path: constr(
+        pattern=r'^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_traces\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
+    ) = Field(
+        ...,
+        description='Canonical repository-relative path to the traces file, rooted at data/',
+    )
+    trace_format: TraceFormat = Field(
+        ...,
+        description="Format of the object under each row's `trace` key. 'ATIF' is Harbor's Agent Trajectory Interchange Format; the ATIF version is the trace's own schema_version.",
+    )
+    hash_algorithm: HashAlgorithm | None = Field(
+        None, description='Hash algorithm used for checksum'
+    )
+    checksum: str | None = Field(None, description='Checksum value of the file')
+    total_rows: int | None = Field(
+        None, description='Total number of rows (traces) in the traces file'
     )
     additional_details: dict[str, str] | None = Field(
         None,
@@ -384,141 +472,32 @@ class SourceDataPrivate(BaseModel):
     )
 
 
-class JudgeConfig(BaseModel):
-    model_info: ModelInfo
-    temperature: float | None = None
-    weight: float | None = Field(
-        None,
-        description="Weight of this judge's score in aggregation (used in jury)",
+class EvaluationRunUrl(BaseModel):
+    location_type: Literal['url']
+    location: str = Field(
+        ..., description='URL for the evaluation run or its artifacts.'
     )
     additional_details: dict[str, str] | None = Field(
         None,
-        description='Additional parameters (key-value pairs, all values must be strings)',
+        description='Additional location metadata (key-value pairs, all values must be strings).',
     )
 
 
-class LlmScoring(BaseModel):
-    judges: list[JudgeConfig] = Field(
-        ...,
-        description='LLM judge(s) - single item for judge, multiple for jury',
-        min_length=1,
-    )
-    input_prompt: str = Field(
-        ..., description='Prompt template used for judging'
-    )
-    aggregation_method: AggregationMethod | None = Field(
-        None, description='How to aggregate scores when multiple judges'
-    )
-    expert_baseline: float | None = Field(
-        None, description='Expert/human baseline score for comparison'
-    )
+class EvaluationRunHf(BaseModel):
+    location_type: Literal['hf_repo']
+    hf_repo: str = Field(..., description='Hugging Face repository identifier.')
     additional_details: dict[str, str] | None = Field(
         None,
-        description='Additional parameters (key-value pairs, all values must be strings)',
+        description='Additional location metadata (key-value pairs, all values must be strings).',
     )
 
 
-class MetricConfig(BaseModel):
-    evaluation_description: str | None = Field(
-        None, description='Description of the evaluation'
-    )
-    metric_id: str | None = Field(
-        None,
-        description='Stable metric identifier for joining/deduping/querying. Use a canonical global id when applicable (e.g. accuracy, f1_macro, auroc, rmse, pass_at_k). For benchmark/leaderboard-specific metrics, use a namespaced id (e.g. rewardbench.overall, lmarena.elo).',
-    )
-    metric_name: str | None = Field(
-        None,
-        description='Display name for the metric (e.g. Accuracy, F1-macro, pass@1).',
-    )
-    metric_kind: str | None = Field(
-        None,
-        description='Normalized metric family/type used for safe aggregation (e.g. accuracy, f1, auroc, rmse, mae, pass_rate, elo).',
-    )
-    metric_unit: str | None = Field(
-        None,
-        description='Unit of the metric values (e.g. proportion, percent, points, ms, tokens).',
-    )
-    metric_parameters: dict[str, str | float | bool | None] | None = Field(
-        None,
-        description='Metric-specific parameters (e.g. {"k": 1} for pass@k).',
-    )
-    lower_is_better: bool = Field(
-        ..., description='Whether a lower score is better'
-    )
-    score_type: ScoreType | None = Field(None, description='Type of score')
-    level_names: list[str] | None = Field(
-        None, description='Names of the score levels'
-    )
-    level_metadata: list[str] | None = Field(
-        None, description='Additional Description for each Score Level'
-    )
-    has_unknown_level: bool | None = Field(
-        None,
-        description='Indicates whether there is an Unknown Level - if True, then a score of -1 will be treated as Unknown',
-    )
-    min_score: float | None = Field(
-        None,
-        description='Minimum possible score for a continuous metric. Use -inf if unbounded below; null means not provided.',
-    )
-
-    max_score: float | None = Field(
-        None,
-        description='Maximum possible score for a continuous metric. Use inf if unbounded above; null means not provided.',
-    )
-
-    llm_scoring: LlmScoring | None = Field(
-        None, description='Configuration when LLM is used as scorer/judge'
-    )
+class EvaluationRunPrivate(BaseModel):
+    location_type: Literal['other']
     additional_details: dict[str, str] | None = Field(
         None,
-        description='Additional parameters (key-value pairs, all values must be strings)',
+        description='Additional location metadata (key-value pairs, all values must be strings).',
     )
-
-    # --- validators (added by every_eval_ever.post_codegen) ---
-
-    @field_validator('min_score', 'max_score', mode='before')
-    @classmethod
-    def validate_bound_wire_type(cls, value):
-        if value == 'Infinity':
-            return float('inf')
-        if value == '-Infinity':
-            return float('-inf')
-        if value is None:
-            return None
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(
-                'metric bounds must be JSON numbers or the exact strings '
-                "'Infinity'/'-Infinity'"
-            )
-        return value
-
-    @model_validator(mode='after')
-    def validate_score_type_requirements(self):
-        if self.score_type == ScoreType.levels:
-            if self.level_names is None:
-                raise ValueError("score_type 'levels' requires level_names")
-            if self.has_unknown_level is None:
-                raise ValueError(
-                    "score_type 'levels' requires has_unknown_level"
-                )
-        elif self.score_type == ScoreType.continuous:
-            if self.min_score is None:
-                raise ValueError("score_type 'continuous' requires min_score")
-            if self.max_score is None:
-                raise ValueError("score_type 'continuous' requires max_score")
-        for name in ('min_score', 'max_score'):
-            value = getattr(self, name)
-            if value is not None and value != value:
-                raise ValueError(f'{name} must not be NaN')
-        return self
-
-    @field_serializer('min_score', 'max_score', when_used='json')
-    def _serialize_bound(self, value):
-        if value == float('inf'):
-            return 'Infinity'
-        if value == float('-inf'):
-            return '-Infinity'
-        return value
 
 
 class EvaluationResult(BaseModel):
@@ -527,6 +506,11 @@ class EvaluationResult(BaseModel):
         description='Stable identifier for this metric result inside an evaluation run. Recommended deterministic join key for instance-level records.',
     )
     evaluation_name: str = Field(..., description='Name of the evaluation')
+    evaluation_run_location: (
+        EvaluationRunUrl | EvaluationRunHf | EvaluationRunPrivate | None
+    ) = Field(
+        None, description='Location of the evaluation run or its artifacts.'
+    )
     source_data: Annotated[
         SourceDataUrl | SourceDataHf | SourceDataPrivate,
         Discriminator('source_type'),
@@ -534,7 +518,7 @@ class EvaluationResult(BaseModel):
         ...,
         description='Source of dataset for this evaluation: URL, HuggingFace dataset, or private/custom dataset.',
     )
-    evaluation_timestamp: str | None = Field(
+    evaluation_results_timestamp: str | None = Field(
         None, description='Timestamp for when the evaluations were run'
     )
     metric_config: MetricConfig = Field(
@@ -578,4 +562,8 @@ class EvaluationLog(BaseModel):
     detailed_evaluation_results: DetailedEvaluationResults | None = Field(
         None,
         description='Reference to the evaluation results for all individual samples in the evaluation',
+    )
+    detailed_traces: DetailedTraces | None = Field(
+        None,
+        description='Reference to the companion file holding one trace per row (trace.schema.json): the full record of one rollout, i.e. one attempt at one sample. Required when the samples file has multi_turn or agentic rows, whose transcripts it holds; a row joins the samples file by sample_id and rollout_id.',
     )

@@ -1,0 +1,147 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "bfcl/openai/gpt-4-1-2025-04-14-fc/1775236112.375828",
+  "retrieved_timestamp": "1775236112.375828",
+  "source_metadata": {
+    "source_name": "BFCL leaderboard CSV",
+    "source_type": "documentation",
+    "source_organization_name": "UC Berkeley Gorilla",
+    "source_organization_url": "https://gorilla.cs.berkeley.edu/leaderboard.html",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "csv_url": "https://gorilla.cs.berkeley.edu/data_overall.csv",
+      "leaderboard_url": "https://gorilla.cs.berkeley.edu/leaderboard.html",
+      "leaderboard_version": "BFCL V4"
+    }
+  },
+  "eval_library": {
+    "name": "BFCL",
+    "version": "v4"
+  },
+  "model_info": {
+    "name": "GPT-4.1-2025-04-14 (FC)",
+    "id": "openai/gpt-4-1-2025-04-14-fc",
+    "developer": "openai",
+    "additional_details": {
+      "raw_model_name": "GPT-4.1-2025-04-14 (FC)",
+      "organization": "OpenAI",
+      "license": "Proprietary",
+      "mode": "FC",
+      "model_link": "https://openai.com/index/gpt-4-1/"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "bfcl/openai/gpt-4-1-2025-04-14-fc/1775236112.375828#overall#bfcl_overall_rank",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.rank",
+        "metric_name": "Overall rank",
+        "metric_kind": "rank",
+        "metric_unit": "position",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 1.0,
+        "max_score": 109.0,
+        "additional_details": {
+          "raw_metric_field": "Rank",
+          "raw_evaluation_name": "bfcl.overall.rank"
+        }
+      },
+      "score_details": {
+        "score": 20.0
+      }
+    },
+    {
+      "evaluation_result_id": "bfcl/openai/gpt-4-1-2025-04-14-fc/1775236112.375828#overall#bfcl_overall_overall_accuracy",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.overall_accuracy",
+        "metric_name": "Overall accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percentage",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "raw_metric_field": "Overall Acc",
+          "raw_evaluation_name": "bfcl.overall.overall_accuracy"
+        }
+      },
+      "score_details": {
+        "score": 53.96
+      }
+    },
+    {
+      "evaluation_result_id": "bfcl/openai/gpt-4-1-2025-04-14-fc/1775236112.375828#overall#bfcl_overall_total_cost_usd",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.total_cost_usd",
+        "metric_name": "Total cost",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 355.17,
+        "additional_details": {
+          "raw_metric_field": "Total Cost ($)",
+          "raw_evaluation_name": "bfcl.overall.total_cost_usd"
+        }
+      },
+      "score_details": {
+        "score": 100.75
+      }
+    },
+    {
+      "evaluation_result_id": "bfcl/openai/gpt-4-1-2025-04-14-fc/1775236112.375828#overall#bfcl_overall_latency_mean_s",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.latency_mean_s",
+        "metric_name": "Latency mean",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 169.87,
+        "additional_details": {
+          "raw_metric_field": "Latency Mean (s)",
+          "raw_evaluation_name": "bfcl.overall.latency_mean_s"
+        }
+      },
+      "score_details": {
+        "score": 1.63
+      }
+    }
+  ]
+}

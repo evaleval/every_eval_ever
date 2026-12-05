@@ -12,6 +12,53 @@ uv sync --extra helm      # + HELM
 uv sync --extra all       # + all
 ```
 
+### Output files and compression
+
+One converted evaluation is up to three files in one folder, sharing one UUID (see
+[One Evaluation Run, Up to Three Files](../../README.md#-one-evaluation-run-up-to-three-files)):
+
+| Converter | `<uuid>.json` (aggregate) | `<uuid>_samples.jsonl` (per sample) | `<uuid>_traces.jsonl` (per rollout) |
+|---|---|---|---|
+| Inspect | always | when the log has samples | when a sample took more than one model call or used a tool — see [Inspect traces](#inspect-traces) |
+| Harbor | always | when a trial has a valid ATIF trajectory | when a trial has a valid ATIF trajectory — see [Harbor](#harbor) |
+| HELM | always | always | no |
+| lm-eval-harness | always | with `--include_samples` | no |
+| DeepEval | always | always | no |
+| AlpacaEval | always | no | no |
+| sayf-eval | always | no | no |
+
+Only Inspect logs record a multi-step transcript, so only the Inspect converter writes
+traces.
+
+Every `convert` source takes the same compression options. Compression is applied when
+the files are published, and the aggregate's companion paths and checksums describe the
+compressed files:
+
+| Option | Applies to |
+|---|---|
+| `--compress {none,gz,zst,bz2,xz,lz4}` | all output (default `none`) |
+| `--compress-aggregate` | the aggregate JSON, overriding `--compress` |
+| `--compress-samples` | the samples JSONL, overriding `--compress` |
+| `--compress-traces` | the traces JSONL, overriding `--compress` |
+
+Traces are usually the largest of the three, so compressing only them is a common
+choice:
+
+```bash
+uv run --extra inspect every_eval_ever convert inspect \
+  --log_path tests/data/inspect/2026-02-07T11-26-57+00-00_gaia_4V8zHbbRKpU5Yv2BMoBcjE.json \
+  --output_dir /tmp/eee-inspect-demo/data \
+  --compress-traces gz
+```
+
+To change the compression of results that already exist, use `transcode`, which
+re-encodes an aggregate and its companions together and keeps their paths and checksums
+consistent:
+
+```bash
+uv run every_eval_ever transcode --to zst '/tmp/eee-inspect-demo/data/*/*/*/*.json'
+```
+
 ### Testing a converter
 
 Add a `ConverterCase` to `tests/converter_cases.py` pointing at a log the upstream tool
@@ -78,7 +125,18 @@ The exact command for converting an example evaluation log is:
 uv run --extra inspect every_eval_ever convert inspect --log_path tests/data/inspect/2026-02-07T11-26-57+00-00_gaia_4V8zHbbRKpU5Yv2BMoBcjE.json
 ```
 
-Optional: pass `--supplemental_eval_details path/to/supplemental_eval_details.json` to enrich converted output. `additional_details` maps are extend-only (existing keys are preserved), while synthetic `metric_config` defaults can be overridden for these fields: `evaluation_description`, `lower_is_better`, `score_type`, `level_names`, `level_metadata`, `has_unknown_level`, `min_score`, `max_score`. Use top-level fields (`model_info`, `source_data`, `generation_config`, `agentic_eval_config`) for shared details and `evaluation_results` for per-result metric/score details.
+Optional: pass `--supplemental_eval_details_path path/to/supplemental_eval_details.json` to enrich converted output. `additional_details` maps are extend-only (existing keys are preserved), while synthetic `metric_config` defaults can be overridden for these fields: `evaluation_description`, `lower_is_better`, `score_type`, `level_names`, `level_metadata`, `has_unknown_level`, `min_score`, `max_score`. Use top-level fields (`model_info`, `source_data`, `generation_config`, `agentic_eval_config`) for shared details and `evaluation_results` for per-result metric/score details.
+
+Where each supplement lands in the converted aggregate:
+
+| Supplement key | Merged into |
+|---|---|
+| `model_info.additional_details` | `model_info.additional_details` |
+| `source_data.additional_details` | every result's `source_data.additional_details` |
+| `generation_config.additional_details` | every result's `generation_config.additional_details` |
+| `agentic_eval_config.additional_details` | the `additional_details` object inside the JSON-encoded `agentic_eval_config` entry of every result's `generation_config.additional_details` |
+| `evaluation_results[].score_details.additional_details` | the selected result's `score_details.additional_details` (the older spelling `score_details.details` is still read from existing supplement files) |
+| `evaluation_results[].metric_config` | the selected result's `metric_config` |
 
 An `evaluation_results` entry selects which results it applies to by either key:
 
@@ -119,7 +177,7 @@ Example `supplemental_eval_details.json`:
     {
       "evaluation_result_id": "choice:accuracy",
       "score_details": {
-        "details": {
+        "additional_details": {
           "notes": [
             "internal-check"
           ]
@@ -145,8 +203,86 @@ Use it with:
 ```bash
 uv run --extra inspect every_eval_ever convert inspect \
   --log_path tests/data/inspect/data_pubmedqa_gpt4o_mini.json \
-  --supplemental_eval_details path/to/supplemental_eval_details.json
+  --supplemental_eval_details_path path/to/supplemental_eval_details.json
 ```
+
+#### Agentic configuration
+
+The tools offered to the model, the solver plan and the run limits of an Inspect eval
+are written to each result's `generation_config.additional_details` as JSON strings
+under the keys `agentic_eval_config`, `eval_plan` and `eval_limits`. The sandbox stays a
+typed field, `generation_config.generation_args.sandbox`.
+
+#### Inspect traces
+
+A *rollout* is one attempt at one sample; in Inspect that is one *epoch* of one dataset
+sample. Its *trace* is the full record of that attempt — messages, tool calls and tool
+results. The converter labels each sample by its transcript: `agentic` when it contains
+a tool call or a tool result, `multi_turn` when it has more than one assistant message
+and no tool use, `single_turn` otherwise. When a run is multi-turn or agentic (any
+sample is `agentic` or `multi_turn`, or offered tools in a model event), it writes one
+row per rollout with messages to `<uuid>_traces.jsonl` so 0-tool-call rollouts are not
+silently dropped: an Every Eval Ever envelope around a trace in
+ATIF, the
+[Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md)
+from the Harbor project. Inspect does not export ATIF itself, so the converter builds it
+from the log. The row format is described in the
+[README](../../README.md#-agentic-evaluations).
+
+The samples file holds no transcript. Each samples row carries `rollout_id`, the
+sample's epoch, which joins an `agentic` or `multi_turn` row to its trace. Such a row
+has an `output` when the log records a final answer for it and none otherwise. Its
+`evaluation.score` is that epoch's own score under the row's scorer. Inspect's
+reduction across epochs (a mean, a max) is used only when a single-epoch sample has no
+score of its own, never to stand in for one epoch of several. The reduced value belongs
+to the aggregate. The trace row's `scores` carry the same per-epoch values.
+
+| Row field | Comes from |
+|---|---|
+| `sample_id` | the Inspect sample id — the same id the samples file uses |
+| `rollout_id` | the sample's epoch — the same value the samples row carries |
+| `scores` | that epoch's own value under each scorer, before Inspect reduces epochs to one score per sample |
+| `trace.agent` | `name`: the eval's solver (or the plan name); `version`: `unknown`; `model_name`: the eval's model; `tool_definitions`: the tools offered in the sample's model calls; `extra`: the eval library name and version |
+| `trace.steps` | `sample.messages`, in order: system, user and assistant messages become steps; a tool message becomes an observation result on the agent step that issued the call |
+| step `timestamp`, `metrics` | the model call that generated the assistant message, when the log kept its events |
+| `trace.final_metrics` | sums of the step metrics |
+| `trace.session_id` | the sample's uuid |
+| `trace.subagent_trajectories` | one trajectory per other agent Inspect ran for the sample (`as_tool`, `handoff`, `run`), embedded in the agent that started it, with `trajectory_id` = its span id |
+
+**Sub-agents.** Inspect records every agent it runs as an `agent` span, and every event carries its span. The sample's messages are the root agent's. Each other agent span becomes an embedded trajectory:
+
+| How the agent was started | Its steps | Referenced from |
+|---|---|---|
+| `as_tool` (the parent sees one tool result) | its own model calls' messages, in order, plus a tool result recorded after its last call (its `submit`) | the result of the parent's tool call |
+| `handoff` (it shares the parent's conversation) | the same; the steps it inherited from the parent are marked `is_copied_context` | the result of the parent's `transfer_to_<name>` call |
+| `run()` from solver or agent code (no tool call) | the same | a dispatch step: an `agent` step with `llm_call_count: 0` and no metrics, placed before the first parent step timestamped after the agent started |
+
+A sub-agent's own sub-agents are embedded in its trajectory, not the root's. Its `agent.name` is the agent's name, `agent.version` is `unknown`, `agent.model_name` is the model of its model calls, and its `tool_definitions` are the tools it was offered. A handoff's filtered copy of its output in the parent's messages stays in the parent as Inspect recorded it. Agents that Inspect does not run itself are not spans and cannot be split out: for example, sub-agents an external agent starts inside a bridged run (Claude Code's own `Agent` tool under `sandbox_agent_bridge`). A log without agent spans gives the root trajectory alone, exactly as before.
+
+What the traces do not contain:
+
+- **Single-turn samples.** A sample answered in one model call without a tool gets no
+  row, and a log with only such samples gets no traces file. Its samples row's `input`
+  and `output` are the whole record.
+- **Embedded media.** ATIF references media by location, and the datastore stores no
+  media files. An image the log references by an `http(s)` URL (JPEG, PNG, GIF or WebP)
+  is kept as an image part pointing at that URL. Inline (base64) images, audio, video
+  and documents are left out, and each omission is listed under the step's
+  `extra.omitted_content` with its type and the reason.
+- **Redacted reasoning.** A redacted reasoning block contributes its summary when it has
+  one; otherwise it is listed in `extra.omitted_content`.
+- **Inspect's own prompt-token count.** ATIF's `prompt_tokens` is the whole prompt,
+  cached or not, while Inspect's `input_tokens` includes cached tokens for some
+  providers and not others. The converter therefore records `prompt_tokens` as
+  `total_tokens - output_tokens` and keeps Inspect's own counts under the step's
+  `metrics.extra`.
+- **Per-step data from logs without events.** Timestamps, token metrics and tool
+  definitions are read from the sample's model events; a log that did not keep them
+  yields steps without those fields.
+
+A tool message that answers no tool call in the transcript becomes a system step of its
+own, with the call id and function name kept in the result's `extra`. A tool error is
+kept in the result's `extra.error`.
 
 
 Full manual for conversion of your own Inspect evaluation log into unified is available below:
@@ -178,6 +314,73 @@ options:
   --eval_library_version EVAL_LIBRARY_VERSION
                         Version of the evaluation library
 ```
+
+### Harbor
+
+[Harbor](https://github.com/harbor-framework/harbor) runs agents on tasks in
+sandboxes. A *trial* is one rollout: one attempt by one agent at one task. Its directory
+holds `result.json` (the trial result: rewards, timings, token counts, exceptions),
+`config.json`, and usually `agent/trajectory.json`, the agent's trajectory in
+[ATIF](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md).
+A job directory holds trial directories and, once the job finished, the job's own
+`result.json` and `config.json`.
+
+```bash
+uv run every_eval_ever convert harbor --log_path jobs/2026-01-27__12-34-00 --output_dir data
+```
+
+`--log_path` is a job directory, one trial directory, or any directory above them (a
+leaderboard submission tree, a folder of jobs); every trial below it is converted and
+nothing inside a trial is searched for more. Trials are grouped the way Harbor groups
+them for its metrics, by job directory, agent name, model name and dataset, and each
+group becomes one run.
+
+| Option | |
+|---|---|
+| `--model_id` | HF-format id of the model under test. Harbor records `provider/name` as the agent called it (for an OpenAI-compatible endpoint, `openai/glm-4.7:cloud`), which names the API, not the model's developer. `model_info.name` keeps what Harbor recorded. |
+| `--dataset_name` | The collection and `evaluation_name`. Defaults to the dataset Harbor records for the trials (`source`). |
+| `--tasks_dir` | A directory of the tasks' Harbor directories. With it, a sample's `input.raw` is the task's `instruction.md` and `sample_hash` is set; without it, `input.raw` is the first user step of the trajectory, which is the harness's prompt, and no `sample_hash` is set. `metadata.input_source` says which. |
+
+The aggregate:
+
+| Field | Comes from |
+|---|---|
+| `evaluation_results` | One per reward key and aggregation: the metrics the job's `result.json` records for the group (`stats.evals[<agent>__<model>__<dataset>].metrics`) and its `pass_at_k`. Without a job `result.json`, the converter computes what Harbor's default `Mean` metric and its pass@k compute: the mean over the trials whose reward Harbor counts as valid (a trial missing a key counts 0 when there are several keys), and pass@k when every counted trial has one 0/1 reward. `score_details.additional_details.computed_by` says which (`harbor` or `every_eval_ever`), with the trial counts. |
+| `evaluation_result_id` | `<reward key>:<aggregation>` (e.g. `reward:mean`), or `pass@<k>` |
+| `metric_config` | `metric_name` is the reward key; `metric_parameters.aggregation` the aggregation. A reward's range is not recorded, so `min_score`/`max_score` are left unset. |
+| `source_data` | The tasks' git repository when they share one (`url`, with the commit), otherwise `other`; the Harbor dataset and its version |
+| `generation_config` | The agent's name and version (in `agentic_eval_config`), `max_attempts` from the job's `n_attempts`, and `temperature`, `top_p`, `top_k`, `max_tokens` and `reasoning_effort` when the agent's kwargs state them. No other kwarg (endpoints, keys, environment) is carried. |
+| `evaluation_timestamp` | The earliest trial start. The job's own start is written without a time zone and is not used. |
+
+A Harbor job's `result.json` covers every trial of the job, so a run converted from some
+of its trials still reports the job's metric; `trials_converted` and `harbor_n_trials`
+in `score_details.additional_details` give the two counts. Harbor's job metrics are
+computed by the Harbor version that ran the job, which has changed how it counts trials
+whose agent failed.
+
+Samples and traces, one rollout per trial:
+
+| Row field | Comes from |
+|---|---|
+| `sample_id` | the task name |
+| `rollout_id` | the trial name, on both the samples rows and the trace row |
+| samples `evaluation.score` | the trial's reward for that key; **null** when the verifier recorded none (a cancelled or crashed trial), with `error` saying why |
+| samples `error` | every exception Harbor recorded for the trial, type and message |
+| samples `interaction_type` | from the trajectory: `agentic` if a step has tool calls, `multi_turn` if more than one agent step, else `single_turn` (whose `output` is the final agent message) |
+| samples `metadata` | the trial id, task checksum, task path and git commit, agent version, `n_cache_tokens`, `cost_usd`, `reward_valid` (whether Harbor counts the reward) and the exception types. The trial's `trial_uri` is a path on the machine that ran it and is not carried. |
+| trace `trace` | `agent/trajectory.json`, unmodified |
+| trace `linked_traces` | every other ATIF file of the trial, unmodified: the files a `subagent_trajectory_ref.trajectory_path` or `continued_trajectory_ref` names (keyed as the reference spells it), then any other ATIF file in `agent/` (keyed by its name). Terminus-2 writes its context-summarization runs this way. A reference outside `agent/`, a URL or an absolute path is not followed. |
+| trace `scores` | the trial's rewards, under the result ids above |
+
+A trial whose `agent/trajectory.json` is missing, empty, not ATIF (some harnesses
+write their own log under that name) or not valid ATIF gets no trace row. It keeps its
+samples rows: `interaction_type` is `agentic`, the reason is in `metadata.trace_missing`,
+and the input is the task's `instruction.md`, so this needs `--tasks_dir`. Without an
+instruction there is no input to record, and the trial is reported in the conversion
+report and left out of the samples file; its reward still counts in the aggregate. Other
+JSON files in `agent/` that are not ATIF (a harness's native log, an empty file) are
+listed as exclusions and not carried. The command exits non-zero when any trial was
+reported, after publishing the rest.
 
 ### HELM
 
@@ -294,9 +497,9 @@ DeepEval logs do not record the model under test, so `--model_id` is required; `
 One test-run file becomes one `EvaluationLog`:
 
 - `evaluation_name` is the run's `datasetAlias`, or the `testFile` stem when the run has no dataset. The record is keyed on the run time the export's file name carries, read as UTC (`evaluation_id` = `<evaluation_name>/<model_id>/<run time>`), so re-converting the same export is idempotent on any machine; the rolling snapshot, whose name carries no time, keys on its file stem instead.
-- One `EvaluationResult` per metric in the run's own `metricsScores` summary. The score is the mean of the per-case scores DeepEval reports, with the analytic standard error and standard deviation of those scores as uncertainty, and the run's own pass/fail/error counts in `score_details.details`. The run's case-level outcome counts are carried in `source_metadata.additional_details` (`deepeval_test_passed` / `deepeval_test_failed`). A metric whose every case errored has no score to publish; it is counted in `source_metadata.additional_details.metrics_without_scores` instead.
+- One `EvaluationResult` per metric in the run's own `metricsScores` summary. The score is the mean of the per-case scores DeepEval reports, with the analytic standard error and standard deviation of those scores as uncertainty, and the run's own pass/fail/error counts in `score_details.additional_details`. The run's case-level outcome counts are carried in `source_metadata.additional_details` (`deepeval_test_passed` / `deepeval_test_failed`). A metric whose every case errored has no score to publish; it is counted in `source_metadata.additional_details.metrics_without_scores` instead.
 - Metric names are normalized from DeepEval's display names to snake_case (`Exact Match` → `exact_match`); the verbatim display name is kept in `metric_config.additional_details.deepeval_metric_name`. Bounds are asserted only for `exact_match`, `pattern_match`, `tool_correctness` — the metrics whose own DeepEval implementation deterministically returns a 0/1 verdict or a ratio in [0, 1], verified in DeepEval's source. Judge metrics are left out deliberately (their scores are parsed from a model's output and no range was verified for them here); every other metric keeps unknown bounds, counted in `source_metadata`.
-- A metric's threshold is recorded in `metric_parameters` when every case used the same one. The judge model a metric names (`evaluationModel`) is recorded in `metric_config.additional_details.evaluation_model`: the schema's `llm_scoring` block requires the judge's prompt template, which DeepEval run files do not carry, so the typed block is left unset rather than filled with a paraphrase.
+- A metric's threshold is recorded in `metric_parameters` when every case used the same one. The judge model a metric names (`evaluationModel`) is recorded in `metric_config.additional_details.evaluation_model` (`evaluation_models`, a JSON list, when a metric's cases name more than one). No `llm_scoring` entry is written: DeepEval run files do not carry the judge's prompt template, and the converter does not substitute a paraphrase.
 - The instance-level sidecar carries one row per (test case, metric) pair with a numeric score, joined to the aggregate result by `evaluation_result_id`. Conversational test cases are counted in `source_metadata` but not expanded into rows: DeepEval scores them per turn, which does not map onto single-turn instance rows. Their scores are already inside the aggregate `metricsScores`.
 
 ```bash
@@ -467,7 +670,9 @@ the full pipeline configuration (decoding params, `<think>` handling,
 denominator policy, judge model) and per-task dataset provenance alongside the
 scores. The converter maps that record onto the unified schema, producing **one
 aggregate log per task** (accuracy, plus CVSS MAD for VSP and micro-F1 for ATE),
-with the judge recorded under `metric_config.llm_scoring`.
+with the judge recorded as the JSON-encoded `llm_scoring` entry of
+`metric_config.additional_details` when the record carries the judge's real prompt
+template for the task, and as a plain `judge_model` entry there when it does not.
 
 You produce a record by running sayf-eval; this converter then reads the record
 as JSON (it does **not** import sayf-eval). `--log_path` accepts a single

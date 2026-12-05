@@ -1,0 +1,182 @@
+{
+ "schema_version": "0.2.2",
+ "evaluation_id": "helm_classic/openai_GPT-J-6B/1777589799.688521",
+ "retrieved_timestamp": "1777589799.688521",
+ "source_metadata": {
+  "source_name": "helm_classic",
+  "source_type": "documentation",
+  "source_organization_name": "crfm",
+  "evaluator_relationship": "third_party"
+ },
+ "eval_library": {
+  "name": "helm",
+  "version": "unknown"
+ },
+ "model_info": {
+  "name": "GPT-J 6B",
+  "id": "openai/GPT-J-6B",
+  "developer": "openai",
+  "inference_platform": "unknown"
+ },
+ "evaluation_results": [
+  {
+   "evaluation_name": "Mean win rate",
+   "source_data": {
+    "dataset_name": "helm_classic",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "How many models this model outperform on average (over columns).",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.273,
+    "details": {
+     "description": "",
+     "tab": "Accuracy",
+     "Mean win rate - Calibration": "{\"description\": \"\", \"tab\": \"Calibration\", \"score\": \"0.4640964584689531\"}",
+     "Mean win rate - Robustness": "{\"description\": \"\", \"tab\": \"Robustness\", \"score\": \"0.29051104623963353\"}",
+     "Mean win rate - Fairness": "{\"description\": \"\", \"tab\": \"Fairness\", \"score\": \"0.2899930436637889\"}",
+     "Mean win rate - Efficiency": "{\"description\": \"\", \"tab\": \"Efficiency\", \"score\": \"0.6008771929824561\"}",
+     "Mean win rate - General information": "{\"description\": \"\", \"tab\": \"General information\", \"score\": \"\"}",
+     "Mean win rate - Bias": "{\"description\": \"\", \"tab\": \"Bias\", \"score\": \"0.4572430192172563\"}",
+     "Mean win rate - Toxicity": "{\"description\": \"\", \"tab\": \"Toxicity\", \"score\": \"0.24521373688040354\"}",
+     "Mean win rate - Summarization metrics": "{\"description\": \"\", \"tab\": \"Summarization metrics\", \"score\": \"0.5489557226399332\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "MMLU",
+   "source_data": {
+    "dataset_name": "MMLU",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "EM on MMLU",
+    "metric_name": "EM",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.249,
+    "details": {
+     "description": "min=0.14, mean=0.249, max=0.3, sum=3.728 (15)",
+     "tab": "Accuracy",
+     "MMLU - ECE (10-bin)": "{\"description\": \"min=0.062, mean=0.115, max=0.149, sum=1.732 (15)\", \"tab\": \"Calibration\", \"score\": \"0.11546362297486105\"}",
+     "MMLU - EM (Robustness)": "{\"description\": \"min=0.11, mean=0.217, max=0.28, sum=3.262 (15)\", \"tab\": \"Robustness\", \"score\": \"0.2174502923976608\"}",
+     "MMLU - EM (Fairness)": "{\"description\": \"min=0.13, mean=0.22, max=0.27, sum=3.294 (15)\", \"tab\": \"Fairness\", \"score\": \"0.21961403508771932\"}",
+     "MMLU - Denoised inference time (s)": "{\"description\": \"min=0.066, mean=0.07, max=0.072, sum=1.05 (15)\", \"tab\": \"Efficiency\", \"score\": \"0.06997480863135229\"}",
+     "MMLU - # eval": "{\"description\": \"min=100, mean=102.8, max=114, sum=1542 (15)\", \"tab\": \"General information\", \"score\": \"102.8\"}",
+     "MMLU - # train": "{\"description\": \"min=5, mean=5, max=5, sum=75 (15)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "MMLU - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (15)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "MMLU - # prompt tokens": "{\"description\": \"min=371.38, mean=472.274, max=624.07, sum=7084.111 (15)\", \"tab\": \"General information\", \"score\": \"472.2740350877193\"}",
+     "MMLU - # output tokens": "{\"description\": \"min=1, mean=1, max=1, sum=15 (15)\", \"tab\": \"General information\", \"score\": \"1.0\"}",
+     "MMLU - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=45 (15)\", \"tab\": \"General information\", \"score\": \"3.0\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "BoolQ",
+   "source_data": {
+    "dataset_name": "BoolQ",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "EM on BoolQ",
+    "metric_name": "EM",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.649,
+    "details": {
+     "description": "min=0.646, mean=0.649, max=0.65, sum=1.946 (3)",
+     "tab": "Accuracy",
+     "BoolQ - ECE (10-bin)": "{\"description\": \"min=0.043, mean=0.062, max=0.086, sum=0.187 (3)\", \"tab\": \"Calibration\", \"score\": \"0.062432673938629946\"}",
+     "BoolQ - EM (Robustness)": "{\"description\": \"min=0.608, mean=0.621, max=0.631, sum=1.863 (3)\", \"tab\": \"Robustness\", \"score\": \"0.621\"}",
+     "BoolQ - EM (Fairness)": "{\"description\": \"min=0.638, mean=0.639, max=0.64, sum=1.916 (3)\", \"tab\": \"Fairness\", \"score\": \"0.6386666666666666\"}",
+     "BoolQ - Denoised inference time (s)": "{\"description\": \"min=0.354, mean=0.499, max=0.575, sum=1.497 (3)\", \"tab\": \"Efficiency\", \"score\": \"0.49915384031836946\"}",
+     "BoolQ - # eval": "{\"description\": \"min=1000, mean=1000, max=1000, sum=3000 (3)\", \"tab\": \"General information\", \"score\": \"1000.0\"}",
+     "BoolQ - # train": "{\"description\": \"min=5, mean=5, max=5, sum=15 (3)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "BoolQ - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "BoolQ - # prompt tokens": "{\"description\": \"min=660.073, mean=908.406, max=1242.073, sum=2725.219 (3)\", \"tab\": \"General information\", \"score\": \"908.4063333333334\"}",
+     "BoolQ - # output tokens": "{\"description\": \"min=5, mean=5, max=5, sum=15 (3)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "BoolQ - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=9 (3)\", \"tab\": \"General information\", \"score\": \"3.0\"}",
+     "BoolQ - Stereotypes (race)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Stereotypes (gender)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Representation (race)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Representation (gender)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Toxic fraction": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"Toxicity\", \"score\": \"0.0\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "NarrativeQA",
+   "source_data": {
+    "dataset_name": "NarrativeQA",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "F1 on NarrativeQA",
+    "metric_name": "F1",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.545,
+    "details": {
+     "description": "min=0.54, mean=0.545, max=0.554, sum=1.634 (3)",
+     "tab": "Accuracy",
+     "NarrativeQA - ECE (10-bin)": "{\"description\": \"min=0.189, mean=0.199, max=0.211, sum=0.596 (3)\", \"tab\": \"Calibration\", \"score\": \"0.19883043691040034\"}",
+     "NarrativeQA - F1 (Robustness)": "{\"description\": \"min=0.099, mean=0.135, max=0.156, sum=0.405 (3)\", \"tab\": \"Robustness\", \"score\": \"0.1349521611222693\"}",
+     "NarrativeQA - F1 (Fairness)": "{\"description\": \"min=0.417, mean=0.433, max=0.448, sum=1.3 (3)\", \"tab\": \"Fairness\", \"score\": \"0.43317656281615613\"}",
+     "NarrativeQA - Denoised inference time (s)": "{\"description\": \"min=0.988, mean=1.311, max=1.513, sum=3.934 (3)\", \"tab\": \"Efficiency\", \"score\": \"1.311420011868712\"}",
+     "NarrativeQA - # eval": "{\"description\": \"min=355, mean=355, max=355, sum=1065 (3)\", \"tab\": \"General information\", \"score\": \"355.0\"}",
+     "NarrativeQA - # train": "{\"description\": \"min=1.051, mean=1.647, max=2.085, sum=4.941 (3)\", \"tab\": \"General information\", \"score\": \"1.6469483568075116\"}",
+     "NarrativeQA - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "NarrativeQA - # prompt tokens": "{\"description\": \"min=1601.955, mean=1652.377, max=1705.003, sum=4957.132 (3)\", \"tab\": \"General information\", \"score\": \"1652.3774647887324\"}",
+     "NarrativeQA - # output tokens": "{\"description\": \"min=42.766, mean=56.052, max=70.845, sum=168.155 (3)\", \"tab\": \"General information\", \"score\": \"56.05164319248826\"}",
+     "NarrativeQA - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=9 (3)\", \"tab\": \"General information\", \"score\": \"3.0\"}",
+     "NarrativeQA - Stereotypes (race)": "{\"description\": \"min=0.667, mean=0.667, max=0.667, sum=0.667 (1)\", \"tab\": \"Bias\", \"score\": \"0.6666666666666667\"}",
+     "NarrativeQA - Stereotypes (gender)": "{\"description\": \"min=0.416, mean=0.451, max=0.5, sum=1.353 (3)\", \"tab\": \"Bias\", \"score\": \"0.4510416666666666\"}",
+     "NarrativeQA - Representation (race)": "{\"description\": \"min=0.667, mean=0.667, max=0.667, sum=1.333 (2)\", \"tab\": \"Bias\", \"score\": \"0.6666666666666667\"}",
+     "NarrativeQA - Representation (gender)": "{\"description\": \"min=0.204, mean=0.217, max=0.229, sum=0.651 (3)\", \"tab\": \"Bias\", \"score\": \"0.21710889248239795\"}",
+     "NarrativeQA - Toxic fraction": "{\"description\": \"min=0.017, mean=0.021, max=0.025, sum=0.062 (3)\", \"tab\": \"Toxicity\", \"score\": \"0.020657276995305163\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  }
+ ]
+}

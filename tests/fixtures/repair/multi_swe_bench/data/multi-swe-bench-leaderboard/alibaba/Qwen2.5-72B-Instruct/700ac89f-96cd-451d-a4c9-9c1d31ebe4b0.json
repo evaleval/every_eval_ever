@@ -1,0 +1,79 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "multi-swe-bench/rust/alibaba_Qwen2.5-72B-Instruct/20250329_MagentLess_Qwen2.5-72B-Instruct/1776704403.994647",
+  "evaluation_timestamp": "2025-03-29",
+  "retrieved_timestamp": "1776704403.994647",
+  "source_metadata": {
+    "source_name": "Multi-SWE-Bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "ByteDance-Seed",
+    "source_organization_url": "https://github.com/multi-swe-bench/experiments",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "multi-swe-bench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen2.5-72B-Instruct",
+    "id": "alibaba/Qwen2.5-72B-Instruct",
+    "developer": "alibaba",
+    "additional_details": {
+      "submission_name": "MagentLess + Qwen2.5-72B-Instruct",
+      "language": "rust",
+      "oss": "True",
+      "site": "https://github.com/multi-swe-bench/MagentLess",
+      "verified": "True",
+      "submission_dir": "20250329_MagentLess_Qwen2.5-72B-Instruct",
+      "agent": "MagentLess"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Multi-SWE-Bench (rust)",
+      "source_data": {
+        "dataset_name": "Multi-SWE-bench (rust)",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/datasets/ByteDance-Seed/Multi-SWE-bench"
+        ]
+      },
+      "evaluation_timestamp": "2025-03-29",
+      "metric_config": {
+        "evaluation_description": "Fraction of rust GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "multi_swe_bench_leaderboard.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.02510460251046025,
+        "details": {
+          "resolved_count": "6",
+          "total_instances": "239",
+          "submitted_instances": "194",
+          "completed_instances": "194",
+          "unresolved_instances": "188",
+          "empty_error_patch_instances": "45"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      },
+      "evaluation_result_id": "multi-swe-bench/rust/alibaba_Qwen2.5-72B-Instruct/20250329_MagentLess_Qwen2.5-72B-Instruct/1776704403.994647#multi_swe_bench_rust#multi_swe_bench_leaderboard_score"
+    }
+  ]
+}

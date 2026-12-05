@@ -7,6 +7,7 @@ on:
     paths:
       - "every_eval_ever/schemas/eval.schema.json"
       - "every_eval_ever/schemas/instance_level_eval.schema.json"
+      - "every_eval_ever/schemas/trace.schema.json"
 
 permissions:
   contents: write
@@ -24,45 +25,25 @@ jobs:
 
       - name: Regenerate types and run checks
         run: |
-          uv run --project .github/ci-types datamodel-codegen \
-            --input every_eval_ever/schemas/eval.schema.json \
-            --output every_eval_ever/eval_types.py \
-            --class-name EvaluationLog \
-            --output-model-type pydantic_v2.BaseModel \
-            --input-file-type jsonschema \
-            --disable-timestamp \
-            --formatters ruff-format ruff-check
-          uv run --project .github/ci-types datamodel-codegen \
-            --input every_eval_ever/schemas/instance_level_eval.schema.json \
-            --output every_eval_ever/instance_level_types.py \
-            --class-name InstanceLevelEvaluationLog \
-            --output-model-type pydantic_v2.BaseModel \
-            --input-file-type jsonschema \
-            --disable-timestamp \
-            --formatters ruff-format ruff-check
-          uv run --project .github/ci-types python -m every_eval_ever.post_codegen
-          uv run --project .github/ci-types ruff check --fix \
-            every_eval_ever/eval_types.py \
-            every_eval_ever/instance_level_types.py
-          uv run --project .github/ci-types ruff format \
-            every_eval_ever/eval_types.py \
-            every_eval_ever/instance_level_types.py
+          scripts/regenerate_types.sh
           PYTHONPATH="${{ github.workspace }}" uv run --project .github/ci-types pytest \
             tests/test_validate.py \
             tests/test_validation_scope.py \
             tests/test_inf_serialization.py \
-            tests/test_check_duplicate_entries.py
-      
+            tests/test_check_duplicate_entries.py \
+            tests/test_trace_schema.py
+
       - name: Create or update PR
         uses: peter-evans/create-pull-request@v7
         with:
           add-paths: |
             every_eval_ever/eval_types.py
             every_eval_ever/instance_level_types.py
+            every_eval_ever/trace_types.py
           base: main
           branch: auto/regenerate-types
           commit-message: "chore: regenerate Pydantic types from updated schema"
           title: "chore: regenerate Pydantic types"
-          body: "Auto-generated from schema changes in `every_eval_ever/schemas/eval.schema.json` and/or `every_eval_ever/schemas/instance_level_eval.schema.json`."
+          body: "Auto-generated from schema changes under `every_eval_ever/schemas/`."
           author: github-actions[bot] <github-actions[bot]@users.noreply.github.com>
           committer: github-actions[bot] <github-actions[bot]@users.noreply.github.com>

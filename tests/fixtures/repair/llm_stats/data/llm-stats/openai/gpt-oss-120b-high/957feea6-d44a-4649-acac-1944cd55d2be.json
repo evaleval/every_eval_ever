@@ -1,0 +1,114 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "llm-stats/first_party/openai_gpt-oss-120b-high/1786766078.1518629",
+  "retrieved_timestamp": "1786766078.1518629",
+  "source_metadata": {
+    "source_name": "LLM Stats API: first_party scores",
+    "source_type": "documentation",
+    "source_organization_name": "LLM Stats",
+    "source_organization_url": "https://llm-stats.com/",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "models_endpoint": "https://api.llm-stats.com/v1/models",
+      "benchmarks_endpoint": "https://api.llm-stats.com/leaderboard/benchmarks",
+      "scores_endpoint": "https://api.llm-stats.com/v1/scores",
+      "scores_endpoint_fallback": "https://api.llm-stats.com/leaderboard/benchmarks/{benchmark_id}",
+      "developer_page_url": "https://llm-stats.com/developer",
+      "attribution_url": "https://llm-stats.com/",
+      "attribution_required": "true",
+      "source_role": "aggregator",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-15",
+      "cron_adapter": "llm_stats",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/31862918166",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "LLM Stats",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "GPT OSS 120B High",
+    "id": "openai/gpt-oss-120b-high",
+    "developer": "openai",
+    "additional_details": {
+      "raw_id": "gpt-oss-120b-high",
+      "raw_name": "GPT OSS 120B High",
+      "raw_model_id": "gpt-oss-120b-high",
+      "raw_model_name": "GPT OSS 120B High",
+      "raw_organization_id": "openai",
+      "raw_organization_name": "OpenAI",
+      "raw_release_date": "2025-08-05",
+      "raw_announcement_date": "2025-08-05",
+      "raw_multimodal": "false",
+      "raw_param_count": "116800000000",
+      "raw_provider_slug": "openai",
+      "raw_provider_name": "OpenAI",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "livecodebench-v6::livecodebench-v6-gpt-oss-120b-high",
+      "evaluation_name": "llm_stats.livecodebench-v6",
+      "source_data": {
+        "dataset_name": "LiveCodeBench v6",
+        "source_type": "url",
+        "url": [
+          "https://openai.com/",
+          "https://llm-stats.com/models/gpt-oss-120b-high",
+          "https://llm-stats.com/benchmarks/livecodebench-v6",
+          "https://api.llm-stats.com/leaderboard/benchmarks/livecodebench-v6"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "livecodebench-v6",
+          "raw_model_id": "gpt-oss-120b-high",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "LiveCodeBench is a holistic and contamination-free evaluation benchmark for large language models for code. It continuously collects new problems from programming contests (LeetCode, AtCoder, CodeForces) and evaluates four different scenarios: code generation, self-repair, code execution, and test output prediction. Problems are annotated with release dates to enable evaluation on unseen problems released after a model's training cutoff.",
+        "metric_id": "llm_stats.livecodebench-v6.score",
+        "metric_name": "LiveCodeBench v6 score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_benchmark_id": "livecodebench-v6",
+          "raw_score_field": "score",
+          "bound_strategy": "benchmark_max_with_zero_min",
+          "raw_max_score": "1.0",
+          "raw_name": "LiveCodeBench v6",
+          "raw_categories": "[\"reasoning\",\"general\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "56"
+        }
+      },
+      "score_details": {
+        "score": 0.819,
+        "details": {
+          "raw_score": "0.819",
+          "raw_score_field": "score",
+          "raw_model_id": "gpt-oss-120b-high",
+          "raw_benchmark_id": "livecodebench-v6",
+          "source_urls_json": "[\"https://openai.com/\",\"https://llm-stats.com/models/gpt-oss-120b-high\",\"https://llm-stats.com/benchmarks/livecodebench-v6\",\"https://api.llm-stats.com/leaderboard/benchmarks/livecodebench-v6\"]",
+          "raw_score_id": "livecodebench-v6::gpt-oss-120b-high",
+          "raw_self_reported": "true",
+          "raw_self_reported_source": "https://openai.com/",
+          "raw_source_organization": "openai",
+          "raw_source_domain": "openai.com",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "first_party",
+          "relationship_inference_reason": "source_matches_model_developer"
+        }
+      }
+    }
+  ]
+}

@@ -211,14 +211,113 @@ def test_benchmark_prefix_matching_handles_underscores():
         accuracy.metric_config.additional_details['extra_artifact_types_json']
         == '["judge_trace"]'
     )
-    assert accuracy.metric_config.metric_unit == 'score'
+    # accuracy's range comes from its definition, not from the 0.75 observed
+    assert accuracy.metric_config.metric_unit == 'proportion'
+    assert (
+        accuracy.metric_config.min_score,
+        accuracy.metric_config.max_score,
+    ) == (
+        0.0,
+        1.0,
+    )
     assert (
         accuracy.metric_config.additional_details['score_values_are_binary']
         == 'false'
     )
     assert accuracy.metric_config.additional_details['bounds_source'] == (
-        'normalized_observed_values'
+        'metric_definition'
     )
+
+
+def test_a_metric_of_unknown_range_and_direction_is_marked_not_guessed():
+    gpt = logs_by_model()['gpt-4o']
+    macro_f1 = {
+        result.metric_config.metric_name: result.metric_config
+        for result in gpt.evaluation_results
+    }['macro_f1']
+    assert macro_f1.min_score is None and macro_f1.max_score is None
+    assert macro_f1.score_type is None and macro_f1.metric_unit is None
+    assert macro_f1.additional_details['bounds_status'] == 'unknown'
+    assert macro_f1.additional_details['polarity'] == 'unknown'
+    assert 'bounds_source' not in macro_f1.additional_details
+
+
+@pytest.mark.parametrize(
+    'name,model_id,developer,settings',
+    [
+        ('palmyra-x-004', 'Writer/palmyra-x-004', 'writer', {}),
+        (
+            'DeepSeek-R1-Distill-Qwen-7B',
+            'deepseek-ai/deepseek-r1-distill-qwen-7b',
+            'deepseek',
+            {},
+        ),
+        (
+            'deepseek-r1-distill-llama-70b',
+            'deepseek-ai/deepseek-r1-distill-llama-70b',
+            'deepseek',
+            {},
+        ),
+        ('gpt-j-6b', 'EleutherAI/gpt-j-6b', 'eleutherai', {}),
+        ('gpt-neox-20b', 'EleutherAI/gpt-neox-20b', 'eleutherai', {}),
+        (
+            'hermes-3-llama-3.1-70b',
+            'NousResearch/hermes-3-llama-3.1-70b',
+            'nous-research',
+            {},
+        ),
+        (
+            'llama-3.3-nemotron-super-49b-v1.5',
+            'nvidia/llama-3.3-nemotron-super-49b-v1.5',
+            'nvidia',
+            {},
+        ),
+        ('Claude Haiku 4.5', 'anthropic/claude-haiku-4.5', 'anthropic', {}),
+        ('Command A+', 'CohereForAI/command-a+', 'cohere', {}),
+        ('Qwen2-7B-Instruct', 'Qwen/qwen2-7b-instruct', 'alibaba', {}),
+        (
+            'claude-opus-4-20250514-thinking-10k',
+            'anthropic/claude-opus-4-20250514',
+            'anthropic',
+            {'thinking_budget': '10k', 'reasoning': 'true'},
+        ),
+    ],
+)
+def test_model_identity(name, model_id, developer, settings):
+    identity = adapter.model_identity(name)
+    assert identity.model_id == model_id
+    assert identity.developer == developer
+    assert identity.settings == settings
+
+
+def test_an_unattributable_model_is_reported_not_published():
+    payload = sample_payload()
+    payload['response'][2]['model']['name'] = 'stablelm-base-alpha-3b'
+    result = adapter.make_logs_result(payload, retrieved_timestamp='1.0')
+    assert {b.log.model_info.name for b in result.records} == {'gemma-2b-it'}
+    assert [f.source_record['model_name'] for f in result.failures] == [
+        'stablelm-base-alpha-3b'
+    ]
+
+
+def test_settings_in_the_name_leave_the_id_and_keep_runs_apart():
+    payload = sample_payload()
+    thinking = json.loads(json.dumps(payload['response'][2]))
+    thinking['response_id'] = 'mmlu-pro_20260305T211125Z_0_gpt-4o-x_0'
+    payload['response'][2]['model']['name'] = 'claude-opus-4-20250514'
+    thinking['model']['name'] = 'claude-opus-4-20250514-thinking-10k'
+    payload['response'].append(thinking)
+    logs = [
+        b.log
+        for b in adapter.make_logs(payload, retrieved_timestamp='1.0')
+        if b.log.model_info.id == 'anthropic/claude-opus-4-20250514'
+    ]
+    assert len(logs) == 2
+    assert len({log.evaluation_id for log in logs}) == 2
+    budgets = {
+        log.model_info.additional_details.get('thinking_budget') for log in logs
+    }
+    assert budgets == {None, '10k'}
 
 
 def test_generation_config_hash_is_preserved():
@@ -443,12 +542,10 @@ def test_include_instances_writes_valid_jsonl_sidecar(tmp_path: Path):
         first,
         gemma_bundle.log.evaluation_id,
         gemma_bundle.log.model_info.id,
-        gemma_bundle.binary_result_ids,
     )
     assert first_log.evaluation_id == gemma_bundle.log.evaluation_id
     assert first_log.evaluation_result_id == 'ifeval::ifeval-strict-accuracy'
-    assert first_log.evaluation.is_correct is False
-    assert first_log.metadata['is_correct_applicable'] == 'true'
+    assert first_log.evaluation.score == 0.0
     assert first.sample_id == 'ifeval_20260305T211125Z_0'
     assert first.raw_input == 'Write one sentence.'
     assert first.references == ['A sentence.']
@@ -519,7 +616,7 @@ def test_duplicate_response_metrics_are_deduped():
     assert result.source_data.samples_number == 2
 
 
-def test_non_binary_instance_scores_do_not_claim_correctness():
+def test_non_binary_instance_scores_preserve_raw_score():
     bundles = adapter.make_logs(
         sample_payload(),
         retrieved_timestamp='1234567890.0',
@@ -540,12 +637,9 @@ def test_non_binary_instance_scores_do_not_claim_correctness():
         accuracy,
         gpt_bundle.log.evaluation_id,
         gpt_bundle.log.model_info.id,
-        gpt_bundle.binary_result_ids,
     )
 
     assert instance.evaluation.score == 0.75
-    assert instance.evaluation.is_correct is False
-    assert instance.metadata['is_correct_applicable'] == 'false'
 
 
 def test_export_rollback_does_not_delete_competing_file(

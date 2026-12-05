@@ -25,15 +25,16 @@ import tempfile
 import time
 from pathlib import Path
 
-from every_eval_ever.adapters.swe_helpers import parse_date_from_dir
+from every_eval_ever.adapters.swe_helpers import (
+    parse_date_from_dir,
+    resolve_model_identity,
+    resolved_rate_metric_fields,
+)
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
-    GenerationArgs,
     GenerationConfig,
     MetricConfig,
     ModelInfo,
@@ -48,17 +49,24 @@ from every_eval_ever.helpers import (
     SourceConversionResult,
     SourceRecordFailure,
     default_failure_report_path,
-    get_developer,
-    get_model_id,
     raw_capture,
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details
 from every_eval_ever.helpers.io import require_identity
 
 SWE_BENCH_REPO = 'https://github.com/swe-bench/experiments'
 SWE_BENCH_SUBDIR = 'evaluation/verified'
 OUTPUT_DIR = 'data/swe-bench-verified-leaderboard'
+METRIC_ID = 'swe_bench_verified.resolved_rate'
+#: Submission-level metadata, published with the agentic configuration.
+SYSTEM_DETAIL_KEYS = (
+    'submission_name',
+    'agent_organization',
+    'open_source_system',
+    'attempts',
+)
 
 
 def normalize_org(org) -> str:
@@ -83,22 +91,11 @@ def normalize_model_name(model) -> str:
     return s
 
 
-def get_primary_model(tags: dict, info: dict, dir_name: str) -> str:
-    """Extract the primary model name from tags, falling back to submission info."""
+def get_models(tags: dict) -> list[str]:
+    """The models ``tags.model`` names (a list or a plain string), normalized."""
     raw = tags.get('model')
-    # tags.model can be a list or a plain string
-    if isinstance(raw, list):
-        models = raw
-    elif raw is not None:
-        models = [raw]
-    else:
-        models = []
-
-    if models:
-        return normalize_model_name(models[0])
-    # Submission metadata name is source-provided; the directory name is not
-    # silently treated as model identity.
-    return normalize_model_name(info.get('name'))
+    models = raw if isinstance(raw, list) else [raw]
+    return [name for name in map(normalize_model_name, models) if name]
 
 
 def convert_submission(
@@ -137,17 +134,17 @@ def convert_submission(
     tags = metadata.get('tags', {}) or {}
     info = metadata.get('info', {}) or {}
 
-    # Primary model: first element of tags.model (list or string), fallback to submission name
-    primary_model = require_identity(
-        get_primary_model(tags, info, dir_name),
-        'SWE-bench Verified model',
-    )
-
-    developer = require_identity(
-        get_developer(primary_model),
-        'SWE-bench Verified model developer',
-    )
-    model_id = get_model_id(primary_model, developer)
+    models = get_models(tags)
+    if not models:
+        raise ValueError(f'metadata.yaml for {dir_name} names no tags.model')
+    primary_model = models[0]
+    identity = resolve_model_identity(primary_model)
+    if identity is None:
+        raise ValueError(
+            f'no developer could be attributed to model {primary_model!r} '
+            f'of {dir_name}'
+        )
+    model_id, developer, run_settings = identity
 
     # Score: resolved / total_instances
     resolved = results.get('resolved', [])
@@ -161,14 +158,21 @@ def convert_submission(
 
     # Build additional_details (all values must be strings)
     additional_details: dict[str, str] = {
-        'submission_name': str(info.get('name', '')),
-        'agent_organization': normalize_org(tags.get('org', '')),
         'open_source_model': str(tags.get('os_model', '')),
-        'open_source_system': str(tags.get('os_system', '')),
         'verified': str(tags.get('checked', '')),
-        'attempts': str((tags.get('system') or {}).get('attempts', '')),
         'submission_dir': dir_name,
     }
+    if run_settings:
+        additional_details['raw_model_id'] = primary_model
+        additional_details.update(run_settings)
+    system_details: dict[str, str] = {
+        'submission_name': str(info.get('name', '')),
+        'agent_organization': normalize_org(tags.get('org', '')),
+        'open_source_system': str(tags.get('os_system', '')),
+        'attempts': str((tags.get('system') or {}).get('attempts', '')),
+    }
+    if len(models) > 1:
+        system_details['models'] = json.dumps(models)
     site = info.get('site')
     if site:
         additional_details['site'] = str(site)
@@ -200,11 +204,12 @@ def convert_submission(
             source_type='url',
             url=['https://www.swebench.com'],
         ),
-        evaluation_timestamp=evaluation_timestamp,
+        evaluation_results_timestamp=evaluation_timestamp,
         metric_config=MetricConfig(
             evaluation_description=(
                 'Fraction of 500 verified GitHub issues resolved (0.0–1.0)'
             ),
+            **resolved_rate_metric_fields(METRIC_ID),
             lower_is_better=False,
             score_type=ScoreType.continuous,
             min_score=0.0,
@@ -212,13 +217,11 @@ def convert_submission(
         ),
         score_details=ScoreDetails(
             score=score,
-            details=score_details,
+            additional_details=score_details,
         ),
         generation_config=GenerationConfig(
-            generation_args=GenerationArgs(
-                agentic_eval_config=AgenticEvalConfig(
-                    available_tools=[AvailableTool(name='bash')],
-                ),
+            additional_details=agentic_eval_details(
+                agentic_additional_details=system_details,
             ),
         ),
     )

@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.validator.validation_core import (
     DEFAULT_MAX_ERRORS,
     ValidationReport,
@@ -19,16 +20,23 @@ from every_eval_ever.validator.validation_core import (
     check_model_deployment,
     check_model_identity_path,
     check_path_structure,
+    check_removed_fields,
+    check_rollout_identity,
     check_sample_id_redaction,
     check_score_metadata,
+    check_trace_media_paths,
+    check_traces_aggregate,
+    check_traces_companion_exists,
     format_error,
     format_warning,
     get_schema_fingerprint,
     get_schema_version,
     resolve_companion_repo_path,
+    resolve_traces_repo_path,
     validate_aggregate,
     validate_file,
     validate_instance_file,
+    validate_trace_file,
 )
 
 __all__ = [
@@ -38,8 +46,13 @@ __all__ = [
     'check_model_deployment',
     'check_model_identity_path',
     'check_path_structure',
+    'check_removed_fields',
+    'check_rollout_identity',
     'check_sample_id_redaction',
     'check_score_metadata',
+    'check_traces_aggregate',
+    'check_traces_companion_exists',
+    'check_trace_media_paths',
     'expand_paths',
     'format_error',
     'format_warning',
@@ -51,9 +64,11 @@ __all__ = [
     'render_report_rich',
     'render_summary_rich',
     'resolve_companion_repo_path',
+    'resolve_traces_repo_path',
     'validate_aggregate',
     'validate_file',
     'validate_instance_file',
+    'validate_trace_file',
 ]
 
 
@@ -73,7 +88,7 @@ class _LocalRepositoryFiles:
         path = Path(repo_path)
         if path.is_absolute():
             raise OSError(f'expected a repository-relative path: {repo_path}')
-        return (self.root / path).read_text(encoding='utf-8')
+        return eee_io.read_eee_text(self.root / path)
 
 
 def _local_path_context(path: Path) -> tuple[str, _LocalRepositoryFiles]:
@@ -158,19 +173,21 @@ def render_report_rich(report: ValidationReport, console: Console) -> None:
         else:
             label = Text(' PASS ', style='bold white on green')
             border_style = 'green'
-        kind = (
-            'Aggregate (EvaluationLog)'
-            if report.file_type == 'aggregate'
-            else f'Instance (InstanceLevelEvaluationLog, {report.line_count} lines)'
-        )
     else:
         label = Text(' FAIL ', style='bold white on red')
         border_style = 'red'
+
+    if report.file_type == 'aggregate':
+        kind = 'Aggregate (EvaluationLog)'
+    elif report.file_type == 'instance':
         kind = (
-            'Aggregate (EvaluationLog)'
-            if report.file_type == 'aggregate'
-            else f'Instance (InstanceLevelEvaluationLog, {report.line_count} lines)'
+            'Instance '
+            f'(InstanceLevelEvaluationLog, {report.line_count} lines)'
         )
+    elif report.file_type == 'trace':
+        kind = f'Traces (TraceLog, {report.line_count} lines)'
+    else:
+        kind = report.file_type or 'Unsupported'
 
     lines = [Text.assemble(label, '  ', (kind, 'dim'))]
     if report.errors or report.warnings:

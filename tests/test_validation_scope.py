@@ -99,14 +99,13 @@ def valid_sample() -> dict:
         'output': {'raw': ['answer']},
         'answer_attribution': [
             {
-                'turn_idx': 0,
                 'source': 'output.raw',
                 'extracted_value': 'answer',
                 'extraction_method': 'exact_match',
                 'is_terminal': True,
             }
         ],
-        'evaluation': {'score': 1.0, 'is_correct': True},
+        'evaluation': {'score': 1.0},
     }
 
 
@@ -178,6 +177,7 @@ def test_companion_check_uses_declared_path(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': 'different_samples.jsonl',
+        'item_score_type': 'binary',
     }
     report = validate_data(
         tmp_path,
@@ -196,6 +196,7 @@ def test_companion_check_accepts_existing_declared_repository_path(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
     }
     report = validate_data(
         tmp_path,
@@ -214,6 +215,7 @@ def test_companion_rows_split_only_on_newlines(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
     }
     report = validate_data(
         tmp_path,
@@ -253,6 +255,7 @@ def test_companion_must_use_full_path_same_folder_and_uuid(tmp_path):
         data['detailed_evaluation_results'] = {
             'format': 'jsonl',
             'file_path': reference,
+            'item_score_type': 'binary',
         }
         report = validate_data(tmp_path, data)
 
@@ -267,6 +270,7 @@ def test_pair_ids_and_total_rows_must_match(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
         'total_rows': 2,
     }
     sample = valid_sample()
@@ -321,6 +325,7 @@ def test_samples_requires_aggregate_that_points_back(tmp_path):
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
         'total_rows': 1,
     }
     report = validate_instance_file(
@@ -341,6 +346,7 @@ def test_samples_reject_aggregate_pointing_to_another_full_path(tmp_path):
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/other-model/{UUID}_samples.jsonl',
+        'item_score_type': 'binary',
         'total_rows': 1,
     }
 
@@ -367,6 +373,7 @@ def test_companion_check_supports_bot_file_lookup(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
     }
     report = validate_aggregate(
         write_aggregate(tmp_path, data),
@@ -384,6 +391,7 @@ def test_companion_check_enforces_companion_path_convention(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': 'details.jsonl',
+        'item_score_type': 'binary',
     }
     report = validate_data(
         tmp_path,
@@ -408,6 +416,7 @@ def test_companion_check_rejects_absolute_and_parent_paths(tmp_path):
         data['detailed_evaluation_results'] = {
             'format': 'jsonl',
             'file_path': file_path,
+            'item_score_type': 'binary',
         }
         report = validate_data(tmp_path, data)
         assert report.valid is False
@@ -615,24 +624,82 @@ def test_model_info_objects_default_new_fields_to_unknown():
 
 def test_judge_models_require_raw_deployment_metadata(tmp_path):
     data = valid_aggregate()
-    data['evaluation_results'][0]['metric_config']['llm_scoring'] = {
-        'judges': [
+    data['evaluation_results'][0]['metric_config']['additional_details'] = {
+        'llm_scoring': json.dumps(
             {
-                'model_info': {
-                    'name': 'judge',
-                    'id': 'dev/judge',
-                    'developer': 'dev',
-                }
+                'judges': [
+                    {
+                        'model_info': {
+                            'name': 'judge',
+                            'id': 'dev/judge',
+                            'developer': 'dev',
+                        }
+                    }
+                ]
             }
-        ]
+        )
     }
 
     report = validate_data(tmp_path, data)
 
     assert report.valid is False
     assert any(
-        'judges[0].model_info.additional_details' in error['loc']
+        'llm_scoring.judges[0].model_info.additional_details' in error['loc']
         for error in report.errors
+    )
+
+
+def test_judge_configuration_must_be_a_json_object(tmp_path):
+    data = valid_aggregate()
+    data['evaluation_results'][0]['metric_config']['additional_details'] = {
+        'llm_scoring': 'gpt-4o with the default prompt'
+    }
+
+    report = validate_data(tmp_path, data)
+
+    assert report.valid is False
+    assert any('JSON-encoded object' in error['msg'] for error in report.errors)
+
+
+REMOVED_FIELDS = {
+    'evaluation_timestamp': lambda result: result.update(
+        evaluation_timestamp='123'
+    ),
+    'score_details.details': lambda result: result['score_details'].update(
+        details={'n': '1'}
+    ),
+    'metric_config.llm_scoring': lambda result: result['metric_config'].update(
+        llm_scoring={'judges': [], 'input_prompt': 'p'}
+    ),
+}
+
+
+@pytest.mark.parametrize('field', sorted(REMOVED_FIELDS))
+def test_a_removed_field_is_rejected_on_a_current_record(tmp_path, field):
+    data = valid_aggregate()
+    REMOVED_FIELDS[field](data['evaluation_results'][0])
+
+    report = validate_data(tmp_path, data)
+
+    assert report.valid is False
+    assert any(
+        field in error['loc'] and 'removed in schema 0.4.0' in error['msg']
+        for error in report.errors
+    ), report.errors
+
+
+def test_a_removed_field_is_left_alone_on_a_record_stamped_with_an_older_version(
+    tmp_path,
+):
+    data = valid_aggregate()
+    data['schema_version'] = '0.3.0'
+    for add_field in REMOVED_FIELDS.values():
+        add_field(data['evaluation_results'][0])
+
+    report = validate_data(tmp_path, data)
+
+    assert not any(
+        'removed in schema 0.4.0' in error['msg'] for error in report.errors
     )
 
 
@@ -674,16 +741,27 @@ def test_detailed_results_requires_jsonl_path():
     with pytest.raises(ValidationError):
         DetailedEvaluationResults()
     with pytest.raises(ValidationError):
-        DetailedEvaluationResults(format='json', file_path='details.json')
+        DetailedEvaluationResults(
+            format='json', file_path='details.json', item_score_type='binary'
+        )
     with pytest.raises(ValidationError):
         DetailedEvaluationResults(
-            format='jsonl', file_path=f'{UUID}_samples.jsonl'
+            format='jsonl',
+            file_path=f'{UUID}_samples.jsonl',
+            item_score_type='binary',
+        )
+    with pytest.raises(ValidationError):
+        DetailedEvaluationResults(
+            format='jsonl', file_path=COMPANION_REPO_PATH
         )
 
     detailed = DetailedEvaluationResults(
-        format='jsonl', file_path=COMPANION_REPO_PATH
+        format='jsonl',
+        file_path=COMPANION_REPO_PATH,
+        item_score_type='binary',
     )
     assert detailed.file_path == COMPANION_REPO_PATH
+    assert detailed.item_score_type.value == 'binary'
 
 
 def test_strict_json_rejects_nonfinite_tokens_and_duplicate_keys(tmp_path):
@@ -723,6 +801,7 @@ def test_empty_samples_companion_is_rejected(tmp_path):
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
     }
 
     report = validate_data(
@@ -761,6 +840,7 @@ def test_local_command_runs_the_same_repository_checks(
     data['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
     }
     aggregate_path.write_text(json.dumps(data), encoding='utf-8')
     companion_path = aggregate_path.with_name(f'{UUID}_samples.jsonl')
@@ -862,3 +942,88 @@ def test_source_sample_ids_do_not_warn(tmp_path):
 
     assert report.valid is True, report.errors
     assert report.warnings == []
+def test_evaluation_rejects_extra_keys(tmp_path):
+    sample = valid_sample()
+    sample['evaluation']['extra_flag'] = True
+    sample_path = write_samples(tmp_path, [sample])
+
+    report = validate_instance_file(sample_path)
+
+    assert report.valid is False
+    assert any('extra_flag' in error['loc'] for error in report.errors)
+
+
+def test_binary_aggregate_rejects_non_binary_sample_scores(tmp_path):
+    # Even when metric_config.score_type is 'continuous' (the normal setting for
+    # accuracy proportions), item_score_type='binary' enforces {0, 1} sample scores.
+    data = valid_aggregate()
+    data['evaluation_results'][0]['metric_config'].update(
+        {'score_type': 'continuous', 'min_score': 0.0, 'max_score': 1.0}
+    )
+    data['detailed_evaluation_results'] = {
+        'format': 'jsonl',
+        'file_path': COMPANION_REPO_PATH,
+        'item_score_type': 'binary',
+        'total_rows': 1,
+    }
+    sample = valid_sample()
+    sample['evaluation']['score'] = 0.5
+    samples_text = f'{json.dumps(sample)}\n'
+
+    agg_report = validate_data(
+        tmp_path,
+        data,
+        available_files={AGGREGATE_REPO_PATH, COMPANION_REPO_PATH},
+        repo_files={COMPANION_REPO_PATH: samples_text},
+    )
+    assert agg_report.valid is False
+    assert any(
+        'binary sidecar' in error['msg'] and '0.5' in error['msg']
+        for error in agg_report.errors
+    )
+
+    sample_path = write_samples(tmp_path, [sample])
+    inst_report = validate_instance_file(
+        sample_path,
+        repo_path=COMPANION_REPO_PATH,
+        available_files={AGGREGATE_REPO_PATH, COMPANION_REPO_PATH},
+        read_repo_file={AGGREGATE_REPO_PATH: json.dumps(data)}.__getitem__,
+        run_semantic_checks=True,
+    )
+    assert inst_report.valid is False
+    assert any(
+        'binary sidecar' in error['msg'] and '0.5' in error['msg']
+        for error in inst_report.errors
+    )
+
+    # Continuous sidecars allow fractional per-sample scores.
+    data['detailed_evaluation_results']['item_score_type'] = 'continuous'
+    cont_report = validate_data(
+        tmp_path,
+        data,
+        available_files={AGGREGATE_REPO_PATH, COMPANION_REPO_PATH},
+        repo_files={COMPANION_REPO_PATH: samples_text},
+    )
+    assert cont_report.valid is True, cont_report.errors
+
+
+def test_legacy_030_is_correct_tolerated_under_040_validator(
+    tmp_path, monkeypatch
+):
+    from every_eval_ever.validator import legacy_schemas
+
+    monkeypatch.setattr(legacy_schemas, 'get_schema_version', lambda: '0.4.0')
+
+    legacy = valid_sample()
+    legacy['schema_version'] = '0.3.0'
+    legacy['answer_attribution'][0]['turn_idx'] = 0
+    legacy['evaluation']['is_correct'] = True
+    legacy_report = validate_instance_file(write_samples(tmp_path, [legacy]))
+    assert legacy_report.valid is True, legacy_report.errors
+
+    v04 = valid_sample()
+    v04['schema_version'] = '0.4.0'
+    v04['evaluation']['is_correct'] = True
+    v04_report = validate_instance_file(write_samples(tmp_path, [v04]))
+    assert v04_report.valid is False
+    assert any('is_correct' in error['loc'] for error in v04_report.errors)

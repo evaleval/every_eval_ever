@@ -24,7 +24,9 @@ from huggingface_hub import CommitOperationAdd
 
 # Imported as a module, not by name: the retry helpers are replaced in tests
 # and both commit paths have to see the replacement.
+from every_eval_ever import io as eee_io
 from every_eval_ever.cron import store
+from every_eval_ever.io import SAMPLES_SUFFIX, TRACES_SUFFIX
 
 DEFAULT_DATASTORE_REPO = 'evaleval/EEE_datastore'
 #: Machine-readable line the retired flow wrote into a pull request body to
@@ -33,9 +35,9 @@ MARKER_PREFIX = 'eee-cron-adapter:'
 #: A single commit of thousands of files can 504 with the commit still
 #: landing server-side, so batches are kept small.
 DEFAULT_BATCH_SIZE = 300
-#: How an instance-level sidecar is named after its aggregate. The two are
-#: one record and are committed together.
-SAMPLES_SUFFIX = '_samples.jsonl'
+#: How a record's companion files are named after its aggregate. Aggregate
+#: and companions are one record and are committed together.
+COMPANION_SUFFIXES = (SAMPLES_SUFFIX, TRACES_SUFFIX)
 
 
 class SubmissionError(RuntimeError):
@@ -513,9 +515,11 @@ class DatastoreSubmitter:
 
 def _record_key(path_in_repo: str) -> str:
     """Return the aggregate a staged datastore path belongs to."""
-    if path_in_repo.endswith(SAMPLES_SUFFIX):
-        return path_in_repo[: -len(SAMPLES_SUFFIX)] + '.json'
-    return path_in_repo
+    logical = eee_io.strip_compression_suffix_text(path_in_repo)
+    for suffix in COMPANION_SUFFIXES:
+        if logical.endswith(suffix):
+            return logical[: -len(suffix)] + '.json'
+    return logical
 
 
 def _batches(
@@ -523,12 +527,13 @@ def _batches(
 ) -> list[list[CommitOperationAdd]]:
     """Split operations into commits, never splitting one record across two.
 
-    A record is its aggregate plus, sometimes, an instance-level sidecar named
-    after it, and a Hub commit is atomic. Keeping both files in one commit is
-    therefore what makes "this record landed" a question with an answer.
+    A record is its aggregate plus, sometimes, a samples and a traces
+    companion named after it, and a Hub commit is atomic. Keeping all of its
+    files in one commit is therefore what makes "this record landed" a
+    question with an answer.
 
-    Chunking the flat file list could put an aggregate in one commit and its
-    sidecar in the next. When the second failed, the first was already in the
+    Chunking the flat file list could put an aggregate in one commit and a
+    companion in the next. When the second failed, the first was already in the
     datastore, the record could not be recorded as published because half
     of it had not arrived, and the retry sent the whole record again under a
     fresh UUID. The abandoned half stayed behind declaring a companion file
@@ -619,7 +624,9 @@ __all__ = [
     'PullRequest',
     'Submission',
     'SubmissionError',
+    'COMPANION_SUFFIXES',
     'SAMPLES_SUFFIX',
+    'TRACES_SUFFIX',
     'commit_description',
     'marker',
     'upload_operations',

@@ -56,7 +56,10 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
     """Guard against a conversion that validates but quietly loses data."""
     paths = convert(case, tmp_path)
     aggregates = [path for path in paths if path.suffix == '.json']
-    sidecars = [path for path in paths if path.suffix == '.jsonl']
+    traces = [path for path in paths if path.name.endswith('_traces.jsonl')]
+    sidecars = [
+        path for path in paths if path.suffix == '.jsonl' and path not in traces
+    ]
 
     assert len(aggregates) == case.aggregates, (
         f'{case.source} produced {len(aggregates)} aggregate record(s), '
@@ -65,6 +68,11 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
     assert len(sidecars) == case.sidecars, (
         f'{case.source} produced {len(sidecars)} instance-level sidecar(s), '
         f'expected {case.sidecars}'
+    )
+
+    assert len(traces) == case.traces, (
+        f'{case.source} produced {len(traces)} traces file(s), '
+        f'expected {case.traces}'
     )
 
     logs = [json.loads(path.read_text(encoding='utf-8')) for path in aggregates]
@@ -181,6 +189,30 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
         assert written == declared, (
             f'{case.source} wrote {written} row(s) but reported {declared}'
         )
+
+    if case.trace_rows is not None:
+        declared = sum(
+            log['detailed_traces']['total_rows']
+            for log in logs
+            if log.get('detailed_traces')
+        )
+        rows = [
+            json.loads(line)
+            for path in traces
+            for line in path.read_text(encoding='utf-8').split('\n')
+            if line.strip()
+        ]
+        assert declared == len(rows) == case.trace_rows, (
+            f'{case.source} wrote {len(rows)} trace row(s) and reported '
+            f'{declared}, expected {case.trace_rows}. A row is owed per '
+            'rollout with an agent transcript.'
+        )
+        # A trace without a tool call or a per-step token count is the
+        # shape a silently degraded transcript mapping would produce.
+        for row in rows:
+            steps = row['trace']['steps']
+            assert any(step.get('tool_calls') for step in steps)
+            assert any(step.get('metrics') for step in steps)
 
 
 def test_every_metric_id_is_either_canonical_or_openly_namespaced(

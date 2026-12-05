@@ -234,10 +234,10 @@ def _reconcile_pending(
 
 def _record_paths(record: runner.StagedRecord) -> list[str]:
     """Return every datastore path one record consists of."""
-    paths = [record.repo_path]
-    if record.samples_repo_path:
-        paths.append(record.samples_repo_path)
-    return paths
+    return [
+        record.repo_path,
+        *(repo_path for _, repo_path in record.companions),
+    ]
 
 
 def _landed_fingerprints(
@@ -245,11 +245,11 @@ def _landed_fingerprints(
 ) -> list[str]:
     """Return fingerprints for records whose every file reached the Hub.
 
-    A record with an instance sidecar spans two files. ``submit`` commits both
-    in the same batch, so in practice they land together or not at all; this
-    still checks every file rather than trusting that, because remembering a
-    record on the strength of half of it would leave the other half
-    permanently unpublished and invisible.
+    A record with a samples or traces companion spans several files.
+    ``submit`` commits them in the same batch, so in practice they land
+    together or not at all; this still checks every file rather than trusting
+    that, because remembering a record on the strength of part of it would
+    leave the rest permanently unpublished and invisible.
     """
     landed = set(committed_paths)
     return [

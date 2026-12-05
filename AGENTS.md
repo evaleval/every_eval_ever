@@ -9,12 +9,23 @@ convert external eval sources into it.
 ## Skills (agent-invoked, loaded on demand)
 | Skill | Use when |
 |---|---|
-| [`eee-dataset-conversion`](.agents/skills/eee-dataset-conversion/SKILL.md) | Converting a dataset/leaderboard into EEE; writing/fixing an adapter under `every_eval_ever/adapters/`; debugging why an EEE record won't validate |
-| [`eee-datastore-pr-review`](.agents/skills/eee-datastore-pr-review/SKILL.md) | Reviewing or repairing an `EEE_datastore` Hugging Face PR; reproducing `/eee validate changed`; researching validator warnings and model deployment metadata |
+| [`eee-dataset-conversion`](.agents/skills/eee-dataset-conversion/SKILL.md) | Converting a dataset/leaderboard (scores, per-sample results, conversation and agent traces) into EEE; writing/fixing an adapter under `every_eval_ever/adapters/`; debugging why an EEE record won't validate |
+| [`eee-datastore-pr-review`](.agents/skills/eee-datastore-pr-review/SKILL.md) | Reviewing or repairing an `EEE_datastore` Hugging Face PR, including its samples and traces files; reproducing `/eee validate changed`; researching validator warnings and model deployment metadata |
 
 ## Layout
-- `every_eval_ever/eval_types.py` + `eval.schema.json` — aggregate `EvaluationLog`.
-- `every_eval_ever/instance_level_types.py` + `instance_level_eval.schema.json` — instance log.
+- One evaluation run is up to three files sharing a UUID4 and a folder. Schemas live in
+  `every_eval_ever/schemas/`; the `every_eval_ever/*_types.py` models are generated from
+  them (workflow `Regenerate Pydantic types`) — never hand-edit those:
+  - `<uuid>.json` — `eval_types.py` + `eval.schema.json` — aggregate `EvaluationLog`.
+  - `<uuid>_samples.jsonl` — `instance_level_types.py` + `instance_level_eval.schema.json` —
+    one `InstanceLevelEvaluationLog` per sample × result (what was graded; never a
+    transcript).
+  - `<uuid>_traces.jsonl` — `trace_types.py` + `trace.schema.json` — one
+    `TraceLog` per rollout (one attempt at one sample), for samples that took more than
+    one model call when the source kept the transcript: an EEE envelope around an
+    unmodified ATIF trajectory (Harbor's
+    Agent Trajectory Interchange Format). Joined to samples rows by `sample_id` +
+    `rollout_id`.
 - `every_eval_ever/adapters/<name>/adapter.py` — one-off source adapters (run via `uv run python -m every_eval_ever.adapters.<name>.adapter`).
 - `every_eval_ever/adapters/catalog.py` lists which adapters automation may run, their
   collections, argv, cadence and timeout. Every adapter package must be listed here
@@ -31,11 +42,22 @@ convert external eval sources into it.
   and never modifies `data/` or overwrites/deletes existing `flat/objects/`.
 - `every_eval_ever/helpers/raw_capture.py` snapshots what an adapter fetched. Inert
   unless a sink is active, so a manual run behaves exactly as before.
-- `every_eval_ever/converters/` — in-tree converters (`inspect`/`helm`/`lm_eval`, plus `alpaca_eval`; shared code in `common`), run via `uv run python -m every_eval_ever convert <inspect|helm|lm_eval> ...`. Cover one by adding a `ConverterCase` to `tests/converter_cases.py`; see "Testing a converter" in `converters/README.md`.
+- `every_eval_ever/helpers/traces.py` builds an ATIF trajectory from a source's chat
+  messages (`trace_from_messages`; `steps_from_messages` also maps each message to its
+  step) and stages a traces file for the publisher (`stage_traces`).
+- `every_eval_ever/tools/migrate_v040.py` rewrites results stored at an older schema
+  version (usually 0.3.0) to 0.4.0 in place
+  (`uv run python -m every_eval_ever.tools.migrate_v040 '<glob of aggregates>' [--write]`;
+  a dry run without `--write`).
+- `every_eval_ever/helpers/details.py` encodes the judge and agentic configuration that
+  the schema carries as JSON strings in `additional_details` (`llm_scoring_details`,
+  `agentic_eval_details`, `merge_details`).
+- `every_eval_ever/converters/` — in-tree converters (`inspect`/`helm`/`lm_eval`/`harbor`, plus `alpaca_eval`; shared code in `common`), run via `uv run python -m every_eval_ever convert <inspect|helm|lm_eval|harbor> ...`. Cover one by adding a `ConverterCase` to `tests/converter_cases.py`; see "Testing a converter" in `converters/README.md`.
 - `every_eval_ever/validator/` — the schema + **semantic** merge gate (path shape, UUID4 names,
-  companion pairing, score bounds, deployment axes). `REGISTERED_CHECKS` is the list.
-- Validate: `uv run python -m every_eval_ever validate <files-or-glob>` (`.json`→aggregate,
-  `.jsonl`→instance; directories are rejected).
+  companion pairing, rollout identity, score bounds, deployment axes). `REGISTERED_CHECKS`
+  is the list.
+- Validate: `uv run python -m every_eval_ever validate <files-or-glob>` (`<uuid>.json`→aggregate,
+  `_samples.jsonl`→instance, `_traces.jsonl`→traces; directories are rejected).
 
 ## Principles (tie-breakers, for when the conventions below don't decide)
 - **Report, don't interpret.** The job is the most correct data in a unified form. Record
@@ -81,8 +103,9 @@ part of the change — not a follow-up.
   and one frozen reference conversion through the real CLI (semantic checks on). Run it.
 - When it fails, fix the **skill**, not the test: the rule lives in
   `.agents/skills/eee-dataset-conversion/reference/` (gate rules in `datastore-gate.md`,
-  field semantics in `fields.md`), the emitting code in `templates/`. Then regenerate the
-  frozen conversion with the command in the failure message.
+  field semantics in `fields.md` / `instance-level.md` / `traces.md`), the emitting
+  code in `templates/`. Then regenerate the frozen conversion with the command in the
+  failure message.
 - Don't restate the new rule anywhere else. The test is the enforcement; prose that
   duplicates it is what went stale last time.
 

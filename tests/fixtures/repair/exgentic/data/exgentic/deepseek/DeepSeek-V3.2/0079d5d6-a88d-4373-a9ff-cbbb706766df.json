@@ -1,0 +1,76 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "swe-bench/claude-code-cli__deepseek_DeepSeek-V3.2/1795527334.4871476",
+  "retrieved_timestamp": "1795527334.4871476",
+  "source_metadata": {
+    "source_name": "Exgentic Open Agent Leaderboard",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Exgentic",
+    "source_organization_url": "https://github.com/Exgentic",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-24",
+      "cron_adapter": "exgentic",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/45404940305",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "exgentic",
+    "version": "0.1.0"
+  },
+  "model_info": {
+    "name": "DeepSeek-V3.2",
+    "id": "deepseek/DeepSeek-V3.2",
+    "developer": "DeepSeek",
+    "additional_details": {
+      "agent_name": "Claude Code CLI",
+      "agent_framework": "claude_code",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "swe-bench",
+      "source_data": {
+        "dataset_name": "swe-bench",
+        "source_type": "url",
+        "url": [
+          "https://github.com/Exgentic/exgentic"
+        ]
+      },
+      "evaluation_timestamp": "1795527334.4871476",
+      "metric_config": {
+        "evaluation_description": "SWE-bench benchmark evaluation",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.64,
+        "details": {
+          "average_agent_cost": "0.2",
+          "total_run_cost": "20.14",
+          "average_steps": "54.16",
+          "percent_finished": "0.89"
+        },
+        "uncertainty": {
+          "num_samples": 100
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "additional_details": {
+              "agent_name": "Claude Code CLI",
+              "agent_framework": "claude_code"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

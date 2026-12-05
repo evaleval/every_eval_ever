@@ -62,6 +62,9 @@ from every_eval_ever.converters.inspect.instance_level_adapter import (
     InspectInstanceLevelDataAdapter,
     evaluation_result_id,
 )
+from every_eval_ever.converters.inspect.trace_adapter import (
+    trace_rows,
+)
 from every_eval_ever.converters.inspect.utils import (
     INSPECT_HARNESS_ID,
     apply_supplemental_eval_details,
@@ -69,12 +72,8 @@ from every_eval_ever.converters.inspect.utils import (
     parse_supplemental_eval_details,
 )
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     DetailedEvaluationResults,
     EvalLibrary,
-    EvalLimits,
-    EvalPlan,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
@@ -82,8 +81,6 @@ from every_eval_ever.eval_types import (
     GenerationArgs,
     GenerationConfig,
     HashAlgorithm,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ModelInfo,
     Sandbox,
@@ -95,6 +92,11 @@ from every_eval_ever.eval_types import (
     StandardError,
     Uncertainty,
 )
+from every_eval_ever.helpers.details import (
+    agentic_eval_details,
+    llm_scoring_details,
+    merge_details,
+)
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
@@ -102,6 +104,7 @@ from every_eval_ever.helpers.io import (
     datastore_repo_file_path,
     require_uuid4,
 )
+from every_eval_ever.helpers.traces import stage_traces
 
 logger = logging.getLogger(__name__)
 
@@ -184,12 +187,29 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             num_samples=num_samples,
         )
 
+    @staticmethod
+    def _metric_config(
+        scorer_name: str,
+        metric_name: str,
+        llm_grader: dict[str, str] | None,
+    ) -> MetricConfig:
+        fields = metric_config_fields(metric_name, harness=INSPECT_HARNESS_ID)
+        additional_details = merge_details(
+            fields.pop('additional_details', None), llm_grader
+        )
+        return MetricConfig(
+            evaluation_description=f'{metric_name} from scorer {scorer_name}',
+            metric_name=metric_name,
+            additional_details=additional_details,
+            **fields,
+        )
+
     def _build_evaluation_result(
         self,
         evaluation_task_name: str,
         scorer_name: str,
         metric_info: EvalMetric,
-        llm_grader: LlmScoring,
+        llm_grader: dict[str, str] | None,
         source_data: SourceDataHf,
         evaluation_timestamp: str,
         generation_config: GenerationConfig,
@@ -205,18 +225,13 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             ),
             evaluation_name=evaluation_task_name,
             source_data=source_data,
-            evaluation_timestamp=evaluation_timestamp,
-            metric_config=MetricConfig(
-                evaluation_description=f'{metric_info.name} from scorer {scorer_name}',
-                metric_name=metric_info.name,
-                llm_scoring=llm_grader,
-                **metric_config_fields(
-                    metric_info.name, harness=INSPECT_HARNESS_ID
-                ),
+            evaluation_results_timestamp=evaluation_timestamp,
+            metric_config=self._metric_config(
+                scorer_name, metric_info.name, llm_grader
             ),
             score_details=ScoreDetails(
                 score=metric_info.value,
-                details=stderr_extra or None,
+                additional_details=stderr_extra or None,
                 uncertainty=self._extract_uncertainty(
                     stderr_value, stderr_method, stddev_value, num_samples
                 ),
@@ -245,19 +260,17 @@ class InspectAIAdapter(BaseEvaluationAdapter):
         for scorer in scores:
             llm_grader = None
             if scorer.params and scorer.params.get('grader_model'):
-                llm_grader = LlmScoring(
-                    judges=[
-                        JudgeConfig(
-                            model_info=extract_model_info_from_model_path(
+                llm_grader = llm_scoring_details(
+                    [
+                        {
+                            'model_info': extract_model_info_from_model_path(
                                 self._safe_get(
                                     scorer.params.get('grader_model'), 'model'
                                 )
                             )
-                        )
+                        }
                     ],
-                    input_prompt=self._safe_get(
-                        scorer.params, 'grader_template'
-                    ),
+                    self._safe_get(scorer.params, 'grader_template'),
                 )
 
             # A scorer can report the analytic stderr and a bootstrap resample
@@ -445,7 +458,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
 
     def _extract_available_tools(
         self, eval_plan: InspectEvalPlan
-    ) -> List[AvailableTool]:
+    ) -> List[dict[str, Any]]:
         """Extracts and flattens tools from the evaluation plan steps."""
 
         tools_in_plan_steps = [
@@ -455,16 +468,16 @@ class InspectAIAdapter(BaseEvaluationAdapter):
         ]
 
         return [
-            AvailableTool(
-                name=self._safe_get(tool, 'name'),
-                description=self._safe_get(tool, 'description'),
-                parameters=(
+            {
+                'name': self._safe_get(tool, 'name'),
+                'description': self._safe_get(tool, 'description'),
+                'parameters': (
                     {str(k): json.dumps(v) for k, v in raw_params.items()}
                     if (raw_params := self._safe_get(tool, 'params'))
                     and isinstance(raw_params, dict)
                     else None
                 ),
-            )
+            }
             for tool_list in tools_in_plan_steps
             if isinstance(tool_list, list) and tool_list
             for tool in tool_list[0]
@@ -491,9 +504,9 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             eval_sandbox = [eval_sandbox]
         sandbox_type, sandbox_config = ((eval_sandbox or []) + [None, None])[:2]
 
-        eval_plan = EvalPlan(
-            name=inspect_plan.name,
-            steps=[
+        eval_plan = {
+            'name': inspect_plan.name,
+            'steps': [
                 json.dumps(
                     step.model_dump()
                     if hasattr(step, 'model_dump')
@@ -501,18 +514,18 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                 )
                 for step in inspect_plan.steps
             ],
-            config={
+            'config': {
                 str(k): json.dumps(v)
                 for k, v in inspect_plan.config.model_dump().items()
                 if v is not None
             },
-        )
+        }
 
-        eval_limits = EvalLimits(
-            time_limit=spec.config.time_limit,
-            message_limit=spec.config.message_limit,
-            token_limit=spec.config.token_limit,
-        )
+        eval_limits = {
+            'time_limit': spec.config.time_limit,
+            'message_limit': spec.config.message_limit,
+            'token_limit': spec.config.token_limit,
+        }
 
         max_attempts = (
             spec.task_args.get('max_attempts') or eval_config.max_retries
@@ -525,9 +538,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             else False
         )
 
-        available_tools: List[AvailableTool] = self._extract_available_tools(
-            inspect_plan
-        )
+        available_tools = self._extract_available_tools(inspect_plan)
 
         generation_args = GenerationArgs(
             temperature=eval_config.temperature,
@@ -535,21 +546,24 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             top_k=eval_config.top_k,
             max_tokens=eval_config.max_tokens,
             reasoning=reasoning,
+            reasoning_effort=eval_config.reasoning_effort,
+            verbosity=getattr(eval_config, 'verbosity', None),
+            max_reasoning_tokens=eval_config.reasoning_tokens,
             prompt_template=self._extract_prompt_template(inspect_plan),
-            agentic_eval_config=AgenticEvalConfig(
-                available_tools=available_tools
-            ),
-            eval_plan=eval_plan,
-            eval_limits=eval_limits,
             sandbox=Sandbox(type=sandbox_type, config=sandbox_config),
             max_attempts=max_attempts,
         )
 
-        additional_details = eval_generation_config
-
         return GenerationConfig(
             generation_args=generation_args,
-            additional_details=additional_details or None,
+            additional_details=merge_details(
+                eval_generation_config,
+                agentic_eval_details(
+                    available_tools=available_tools,
+                    eval_plan=eval_plan,
+                    eval_limits=eval_limits,
+                ),
+            ),
         )
 
     def _extract_library_version(self, packages: Dict[str, str]) -> str:
@@ -789,6 +803,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
 
         evaluation_id = f'{source_data.dataset_name}/{model_path.replace("/", "_")}/{evaluation_unix_timestamp}'
 
+        detailed_traces = None
         parent_eval_output_dir = metadata_args.get('parent_eval_output_dir')
         if raw_eval_log.samples and parent_eval_output_dir:
             file_uuid = require_uuid4(
@@ -808,19 +823,27 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             # id contains slashes and other path-unsafe characters.
             file_basename = f'{file_uuid}_samples'
 
+            metric_names_by_result_id = {
+                result.evaluation_result_id: result.metric_config.metric_name
+                for result in evaluation_results
+                if result.evaluation_result_id
+                and result.metric_config.metric_name
+            }
+            instance_adapter = InspectInstanceLevelDataAdapter(
+                evaluation_id=evaluation_id,
+                file_basename=file_basename,
+                format=Format.jsonl.value,
+                hash_algorithm=HashAlgorithm.sha256.value,
+                evaluation_dir=evaluation_dir,
+            )
             instance_level_log_path, instance_level_rows_number = (
-                InspectInstanceLevelDataAdapter(
-                    evaluation_id=evaluation_id,
-                    file_basename=file_basename,
-                    format=Format.jsonl.value,
-                    hash_algorithm=HashAlgorithm.sha256.value,
-                    evaluation_dir=evaluation_dir,
-                ).convert_instance_level_logs(
+                instance_adapter.convert_instance_level_logs(
                     evaluation_task_name,
                     model_info.id,
                     raw_eval_log.samples,
                     getattr(raw_eval_log, 'reductions', None),
                     result_ids_by_scorer,
+                    metric_names_by_result_id,
                 )
             )
 
@@ -832,9 +855,40 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                     model_info.developer,
                     Path(instance_level_log_path).name,
                 ),
+                item_score_type=instance_adapter.item_score_type,
                 hash_algorithm=HashAlgorithm.sha256.value,
                 checksum=sha256_file(instance_level_log_path),
                 total_rows=instance_level_rows_number,
+            )
+            # One row per multi_turn or agentic sample; a log with none gets
+            # no file.
+            detailed_traces = stage_traces(
+                trace_rows(
+                    raw_eval_log.samples,
+                    evaluation_id=evaluation_id,
+                    evaluation_name=evaluation_task_name,
+                    model_id=model_info.id,
+                    agent_name=eval_spec.solver or raw_eval_log.plan.name,
+                    agent_version='unknown',
+                    default_model=eval_spec.model,
+                    agent_extra={
+                        'eval_library': eval_library.name,
+                        'eval_library_version': eval_library.version,
+                    },
+                    scorer_emissions=lambda sample: (
+                        instance_adapter._scorer_emissions(
+                            sample, result_ids_by_scorer
+                        )
+                    ),
+                    parse_score=lambda value: (
+                        instance_adapter._parse_score_value(value)[0]
+                    ),
+                ),
+                staged_output_dir=parent_eval_output_dir,
+                collection=source_data.dataset_name,
+                model_id=model_info.id,
+                developer=model_info.developer,
+                file_uuid=file_uuid,
             )
         else:
             detailed_evaluation_results = None
@@ -849,6 +903,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
             model_info=model_info,
             evaluation_results=evaluation_results,
             detailed_evaluation_results=detailed_evaluation_results,
+            detailed_traces=detailed_traces,
         )
 
     def _load_file(

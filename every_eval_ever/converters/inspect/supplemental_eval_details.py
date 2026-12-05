@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, List
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from every_eval_ever.eval_types import ScoreType
 
@@ -23,7 +23,10 @@ class SupplementalGenerationConfig(_StrictSupplementalModel):
     additional_details: dict[str, Any] | None = None
 
 class SupplementalScoreDetails(_StrictSupplementalModel):
-    details: dict[str, Any] | None = None
+    # `details` is the pre-0.4.0 spelling, still read from existing files.
+    additional_details: dict[str, Any] | None = Field(
+        None, validation_alias=AliasChoices('additional_details', 'details')
+    )
 
 class SupplementalMetricConfig(_StrictSupplementalModel):
     evaluation_description: str | None = None

@@ -1,0 +1,80 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "agentic-bench/demo-org_demo-agent-model/1750000000",
+  "evaluation_timestamp": "1750000000",
+  "retrieved_timestamp": "1750000001",
+  "source_metadata": {
+    "source_name": "agentic-bench",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Demo Org",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "inspect_ai",
+    "version": "0.3.160"
+  },
+  "model_info": {
+    "name": "demo-agent-model",
+    "id": "demo-org/demo-agent-model",
+    "developer": "demo-org",
+    "additional_details": {
+      "deployment_type": "externally_managed",
+      "model_availability": "open_weights"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "agentic-bench.accuracy",
+      "evaluation_name": "agentic-bench",
+      "source_data": {
+        "dataset_name": "agentic-bench",
+        "source_type": "url",
+        "url": [
+          "https://example.invalid/agentic-bench"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "accuracy",
+        "metric_name": "accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.5
+      }
+    },
+    {
+      "evaluation_result_id": "agentic-bench.mean_score",
+      "evaluation_name": "agentic-bench",
+      "source_data": {
+        "dataset_name": "agentic-bench",
+        "source_type": "url",
+        "url": [
+          "https://example.invalid/agentic-bench"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "agentic-bench.mean_score",
+        "metric_name": "mean_score",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.5
+      }
+    }
+  ],
+  "detailed_evaluation_results": {
+    "format": "jsonl",
+    "file_path": "data/agentic-bench/demo-org/demo-agent-model/2c6f8a1e-7b3d-4f59-9a1c-5e0d8b7c4a31_samples.jsonl",
+    "hash_algorithm": "sha256",
+    "checksum": "f4d0f17d477aa970789236106041c85b03768abaffeac309c19a99deb08a80fb",
+    "total_rows": 4
+  }
+}

@@ -207,6 +207,10 @@ def _by_metric(log):
     return {r.metric_config.metric_name: r for r in log.evaluation_results}
 
 
+def _llm_scoring(result):
+    return json.loads(result.metric_config.additional_details['llm_scoring'])
+
+
 @pytest.fixture
 def snapshot_file(tmp_path):
     """A ``--save-raw-json``-shaped snapshot on disk, for CLI replay tests."""
@@ -438,7 +442,7 @@ def test_win_rates_are_published_on_the_registrys_scale():
         <= lc.score_details.score
         <= lc.metric_config.max_score
     )
-    assert lc.score_details.details['source_length_controlled_winrate'] == (
+    assert lc.score_details.additional_details['source_length_controlled_winrate'] == (
         '55.12'
     )
 
@@ -472,7 +476,7 @@ def test_no_standard_error_is_invented_where_the_column_is_absent():
 
 def test_raw_comparison_counts_are_preserved():
     log = _adapter(v1_rows=[_V1_ROW]).fetch_leaderboard('v1')[0]
-    details = _by_metric(log)['win_rate'].score_details.details
+    details = _by_metric(log)['win_rate'].score_details.additional_details
 
     assert details['n_wins'] == '767'
     assert details['n_wins_base'] == '38'
@@ -516,7 +520,7 @@ def test_avg_length_is_unscaled_characters_and_unbounded_above():
     assert result.metric_config.metric_kind == 'length'
     assert result.metric_config.max_score == float('inf')
     # Not a quality metric, and not judge-produced.
-    assert result.metric_config.llm_scoring is None
+    assert 'llm_scoring' not in result.metric_config.additional_details
     assert result.score_details.uncertainty is None
     assert 'character' in result.metric_config.evaluation_description.lower()
 
@@ -536,30 +540,33 @@ def test_metric_parameters_record_the_baseline_and_annotator():
 
 def test_judge_is_recorded_with_its_verbatim_prompt():
     log = _adapter(v2_rows=[_V2_ROW]).fetch_leaderboard('v2')[0]
-    scoring = _by_metric(log)['win_rate'].metric_config.llm_scoring
+    scoring = _llm_scoring(_by_metric(log)['win_rate'])
 
-    assert scoring.input_prompt == _V2_JUDGE_PROMPT
-    assert len(scoring.judges) == 1
-    judge = scoring.judges[0]
-    assert judge.model_info.id == 'openai/gpt-4-1106-preview'
-    assert judge.model_info.developer == 'openai'
-    assert judge.temperature == 1.0
-    assert judge.additional_details['completion_parser'] == 'logprob_parser'
-    assert judge.additional_details['top_logprobs'] == '5'
-    assert scoring.additional_details['baseline_model'] == 'gpt4_turbo'
+    assert scoring['input_prompt'] == _V2_JUDGE_PROMPT
+    assert len(scoring['judges']) == 1
+    judge = scoring['judges'][0]
+    assert judge['model_info']['id'] == 'openai/gpt-4-1106-preview'
+    assert judge['model_info']['developer'] == 'openai'
+    assert judge['temperature'] == 1.0
+    assert judge['additional_details']['completion_parser'] == 'logprob_parser'
+    assert judge['additional_details']['top_logprobs'] == '5'
+    assert scoring['additional_details']['baseline_model'] == 'gpt4_turbo'
+    assert 'aggregation_method' not in scoring
 
 
 def test_v1_and_v2_use_different_judges_and_prompts():
     v1 = _by_metric(_adapter(v1_rows=[_V1_ROW]).fetch_leaderboard('v1')[0])
     v2 = _by_metric(_adapter(v2_rows=[_V2_ROW]).fetch_leaderboard('v2')[0])
 
-    v1_judge = v1['win_rate'].metric_config.llm_scoring
-    v2_judge = v2['win_rate'].metric_config.llm_scoring
-    assert v1_judge.judges[0].model_info.id == 'openai/gpt-4'
-    assert v1_judge.judges[0].temperature == 0.0
-    assert v1_judge.input_prompt == _V1_JUDGE_PROMPT
-    assert v2_judge.judges[0].model_info.id == 'openai/gpt-4-1106-preview'
-    assert v2_judge.input_prompt == _V2_JUDGE_PROMPT
+    v1_judge = _llm_scoring(v1['win_rate'])
+    v2_judge = _llm_scoring(v2['win_rate'])
+    assert v1_judge['judges'][0]['model_info']['id'] == 'openai/gpt-4'
+    assert v1_judge['judges'][0]['temperature'] == 0.0
+    assert v1_judge['input_prompt'] == _V1_JUDGE_PROMPT
+    assert (
+        v2_judge['judges'][0]['model_info']['id'] == 'openai/gpt-4-1106-preview'
+    )
+    assert v2_judge['input_prompt'] == _V2_JUDGE_PROMPT
 
 
 # ---------------------------------------------------------------------------
@@ -826,7 +833,7 @@ def test_a_count_that_cannot_be_parsed_keeps_its_source_text():
     result = _adapter(
         v1_rows=[dict(_V1_ROW, n_wins='767 (est.)')]
     ).fetch_leaderboard_result('v1')
-    details = _by_metric(result.records[0])['win_rate'].score_details.details
+    details = _by_metric(result.records[0])['win_rate'].score_details.additional_details
 
     assert result.failures == []
     assert details['n_wins'] == '767 (est.)'
@@ -880,8 +887,36 @@ def test_identity_does_not_adopt_a_best_of_n_reward_models_repo():
     }
     resolved = identity_mod.resolve_identity('ultralm-13b-best-of-16', config)
 
-    assert resolved.model_id == 'openbmb/ultralm-13b-best-of-16'
+    # The sampling setting is not part of the model id; the slug keeps it.
+    assert resolved.model_id == 'openbmb/ultralm-13b'
+    assert resolved.best_of == '16'
+    assert resolved.slug == 'ultralm-13b-best-of-16'
     assert resolved.identity_source == 'hf_link_org'
+
+
+def test_best_of_n_is_recorded_in_the_generation_config():
+    slug = 'ultralm-13b-best-of-16'
+    snapshot = _snapshot(v1_rows=[dict(_V1_ROW, **{'': slug})])
+    snapshot.model_configs[slug] = {
+        'link': 'https://huggingface.co/openbmb/UltraRM-13b',
+        'fn_completions': 'huggingface_local_completions',
+        'completions_kwargs': {'temperature': 0.7},
+    }
+    log = AlpacaEvalAdapter(snapshot=snapshot).fetch_leaderboard('v1')[0]
+
+    assert log.model_info.id == 'openbmb/ultralm-13b'
+    assert log.model_info.name == slug
+    assert slug in log.evaluation_id
+    for result in log.evaluation_results:
+        assert result.generation_config.additional_details['best_of'] == '16'
+
+
+def test_best_of_n_is_peeled_only_when_it_is_the_sole_setting():
+    assert identity_mod.peel_best_of('Storm-7B-best-of-64') == ('Storm-7B', '64')
+    assert identity_mod.peel_best_of('gpt4_0613_concise') == (
+        'gpt4_0613_concise',
+        None,
+    )
 
 
 def test_identity_reads_the_legacy_openai_api_base_as_local_serving():
@@ -977,22 +1012,43 @@ def test_an_api_shaped_request_stays_unknown():
 
 
 def test_running_weights_locally_does_not_make_them_public():
-    """The Humpback checkpoints were run locally and never released.
+    """``deployment_type`` and ``model_availability`` are independent axes.
 
-    ``deployment_type`` and ``model_availability`` are independent axes, so the
-    kwargs-based rule sets the first and leaves the second to the link evidence.
+    The kwargs-based rule sets the first and leaves the second to the link
+    evidence, which here (a paper) says nothing about availability.
     """
     config = {
         'completions_kwargs': {
-            'model_name': 'humpback-llama-65b',
+            'model_name': 'falcon-40b-local',
             'max_length': 2048,
         },
         'link': 'https://arxiv.org/abs/2308.06259',
     }
-    resolved = identity_mod.resolve_identity('humpback-llama-65b', config)
+    resolved = identity_mod.resolve_identity('falcon-40b-local', config)
 
+    assert resolved.identity_source == 'name_pattern'
     assert resolved.deployment_type == 'self_deployed'
     assert resolved.model_availability == 'unknown'
+
+
+@pytest.mark.parametrize(
+    'slug,model_id',
+    [
+        # A family name inside a finetune's name is not its developer.
+        ('humpback-llama-65b', None),
+        ('openbuddy-falcon-7b-v6', None),
+        ('gemma-2-9b-it-SimPO', 'princeton-nlp/gemma-2-9b-it-SimPO'),
+        (
+            'Infinity-Instruct-3M-0625-Llama3-8B',
+            'BAAI/Infinity-Instruct-3M-0625-Llama3-8B',
+        ),
+    ],
+)
+def test_name_pattern_rung_does_not_attribute_by_substring(slug, model_id):
+    config = {'link': 'https://arxiv.org/abs/2308.06259'}
+    resolved = identity_mod.resolve_identity(slug, config)
+
+    assert (resolved.model_id if resolved else None) == model_id
 
 
 def test_identity_returns_none_without_evidence():

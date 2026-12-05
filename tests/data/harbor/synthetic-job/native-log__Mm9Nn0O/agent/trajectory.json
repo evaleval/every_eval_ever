@@ -1,0 +1,11 @@
+{
+  "trajectory": [
+    {
+      "action": "ls",
+      "observation": "a.txt"
+    }
+  ],
+  "info": {
+    "exit_status": "Submitted"
+  }
+}

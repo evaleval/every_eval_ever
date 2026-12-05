@@ -1,0 +1,175 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "bfcl/meta/llama-3-1-8b-instruct-prompt/1775236112.410609",
+  "retrieved_timestamp": "1775236112.410609",
+  "source_metadata": {
+    "source_name": "BFCL leaderboard CSV",
+    "source_type": "documentation",
+    "source_organization_name": "UC Berkeley Gorilla",
+    "source_organization_url": "https://gorilla.cs.berkeley.edu/leaderboard.html",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "csv_url": "https://gorilla.cs.berkeley.edu/data_overall.csv",
+      "leaderboard_url": "https://gorilla.cs.berkeley.edu/leaderboard.html",
+      "leaderboard_version": "BFCL V4"
+    }
+  },
+  "eval_library": {
+    "name": "BFCL",
+    "version": "v4"
+  },
+  "model_info": {
+    "name": "Llama-3.1-8B-Instruct (Prompt)",
+    "id": "meta/llama-3-1-8b-instruct-prompt",
+    "developer": "meta",
+    "additional_details": {
+      "raw_model_name": "Llama-3.1-8B-Instruct (Prompt)",
+      "organization": "Meta",
+      "license": "Meta Llama 3 Community",
+      "mode": "Prompt",
+      "model_link": "https://llama.meta.com/llama3"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "bfcl/meta/llama-3-1-8b-instruct-prompt/1775236112.410609#overall#bfcl_overall_rank",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.rank",
+        "metric_name": "Overall rank",
+        "metric_kind": "rank",
+        "metric_unit": "position",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 1.0,
+        "max_score": 109.0,
+        "additional_details": {
+          "raw_metric_field": "Rank",
+          "raw_evaluation_name": "bfcl.overall.rank"
+        }
+      },
+      "score_details": {
+        "score": 85.0
+      }
+    },
+    {
+      "evaluation_result_id": "bfcl/meta/llama-3-1-8b-instruct-prompt/1775236112.410609#overall#bfcl_overall_overall_accuracy",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.overall_accuracy",
+        "metric_name": "Overall accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percentage",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "raw_metric_field": "Overall Acc",
+          "raw_evaluation_name": "bfcl.overall.overall_accuracy"
+        }
+      },
+      "score_details": {
+        "score": 25.83
+      }
+    },
+    {
+      "evaluation_result_id": "bfcl/meta/llama-3-1-8b-instruct-prompt/1775236112.410609#overall#bfcl_overall_total_cost_usd",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.total_cost_usd",
+        "metric_name": "Total cost",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 355.17,
+        "additional_details": {
+          "raw_metric_field": "Total Cost ($)",
+          "raw_evaluation_name": "bfcl.overall.total_cost_usd"
+        }
+      },
+      "score_details": {
+        "score": 7.49
+      }
+    },
+    {
+      "evaluation_result_id": "bfcl/meta/llama-3-1-8b-instruct-prompt/1775236112.410609#overall#bfcl_overall_latency_mean_s",
+      "evaluation_name": "overall",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.overall.latency_mean_s",
+        "metric_name": "Latency mean",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 169.87,
+        "additional_details": {
+          "raw_metric_field": "Latency Mean (s)",
+          "raw_evaluation_name": "bfcl.overall.latency_mean_s"
+        }
+      },
+      "score_details": {
+        "score": 5.6
+      }
+    },
+    {
+      "evaluation_result_id": "bfcl/meta/llama-3-1-8b-instruct-prompt/1775236112.410609#format_sensitivity#bfcl_format_sensitivity_max_delta",
+      "evaluation_name": "format_sensitivity",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "BFCL leaderboard CSV",
+        "url": [
+          "https://gorilla.cs.berkeley.edu/data_overall.csv"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "bfcl.format_sensitivity.max_delta",
+        "metric_name": "Format sensitivity max delta",
+        "metric_kind": "difference",
+        "metric_unit": "percentage_points",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "raw_metric_field": "Format Sensitivity Max Delta",
+          "raw_evaluation_name": "bfcl.format_sensitivity.max_delta"
+        }
+      },
+      "score_details": {
+        "score": 74.5
+      }
+    }
+  ]
+}

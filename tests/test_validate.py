@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
+from every_eval_ever.instance_level_types import InstanceLevelEvaluationLog
 from every_eval_ever.schema import get_schema_version
 from every_eval_ever.validate import (
     ValidationReport,
@@ -91,14 +92,13 @@ VALID_SINGLE_TURN: dict = {
     'output': {'raw': ['4']},
     'answer_attribution': [
         {
-            'turn_idx': 0,
             'source': 'output.raw',
             'extracted_value': '4',
             'extraction_method': 'exact_match',
             'is_terminal': True,
         }
     ],
-    'evaluation': {'score': 1.0, 'is_correct': True},
+    'evaluation': {'score': 1.0},
 }
 
 VALID_MULTI_TURN: dict = {
@@ -109,20 +109,18 @@ VALID_MULTI_TURN: dict = {
     'sample_id': 'sample_002',
     'interaction_type': 'multi_turn',
     'input': {'raw': 'Solve this problem', 'reference': ['42']},
-    'messages': [
-        {'turn_idx': 0, 'role': 'user', 'content': 'Solve this problem'},
-        {'turn_idx': 1, 'role': 'assistant', 'content': 'The answer is 42'},
-    ],
+    'rollout_id': '1',
+    'output': {'raw': ['The answer is 42']},
     'answer_attribution': [
         {
-            'turn_idx': 1,
-            'source': 'messages[1].content',
+            'step_id': 4,
+            'source': 'trace.steps[4].message',
             'extracted_value': '42',
             'extraction_method': 'regex',
             'is_terminal': True,
         }
     ],
-    'evaluation': {'score': 1.0, 'is_correct': True},
+    'evaluation': {'score': 1.0},
 }
 
 
@@ -262,23 +260,91 @@ class TestInstanceLevelValidation:
         report = validate_instance_file(fp)
         assert report.valid is True
 
-    def test_single_turn_with_messages_fails(self, tmp_path: Path):
-        data = json.loads(json.dumps(VALID_SINGLE_TURN))
+    @pytest.mark.parametrize('row', [VALID_SINGLE_TURN, VALID_MULTI_TURN])
+    def test_a_row_with_messages_is_pointed_at_the_traces_file(
+        self, tmp_path: Path, row: dict
+    ):
+        data = json.loads(json.dumps(row))
         data['messages'] = [
             {'turn_idx': 0, 'role': 'user', 'content': 'hi'},
         ]
-        fp = _write_jsonl(tmp_path, 'bad_st.jsonl', [data])
+        fp = _write_jsonl(tmp_path, 'messages.jsonl', [data])
         report = validate_instance_file(fp)
         assert report.valid is False
-        assert any('must not have messages' in e['msg'] for e in report.errors)
+        assert any('messages was removed' in e['msg'] for e in report.errors)
+        assert any('_traces.jsonl' in e['msg'] for e in report.errors)
 
-    def test_multi_turn_without_messages_fails(self, tmp_path: Path):
+    def test_answer_attribution_by_turn_index_fails(self, tmp_path: Path):
         data = json.loads(json.dumps(VALID_MULTI_TURN))
-        del data['messages']
-        fp = _write_jsonl(tmp_path, 'no_msgs.jsonl', [data])
+        data['answer_attribution'][0]['turn_idx'] = 3
+        fp = _write_jsonl(tmp_path, 'turn_idx.jsonl', [data])
         report = validate_instance_file(fp)
         assert report.valid is False
-        assert any('requires messages' in e['msg'] for e in report.errors)
+        assert any('use step_id' in e['msg'] for e in report.errors)
+
+    def test_single_turn_without_output_fails(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_SINGLE_TURN))
+        del data['output']
+        fp = _write_jsonl(tmp_path, 'no_output.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is False
+        assert any('requires output' in e['msg'] for e in report.errors)
+
+    def test_an_unscored_attempt_records_why(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        data['evaluation']['score'] = None
+        data['answer_attribution'] = []
+        fp = _write_jsonl(tmp_path, 'unscored.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is False
+        assert any('error must say why' in e['msg'] for e in report.errors)
+
+        data['error'] = 'AgentTimeoutError: agent exceeded 900s'
+        fp = _write_jsonl(tmp_path, 'unscored_with_error.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is True, report.errors
+
+    def test_a_null_score_survives_dropping_unset_fields(self):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        data['evaluation'] = {'score': None, 'num_turns': None}
+        data['error'] = 'AgentTimeoutError: agent exceeded 900s'
+
+        dumped = InstanceLevelEvaluationLog.model_validate(data).model_dump(
+            mode='json', exclude_none=True
+        )
+
+        assert dumped['evaluation'] == {'score': None}
+        InstanceLevelEvaluationLog.model_validate(dumped)
+
+    def test_multi_turn_without_a_final_output_passes(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        del data['output']
+        data['answer_attribution'] = []
+        fp = _write_jsonl(tmp_path, 'no_output.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is True, report.errors
+
+    def test_a_row_stored_as_030_keeps_its_messages(self, tmp_path: Path):
+        data = json.loads(json.dumps(VALID_MULTI_TURN))
+        data['schema_version'] = '0.3.0'
+        del data['output'], data['rollout_id']
+        data['messages'] = [
+            {'turn_idx': 0, 'role': 'user', 'content': 'Solve this problem'},
+            {'turn_idx': 1, 'role': 'assistant', 'content': 'The answer is 42'},
+        ]
+        data['answer_attribution'] = [
+            {
+                'turn_idx': 1,
+                'source': 'messages[1].content',
+                'extracted_value': '42',
+                'extraction_method': 'regex',
+                'is_terminal': True,
+            }
+        ]
+        data['evaluation']['is_correct'] = True
+        fp = _write_jsonl(tmp_path, 'legacy.jsonl', [data])
+        report = validate_instance_file(fp)
+        assert report.valid is True, report.errors
 
     def test_invalid_line_in_middle_reports_correct_line_number(
         self, tmp_path: Path
@@ -583,3 +649,38 @@ class TestExitCode:
         fp = _write_json(tmp_path, 'fail.json', data)
 
         assert main([str(fp), '--format', 'json']) == 1
+
+    def test_cli_rejects_single_turn_step_id_without_traces_file(
+        self, tmp_path: Path
+    ):
+        uuid = 'f82b2807-fb31-4e42-a4a4-497d7d7a7e61'
+        folder = tmp_path / 'data' / 'benchmark' / 'org' / 'test-model'
+        folder.mkdir(parents=True)
+        agg_path = folder / f'{uuid}.json'
+        samples_path = folder / f'{uuid}_samples.jsonl'
+
+        agg = {
+            **VALID_AGGREGATE,
+            'model_info': {
+                'name': 'test-model',
+                'id': 'org/test-model',
+                'developer': 'org',
+                'additional_details': {
+                    'deployment_type': 'unknown',
+                    'model_availability': 'unknown',
+                },
+            },
+            'detailed_evaluation_results': {
+                'format': 'jsonl',
+                'file_path': f'data/benchmark/org/test-model/{uuid}_samples.jsonl',
+                'item_score_type': 'binary',
+                'total_rows': 1,
+            },
+        }
+        sample = json.loads(json.dumps(VALID_SINGLE_TURN))
+        sample['answer_attribution'][0]['step_id'] = 1
+
+        agg_path.write_text(json.dumps(agg), encoding='utf-8')
+        samples_path.write_text(json.dumps(sample) + '\n', encoding='utf-8')
+
+        assert main([str(agg_path), str(samples_path), '--format', 'json']) == 1

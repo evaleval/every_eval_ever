@@ -14,6 +14,7 @@ security posture (item text stays private).
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -35,8 +36,6 @@ from every_eval_ever.eval_types import (
     GenerationArgs,
     GenerationConfig,
     InferenceEngine,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -47,6 +46,8 @@ from every_eval_ever.eval_types import (
     SourceMetadata,
     SourceType,
 )
+from every_eval_ever.helpers.details import llm_scoring_details, merge_details
+from every_eval_ever.helpers.developer import developer_for, get_developer
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
@@ -76,12 +77,30 @@ _CLOSED_PROVIDERS = {
 # real (HuggingFace-style) model id, e.g. "hosted_vllm/Qwen/Qwen3-8B" -> "Qwen/Qwen3-8B".
 _LOCAL_PREFIXES = ('hosted_vllm/', 'openai/')
 
+# litellm providers that are a vendor's own API, so the vendor developed any
+# model served through it that the name does not attribute otherwise.
+_FIRST_PARTY_PROVIDERS = {
+    'openai': 'openai',
+    'anthropic': 'anthropic',
+    'gemini': 'google',
+    'xai': 'xai',
+    'cohere': 'cohere',
+    'mistral': 'mistralai',
+    'deepseek': 'deepseek',
+}
+
+# A provider routing tag on the model name (``:free``, ``:nitro``).
+_ROUTING_TAG = re.compile(r'^(?P<model>.+?):(?P<tag>[A-Za-z][A-Za-z0-9._-]*)$')
+
+# Namespace of the metric ids the registry does not carry.
+_HARNESS_ID = 'sayf_eval'
+
 # Secondary per-task metrics beyond accuracy, keyed by the record's metric name.
 # (metric_id, metric_name, metric_kind, metric_unit, lower_is_better, min, max, description)
 _SECONDARY_METRICS = [
     (
         'mad',
-        'cvss_mad',
+        f'{_HARNESS_ID}.cvss_mad',
         'CVSS MAD',
         'mae',
         'points',
@@ -92,7 +111,7 @@ _SECONDARY_METRICS = [
     ),
     (
         'f1',
-        'f1_micro',
+        f'{_HARNESS_ID}.f1_micro',
         'Micro-F1',
         'f1',
         'proportion',
@@ -122,8 +141,17 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
 
     # -- model / judge -------------------------------------------------------
 
-    def _build_model_info(self, m: Dict[str, Any]) -> ModelInfo:
-        """Map a sayf-eval ModelInfo dict {name, provider, base_url} to EEE ModelInfo."""
+    def _build_model_info(
+        self, m: Dict[str, Any], require_developer: bool = True
+    ) -> ModelInfo:
+        """Map a sayf-eval ModelInfo dict {name, provider, base_url} to EEE ModelInfo.
+
+        ``id`` drops the litellm provider prefix and any ``:tag`` (kept as
+        ``additional_details.routing``); ``developer`` is the registry org of
+        the id's namespace. A model no evidence attributes raises
+        ``ValueError``, unless ``require_developer`` is false (the judge),
+        where the developer is left unset.
+        """
         name = m.get('name', '') or ''
         provider = (m.get('provider') or '').lower()
         base_url = m.get('base_url')
@@ -135,7 +163,28 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
                 if ident.startswith(pref):
                     ident = ident[len(pref) :]
                     break
-        developer = ident.split('/')[0] if '/' in ident else (provider or ident)
+        elif provider and ident.lower().startswith(f'{provider}/'):
+            ident = ident[len(provider) + 1 :]
+        routing = None
+        if match := _ROUTING_TAG.match(ident):
+            ident, routing = match.group('model'), match.group('tag')
+
+        if '/' in ident:
+            namespace = ident.split('/')[0]
+        else:
+            namespace = get_developer(ident)
+            if namespace == 'unknown' and not is_local:
+                namespace = _FIRST_PARTY_PROVIDERS.get(provider, 'unknown')
+            if namespace != 'unknown':
+                ident = f'{namespace}/{ident}'
+        if namespace == 'unknown':
+            if require_developer:
+                raise ValueError(
+                    f'Cannot determine the developer of model {name!r} '
+                    f'(provider {provider or "unset"!r})'
+                )
+            namespace = None
+        developer = developer_for(namespace) if namespace else None
 
         inference_platform = None
         inference_engine = None
@@ -150,22 +199,25 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
             )
             inference_platform = provider or None
 
+        additional_details = {
+            'deployment_type': deployment_type,
+            'model_availability': model_availability,
+        }
+        if routing:
+            additional_details['routing'] = routing
         return ModelInfo(
             name=name,
             id=ident,
-            developer=developer or None,
+            developer=developer,
             inference_platform=inference_platform,
             inference_engine=inference_engine,
-            additional_details={
-                'deployment_type': deployment_type,
-                'model_availability': model_availability,
-            },
+            additional_details=additional_details,
         )
 
     def _build_llm_scoring(
         self, record: Dict[str, Any], task: str, judge_info: ModelInfo
-    ) -> Optional[LlmScoring]:
-        """Build llm_scoring only when the record carries the real judge prompt.
+    ) -> Optional[Dict[str, str]]:
+        """Build the llm_scoring detail only when the record carries the real judge prompt.
 
         We never fabricate a prompt: if the source did not record the actual
         template for this task, return None; the judge model is then recorded in
@@ -174,9 +226,9 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
         template = (record.get('judge_prompt_templates') or {}).get(task)
         if not template:
             return None
-        return LlmScoring(
-            judges=[JudgeConfig(model_info=judge_info)],
-            input_prompt=template,
+        return llm_scoring_details(
+            [{'model_info': judge_info}],
+            template,
         )
 
     # -- source data ---------------------------------------------------------
@@ -249,7 +301,7 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
         task: str,
         metrics: Dict[str, Any],
         source_data,
-        llm_scoring: Optional[LlmScoring],
+        llm_scoring: Optional[Dict[str, str]],
         gen_config: GenerationConfig,
         judge_id: Optional[str],
     ) -> List[EvaluationResult]:
@@ -257,7 +309,7 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
         # When no real judge prompt is available (llm_scoring is None), still
         # record which model judged, without fabricating a prompt.
         judge_details = (
-            None if llm_scoring or not judge_id else {'judge_model': judge_id}
+            {} if llm_scoring or not judge_id else {'judge_model': judge_id}
         )
 
         def _result(
@@ -286,10 +338,16 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
                     score_type=ScoreType.continuous,
                     min_score=lo,
                     max_score=hi,
-                    llm_scoring=llm_scoring,
-                    additional_details=judge_details,
+                    additional_details=merge_details(
+                        llm_scoring,
+                        {**judge_details, 'metric_id_status': 'unregistered'}
+                        if metric_id.startswith(f'{_HARNESS_ID}.')
+                        else judge_details,
+                    ),
                 ),
-                score_details=ScoreDetails(score=score, details=details),
+                score_details=ScoreDetails(
+                    score=score, additional_details=details
+                ),
                 generation_config=gen_config,
             )
 
@@ -354,7 +412,9 @@ class SayfEvalAdapter(BaseEvaluationAdapter):
         metrics = record.get('results', {}).get(task, {})
 
         model_info = self._build_model_info(record.get('model', {}))
-        judge_info = self._build_model_info(record.get('judge', {}))
+        judge_info = self._build_model_info(
+            record.get('judge', {}), require_developer=False
+        )
         llm_scoring = self._build_llm_scoring(record, task, judge_info)
         gen_config = self._build_generation_config(record)
 

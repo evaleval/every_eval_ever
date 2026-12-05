@@ -40,8 +40,6 @@ from pathlib import Path
 from typing import Any
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
@@ -70,6 +68,7 @@ from every_eval_ever.helpers import (
     save_failure_report,
 )
 from every_eval_ever.helpers import eval_card_registry as registry_mod
+from every_eval_ever.helpers.details import agentic_eval_details, merge_details
 from every_eval_ever.helpers.io import datastore_path_components
 
 HF_REPO = 'oro-agents/smb-bench'
@@ -540,7 +539,7 @@ def _results(
             ScoreDetails(
                 score=overall['profit']['mean'],
                 uncertainty=_uncertainty(overall['profit']),
-                details={
+                additional_details={
                     **_scope_details('overall', overall, aggregate),
                     **_details(
                         {
@@ -566,7 +565,9 @@ def _results(
                 ScoreDetails(
                     score=scoped['profit']['mean'],
                     uncertainty=_uncertainty(scoped['profit']),
-                    details=_scope_details(f'kind:{kind}', scoped, aggregate),
+                    additional_details=_scope_details(
+                        f'kind:{kind}', scoped, aggregate
+                    ),
                 ),
                 tasks=scoped['n_tasks_in_scope'],
             )
@@ -602,7 +603,9 @@ def _results(
             ScoreDetails(
                 score=overall['gain']['mean'],
                 uncertainty=_uncertainty(overall['gain']),
-                details=_scope_details('overall', overall, aggregate),
+                additional_details=_scope_details(
+                    'overall', overall, aggregate
+                ),
             ),
         )
     )
@@ -640,7 +643,7 @@ def _results(
             ),
             ScoreDetails(
                 score=aggregate['cost_per_scored_run_usd'],
-                details=_details(
+                additional_details=_details(
                     {
                         'aggregation_level': 'overall',
                         'scored_runs': aggregate['n_scored_runs'],
@@ -772,33 +775,35 @@ def convert_model(
     generation_config = GenerationConfig(
         generation_args=GenerationArgs(
             max_tokens=int(max_tokens) if max_tokens is not None else None,
-            # The schema has no typed effort field; the setting itself is
-            # kept in additional_details. Only a setting that names an effort
-            # or thinking level is recorded as reasoning; anything else (the
+            # The source states the setting as free text, which is kept in
+            # additional_details. Only a setting that names an effort or
+            # thinking level is recorded as reasoning; anything else (the
             # provider default, for one) leaves the flag unset.
             reasoning=_reasoning_flag(reasoning),
-            agentic_eval_config=AgenticEvalConfig(
+        ),
+        additional_details=merge_details(
+            _details(
+                {
+                    'agent_name': AGENT_NAME,
+                    'served_model_id': model_row.get('model_id'),
+                    'reasoning_setting': reasoning,
+                    'temperature': model_row.get('temperature'),
+                    'prompt_version': model_row.get('prompt_version'),
+                    'max_tool_calls_per_day': model_row.get(
+                        'max_tool_calls_per_day'
+                    ),
+                    'max_model_turns_per_day': MAX_MODEL_TURNS_PER_DAY,
+                    'run_cost_cap_usd': RUN_COST_CAP_USD,
+                    'simulated_days_per_run': aggregate['days_per_run'],
+                    'repeats_per_task': aggregate['repeats_per_task'],
+                }
+            ),
+            agentic_eval_details(
                 available_tools=[
-                    AvailableTool(name=name, description=description)
+                    {'name': name, 'description': description}
                     for name, description in TOOLS
                 ],
             ),
-        ),
-        additional_details=_details(
-            {
-                'agent_name': AGENT_NAME,
-                'served_model_id': model_row.get('model_id'),
-                'reasoning_setting': reasoning,
-                'temperature': model_row.get('temperature'),
-                'prompt_version': model_row.get('prompt_version'),
-                'max_tool_calls_per_day': model_row.get(
-                    'max_tool_calls_per_day'
-                ),
-                'max_model_turns_per_day': MAX_MODEL_TURNS_PER_DAY,
-                'run_cost_cap_usd': RUN_COST_CAP_USD,
-                'simulated_days_per_run': aggregate['days_per_run'],
-                'repeats_per_task': aggregate['repeats_per_task'],
-            }
         ),
     )
     log = EvaluationLog(

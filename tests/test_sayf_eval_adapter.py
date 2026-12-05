@@ -2,6 +2,8 @@ import json
 import uuid
 from pathlib import Path
 
+import pytest
+
 from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
 )
@@ -68,8 +70,8 @@ def test_accuracy_result_is_higher_is_better_bounded_unit_interval():
         acc.metric_config.min_score == 0.0
         and acc.metric_config.max_score == 1.0
     )
-    # denominator counts are preserved in score_details.details
-    assert acc.score_details.details['total'] == '3'
+    # denominator counts are preserved in score_details.additional_details
+    assert acc.score_details.additional_details['total'] == '3'
 
 
 def test_vsp_has_mad_lower_is_better():
@@ -88,18 +90,24 @@ def test_ate_has_micro_f1():
     assert kinds == {'accuracy', 'f1'}
 
 
+def test_micro_f1_is_not_published_as_f1():
+    ate = _logs_by_task()['ate']
+    ids = {r.metric_config.metric_id for r in ate.evaluation_results}
+    assert ids == {'accuracy', 'sayf_eval.f1_micro'}
+
+
 # ── judge (llm_scoring) ──────────────────────────────────────────────────
 
 
 def test_judge_recorded_with_real_prompt_template():
     acc = _logs_by_task()['mcq'].evaluation_results[0]
-    scoring = acc.metric_config.llm_scoring
-    assert scoring is not None
-    assert scoring.judges[0].model_info.id.startswith('anthropic/')
+    scoring = json.loads(acc.metric_config.additional_details['llm_scoring'])
+    assert scoring['judges'][0]['model_info']['id'].startswith('anthropic/')
     # input_prompt is the actual judge template (scaffolding + placeholders),
     # not a fabricated description.
-    assert scoring.input_prompt.startswith('You are a strict evaluator')
-    assert '{question}' in scoring.input_prompt
+    assert scoring['input_prompt'].startswith('You are a strict evaluator')
+    assert '{question}' in scoring['input_prompt']
+    assert 'judge_model' not in acc.metric_config.additional_details
 
 
 def test_llm_scoring_omitted_when_no_template():
@@ -111,7 +119,7 @@ def test_llm_scoring_omitted_when_no_template():
         record, {**_meta(), 'task_name': 'mcq'}
     )
     mc = log.evaluation_results[0].metric_config
-    assert mc.llm_scoring is None
+    assert 'llm_scoring' not in mc.additional_details
     assert mc.additional_details['judge_model'].startswith('anthropic/')
 
 
@@ -158,10 +166,66 @@ def test_local_vllm_model_info():
     )
     mi = log.model_info
     assert mi.id == 'Qwen/Qwen3-8B'  # transport prefix stripped
-    assert mi.developer == 'Qwen'
+    assert mi.developer == 'alibaba'  # the registry org; the id keeps Qwen/
     assert mi.inference_engine and mi.inference_engine.name == 'vllm'
     assert mi.additional_details['deployment_type'] == 'self_deployed'
     assert mi.additional_details['model_availability'] == 'open_weights'
+
+
+@pytest.mark.parametrize(
+    'model,model_id,developer,platform',
+    [
+        (
+            {'name': 'gemini/gemini-2.5-pro', 'provider': 'gemini'},
+            'google/gemini-2.5-pro',
+            'google',
+            'gemini',
+        ),
+        (
+            {'name': 'azure/gpt-4o', 'provider': 'azure'},
+            'openai/gpt-4o',
+            'openai',
+            'azure',
+        ),
+        (
+            {
+                'name': 'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+                'provider': 'openrouter',
+            },
+            'meta-llama/llama-3.3-70b-instruct',
+            'meta',
+            'openrouter',
+        ),
+    ],
+)
+def test_the_provider_is_the_platform_not_the_developer(
+    model, model_id, developer, platform
+):
+    mi = SayfEvalAdapter()._build_model_info(model)
+    assert (mi.id, mi.developer, mi.inference_platform) == (
+        model_id,
+        developer,
+        platform,
+    )
+
+
+def test_a_routing_tag_is_kept_as_a_setting():
+    mi = SayfEvalAdapter()._build_model_info(
+        {
+            'name': 'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+            'provider': 'openrouter',
+        }
+    )
+    assert mi.additional_details['routing'] == 'free'
+
+
+def test_an_unattributable_model_fails_instead_of_naming_itself():
+    record = json.loads(FIXTURE.read_text())
+    record['model'] = {'name': 'mystery-model', 'provider': 'openrouter'}
+    with pytest.raises(ValueError, match='developer'):
+        SayfEvalAdapter()._transform_single(
+            record, {**_meta(), 'task_name': 'mcq'}
+        )
 
 
 # ── aggregate-only security posture + publish round-trip ─────────────────
@@ -196,12 +260,14 @@ def test_publish_is_aggregate_only_valid_and_no_item_text(tmp_path):
         report = validate_file(p)
         assert report.valid, report.errors
         # no per-sample item text anywhere except the (sample-independent) judge
-        # prompt template carried in llm_scoring.input_prompt
+        # prompt template carried in the llm_scoring detail's input_prompt
         d = copy.deepcopy(json.loads(Path(p).read_text()))
         for r in d.get('evaluation_results', []):
-            scoring = (r.get('metric_config') or {}).get('llm_scoring')
-            if scoring:
+            details = (r.get('metric_config') or {}).get('additional_details')
+            if details and 'llm_scoring' in details:
+                scoring = json.loads(details['llm_scoring'])
                 scoring.pop('input_prompt', None)
+                details['llm_scoring'] = json.dumps(scoring)
         blob = json.dumps(d).lower()
         for forbidden in ('model_response', 'extracted_answer', 'ground_truth'):
             assert forbidden not in blob

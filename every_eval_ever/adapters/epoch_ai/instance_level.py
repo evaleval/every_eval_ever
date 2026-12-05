@@ -37,18 +37,23 @@ from pathlib import Path
 
 import requests
 
+from every_eval_ever import io as eee_io
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
+    DetailedTraces,
     EvaluationLog,
     EvaluationResult,
     Format,
     HashAlgorithm,
+    TraceFormat,
 )
 from every_eval_ever.helpers import SourceRecordExclusion, raw_capture
 from every_eval_ever.helpers.io import (
     datastore_output_dir,
     datastore_repo_file_path,
 )
+from every_eval_ever.trace_types import TraceLog
 
 # Samples converted per call to the Inspect instance-level converter, which
 # holds one call's rows in memory; SWE-bench logs run to many GB.
@@ -138,7 +143,6 @@ def published_companions(repo_id: str, collection: str,
     from huggingface_hub import HfApi, hf_hub_download
     from huggingface_hub.hf_api import RepoFile
 
-    suffix = '_samples.jsonl'
     try:
         paths = {
             entry.path for entry in HfApi().list_repo_tree(
@@ -149,12 +153,19 @@ def published_companions(repo_id: str, collection: str,
         published = {}
         with tempfile.TemporaryDirectory() as cache:
             for path in sorted(paths):
-                aggregate = path.removesuffix(suffix) + '.json'
-                if not path.endswith(suffix) or aggregate not in paths:
+                logical = eee_io.strip_compression_suffix_text(path)
+                if not logical.endswith(eee_io.SAMPLES_SUFFIX):
                     continue
+                agg_logical = (
+                    logical[: -len(eee_io.SAMPLES_SUFFIX)] + '.json'
+                )
+                agg_variants = eee_io.present_repo_variants(agg_logical, paths)
+                if not agg_variants:
+                    continue
+                aggregate = agg_variants[0]
                 local = hf_hub_download(repo_id, aggregate,
                                         repo_type='dataset', cache_dir=cache)
-                data = json.loads(Path(local).read_text(encoding='utf-8'))
+                data = json.loads(eee_io.read_eee_text(local))
                 url = ((data.get('source_metadata') or {})
                        .get('additional_details') or {}).get('epoch_logs')
                 if url:
@@ -237,29 +248,107 @@ def _same_model(log_model: str, epoch_version: str,
             == base.rsplit('/', 1)[-1].casefold())
 
 
-def _reductions(path: Path):
+def _reductions(path: Path, header=None):
+    """Return single-epoch reductions from *path*, or ``None`` for multi-epoch logs.
+
+    Inspect reductions aggregate across epochs, so they must not be applied to
+    individual rollout rows when a log has multiple epochs (including when
+    samples are streamed in chunks that may contain only one epoch per sample).
+    """
     from inspect_ai.log import EvalSampleReductions
 
+    epochs = getattr(
+        getattr(getattr(header, 'eval', None), 'config', None),
+        'epochs',
+        None,
+    )
+    if epochs is not None and epochs > 1:
+        return None
+
     with zipfile.ZipFile(path) as archive:
-        if 'reductions.json' not in archive.namelist():
+        names = set(archive.namelist())
+        if 'reductions.json' not in names:
             return None
+        for meta_name in ('header.json', '_journal/start.json'):
+            if meta_name in names:
+                meta = json.loads(archive.read(meta_name))
+                meta_epochs = (
+                    (meta.get('eval') or {}).get('config') or {}
+                ).get('epochs')
+                if meta_epochs is not None and meta_epochs > 1:
+                    return None
+                break
+        for name in names:
+            if (
+                name.startswith('samples/')
+                and name.endswith('.json')
+                and not name.endswith('_epoch_1.json')
+            ):
+                return None
         data = json.loads(archive.read('reductions.json'))
     return [EvalSampleReductions.model_validate(item) for item in data]
 
 
-def write_companion(log_path: Path, record: EvaluationLog, scorer: str,
-                    dest: Path) -> int:
-    """Convert every sample of *log_path* into JSONL rows at *dest*."""
+def _escape_line_breaks(content: bytes) -> bytes:
+    for raw, escaped in _LINE_BREAKS:
+        content = content.replace(raw, escaped)
+    return content
+
+
+def _write_companions(
+    log_path: Path,
+    record: EvaluationLog,
+    scorer: str,
+    dest: Path,
+    *,
+    traces_dest: Path | None = None,
+    header=None,
+) -> tuple[int, str, int, str | None]:
+    """Stream samples (and traces when multi-call/agentic) from *log_path*."""
     from inspect_ai.log import read_eval_log_samples
 
     from every_eval_ever.converters.inspect.instance_level_adapter import (
         InspectInstanceLevelDataAdapter,
     )
+    from every_eval_ever.converters.inspect.trace_adapter import (
+        is_multi_call_run,
+        trace_row,
+    )
 
     result = record.evaluation_results[0]
-    reductions = _reductions(log_path)
+    reductions = _reductions(log_path, header=header)
     rows = 0
-    with tempfile.TemporaryDirectory() as scratch, dest.open('wb') as out:
+    trace_rows = 0
+    has_multi_call = False
+    samples_digest = hashlib.sha256()
+    traces_digest = hashlib.sha256()
+
+    eval_spec = getattr(header, 'eval', None)
+    plan = getattr(header, 'plan', None)
+    agent_name = (
+        getattr(eval_spec, 'solver', None)
+        or getattr(plan, 'name', None)
+        or 'unknown'
+    )
+    default_model = getattr(eval_spec, 'model', None)
+    packages = getattr(eval_spec, 'packages', None) or {}
+    inspect_version = (
+        packages.get('inspect_ai') or packages.get('inspect-ai') or 'unknown'
+    )
+    agent_extra = {
+        'eval_library': 'inspect_ai',
+        'eval_library_version': str(inspect_version),
+    }
+
+    with (
+        tempfile.TemporaryDirectory() as scratch,
+        dest.open('wb') as out,
+        (
+            traces_dest.open('wb')
+            if traces_dest is not None
+            else contextlib.nullcontext()
+        ) as traces_out,
+    ):
         converter = InspectInstanceLevelDataAdapter(
             evaluation_id=record.evaluation_id,
             file_basename='chunk',
@@ -269,16 +358,55 @@ def write_companion(log_path: Path, record: EvaluationLog, scorer: str,
         )
 
         def flush(batch):
+            nonlocal has_multi_call, trace_rows
             # the converter announces every file it writes; one log is many
             with contextlib.redirect_stdout(io.StringIO()):
                 path, count = converter.convert_instance_level_logs(
                     result.evaluation_name, record.model_info.id, batch,
                     reductions, {scorer: [result.evaluation_result_id]},
                 )
-            content = Path(path).read_bytes()
-            for raw, escaped in _LINE_BREAKS:
-                content = content.replace(raw, escaped)
+            content = _escape_line_breaks(Path(path).read_bytes())
             out.write(content)
+            samples_digest.update(content)
+
+            if traces_out is not None:
+                if not has_multi_call and is_multi_call_run(batch):
+                    has_multi_call = True
+                for sample in batch:
+                    row = trace_row(
+                        sample,
+                        evaluation_id=record.evaluation_id,
+                        evaluation_name=result.evaluation_name,
+                        model_id=record.model_info.id,
+                        agent_name=agent_name,
+                        agent_version='unknown',
+                        default_model=default_model,
+                        agent_extra=agent_extra,
+                        scorer_emissions=lambda _s: [
+                            (result.evaluation_result_id, scorer)
+                        ],
+                        parse_score=lambda value: (
+                            converter._parse_score_value(value)[0]
+                        ),
+                    )
+                    if row is None:
+                        continue
+                    validated = TraceLog.model_validate(row)
+                    payload = _escape_line_breaks(
+                        (
+                            json.dumps(
+                                validated.model_dump(
+                                    mode='json', exclude_none=True
+                                ),
+                                ensure_ascii=False,
+                                allow_nan=False,
+                            )
+                            + '\n'
+                        ).encode('utf-8')
+                    )
+                    traces_out.write(payload)
+                    traces_digest.update(payload)
+                    trace_rows += 1
             return count
 
         batch = []
@@ -289,7 +417,31 @@ def write_companion(log_path: Path, record: EvaluationLog, scorer: str,
                 batch = []
         if batch:
             rows += flush(batch)
+
+    if traces_dest is not None and (not has_multi_call or trace_rows == 0):
+        traces_dest.unlink(missing_ok=True)
+        return rows, samples_digest.hexdigest(), 0, None
+    return (
+        rows,
+        samples_digest.hexdigest(),
+        trace_rows,
+        traces_digest.hexdigest() if traces_dest is not None else None,
+    )
+
+
+def write_companion(log_path: Path, record: EvaluationLog, scorer: str,
+                    dest: Path) -> int:
+    """Convert every sample of *log_path* into JSONL rows at *dest*."""
+    rows, _, _, _ = _write_companions(log_path, record, scorer, dest)
     return rows
+
+
+def _companion_scores(path: Path):
+    """Yield ``evaluation.score`` of every row of the companion at *path*."""
+    with path.open('rb') as handle:
+        for line in handle:
+            if line.strip():
+                yield json.loads(line)['evaluation']['score']
 
 
 def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
@@ -335,28 +487,40 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
             header, result.score_details.score,
             result.metric_config.metric_unit == 'percent')
         name = f'{file_uuid}_samples.jsonl'
+        traces_name = f'{file_uuid}_traces.jsonl'
         model_id = record.model_info.id
         developer = record.model_info.developer
         out_dir = datastore_output_dir(
             staged_root, collection, model_id, developer)
         out_dir.mkdir(parents=True, exist_ok=True)
         dest = out_dir / name
+        traces_dest = out_dir / traces_name
         try:
-            rows = write_companion(log_path, record, scorer, dest)
+            rows, samples_sha, trace_rows, traces_sha = _write_companions(
+                log_path,
+                record,
+                scorer,
+                dest,
+                traces_dest=traces_dest,
+                header=header,
+            )
         except Exception as exc:  # a malformed sample in Epoch's log
             dest.unlink(missing_ok=True)
+            traces_dest.unlink(missing_ok=True)
             raise LogUnavailable(
                 f'log samples unreadable: {type(exc).__name__}: {exc}'
             ) from exc
         if rows == 0:
-            dest.unlink()
+            dest.unlink(missing_ok=True)
+            traces_dest.unlink(missing_ok=True)
             raise LogUnavailable('log has no samples')
         detailed = DetailedEvaluationResults(
             format=Format.jsonl,
             file_path=datastore_repo_file_path(
                 collection, model_id, developer, name),
+            item_score_type=infer_item_score_type(_companion_scores(dest)),
             hash_algorithm=HashAlgorithm.sha256,
-            checksum=hashlib.sha256(dest.read_bytes()).hexdigest(),
+            checksum=samples_sha,
             total_rows=rows,
             additional_details={
                 'epoch_log_scorer': scorer,
@@ -365,8 +529,19 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
                     _headline_metrics(header, scorer), sort_keys=True),
             },
         )
-        return record.model_copy(
-            update={'detailed_evaluation_results': detailed})
+        updates: dict[str, object] = {'detailed_evaluation_results': detailed}
+        if trace_rows > 0 and traces_sha is not None:
+            updates['detailed_traces'] = DetailedTraces(
+                format=Format.jsonl,
+                file_path=datastore_repo_file_path(
+                    collection, model_id, developer, traces_name
+                ),
+                trace_format=TraceFormat.ATIF,
+                hash_algorithm=HashAlgorithm.sha256,
+                checksum=traces_sha,
+                total_rows=trace_rows,
+            )
+        return record.model_copy(update=updates)
     finally:
         log_path.unlink(missing_ok=True)
 

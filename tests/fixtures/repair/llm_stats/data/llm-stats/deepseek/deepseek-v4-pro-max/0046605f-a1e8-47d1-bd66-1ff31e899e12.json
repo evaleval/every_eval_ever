@@ -1,0 +1,174 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "llm-stats/first_party/deepseek_deepseek-v4-pro-max/1788508903.9381952",
+  "retrieved_timestamp": "1788508903.9381952",
+  "source_metadata": {
+    "source_name": "LLM Stats API: first_party scores",
+    "source_type": "documentation",
+    "source_organization_name": "LLM Stats",
+    "source_organization_url": "https://llm-stats.com/",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "models_endpoint": "https://api.llm-stats.com/v1/models",
+      "benchmarks_endpoint": "https://api.llm-stats.com/leaderboard/benchmarks",
+      "scores_endpoint": "https://api.llm-stats.com/v1/scores",
+      "scores_endpoint_fallback": "https://api.llm-stats.com/leaderboard/benchmarks/{benchmark_id}",
+      "developer_page_url": "https://llm-stats.com/developer",
+      "attribution_url": "https://llm-stats.com/",
+      "attribution_required": "true",
+      "source_role": "aggregator",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-04",
+      "cron_adapter": "llm_stats",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/33851002710",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "LLM Stats",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "DeepSeek-V4-Pro-Max",
+    "id": "deepseek/deepseek-v4-pro-max",
+    "developer": "deepseek",
+    "additional_details": {
+      "raw_id": "deepseek-v4-pro-max",
+      "raw_name": "DeepSeek-V4-Pro-Max",
+      "raw_model_id": "deepseek-v4-pro-max",
+      "raw_model_name": "DeepSeek-V4-Pro-Max",
+      "raw_organization_id": "deepseek",
+      "raw_organization_name": "DeepSeek",
+      "raw_release_date": "2026-04-23",
+      "raw_announcement_date": "2026-04-23",
+      "raw_multimodal": "false",
+      "raw_param_count": "1600000000000",
+      "raw_provider_slug": "deepseek",
+      "raw_provider_name": "DeepSeek",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "codeforces::codeforces-deepseek-v4-pro-max",
+      "evaluation_name": "llm_stats.codeforces",
+      "source_data": {
+        "dataset_name": "CodeForces",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro",
+          "https://llm-stats.com/models/deepseek-v4-pro-max",
+          "https://llm-stats.com/benchmarks/codeforces",
+          "https://api.llm-stats.com/leaderboard/benchmarks/codeforces"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "codeforces",
+          "raw_model_id": "deepseek-v4-pro-max",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "A competitive programming benchmark using problems from the CodeForces platform. The benchmark evaluates code generation capabilities of LLMs on algorithmic problems with difficulty ratings ranging from 800 to 2400. Problems cover diverse algorithmic categories including dynamic programming, graph algorithms, data structures, and mathematical problems with standardized evaluation through direct platform submission.",
+        "metric_id": "llm_stats.codeforces.score",
+        "metric_name": "CodeForces score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "points",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 3000.0,
+        "additional_details": {
+          "raw_benchmark_id": "codeforces",
+          "raw_score_field": "score",
+          "bound_strategy": "benchmark_max_with_zero_min",
+          "raw_max_score": "3000.0",
+          "raw_name": "CodeForces",
+          "raw_categories": "[\"math\",\"reasoning\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "17"
+        }
+      },
+      "score_details": {
+        "score": 1.0,
+        "details": {
+          "raw_score": "1.0",
+          "raw_score_field": "score",
+          "raw_model_id": "deepseek-v4-pro-max",
+          "raw_benchmark_id": "codeforces",
+          "source_urls_json": "[\"https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro\",\"https://llm-stats.com/models/deepseek-v4-pro-max\",\"https://llm-stats.com/benchmarks/codeforces\",\"https://api.llm-stats.com/leaderboard/benchmarks/codeforces\"]",
+          "raw_score_id": "codeforces::deepseek-v4-pro-max",
+          "raw_self_reported": "true",
+          "raw_self_reported_source": "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro",
+          "raw_source_organization": "deepseek-ai",
+          "raw_source_domain": "huggingface.co",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "first_party",
+          "relationship_inference_reason": "self_reported_true"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "browsecomp::browsecomp-deepseek-v4-pro-max",
+      "evaluation_name": "llm_stats.browsecomp",
+      "source_data": {
+        "dataset_name": "BrowseComp",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro",
+          "https://llm-stats.com/models/deepseek-v4-pro-max",
+          "https://llm-stats.com/benchmarks/browsecomp",
+          "https://api.llm-stats.com/leaderboard/benchmarks/browsecomp"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "browsecomp",
+          "raw_model_id": "deepseek-v4-pro-max",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "BrowseComp is a benchmark comprising 1,266 questions that challenge AI agents to persistently navigate the internet in search of hard-to-find, entangled information. The benchmark measures agents' ability to exercise persistence in information gathering, demonstrate creativity in web navigation, and find concise, verifiable answers. Despite the difficulty of the questions, BrowseComp is simple and easy-to-use, as predicted answers are short and easily verifiable against reference answers.",
+        "metric_id": "llm_stats.browsecomp.score",
+        "metric_name": "BrowseComp score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_benchmark_id": "browsecomp",
+          "raw_score_field": "score",
+          "bound_strategy": "benchmark_max_with_zero_min",
+          "raw_max_score": "1.0",
+          "raw_name": "BrowseComp",
+          "raw_categories": "[\"reasoning\",\"search\",\"agents\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "63"
+        }
+      },
+      "score_details": {
+        "score": 0.834,
+        "details": {
+          "raw_score": "0.834",
+          "raw_score_field": "score",
+          "raw_model_id": "deepseek-v4-pro-max",
+          "raw_benchmark_id": "browsecomp",
+          "source_urls_json": "[\"https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro\",\"https://llm-stats.com/models/deepseek-v4-pro-max\",\"https://llm-stats.com/benchmarks/browsecomp\",\"https://api.llm-stats.com/leaderboard/benchmarks/browsecomp\"]",
+          "raw_score_id": "browsecomp::deepseek-v4-pro-max",
+          "raw_self_reported": "true",
+          "raw_self_reported_source": "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro",
+          "raw_source_organization": "deepseek-ai",
+          "raw_source_domain": "huggingface.co",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "first_party",
+          "relationship_inference_reason": "self_reported_true"
+        }
+      }
+    }
+  ]
+}

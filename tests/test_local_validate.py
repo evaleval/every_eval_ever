@@ -88,6 +88,7 @@ def test_arbitrary_folder_uses_physical_companion(tmp_path: Path):
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'item_score_type': 'binary',
         'total_rows': 1,
     }
     write_json(aggregate_path, aggregate)
@@ -102,6 +103,96 @@ def test_arbitrary_folder_uses_physical_companion(tmp_path: Path):
     assert sample_report.warnings
 
 
+def valid_trace() -> dict:
+    return {
+        'schema_version': valid_aggregate()['schema_version'],
+        'evaluation_id': valid_aggregate()['evaluation_id'],
+        'model_id': valid_aggregate()['model_info']['id'],
+        'sample_id': valid_sample()['sample_id'],
+        'trace': {
+            'schema_version': 'ATIF-v1.8',
+            'agent': {'name': 'a', 'version': '1'},
+            'steps': [
+                {'step_id': 1, 'source': 'user', 'message': 'hi'},
+                {'step_id': 2, 'source': 'agent', 'message': 'done'},
+            ],
+        },
+    }
+
+
+def traces_reference(total_rows: int = 1) -> dict:
+    return {
+        'format': 'jsonl',
+        'file_path': f'data/bench/dev/model/{UUID}_traces.jsonl',
+        'trace_format': 'ATIF',
+        'total_rows': total_rows,
+    }
+
+
+def test_a_companion_path_resolves_to_its_aggregate(tmp_path: Path):
+    aggregate_path = tmp_path / f'{UUID}.json'
+
+    for name in (f'{UUID}_samples.jsonl', f'{UUID}_traces.jsonl'):
+        assert local_validate._aggregate_sibling(tmp_path / name) == (
+            aggregate_path
+        )
+    assert local_validate._aggregate_sibling(tmp_path / 'rows.jsonl') is None
+
+
+def test_arbitrary_folder_uses_physical_traces_companion(tmp_path: Path):
+    folder = tmp_path / 'arbitrary' / 'output'
+    aggregate_path = folder / f'{UUID}.json'
+    traces_path = folder / f'{UUID}_traces.jsonl'
+    aggregate = valid_aggregate()
+    aggregate['detailed_traces'] = traces_reference()
+    write_json(aggregate_path, aggregate)
+    write_jsonl(traces_path, [valid_trace()])
+
+    aggregate_report = local_validate.validate_local_file(aggregate_path)
+    traces_report = local_validate.validate_local_file(traces_path)
+
+    assert aggregate_report.valid is True, aggregate_report.errors
+    assert traces_report.valid is True, traces_report.errors
+    assert aggregate_report.warnings
+    assert traces_report.warnings
+
+
+def test_arbitrary_folder_uses_both_physical_companions(tmp_path: Path):
+    folder = tmp_path / 'arbitrary' / 'output'
+    aggregate = valid_aggregate()
+    aggregate['detailed_evaluation_results'] = {
+        'format': 'jsonl',
+        'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'item_score_type': 'binary',
+        'total_rows': 1,
+    }
+    aggregate['detailed_traces'] = traces_reference()
+    paths = [
+        write_json(folder / f'{UUID}.json', aggregate),
+        write_jsonl(folder / f'{UUID}_samples.jsonl', [valid_sample()]),
+        write_jsonl(folder / f'{UUID}_traces.jsonl', [valid_trace()]),
+    ]
+
+    for path in paths:
+        report = local_validate.validate_local_file(path)
+        assert report.valid is True, (path.name, report.errors)
+
+
+def test_traces_content_mismatch_remains_blocking(tmp_path: Path):
+    folder = tmp_path / 'flat'
+    aggregate_path = folder / f'{UUID}.json'
+    aggregate = valid_aggregate()
+    aggregate['detailed_traces'] = traces_reference(total_rows=2)
+    write_json(aggregate_path, aggregate)
+    write_jsonl(folder / f'{UUID}_traces.jsonl', [valid_trace()])
+
+    report = local_validate.validate_local_file(aggregate_path)
+
+    assert report.valid is False
+    assert any('total_rows' in error['loc'] for error in report.errors)
+    assert local_validate.report_status(report) == 'fail'
+
+
 def test_companion_content_mismatch_remains_blocking(tmp_path: Path):
     folder = tmp_path / 'flat'
     aggregate_path = folder / f'{UUID}.json'
@@ -110,6 +201,7 @@ def test_companion_content_mismatch_remains_blocking(tmp_path: Path):
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
         'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'item_score_type': 'binary',
         'total_rows': 2,
     }
     write_json(aggregate_path, aggregate)

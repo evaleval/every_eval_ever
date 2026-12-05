@@ -2,10 +2,13 @@
 name: eee-dataset-conversion
 description: >-
   Convert an evaluation dataset or leaderboard into the Every Eval Ever (EEE)
-  schema — aggregate `.json` logs (eval.schema.json) and optional instance
-  `_samples.jsonl` sidecars (instance_level_eval.schema.json). Use when asked to
-  write an EEE adapter, add a dataset/leaderboard to the EEE datastore, map
-  benchmark results into EEE, or debug why an EEE record won't validate.
+  schema — aggregate `.json` logs (eval.schema.json), optional instance
+  `_samples.jsonl` sidecars (instance_level_eval.schema.json) and
+  `_traces.jsonl` sidecars holding conversation and agent transcripts
+  (trace.schema.json). Use
+  when asked to write an EEE adapter, add a dataset/leaderboard to the EEE
+  datastore, map benchmark results or agent traces into EEE, or debug why
+  an EEE record won't validate.
 license: MIT
 metadata:
   version: 0.1.0
@@ -18,7 +21,7 @@ metadata:
 > hardcoded scorers, non-idempotent ids) pass the schema and are still wrong.
 > Always spot-check *content*, not just validity.
 
-*Written against EEE `SCHEMA_VERSION` `0.3.0` (import it from
+*Written against EEE `SCHEMA_VERSION` `0.4.0` (import it from
 `every_eval_ever.helpers`; never hardcode). If that value has moved, re-verify the
 field claims in `reference/` against the live schema — the schema always wins.
 `tests/test_skill_conversion.py` pins this marker and re-validates this skill's
@@ -36,11 +39,19 @@ frozen records.*
 
 ## When this skill applies
 A source has model×benchmark scores (a leaderboard, a paper table, an HF results
-dataset, a harness dump) and you must emit EEE records. Two artifacts:
-- **Aggregate `.json`** — one `EvaluationLog` per model (or per model×benchmark),
+dataset, a harness dump) and you must emit EEE records. Up to three artifacts,
+sharing one UUID4 and one folder:
+- **Aggregate `<uuid>.json`** — one `EvaluationLog` per model (or per model×benchmark),
   holding the headline scores. Always produced.
-- **Instance `_samples.jsonl` — one record per example. Only if you have
-  per-item data and want it.
+- **Instance `<uuid>_samples.jsonl`** — one record per example × aggregate result:
+  what was graded. Only if you have per-item data and want it. Never a transcript.
+- **Traces `<uuid>_traces.jsonl`** — one row per *rollout* (one attempt at one
+  sample): what happened in that attempt, as its messages, tool calls and tool
+  results. Write one for every sample that took more than one model call (a
+  conversation, a game loop, an agent run) when the source kept its transcript.
+
+More than one model call for a sample? Write a trace row for that attempt; never put a
+transcript in the samples row.
 
 ## The one rule: canonicalize, never invent
 An adapter reshapes information the source already carries into the schema's form;
@@ -69,24 +80,28 @@ it never manufactures information the source lacks.
 2. **Decide the shape** — `source_type` is set by the artifact you hold, not who
    ran the compute: raw per-item outputs → `evaluation_run` (even if a third party ran
    them); only-aggregate reported numbers → `documentation` (a leaderboard scrape stays
-   `documentation`). Then: aggregate-only vs +instances; grain (one log per model =
-   default, or per model×benchmark when a benchmark has its own instance sidecar). See
-   `reference/fields.md` §shape.
+   `documentation`). Then: aggregate-only vs +instances vs +traces; grain (one
+   log per model = default, or per model×benchmark when a benchmark has its own
+   sidecars). See `reference/fields.md` §shape.
 3. **Copy a template / reference adapter** — `templates/aggregate_adapter.py`
-   (always) and, for per-item data, `templates/instance_sidecar.py` (runnable
+   (always), `templates/instance_sidecar.py` for per-item data and
+   `templates/trace_sidecar.py` for conversation and agent transcripts (runnable
    skeletons verified against the live validator). For a fuller real example,
    mirror `every_eval_ever/adapters/llm_stats` (aggregate/documentation),
-   `.../hfopenllm_v2` (documentation, many models), or `.../openeval` (aggregate +
-   instance sidecars). Adapters live at
+   `.../hfopenllm_v2` (documentation, many models), `.../openeval` (aggregate +
+   instance sidecars), or `.../bountybench` (aggregate + instances +
+   traces). Adapters live at
    `every_eval_ever/adapters/<name>/adapter.py` and run as
    `uv run python -m every_eval_ever.adapters.<name>.adapter`; `__init__.py` just
    marks the package. Don't hand-roll the write path or the drop path — the repo
    owns both: publish through `save_evaluation_logs` (aggregate-only) or
-   `converters.common.publication.publish_evaluation_logs` (with instance sidecars), and
+   `converters.common.publication.publish_evaluation_logs` (with a samples or
+   traces sidecar), and
    account for every rejected row via `SourceConversionResult` + `save_failure_report` +
    a non-zero exit. See `reference/datastore-gate.md` §publish.
 4. **Fill fields carefully** — the field traps are the whole game. Load
-   `reference/fields.md` (aggregate) and `reference/instance-level.md` (jsonl).
+   `reference/fields.md` (aggregate), `reference/instance-level.md` (samples) and
+   `reference/traces.md` (traces).
 5. **Canonicalize ids** — model + benchmark ids must resolve in the
    eval-card-registry (else they fragment the data). Default: resolve live against
    the hosted resolver and use `canonical_id` for the join-key fields, with an opt-out
@@ -125,7 +140,8 @@ it never manufactures information the source lacks.
 | Read this | When |
 |---|---|
 | `reference/fields.md` | Filling any aggregate field; "which of the 3 `source_*` / 3 `*_name` fields?" |
-| `reference/instance-level.md` | Emitting `_samples.jsonl`: required fields, the `interaction_type` XOR, `sample_hash`, `answer_attribution`, the sidecar write-order |
+| `reference/instance-level.md` | Emitting `_samples.jsonl`: required fields, `interaction_type`, `output`, `rollout_id`, `sample_hash`, `answer_attribution`, the sidecar write-order |
+| `reference/traces.md` | A sample took more than one model call: which samples get a trace, rollout vs sample, the row envelope, mapping a transcript onto ATIF steps, staging and publishing, media that cannot be stored |
 | `reference/gotchas.md` | Something validates but looks wrong; `inf`, double-counting, CI optional-deps, big-parquet reads |
 | `reference/registry.md` | Model/benchmark ids won't resolve; adding aliases |
 | `reference/datastore-gate.md` | What the CLI/bot enforce beyond the schema: paths, UUID4 names, companion pairing, score bounds, deployment axes, publishing |
@@ -145,4 +161,5 @@ Cross-link them. Reviewers ask for the adapter whenever data arrives without it,
 open the code PR even when the conversion was a one-off script.
 
 Schemas are the source of truth — when a reference and the schema disagree, the
-schema wins; read `eval.schema.json` / `instance_level_eval.schema.json`.
+schema wins; read `eval.schema.json` / `instance_level_eval.schema.json` /
+`trace.schema.json` under `every_eval_ever/schemas/`.

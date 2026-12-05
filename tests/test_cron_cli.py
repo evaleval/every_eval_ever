@@ -789,6 +789,50 @@ def test_records_that_landed_before_a_failure_are_still_remembered(
     assert remembered == {'fingerprint-0'}
 
 
+def record_with_both_companions(tmp_path) -> runner.StagedRecord:
+    stem = 'data/hle/org/model/00000000-0000-4000-8000-000000000000'
+    return runner.StagedRecord(
+        aggregate=tmp_path / 'record.json',
+        repo_path=f'{stem}.json',
+        collection='hle',
+        model_id='org/model',
+        fingerprint='fingerprint-0',
+        samples=tmp_path / 'record_samples.jsonl',
+        samples_repo_path=f'{stem}_samples.jsonl',
+        traces=tmp_path / 'record_traces.jsonl',
+        traces_repo_path=f'{stem}_traces.jsonl',
+    )
+
+
+def test_a_records_paths_include_both_companions(tmp_path) -> None:
+    record = record_with_both_companions(tmp_path)
+
+    assert cli._record_paths(record) == [
+        record.repo_path,
+        record.samples_repo_path,
+        record.traces_repo_path,
+    ]
+
+
+def test_a_record_missing_its_traces_file_is_not_remembered(
+    tmp_path,
+) -> None:
+    """Every file has to have landed, the traces companion included."""
+    record = record_with_both_companions(tmp_path)
+    outcome = make_outcome(tmp_path, uploaded=0)
+    outcome.uploaded = [record]
+
+    assert (
+        cli._landed_fingerprints(
+            outcome, [record.repo_path, record.samples_repo_path]
+        )
+        == []
+    )
+    assert cli._landed_fingerprints(outcome, cli._record_paths(record)) == [
+        'fingerprint-0'
+    ]
+
+
 def test_the_snapshot_pointer_only_moves_when_a_snapshot_was_written(
     tmp_path,
 ) -> None:
