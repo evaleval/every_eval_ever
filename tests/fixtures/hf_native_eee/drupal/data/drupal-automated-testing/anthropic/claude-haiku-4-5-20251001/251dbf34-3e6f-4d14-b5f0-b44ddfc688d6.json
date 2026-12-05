@@ -1,0 +1,70 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "drupal.org/ai_best_practices/drupal_automated_testing/anthropic_claude-haiku-4-5-20251001/1779225026.528542",
+  "evaluation_timestamp": "1779225026.528542",
+  "retrieved_timestamp": "1779225026.528542",
+  "source_metadata": {
+    "source_name": "ai_best_practices/run-evals.py",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Drupal AI",
+    "source_organization_url": "https://www.drupal.org/project/ai_best_practices",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "skill_name": "drupal-automated-testing",
+      "skill_commit": "unknown",
+      "harness_version": "1.0.x"
+    }
+  },
+  "eval_library": {
+    "name": "ai_best_practices/run-evals.py",
+    "version": "1.0.x"
+  },
+  "model_info": {
+    "name": "anthropic/claude-haiku-4-5-20251001",
+    "id": "anthropic/claude-haiku-4-5-20251001",
+    "developer": "anthropic",
+    "inference_platform": "anthropic_cli"
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "drupal.org/ai_best_practices/drupal_automated_testing/anthropic_claude-haiku-4-5-20251001/1779225026.528542",
+      "evaluation_name": "drupal.org/ai_best_practices/drupal_automated_testing",
+      "evaluation_timestamp": "1779225026.528542",
+      "source_data": {
+        "dataset_name": "drupal.org/ai_best_practices/drupal_automated_testing",
+        "source_type": "url",
+        "url": [
+          "https://git.drupalcode.org/project/ai_best_practices/-/blob/1.0.x/evals/drupal-automated-testing/evals.json"
+        ],
+        "additional_details": {
+          "skill_commit": "unknown"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "pass_rate",
+        "metric_id": "pass_rate",
+        "metric_name": "Pass Rate",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "passed": "2",
+          "total": "2"
+        }
+      },
+      "score_details": {
+        "score": 1.0
+      }
+    }
+  ],
+  "detailed_evaluation_results": {
+    "format": "jsonl",
+    "file_path": "data/drupal-automated-testing/anthropic/claude-haiku-4-5-20251001/251dbf34-3e6f-4d14-b5f0-b44ddfc688d6_samples.jsonl",
+    "hash_algorithm": "sha256",
+    "checksum": "dfc5e02c6df4657898b0c9de345d3768b8e87eab14d11dfb23c9d3f2fd245a2a",
+    "total_rows": 2
+  }
+}

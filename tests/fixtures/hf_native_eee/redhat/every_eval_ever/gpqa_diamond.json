@@ -1,0 +1,78 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "gpqa:diamond|0/RedHatAI/Kimi-K2.6-NVFP4/1782411727.875019",
+  "evaluation_timestamp": "667516",
+  "retrieved_timestamp": "1782411727.875019",
+  "source_metadata": {
+    "source_name": "lighteval",
+    "source_type": "evaluation_run",
+    "source_organization_name": "RedHatAI",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "lighteval",
+    "version": "v0.13.0-neuralmagic-eldar-fix-litellm"
+  },
+  "model_info": {
+    "name": "RedHatAI/Kimi-K2.6-NVFP4",
+    "id": "RedHatAI/Kimi-K2.6-NVFP4",
+    "developer": "RedHatAI",
+    "inference_engine": {
+      "name": "vllm"
+    },
+    "additional_details": {
+      "provider": "hosted_vllm",
+      "num_seeds_merged": "3"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "gpqa:diamond",
+      "source_data": {
+        "dataset_name": "gpqa:diamond",
+        "source_type": "hf_dataset",
+        "hf_repo": "Idavidrein/gpqa",
+        "hf_split": "train",
+        "additional_details": {
+          "hf_subset": "gpqa_diamond"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "gpqa_pass@k:k=1",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.9107744107744108,
+        "details": {
+          "seed_scores": "[0.9141414141414141, 0.9090909090909091, 0.9090909090909091]",
+          "evaluation_timestamps": "[667516, 671113, 674912]",
+          "seed_values": "[1234, 2345, 3456]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.0016835016835016945,
+            "method": "across_seeds"
+          },
+          "num_samples": 3
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 1.0,
+          "top_p": 1.0,
+          "top_k": 20.0,
+          "max_tokens": 65536,
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "presence_penalty": "1.5",
+          "seed": "1234",
+          "num_fewshot": "0"
+        }
+      }
+    }
+  ]
+}

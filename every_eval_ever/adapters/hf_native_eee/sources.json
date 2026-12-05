@@ -1,0 +1,244 @@
+{
+  "sources": [
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/gemma-4-26B-A4B-it-NVFP4",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/gemma-4-31B-it-FP8-block",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/gemma-4-31B-it-FP8-dynamic",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/gemma-4-31B-it-NVFP4",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/Kimi-K2.6-FP8-BLOCK",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/Kimi-K2.6-NVFP4",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/MiniMax-M2.5-NVFP4",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/MiniMax-M2.5-quantized.w4a16",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/MiniMax-M2.5-quantized.w8a8",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/Ministral-3-14B-Instruct-2512-NVFP4",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "model",
+      "repo_id": "RedHatAI/Qwen3-235B-A22B-Instruct-2507-quantized.w8a8",
+      "paths": [
+        "every_eval_ever/*.json"
+      ],
+      "collections": [
+        "redhat-ai"
+      ],
+      "publisher": {
+        "name": "Red Hat AI",
+        "url": "https://huggingface.co/RedHatAI"
+      },
+      "notes": "EEE 0.2.2 aggregates named by benchmark, not UUID4; found by --discover-author RedHatAI on 2026-12-04."
+    },
+    {
+      "repo_type": "dataset",
+      "repo_id": "webchick/eval-results-poc",
+      "paths": [
+        "data/**"
+      ],
+      "collections": [
+        "drupal-automated-testing"
+      ],
+      "collection_from_path_under": "data/",
+      "publisher": {
+        "name": "Drupal AI community (ai_best_practices)",
+        "url": "https://www.drupal.org/project/ai_best_practices"
+      },
+      "notes": "EEE 0.2.2 in the datastore layout with _samples.jsonl. The root results.jsonl is the raw run table, not EEE, and is outside paths."
+    },
+    {
+      "repo_type": "dataset",
+      "repo_id": "gkastanis/drupal-ai-best-practices-skill-evals",
+      "paths": [
+        "eee/**"
+      ],
+      "collections": [
+        "drupal-accessibility__drupal-a11y-dom",
+        "drupal-accessibility__drupal-a11y-dynamic",
+        "drupal-accessibility__drupal-a11y-fapi",
+        "drupal-accessibility__drupal-a11y-qa",
+        "drupal-automated-testing",
+        "drupal-configuration",
+        "drupal-expert-corrections",
+        "drupal-gitlab",
+        "drupal-render-pipeline",
+        "drupal-skill-authoring",
+        "drupal-writing-documentation"
+      ],
+      "collection_from_path_under": "eee/",
+      "publisher": {
+        "name": "Drupal AI community (ai_best_practices)",
+        "url": "https://www.drupal.org/project/ai_best_practices"
+      },
+      "enabled": false,
+      "disabled_reason": "gated dataset (auto-approved access requests); mirroring needs an operator decision and a token that has accepted the gate",
+      "notes": "EEE 0.2.2 of the final run only, with _samples.jsonl. data/superseded.jsonl and logs/superseded/ hold earlier runs and are not EEE; logs/*.eval are Inspect logs."
+    },
+    {
+      "repo_type": "dataset",
+      "repo_id": "gkastanis/drupal-module-pick",
+      "paths": [
+        "eee/**"
+      ],
+      "collections": [
+        "module-pick"
+      ],
+      "collection_from_path_under": "eee/",
+      "publisher": {
+        "name": "Drupal AI community (ai_best_practices)",
+        "url": "https://www.drupal.org/project/ai_best_practices"
+      },
+      "notes": "One EEE 0.2.2 aggregate, no samples. runs/<id>/stream.jsonl are Claude Code stream-json transcripts (180 runs) not mirrored here."
+    }
+  ]
+}
