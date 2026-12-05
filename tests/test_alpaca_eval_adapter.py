@@ -887,8 +887,36 @@ def test_identity_does_not_adopt_a_best_of_n_reward_models_repo():
     }
     resolved = identity_mod.resolve_identity('ultralm-13b-best-of-16', config)
 
-    assert resolved.model_id == 'openbmb/ultralm-13b-best-of-16'
+    # The sampling setting is not part of the model id; the slug keeps it.
+    assert resolved.model_id == 'openbmb/ultralm-13b'
+    assert resolved.best_of == '16'
+    assert resolved.slug == 'ultralm-13b-best-of-16'
     assert resolved.identity_source == 'hf_link_org'
+
+
+def test_best_of_n_is_recorded_in_the_generation_config():
+    slug = 'ultralm-13b-best-of-16'
+    snapshot = _snapshot(v1_rows=[dict(_V1_ROW, **{'': slug})])
+    snapshot.model_configs[slug] = {
+        'link': 'https://huggingface.co/openbmb/UltraRM-13b',
+        'fn_completions': 'huggingface_local_completions',
+        'completions_kwargs': {'temperature': 0.7},
+    }
+    log = AlpacaEvalAdapter(snapshot=snapshot).fetch_leaderboard('v1')[0]
+
+    assert log.model_info.id == 'openbmb/ultralm-13b'
+    assert log.model_info.name == slug
+    assert slug in log.evaluation_id
+    for result in log.evaluation_results:
+        assert result.generation_config.additional_details['best_of'] == '16'
+
+
+def test_best_of_n_is_peeled_only_when_it_is_the_sole_setting():
+    assert identity_mod.peel_best_of('Storm-7B-best-of-64') == ('Storm-7B', '64')
+    assert identity_mod.peel_best_of('gpt4_0613_concise') == (
+        'gpt4_0613_concise',
+        None,
+    )
 
 
 def test_identity_reads_the_legacy_openai_api_base_as_local_serving():
@@ -984,22 +1012,43 @@ def test_an_api_shaped_request_stays_unknown():
 
 
 def test_running_weights_locally_does_not_make_them_public():
-    """The Humpback checkpoints were run locally and never released.
+    """``deployment_type`` and ``model_availability`` are independent axes.
 
-    ``deployment_type`` and ``model_availability`` are independent axes, so the
-    kwargs-based rule sets the first and leaves the second to the link evidence.
+    The kwargs-based rule sets the first and leaves the second to the link
+    evidence, which here (a paper) says nothing about availability.
     """
     config = {
         'completions_kwargs': {
-            'model_name': 'humpback-llama-65b',
+            'model_name': 'falcon-40b-local',
             'max_length': 2048,
         },
         'link': 'https://arxiv.org/abs/2308.06259',
     }
-    resolved = identity_mod.resolve_identity('humpback-llama-65b', config)
+    resolved = identity_mod.resolve_identity('falcon-40b-local', config)
 
+    assert resolved.identity_source == 'name_pattern'
     assert resolved.deployment_type == 'self_deployed'
     assert resolved.model_availability == 'unknown'
+
+
+@pytest.mark.parametrize(
+    'slug,model_id',
+    [
+        # A family name inside a finetune's name is not its developer.
+        ('humpback-llama-65b', None),
+        ('openbuddy-falcon-7b-v6', None),
+        ('gemma-2-9b-it-SimPO', 'princeton-nlp/gemma-2-9b-it-SimPO'),
+        (
+            'Infinity-Instruct-3M-0625-Llama3-8B',
+            'BAAI/Infinity-Instruct-3M-0625-Llama3-8B',
+        ),
+    ],
+)
+def test_name_pattern_rung_does_not_attribute_by_substring(slug, model_id):
+    config = {'link': 'https://arxiv.org/abs/2308.06259'}
+    resolved = identity_mod.resolve_identity(slug, config)
+
+    assert (resolved.model_id if resolved else None) == model_id
 
 
 def test_identity_returns_none_without_evidence():

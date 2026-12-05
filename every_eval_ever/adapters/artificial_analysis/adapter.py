@@ -36,8 +36,18 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import (
+    canonical_developer,
+    developer_for,
+)
+from every_eval_ever.helpers.eval_card_registry import Registry
 from every_eval_ever.helpers.fetch import fetch_text
 from every_eval_ever.helpers.io import require_identity
+from every_eval_ever.helpers.run_settings import (
+    EFFORT_TIERS,
+    is_product_name,
+    split_run_settings,
+)
 
 SOURCE_URL = 'https://artificialanalysis.ai/api/v2/language/models/free'
 LEADERBOARD_URL = 'https://artificialanalysis.ai/leaderboards/models'
@@ -53,6 +63,37 @@ METHODOLOGY_URL = 'https://artificialanalysis.ai/methodology'
 ATTRIBUTION_URL = 'https://artificialanalysis.ai/'
 BENCHMARK_NAME = 'artificial-analysis-llms'
 OUTPUT_DIR = f'data/{BENCHMARK_NAME}'
+
+#: Registry metric every Artificial Analysis index is scored on (0-100).
+INDEX_REGISTRY_METRIC = 'artificial-analysis-index'
+INDEX_MAX_SCORE = 100.0
+
+#: Metric kinds for which Artificial Analysis serves 0 when it has no value.
+UNREPORTED_ZERO_KINDS = frozenset({'cost', 'latency', 'throughput'})
+
+#: Setting keys read from a model's name and slug.
+SETTING_KEYS = ('reasoning', 'reasoning_effort', 'thinking_budget')
+
+_EFFORTS = '|'.join(EFFORT_TIERS)
+#: Trailing slug tokens that name a run setting: (pattern, key, value or None
+#: for the matched tier). Non-reasoning is tried before reasoning.
+_SLUG_SETTING_TAILS = [
+    (
+        re.compile(r'-(?:non|no)-(?:reasoning|thinking)$'),
+        'reasoning',
+        'false',
+    ),
+    (re.compile(r'-(?:reasoning|thinking|adaptive)$'), 'reasoning', 'true'),
+    (
+        re.compile(rf'-(?P<v>{_EFFORTS})(?:-effort)?$'),
+        'reasoning_effort',
+        None,
+    ),
+]
+# ``is_product_name`` keeps every ``grok-*reasoning`` slug; only the xAI Fast
+# endpoints are shipped under that name.
+_GROK_MODE_SLUG = re.compile(r'^grok-(?!.*fast).*reasoning$')
+_PARENTHETICAL = re.compile(r'\(([^()]*)\)')
 
 
 @dataclass(frozen=True)
@@ -81,7 +122,7 @@ def _index_spec(key: str, label: str) -> MetricSpec:
         metric_unit='points',
         lower_is_better=False,
         min_score=0.0,
-        max_score=float('inf'),
+        max_score=INDEX_MAX_SCORE,
     )
 
 
@@ -359,6 +400,93 @@ def make_model_path_name(model: dict[str, Any]) -> str:
     return normalize_slug(model.get('slug'), name)
 
 
+def name_settings(name: str) -> dict[str, str]:
+    """Run settings stated in a model name's parentheticals.
+
+    ``Claude Sonnet 4.6 (Non-reasoning, Low Effort)`` gives ``reasoning:
+    false, reasoning_effort: low``. Parts that are not settings (``Default
+    Fallback``, ``Based on GLM-5.2``, ``Sep '25``) are ignored.
+    """
+    settings: dict[str, str] = {}
+    for body in _PARENTHETICAL.findall(name or ''):
+        for part in body.split(','):
+            _, parsed = split_run_settings(f'model ({part.strip()})')
+            for key, value in parsed.items():
+                if key in SETTING_KEYS:
+                    settings.setdefault(key, value)
+    return settings
+
+
+def _is_product_slug(slug: str, display_slug: str, token: str) -> bool:
+    if display_slug.endswith(token):
+        return True
+    return is_product_name(slug) and not _GROK_MODE_SLUG.search(slug)
+
+
+def model_identity(name: str, path_name: str) -> tuple[str, dict[str, str]]:
+    """Return the model path name without run settings, and the settings.
+
+    Settings come from the name's parenthetical. When it states any, trailing
+    setting tokens are also stripped from the slug (``-reasoning``,
+    ``-non-reasoning``, ``-adaptive``, ``-<effort>``, ``-<effort>-effort``) and
+    fill keys the name leaves unstated. A slug whose display name ends in the
+    token (``Qwen3 Max``, ``Kimi K2 Thinking``) or that is a shipped product
+    name keeps it. Artificial Analysis omits the default tier from the slug but
+    states it in the name: ``gpt-oss-120b (high)`` has slug ``gpt-oss-120b``.
+    """
+    settings = name_settings(name)
+    if not settings:
+        return path_name, {}
+    display_slug = normalize_slug(_PARENTHETICAL.sub(' ', name), path_name)
+    base = path_name
+    found: dict[str, str] = {}
+    changed = True
+    while changed:
+        changed = False
+        for pattern, key, value in _SLUG_SETTING_TAILS:
+            match = pattern.search(base)
+            if not match or key in found or not base[: match.start()]:
+                continue
+            if _is_product_slug(base, display_slug, match.group(0)):
+                continue
+            found[key] = value if value is not None else match.group('v')
+            base = base[: match.start()]
+            changed = True
+            break
+    for key, value in found.items():
+        settings.setdefault(key, value)
+    return base, settings
+
+
+def resolve_developer(creator_name: str, creator_slug: str | None) -> str:
+    """Canonical registry org for a model creator.
+
+    The creator's name is tried before its slug, because Artificial Analysis
+    has served the same creator under several slugs and sometimes none. An org
+    the registry does not know is the slugged creator name.
+    """
+    for value in (creator_name, creator_slug):
+        canonical = canonical_developer(value)
+        if canonical:
+            return canonical
+    developer = developer_for(creator_name)
+    if not developer:
+        raise ValueError('Artificial Analysis creator has no usable name')
+    return developer
+
+
+def is_unreported(metric_kind: str, value: float) -> bool:
+    """True for the 0 Artificial Analysis serves for a missing price or speed."""
+    return metric_kind in UNREPORTED_ZERO_KINDS and value == 0
+
+
+def index_metric_id(evaluation_name: str) -> str:
+    """The registry index metric id when the registry knows it, else *evaluation_name*."""
+    return (
+        Registry().metric(INDEX_REGISTRY_METRIC).canonical_id or evaluation_name
+    )
+
+
 def load_payload(input_json: Path) -> dict[str, Any]:
     return json.loads(input_json.read_text(encoding='utf-8'))
 
@@ -596,8 +724,11 @@ def make_model_info(model: dict[str, Any]) -> tuple[ModelInfo, str, str]:
     creator_name = require_identity(
         creator.get('name'), 'Artificial Analysis model creator name'
     )
-    developer = normalize_slug(creator.get('slug'), creator_name)
-    model_path_name = make_model_path_name(model)
+    developer = resolve_developer(creator_name, creator.get('slug'))
+    raw_path_name = make_model_path_name(model)
+    model_path_name, settings = model_identity(
+        str(model['name']), raw_path_name
+    )
 
     additional_details = {
         'raw_model_id': stringify(model['id']),
@@ -609,6 +740,7 @@ def make_model_info(model: dict[str, Any]) -> tuple[ModelInfo, str, str]:
     }
     if model.get('release_date') is not None:
         additional_details['release_date'] = stringify(model['release_date'])
+    additional_details.update(settings)
 
     return (
         ModelInfo(
@@ -649,7 +781,11 @@ def make_metric_config(
 
     return MetricConfig(
         evaluation_description=spec.evaluation_description,
-        metric_id=spec.evaluation_name,
+        metric_id=(
+            index_metric_id(spec.evaluation_name)
+            if spec.metric_kind == 'index'
+            else spec.evaluation_name
+        ),
         metric_name=spec.metric_name,
         metric_kind=spec.metric_kind,
         metric_unit=spec.metric_unit,
@@ -715,6 +851,7 @@ def make_evaluation_results(
     payload: dict[str, Any],
     *,
     failures: list[SourceRecordFailure] | None = None,
+    exclusions: list[SourceRecordExclusion] | None = None,
     source_ref: str | None = None,
 ) -> list[EvaluationResult]:
     prompt_options = payload.get('prompt_options', {})
@@ -724,6 +861,25 @@ def make_evaluation_results(
         try:
             score = get_metric_value(model, spec)
             if score is None:
+                continue
+            if is_unreported(spec.metric_kind, score):
+                if exclusions is not None:
+                    exclusions.append(
+                        SourceRecordExclusion(
+                            source_ref=(
+                                f'{source_ref or model.get("id", "model")} '
+                                f'metric {spec.source_section}.{spec.source_key}'
+                            ),
+                            reason=(
+                                f'0 {spec.metric_kind} value: Artificial '
+                                'Analysis serves 0 when it has no measurement'
+                            ),
+                            source_record={
+                                'id': model.get('id'),
+                                'name': model.get('name'),
+                            },
+                        )
+                    )
                 continue
             results.append(
                 EvaluationResult(
@@ -764,14 +920,17 @@ def make_log(
     retrieved_timestamp: str,
     *,
     failures: list[SourceRecordFailure] | None = None,
+    exclusions: list[SourceRecordExclusion] | None = None,
     source_ref: str | None = None,
 ) -> tuple[EvaluationLog, str, str]:
     model_info, developer, model_path_name = make_model_info(model)
+    # Keyed on the raw slug: runs under different settings stay distinct.
+    raw_path_name = make_model_path_name(model)
 
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
         evaluation_id=(
-            f'{BENCHMARK_NAME}/{developer}/{model_path_name}/{retrieved_timestamp}'
+            f'{BENCHMARK_NAME}/{developer}/{raw_path_name}/{retrieved_timestamp}'
         ),
         retrieved_timestamp=retrieved_timestamp,
         source_metadata={
@@ -794,6 +953,7 @@ def make_log(
             model,
             payload,
             failures=failures,
+            exclusions=exclusions,
             source_ref=source_ref,
         ),
     )
@@ -802,18 +962,23 @@ def make_log(
 
 
 def has_metric_values(model: dict[str, Any]) -> bool:
-    """Return whether any mapped metric field holds a value."""
+    """Return whether any mapped metric field holds a reported value."""
     for spec in METRIC_SPECS:
         container = (
             model
             if spec.source_section == 'model'
             else model.get(spec.source_section)
         )
-        if (
-            isinstance(container, dict)
-            and container.get(spec.source_key) is not None
+        if not isinstance(container, dict):
+            continue
+        value = container.get(spec.source_key)
+        if value is None:
+            continue
+        if isinstance(value, (int, float)) and is_unreported(
+            spec.metric_kind, value
         ):
-            return True
+            continue
+        return True
     return False
 
 
@@ -848,6 +1013,7 @@ def convert_models(
                 payload,
                 retrieved_timestamp,
                 failures=failures,
+                exclusions=exclusions,
                 source_ref=source_ref,
             )
             outputs.append(

@@ -1,0 +1,458 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "tau-bench/avartha_ava-zero/ava-zero_avartha_2026-10-22/1796263619.9326603",
+  "evaluation_timestamp": "2026-10-22",
+  "retrieved_timestamp": "1796263619.9326603",
+  "source_metadata": {
+    "source_name": "tau-bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "Sierra",
+    "source_organization_url": "https://taubench.com",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions",
+      "submission_source_url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/eb922f20204e3ed2e639699c87c6844f294d48e2/web/leaderboard/public/submissions/ava-zero_avartha_2026-10-22/submission.json",
+      "submission_sha256": "d8df8778e10d5857efec69c65af3c1a48c048ebecfced262d7c05428b16158ff",
+      "submission_commit": "eb922f20204e3ed2e639699c87c6844f294d48e2",
+      "submission_id": "ava-zero_avartha_2026-10-22",
+      "manifest_section": "voice_submissions",
+      "submission_date": "2026-10-22",
+      "submission_type": "standard",
+      "modality": "voice",
+      "submitting_organization": "Avartha",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-12-03",
+      "cron_adapter": "tau_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/47016654735",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "tau2-bench",
+    "version": "1.0.1",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions"
+    }
+  },
+  "model_info": {
+    "name": "Ava Zero",
+    "id": "avartha/ava-zero",
+    "developer": "avartha",
+    "additional_details": {
+      "raw_model_organization": "Avartha",
+      "submitting_organization": "Avartha",
+      "submission_id": "ava-zero_avartha_2026-10-22",
+      "submission_date": "2026-10-22",
+      "submission_type": "standard",
+      "modality": "voice",
+      "trajectories_available": "true",
+      "reasoning_effort": "Backend: DeepSeek-V4.1-Flash-1017 (max)",
+      "model_release_date": "2026-10-22",
+      "model_release_announcement_url": "https://avartha.ai/index/introducing-ava-zero",
+      "references": "[{\"title\": \"Avartha Pipecat provider integration\", \"type\": \"github\", \"url\": \"https://github.com/sierra-research/tau2-bench/pull/631\"}, {\"title\": \"Avartha\", \"type\": \"other\", \"url\": \"https://avartha.ai\"}]",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "tau_bench:ava-zero_avartha_2026-10-22:retail:pass_1",
+      "evaluation_name": "tau_bench.voice.retail.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/eb922f20204e3ed2e639699c87c6844f294d48e2/web/leaderboard/public/submissions/ava-zero_avartha_2026-10-22/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "d8df8778e10d5857efec69c65af3c1a48c048ebecfced262d7c05428b16158ff",
+          "submission_commit": "eb922f20204e3ed2e639699c87c6844f294d48e2",
+          "trajectory_file": "retail"
+        }
+      },
+      "evaluation_timestamp": "2026-10-22",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 75.43859649122807,
+        "details": {
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "model_id": "avartha/ava-zero",
+          "domain": "retail",
+          "metric": "pass_1",
+          "raw_score": "75.43859649122807"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-10-22",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "v1.0",
+          "methodology_notes": "Standard Ava Zero evaluation through the avartha_pipecat adapter against a hosted Ava Zero agent on the Avartha Platform over WebRTC. We use GLM 5.3 Anchor and Deepseek v4.1 Flash 1017 as the backend worker at Max reasoning. Regular speech complexity, realtime user generation, seed 300, and the default Opus 4.5 hallucination reviewer. One trial was scheduled for every task: airline 50, retail 114, and telecom 114.",
+          "verification": "{\"details\": \"All 278 base tasks (airline 50, retail 114, telecom 114) have one scored trajectory. The submitted scores were computed from the saved trajectories with tau2 submit prepare and checked with tau2 submit validate.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "voice",
+          "reasoning_effort": "Backend: DeepSeek-V4.1-Flash-1017 (max)",
+          "voice_provider": "Avartha",
+          "voice_model": "ava-zero",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:ava-zero_avartha_2026-10-22:airline:pass_1",
+      "evaluation_name": "tau_bench.voice.airline.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench airline",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/eb922f20204e3ed2e639699c87c6844f294d48e2/web/leaderboard/public/submissions/ava-zero_avartha_2026-10-22/submission.json"
+        ],
+        "additional_details": {
+          "domain": "airline",
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "d8df8778e10d5857efec69c65af3c1a48c048ebecfced262d7c05428b16158ff",
+          "submission_commit": "eb922f20204e3ed2e639699c87c6844f294d48e2",
+          "trajectory_file": "airline"
+        }
+      },
+      "evaluation_timestamp": "2026-10-22",
+      "metric_config": {
+        "evaluation_description": "tau-bench airline Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "airline",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 86.0,
+        "details": {
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "model_id": "avartha/ava-zero",
+          "domain": "airline",
+          "metric": "pass_1",
+          "raw_score": "86.0"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench airline tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "airline"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-10-22",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "v1.0",
+          "methodology_notes": "Standard Ava Zero evaluation through the avartha_pipecat adapter against a hosted Ava Zero agent on the Avartha Platform over WebRTC. We use GLM 5.3 Anchor and Deepseek v4.1 Flash 1017 as the backend worker at Max reasoning. Regular speech complexity, realtime user generation, seed 300, and the default Opus 4.5 hallucination reviewer. One trial was scheduled for every task: airline 50, retail 114, and telecom 114.",
+          "verification": "{\"details\": \"All 278 base tasks (airline 50, retail 114, telecom 114) have one scored trajectory. The submitted scores were computed from the saved trajectories with tau2 submit prepare and checked with tau2 submit validate.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "voice",
+          "reasoning_effort": "Backend: DeepSeek-V4.1-Flash-1017 (max)",
+          "voice_provider": "Avartha",
+          "voice_model": "ava-zero",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:ava-zero_avartha_2026-10-22:telecom:pass_1",
+      "evaluation_name": "tau_bench.voice.telecom.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench telecom",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/eb922f20204e3ed2e639699c87c6844f294d48e2/web/leaderboard/public/submissions/ava-zero_avartha_2026-10-22/submission.json"
+        ],
+        "additional_details": {
+          "domain": "telecom",
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "d8df8778e10d5857efec69c65af3c1a48c048ebecfced262d7c05428b16158ff",
+          "submission_commit": "eb922f20204e3ed2e639699c87c6844f294d48e2",
+          "trajectory_file": "telecom"
+        }
+      },
+      "evaluation_timestamp": "2026-10-22",
+      "metric_config": {
+        "evaluation_description": "tau-bench telecom Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "telecom",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 79.82456140350878,
+        "details": {
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "model_id": "avartha/ava-zero",
+          "domain": "telecom",
+          "metric": "pass_1",
+          "raw_score": "79.82456140350878"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench telecom tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "telecom"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-10-22",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "v1.0",
+          "methodology_notes": "Standard Ava Zero evaluation through the avartha_pipecat adapter against a hosted Ava Zero agent on the Avartha Platform over WebRTC. We use GLM 5.3 Anchor and Deepseek v4.1 Flash 1017 as the backend worker at Max reasoning. Regular speech complexity, realtime user generation, seed 300, and the default Opus 4.5 hallucination reviewer. One trial was scheduled for every task: airline 50, retail 114, and telecom 114.",
+          "verification": "{\"details\": \"All 278 base tasks (airline 50, retail 114, telecom 114) have one scored trajectory. The submitted scores were computed from the saved trajectories with tau2 submit prepare and checked with tau2 submit validate.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "voice",
+          "reasoning_effort": "Backend: DeepSeek-V4.1-Flash-1017 (max)",
+          "voice_provider": "Avartha",
+          "voice_model": "ava-zero",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:ava-zero_avartha_2026-10-22:retail:response_latency_mean",
+      "evaluation_name": "tau_bench.voice.retail.response_latency_mean",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/eb922f20204e3ed2e639699c87c6844f294d48e2/web/leaderboard/public/submissions/ava-zero_avartha_2026-10-22/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "d8df8778e10d5857efec69c65af3c1a48c048ebecfced262d7c05428b16158ff",
+          "submission_commit": "eb922f20204e3ed2e639699c87c6844f294d48e2",
+          "trajectory_file": "retail"
+        }
+      },
+      "evaluation_timestamp": "2026-10-22",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail voice interaction metric: mean time before the agent responds when it should.",
+        "metric_id": "tau_bench.interaction.response_latency_mean",
+        "metric_name": "Response latency (mean)",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "domain": "retail",
+          "direction": "lower_is_better",
+          "interaction_metrics_version": "1.0",
+          "interaction_metrics_config": "{\"backchannel_yield_window_sec\": 1.0, \"no_yield_window_sec\": 2.0, \"non_directed_response_window_sec\": 2.0, \"non_directed_yield_window_sec\": 1.0, \"tick_duration_sec\": 0.2, \"vocal_tic_response_window_sec\": 2.0, \"vocal_tic_yield_window_sec\": 1.0}"
+        }
+      },
+      "score_details": {
+        "score": 1.6203338391502276,
+        "details": {
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "model_id": "avartha/ava-zero",
+          "domain": "retail",
+          "metric": "response_latency_mean",
+          "raw_score": "1.6203338391502276",
+          "counts": "{\"agent_interrupts_count\": 133, \"backchannel_total\": 49, \"n_simulations\": 114, \"non_directed_total\": 98, \"response_total\": 1319, \"vocal_tic_total\": 151, \"yield_total\": 625}"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-10-22",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "v1.0",
+          "methodology_notes": "Standard Ava Zero evaluation through the avartha_pipecat adapter against a hosted Ava Zero agent on the Avartha Platform over WebRTC. We use GLM 5.3 Anchor and Deepseek v4.1 Flash 1017 as the backend worker at Max reasoning. Regular speech complexity, realtime user generation, seed 300, and the default Opus 4.5 hallucination reviewer. One trial was scheduled for every task: airline 50, retail 114, and telecom 114.",
+          "verification": "{\"details\": \"All 278 base tasks (airline 50, retail 114, telecom 114) have one scored trajectory. The submitted scores were computed from the saved trajectories with tau2 submit prepare and checked with tau2 submit validate.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "voice",
+          "reasoning_effort": "Backend: DeepSeek-V4.1-Flash-1017 (max)",
+          "voice_provider": "Avartha",
+          "voice_model": "ava-zero",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:ava-zero_avartha_2026-10-22:overall:response_latency_mean",
+      "evaluation_name": "tau_bench.voice.overall.response_latency_mean",
+      "source_data": {
+        "dataset_name": "tau-bench overall",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/eb922f20204e3ed2e639699c87c6844f294d48e2/web/leaderboard/public/submissions/ava-zero_avartha_2026-10-22/submission.json"
+        ],
+        "additional_details": {
+          "domain": "overall",
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "d8df8778e10d5857efec69c65af3c1a48c048ebecfced262d7c05428b16158ff",
+          "submission_commit": "eb922f20204e3ed2e639699c87c6844f294d48e2"
+        }
+      },
+      "evaluation_timestamp": "2026-10-22",
+      "metric_config": {
+        "evaluation_description": "tau-bench overall voice interaction metric: mean time before the agent responds when it should.",
+        "metric_id": "tau_bench.interaction.response_latency_mean",
+        "metric_name": "Response latency (mean)",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "domain": "overall",
+          "direction": "lower_is_better",
+          "interaction_metrics_version": "1.0",
+          "interaction_metrics_config": "{\"backchannel_yield_window_sec\": 1.0, \"no_yield_window_sec\": 2.0, \"non_directed_response_window_sec\": 2.0, \"non_directed_yield_window_sec\": 1.0, \"tick_duration_sec\": 0.2, \"vocal_tic_response_window_sec\": 2.0, \"vocal_tic_yield_window_sec\": 1.0}"
+        }
+      },
+      "score_details": {
+        "score": 1.6247952765693385,
+        "details": {
+          "submission_id": "ava-zero_avartha_2026-10-22",
+          "model_id": "avartha/ava-zero",
+          "domain": "overall",
+          "metric": "response_latency_mean",
+          "raw_score": "1.6247952765693385",
+          "counts": "{\"agent_interrupts_count\": 444, \"backchannel_total\": 90, \"n_simulations\": 278, \"non_directed_total\": 285, \"response_total\": 4219, \"vocal_tic_total\": 482, \"yield_total\": 1781}"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench overall tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "overall"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-10-22",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "v1.0",
+          "methodology_notes": "Standard Ava Zero evaluation through the avartha_pipecat adapter against a hosted Ava Zero agent on the Avartha Platform over WebRTC. We use GLM 5.3 Anchor and Deepseek v4.1 Flash 1017 as the backend worker at Max reasoning. Regular speech complexity, realtime user generation, seed 300, and the default Opus 4.5 hallucination reviewer. One trial was scheduled for every task: airline 50, retail 114, and telecom 114.",
+          "verification": "{\"details\": \"All 278 base tasks (airline 50, retail 114, telecom 114) have one scored trajectory. The submitted scores were computed from the saved trajectories with tau2 submit prepare and checked with tau2 submit validate.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "voice",
+          "reasoning_effort": "Backend: DeepSeek-V4.1-Flash-1017 (max)",
+          "voice_provider": "Avartha",
+          "voice_model": "ava-zero",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    }
+  ]
+}

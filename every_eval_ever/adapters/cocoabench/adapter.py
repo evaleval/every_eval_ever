@@ -55,12 +55,21 @@ from every_eval_ever.helpers.details import (
     agentic_eval_details,
     merge_details,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.io import datastore_path_components
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 DEFAULT_OUTPUT_DIR = 'data/cocoabench'
 DEFAULT_BENCHMARK_REFERENCE_URLS = [
     'https://arxiv.org/abs/2604.11201',
     'https://cocoabench.github.io/',
 ]
+BENCHMARK_ID = 'cocoabench'
+
+#: CSV Agent labels -> agent and model metadata. ``model_id`` is the model the
+#: label names, as the label spells it (run settings included); an entry with
+#: no ``model_id`` is an agent product whose underlying model the source does
+#: not state.
 DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
     'OpenClaw w/ GPT-5.4-high': {
         'agent_name': 'OpenClaw',
@@ -68,20 +77,12 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'model_display_name': 'GPT-5.4-high',
         'model_id': 'openai/gpt-5.4-high',
         'developer': 'OpenAI',
-        'developer_slug': 'openai',
-        'model_slug': 'gpt-5.4-high',
         'inference_platform': 'openai',
     },
     'CodeX': {
         'agent_name': 'CodeX',
         'agent_framework': 'codex',
         'agent_organization': 'OpenAI',
-        'model_display_name': 'CodeX',
-        'model_id': 'openai/codex',
-        'developer': 'OpenAI',
-        'developer_slug': 'openai',
-        'model_slug': 'codex',
-        'inference_platform': 'openai',
     },
     'Cocoa Agent w/ GPT-5.4-high': {
         'agent_name': 'Cocoa Agent',
@@ -90,8 +91,6 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'model_display_name': 'GPT-5.4-high',
         'model_id': 'openai/gpt-5.4-high',
         'developer': 'OpenAI',
-        'developer_slug': 'openai',
-        'model_slug': 'gpt-5.4-high',
         'inference_platform': 'openai',
     },
     'OpenClaw w/ Claude-Sonnet-4.6-high': {
@@ -100,8 +99,6 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'model_display_name': 'Claude-Sonnet-4.6-high',
         'model_id': 'anthropic/claude-sonnet-4.6-high',
         'developer': 'Anthropic',
-        'developer_slug': 'anthropic',
-        'model_slug': 'claude-sonnet-4.6-high',
         'inference_platform': 'anthropic',
     },
     'Cocoa Agent w/ Gemini-3.1-pro': {
@@ -111,31 +108,17 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'model_display_name': 'Gemini-3.1-pro',
         'model_id': 'google/gemini-3.1-pro',
         'developer': 'Google',
-        'developer_slug': 'google',
-        'model_slug': 'gemini-3.1-pro',
         'inference_platform': 'google',
     },
     'ChatGPT Agent': {
         'agent_name': 'ChatGPT Agent',
         'agent_framework': 'chatgpt-agent',
         'agent_organization': 'OpenAI',
-        'model_display_name': 'ChatGPT Agent',
-        'model_id': 'openai/chatgpt-agent',
-        'developer': 'OpenAI',
-        'developer_slug': 'openai',
-        'model_slug': 'chatgpt-agent',
-        'inference_platform': 'openai',
     },
     'Claude Code': {
         'agent_name': 'Claude Code',
         'agent_framework': 'claude-code',
         'agent_organization': 'Anthropic',
-        'model_display_name': 'Claude Code',
-        'model_id': 'anthropic/claude-code',
-        'developer': 'Anthropic',
-        'developer_slug': 'anthropic',
-        'model_slug': 'claude-code',
-        'inference_platform': 'anthropic',
     },
     'Cocoa Agent w/ Gemini-Flash-3.0': {
         'agent_name': 'Cocoa Agent',
@@ -144,8 +127,6 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'model_display_name': 'Gemini-Flash-3.0',
         'model_id': 'google/gemini-flash-3.0',
         'developer': 'Google',
-        'developer_slug': 'google',
-        'model_slug': 'gemini-flash-3.0',
         'inference_platform': 'google',
     },
     'Cocoa Agent w/ Claude-Sonnet-4.6-high': {
@@ -155,8 +136,6 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'model_display_name': 'Claude-Sonnet-4.6-high',
         'model_id': 'anthropic/claude-sonnet-4.6-high',
         'developer': 'Anthropic',
-        'developer_slug': 'anthropic',
-        'model_slug': 'claude-sonnet-4.6-high',
         'inference_platform': 'anthropic',
     },
     'Cocoa Agent w/ Kimi-k2.5': {
@@ -164,10 +143,8 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'agent_framework': 'cocoa-agent',
         'agent_organization': 'CocoaBench',
         'model_display_name': 'Kimi-k2.5',
-        'model_id': 'moonshotai/kimi-k2.5',
+        'model_id': 'moonshotai/Kimi-K2.5',
         'developer': 'Moonshot AI',
-        'developer_slug': 'moonshotai',
-        'model_slug': 'kimi-k2.5',
         'inference_platform': 'moonshotai',
     },
     'Cocoa Agent w/ Qwen3.5-397B-A13B': {
@@ -175,22 +152,14 @@ DEFAULT_ROW_MAP: dict[str, dict[str, str]] = {
         'agent_framework': 'cocoa-agent',
         'agent_organization': 'CocoaBench',
         'model_display_name': 'Qwen3.5-397B-A13B',
-        'model_id': 'qwen/qwen3.5-397b-a13b',
+        'model_id': 'Qwen/Qwen3.5-397B-A13B',
         'developer': 'Qwen',
-        'developer_slug': 'qwen',
-        'model_slug': 'qwen3.5-397b-a13b',
         'inference_platform': 'qwen',
     },
     'OpenAI Deep Research': {
         'agent_name': 'OpenAI Deep Research',
         'agent_framework': 'openai-deep-research',
         'agent_organization': 'OpenAI',
-        'model_display_name': 'OpenAI Deep Research',
-        'model_id': 'openai/deep-research',
-        'developer': 'OpenAI',
-        'developer_slug': 'openai',
-        'model_slug': 'deep-research',
-        'inference_platform': 'openai',
     },
 }
 
@@ -304,42 +273,40 @@ def stringify_details(details: dict[str, object]) -> dict[str, str]:
     return out
 
 
-def compute_metric_bounds(
-    rows: list[dict[str, str]],
-) -> dict[str, dict[str, float]]:
-    def usable_values(key: str) -> list[float]:
-        values = []
-        for row in rows:
-            try:
-                value = parse_optional_float(row.get(key))
-            except (TypeError, ValueError):
-                continue
-            if value is not None:
-                values.append(value)
-        return values
+#: Accuracy is a percentage; time and cost have no upper end.
+METRIC_BOUNDS: dict[str, dict[str, float]] = {
+    'accuracy_percent': {'min_score': 0.0, 'max_score': 100.0},
+    'avg_time_s': {'min_score': 0.0, 'max_score': float('inf')},
+    'avg_cost_usd': {'min_score': 0.0, 'max_score': float('inf')},
+    'total_cost_usd': {'min_score': 0.0, 'max_score': float('inf')},
+}
 
-    avg_times = usable_values('AvgTime_s')
-    avg_costs = usable_values('AvgCost_USD')
-    total_costs = usable_values('TotalCost_USD')
 
-    bounds: dict[str, dict[str, float]] = {
-        'accuracy_percent': {
-            'min_score': 0.0,
-            'max_score': 100.0,
-        }
-    }
+def model_identity(row_meta: dict[str, str]) -> tuple[str, str, dict[str, str]]:
+    """Return ``(model_info.id, developer, model details)`` for a row-map entry.
 
-    if avg_times:
-        bounds['avg_time_s'] = {'min_score': 0.0, 'max_score': max(avg_times)}
-    if avg_costs:
-        bounds['avg_cost_usd'] = {'min_score': 0.0, 'max_score': max(avg_costs)}
-    if total_costs:
-        bounds['total_cost_usd'] = {
-            'min_score': 0.0,
-            'max_score': max(total_costs),
-        }
-
-    return bounds
+    Run settings in the label's model id (``gpt-5.4-high``) are moved to the
+    details, which keep the id they were peeled from as ``raw_model_id``.
+    """
+    raw_id = row_meta.get('model_id')
+    if not raw_id:
+        raise ValueError(
+            f'{row_meta.get("agent_name")!r} is an agent product; the source '
+            'states no underlying model'
+        )
+    if '/' not in raw_id:
+        raise ValueError(
+            f'row-map model_id must look like developer/model, got {raw_id!r}'
+        )
+    developer = developer_for(row_meta.get('developer'))
+    if not developer:
+        raise ValueError(f'row-map entry for {raw_id!r} has no developer')
+    model_id, settings = split_run_settings(raw_id)
+    details: dict[str, str] = {}
+    if model_id != raw_id:
+        details['raw_model_id'] = raw_id
+        details.update({key: str(value) for key, value in settings.items()})
+    return model_id, developer, details
 
 
 def make_source_data(
@@ -417,7 +384,7 @@ def make_accuracy_result(
     answered = parse_optional_int(row.get('Answered')) or 0
     return EvaluationResult(
         evaluation_result_id='overall::accuracy_percent',
-        evaluation_name='cocoabench.overall.accuracy_percent',
+        evaluation_name=BENCHMARK_ID,
         source_data=make_source_data(
             benchmark_version,
             answered,
@@ -434,6 +401,9 @@ def make_accuracy_result(
             lower_is_better=False,
             score_type=ScoreType.continuous,
             **bounds['accuracy_percent'],
+            additional_details={
+                'raw_evaluation_name': 'cocoabench.overall.accuracy_percent'
+            },
         ),
         score_details=ScoreDetails(
             score=require_finite_number(
@@ -482,7 +452,7 @@ def make_optional_metric_result(
     answered = parse_optional_int(row.get('Answered')) or 0
     return EvaluationResult(
         evaluation_result_id=evaluation_result_id,
-        evaluation_name=evaluation_name,
+        evaluation_name=BENCHMARK_ID,
         source_data=make_source_data(
             benchmark_version,
             answered,
@@ -499,6 +469,7 @@ def make_optional_metric_result(
             lower_is_better=lower_is_better,
             score_type=ScoreType.continuous,
             **bounds[bounds_key],
+            additional_details={'raw_evaluation_name': evaluation_name},
         ),
         score_details=ScoreDetails(
             score=score,
@@ -528,11 +499,10 @@ def make_log(
     retrieved_timestamp: str,
     evaluation_timestamp: str | None,
 ) -> tuple[EvaluationLog, str, str]:
-    model_id = row_meta['model_id']
-    if '/' not in model_id:
-        raise ValueError(
-            f'row-map model_id must look like developer/model, got {model_id!r}'
-        )
+    model_id, developer, identity_details = model_identity(row_meta)
+    _, developer_dir, model_dir = datastore_path_components(
+        'cocoabench', model_id, developer
+    )
 
     accuracy_result = make_accuracy_result(
         row,
@@ -617,7 +587,7 @@ def make_log(
         results.append(total_cost_result)
 
     agent_slug = row_meta['agent_framework']
-    sanitized_model_id = model_id.replace('/', '_')
+    sanitized_model_id = row_meta['model_id'].replace('/', '_')
     eval_timestamp = evaluation_timestamp or retrieved_timestamp
     evaluation_id = (
         f'cocoabench/{agent_slug}__{sanitized_model_id}/{eval_timestamp}'
@@ -632,6 +602,7 @@ def make_log(
         model_details['agent_organization'] = row_meta['agent_organization']
     if row_meta.get('agent_version'):
         model_details['agent_version'] = row_meta['agent_version']
+    model_details.update(identity_details)
 
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
@@ -653,14 +624,14 @@ def make_log(
         model_info=ModelInfo(
             name=row_meta['model_display_name'],
             id=model_id,
-            developer=row_meta['developer'],
+            developer=developer,
             inference_platform=row_meta.get('inference_platform'),
             additional_details=model_details,
         ),
         evaluation_results=results,
     )
 
-    return log, row_meta['developer_slug'], row_meta['model_slug']
+    return log, developer_dir, model_dir
 
 
 def ensure_row_map_complete(
@@ -675,15 +646,9 @@ def ensure_row_map_complete(
 
 
 def validate_row_meta(agent_label: str, row_meta: dict[str, str]) -> None:
-    required = [
-        'agent_name',
-        'agent_framework',
-        'model_display_name',
-        'model_id',
-        'developer',
-        'developer_slug',
-        'model_slug',
-    ]
+    required = ['agent_name', 'agent_framework']
+    if row_meta.get('model_id'):
+        required += ['model_display_name', 'developer']
     missing = [key for key in required if not row_meta.get(key)]
     if missing:
         raise ValueError(
@@ -696,7 +661,7 @@ def convert_rows(
     row_map: dict[str, dict[str, str]],
     *,
     output_dir: Path,
-    bounds: dict[str, dict[str, float]],
+    bounds: dict[str, dict[str, float]] = METRIC_BOUNDS,
     benchmark_version: str,
     eval_library_version: str,
     public_source_urls: list[str],
@@ -767,13 +732,11 @@ def main() -> None:
         'release_artifact': 'aggregate_author_release',
     }
 
-    bounds = compute_metric_bounds(rows)
     retrieved_timestamp = str(time.time())
     result = convert_rows(
         rows,
         row_map,
         output_dir=Path(args.output_dir),
-        bounds=bounds,
         benchmark_version=args.benchmark_version,
         eval_library_version=args.eval_library_version,
         public_source_urls=public_source_urls,

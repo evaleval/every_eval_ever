@@ -1,0 +1,77 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "swe-polybench/pb-verified/Python/unknown_iswe_agent/20260201_iswe_agent/1776704436.089462",
+  "evaluation_timestamp": "2026-02-01",
+  "retrieved_timestamp": "1776704436.089462",
+  "source_metadata": {
+    "source_name": "SWE-PolyBench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "AmazonScience",
+    "source_organization_url": "https://github.com/amazon-science/SWE-PolyBench",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "swe-polybench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "iswe_agent",
+    "id": "unknown/iswe_agent",
+    "additional_details": {
+      "submission_name": "iSWE-Agent",
+      "language": "Python",
+      "dataset": "pb-verified",
+      "oss": "False",
+      "site": "https://github.com/amazon-science/SWE-PolyBench/tree/submission/evaluation/PBVerified/20260201_iswe_agent/README.md",
+      "pass_rate": "46.38% (32/69)",
+      "submission_dir": "20260201_iswe_agent",
+      "agent": "iswe_agent"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "SWE-PolyBench Verified (Python)",
+      "source_data": {
+        "dataset_name": "SWE-PolyBench Verified (Python)",
+        "source_type": "hf_dataset",
+        "hf_repo": "AmazonScience/SWE-PolyBench_Verified",
+        "hf_split": "test",
+        "samples_number": 113
+      },
+      "evaluation_timestamp": "2026-02-01",
+      "metric_config": {
+        "evaluation_description": "Fraction of Python GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "swe_polybench_leaderboard.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "resolved_count": "0",
+          "total_instances_for_language": "113",
+          "patch_applied_count": "0",
+          "no_p2p_failed_count": "0"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      },
+      "evaluation_result_id": "swe-polybench/pb-verified/Python/unknown_iswe_agent/20260201_iswe_agent/1776704436.089462#swe_polybench_verified_python#swe_polybench_leaderboard_score"
+    }
+  ]
+}

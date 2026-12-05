@@ -1,0 +1,260 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "hal-gaia/hf-open-deep-research/deepseek-r1-january-2025/1786637144.943565",
+  "retrieved_timestamp": "1786637144.943565",
+  "source_metadata": {
+    "source_name": "HAL Leaderboard — GAIA",
+    "source_type": "documentation",
+    "source_organization_name": "Princeton SAgE Team",
+    "source_organization_url": "https://hal.cs.princeton.edu",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "paper": "https://arxiv.org/pdf/2510.11977",
+      "benchmark_category": "Web Assistance",
+      "benchmark_slug": "gaia",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-13",
+      "cron_adapter": "hal",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/31718830971",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "HAL",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "DeepSeek R1 (January 2025)",
+    "id": "deepseek/deepseek-r1",
+    "developer": "deepseek",
+    "additional_details": {
+      "hal_model_name": "DeepSeek R1 (January 2025)",
+      "agent_scaffold": "HF Open Deep Research",
+      "benchmark": "GAIA",
+      "deployment_type": "unknown",
+      "model_availability": "unknown",
+      "total_cost_usd": "143.08"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "GAIA",
+      "source_data": {
+        "dataset_name": "GAIA",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/datasets/gaia-benchmark/GAIA",
+          "https://hal.cs.princeton.edu/gaia"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Overall accuracy on GAIA validation set (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.2485,
+        "details": {
+          "accuracy_raw": "24.85%"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "web_search",
+                "description": "Search the web for information"
+              },
+              {
+                "name": "browser",
+                "description": "Navigate and interact with live web pages"
+              },
+              {
+                "name": "python",
+                "description": "Execute Python code for computation"
+              },
+              {
+                "name": "read_file",
+                "description": "Read and process files"
+              }
+            ]
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "agent_scaffold": "HF Open Deep Research",
+          "hal_rank": "31",
+          "verified": "True",
+          "is_pareto": "False",
+          "total_cost_usd": "143.08",
+          "runs": "1"
+        }
+      }
+    },
+    {
+      "evaluation_name": "GAIA - GAIA Level 1",
+      "source_data": {
+        "dataset_name": "GAIA",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/datasets/gaia-benchmark/GAIA",
+          "https://hal.cs.princeton.edu/gaia"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy on Level 1 questions (simplest) (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.3019
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "web_search",
+                "description": "Search the web for information"
+              },
+              {
+                "name": "browser",
+                "description": "Navigate and interact with live web pages"
+              },
+              {
+                "name": "python",
+                "description": "Execute Python code for computation"
+              },
+              {
+                "name": "read_file",
+                "description": "Read and process files"
+              }
+            ]
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "agent_scaffold": "HF Open Deep Research",
+          "hal_rank": "31",
+          "verified": "True",
+          "is_pareto": "False",
+          "total_cost_usd": "143.08",
+          "runs": "1"
+        }
+      }
+    },
+    {
+      "evaluation_name": "GAIA - GAIA Level 2",
+      "source_data": {
+        "dataset_name": "GAIA",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/datasets/gaia-benchmark/GAIA",
+          "https://hal.cs.princeton.edu/gaia"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy on Level 2 questions (moderate) (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.2442
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "web_search",
+                "description": "Search the web for information"
+              },
+              {
+                "name": "browser",
+                "description": "Navigate and interact with live web pages"
+              },
+              {
+                "name": "python",
+                "description": "Execute Python code for computation"
+              },
+              {
+                "name": "read_file",
+                "description": "Read and process files"
+              }
+            ]
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "agent_scaffold": "HF Open Deep Research",
+          "hal_rank": "31",
+          "verified": "True",
+          "is_pareto": "False",
+          "total_cost_usd": "143.08",
+          "runs": "1"
+        }
+      }
+    },
+    {
+      "evaluation_name": "GAIA - GAIA Level 3",
+      "source_data": {
+        "dataset_name": "GAIA",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/datasets/gaia-benchmark/GAIA",
+          "https://hal.cs.princeton.edu/gaia"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy on Level 3 questions (hardest) (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.1538
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "web_search",
+                "description": "Search the web for information"
+              },
+              {
+                "name": "browser",
+                "description": "Navigate and interact with live web pages"
+              },
+              {
+                "name": "python",
+                "description": "Execute Python code for computation"
+              },
+              {
+                "name": "read_file",
+                "description": "Read and process files"
+              }
+            ]
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "agent_scaffold": "HF Open Deep Research",
+          "hal_rank": "31",
+          "verified": "True",
+          "is_pareto": "False",
+          "total_cost_usd": "143.08",
+          "runs": "1"
+        }
+      }
+    }
+  ]
+}

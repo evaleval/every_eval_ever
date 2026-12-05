@@ -24,7 +24,10 @@ Each leaderboard row has shape:
 
 For every model the adapter emits one ``EvaluationLog`` with two
 ``EvaluationResult`` entries: ``hle/accuracy`` and
-``hle/calibration_error``.
+``hle/calibration_error``. Run settings in the display name (``(thinking
+high)``, ``(Non-Thinking)``, ``-thinking-max``) go to
+``model_info.additional_details``, not the model id. A sampling temperature is
+recorded only where the row states one.
 
 Usage:
     uv run python -m every_eval_ever.adapters.hle.adapter --output-dir data/hle
@@ -65,7 +68,6 @@ from every_eval_ever.helpers import (
     SourceConversionResult,
     SourceRecordFailure,
     default_failure_report_path,
-    get_model_id,
     raw_capture,
     require_finite_number,
     require_identity,
@@ -77,6 +79,12 @@ from every_eval_ever.helpers.details import (
     llm_scoring_details,
     merge_details,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import Registry
+from every_eval_ever.helpers.run_settings import (
+    EFFORT_TIERS,
+    split_run_settings,
+)
 
 SOURCE_NAME = "Scale SEAL Humanity's Last Exam Leaderboard"
 SOURCE_ORGANIZATION = 'Scale'
@@ -87,26 +95,38 @@ HLE_DATASET_HF_URL = 'https://huggingface.co/datasets/cais/hle'
 DEFAULT_OUTPUT_DIR = 'data/hle'
 JUDGE_MODEL_ID = 'openai/o3-mini-2025-01-31'
 JUDGE_PROMPT_DESCRIPTION = (
-    "Scale SEAL evaluates Humanity's Last Exam at temperature 0.0. The "
-    'judge model o3-mini-2025-01-31 acts as an automatic answer extractor '
-    'and grader against ground-truth solutions for each of the 2,500 '
-    'frozen questions.'
+    'The judge model o3-mini-2025-01-31 acts as an automatic answer '
+    'extractor and grader against ground-truth solutions for each of the '
+    '2,500 frozen questions.'
+)
+#: The leaderboard page's methodology, verbatim. It does not say per row
+#: whether the temperature was configurable, so no row-level value follows.
+SAMPLING_METHODOLOGY = (
+    'Each model on the leaderboard is evaluated on all public questions of '
+    "Humanity's Last Exam with temperature 0.0 when configurable or stated "
+    'otherwise.'
 )
 DATASET_TOTAL_QUESTIONS = 2500
+BENCHMARK_NAME = 'hle'
 
-# Map the leaderboard's lowercase company slug to the canonical developer
-# slug used elsewhere in the EEE data tree (matches helpers/developer.py
-# patterns: e.g. 'kimi' -> 'moonshotai', 'grok' -> 'xai').
-COMPANY_TO_DEVELOPER: dict[str, str] = {
-    'amazon': 'amazon',
-    'anthropic': 'anthropic',
-    'google': 'google',
-    'meta': 'meta',
-    'mistral': 'mistralai',
-    'moonshot': 'moonshotai',
-    'openai': 'openai',
-    'zai': 'zhipu-ai',
-}
+#: Display names that are shipped product names, not a model plus settings.
+PRODUCT_DISPLAY_NAMES = frozenset({'gpt-5.1-thinking'})
+
+_EFFORT_TIERS = '|'.join(EFFORT_TIERS)
+# ``(xhigh thinking)``: effort before the word, which split_run_settings
+# does not parse.
+_EFFORT_THINKING_PAREN = re.compile(
+    rf'^(?P<base>.*\S)\s*\((?P<effort>{_EFFORT_TIERS}) thinking\)$',
+    re.IGNORECASE,
+)
+# ``o3 (high) (April 2025)``: a display month after the settings.
+_MONTH_PAREN = re.compile(
+    r'^(?P<inner>.*\S)\s*(?P<month>\([A-Z][a-z]+(?: \d{1,2})? \d{4}\))$'
+)
+_STATED_TEMPERATURE = re.compile(
+    r'\btemp(?:erature)?\s*=?\s*(?P<v>\d+(?:\.\d+)?)', re.IGNORECASE
+)
+_STATED_TOP_P = re.compile(r'\btop_p\s*=?\s*(?P<v>\d+(?:\.\d+)?)')
 
 
 @dataclass(frozen=True)
@@ -294,9 +314,56 @@ def slugify_model(raw: str) -> str:
 
 
 def normalize_developer(company: str) -> str:
-    if not company:
-        return 'unknown'
-    return COMPANY_TO_DEVELOPER.get(company, company)
+    """The registry org id for the leaderboard's company slug, else the slug."""
+    return developer_for(company) or 'unknown'
+
+
+def split_display_name(display: str) -> tuple[str, dict[str, str]]:
+    """Return (display name without run settings, the settings it stated).
+
+    A display month that follows the settings stays with the name:
+    ``o3 (high) (April 2025)`` -> ``o3 (April 2025)``, effort ``high``.
+    """
+    name = display.strip()
+    if name.lower() in PRODUCT_DISPLAY_NAMES:
+        return name, {}
+    month = _MONTH_PAREN.match(name)
+    if month:
+        # Only a parenthetical before the month is settings: the ``Thinking``
+        # of ``Gemini 2.0 Flash Thinking (January 2025)`` is the model's name.
+        if not month.group('inner').endswith(')'):
+            return name, {}
+        base, settings = _split_settings(month.group('inner'))
+        if not settings:
+            return name, {}
+        return f'{base} {month.group("month")}', settings
+    return _split_settings(name)
+
+
+def _split_settings(name: str) -> tuple[str, dict[str, str]]:
+    if m := _EFFORT_THINKING_PAREN.match(name):
+        return m.group('base'), {
+            'reasoning': 'true',
+            'reasoning_effort': m.group('effort').lower(),
+        }
+    return split_run_settings(name)
+
+
+def stated_generation_args(message: str | None) -> dict[str, float]:
+    """Temperature and top_p a row's message states (``temp = null`` is none)."""
+    args: dict[str, float] = {}
+    for key, pattern in (
+        ('temperature', _STATED_TEMPERATURE),
+        ('top_p', _STATED_TOP_P),
+    ):
+        if message and (m := pattern.search(message)):
+            args[key] = float(m.group('v'))
+    return args
+
+
+def benchmark_name() -> str:
+    """The registry's canonical id for HLE, else ``hle``."""
+    return Registry().benchmark(BENCHMARK_NAME).canonical_id or BENCHMARK_NAME
 
 
 def make_judge_model_info() -> ModelInfo:
@@ -307,13 +374,12 @@ def make_judge_model_info() -> ModelInfo:
     )
 
 
-def make_generation_config() -> GenerationConfig:
-    """Per Scale SEAL's published methodology, the model under evaluation
-    runs at temperature 0.0. Per the schema, that belongs on
-    ``EvaluationResult.generation_config.generation_args.temperature``
-    (eval.schema.json L400) — not in source/metric ``additional_details``.
-    """
-    return GenerationConfig(generation_args=GenerationArgs(temperature=0.0))
+def make_generation_config(row: LeaderboardRow) -> GenerationConfig | None:
+    """The sampling settings the row's message states, or None."""
+    args = stated_generation_args(row.contamination_message)
+    if not args:
+        return None
+    return GenerationConfig(generation_args=GenerationArgs(**args))
 
 
 def make_source_data() -> SourceDataUrl:
@@ -359,7 +425,7 @@ def make_accuracy_result(
 
     return EvaluationResult(
         evaluation_result_id='hle/accuracy',
-        evaluation_name="Humanity's Last Exam (accuracy)",
+        evaluation_name=benchmark_name(),
         source_data=make_source_data(),
         metric_config=MetricConfig(
             evaluation_description=(
@@ -385,7 +451,7 @@ def make_accuracy_result(
             ),
         ),
         score_details=ScoreDetails(**score_details_kwargs),
-        generation_config=make_generation_config(),
+        generation_config=make_generation_config(row),
     )
 
 
@@ -396,7 +462,7 @@ def make_calibration_result(
         return None
     return EvaluationResult(
         evaluation_result_id='hle/calibration_error',
-        evaluation_name="Humanity's Last Exam (calibration error)",
+        evaluation_name=benchmark_name(),
         source_data=make_source_data(),
         metric_config=MetricConfig(
             evaluation_description=(
@@ -419,7 +485,7 @@ def make_calibration_result(
             ),
         ),
         score_details=ScoreDetails(score=row.calibration_error),
-        generation_config=make_generation_config(),
+        generation_config=make_generation_config(row),
     )
 
 
@@ -427,8 +493,10 @@ def make_log(
     row: LeaderboardRow, retrieved_timestamp: str
 ) -> tuple[EvaluationLog, str, str]:
     developer = normalize_developer(row.company)
-    model_slug = slugify_model(row.model_display)
-    model_id = get_model_id(model_slug, developer)
+    raw_slug = slugify_model(row.model_display)
+    display, settings = split_display_name(row.model_display)
+    model_slug = slugify_model(display)
+    model_id = f'{developer}/{model_slug}'
 
     judge_model_info = make_judge_model_info()
     results: list[EvaluationResult] = [
@@ -443,6 +511,9 @@ def make_log(
         'raw_model_display_name': row.model_display,
         'rank': str(row.raw.get('rank')),
     }
+    if settings:
+        additional_details['raw_model_id'] = f'{developer}/{raw_slug}'
+        additional_details.update(settings)
     contamination = row.contamination_message
     if contamination:
         additional_details['contamination_message'] = contamination
@@ -450,10 +521,10 @@ def make_log(
     if deprecated is not None:
         additional_details['deprecated'] = 'true' if deprecated else 'false'
 
-    sanitized_model_id = model_id.replace('/', '_')
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
-        evaluation_id=f'hle/{sanitized_model_id}/{retrieved_timestamp}',
+        # Keyed on the raw display name: two settings of one model share an id.
+        evaluation_id=f'hle/{developer}_{raw_slug}/{retrieved_timestamp}',
         retrieved_timestamp=retrieved_timestamp,
         evaluation_timestamp=row.created_at,
         source_metadata=SourceMetadata(
@@ -466,13 +537,14 @@ def make_log(
                 'leaderboard_url': LEADERBOARD_URL,
                 'hle_home_url': HLE_HOME_URL,
                 'hle_dataset_hf_url': HLE_DATASET_HF_URL,
+                'sampling_methodology': SAMPLING_METHODOLOGY,
             },
         ),
         eval_library=EvalLibrary(
             name='Scale SEAL HLE leaderboard', version='unknown'
         ),
         model_info=ModelInfo(
-            name=row.model_display,
+            name=display,
             id=model_id,
             developer=developer,
             additional_details=additional_details,
@@ -530,13 +602,12 @@ def convert_logs(
                 )
             )
             continue
-        if log.model_info.id in seen_ids:
+        if log.evaluation_id in seen_ids:
             raise ValueError(
-                f'Duplicate model id {log.model_info.id!r} in leaderboard '
-                'payload. Two rows produced the same canonical id; check '
-                'COMPANY_TO_DEVELOPER and slugify_model.'
+                f'Duplicate model {log.evaluation_id!r} in leaderboard '
+                'payload: two rows have the same company and display name.'
             )
-        seen_ids.add(log.model_info.id)
+        seen_ids.add(log.evaluation_id)
         bundles.append((log, developer, slug))
     if not bundles and not failures:
         raise ValueError('HLE: converted 0 source records')

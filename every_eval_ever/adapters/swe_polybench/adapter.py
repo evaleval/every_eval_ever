@@ -32,6 +32,8 @@ from pathlib import Path
 from every_eval_ever.adapters.swe_helpers import (
     parse_date_from_dir,
     parse_model_from_dir,
+    resolve_model_identity,
+    resolved_rate_metric_fields,
 )
 from every_eval_ever.eval_types import (
     EvalLibrary,
@@ -52,8 +54,6 @@ from every_eval_ever.helpers import (
     SourceConversionResult,
     SourceRecordFailure,
     default_failure_report_path,
-    get_developer,
-    get_model_id,
     raw_capture,
     save_evaluation_logs,
     save_failure_report,
@@ -75,6 +75,7 @@ DATASET_DISPLAY = {
 }
 
 OUTPUT_BASE = 'data/swe-polybench-leaderboard'
+METRIC_ID = 'swe_polybench.resolved_rate'
 
 
 def convert_submission(
@@ -94,12 +95,15 @@ def convert_submission(
     hf_repo = DATASETS[ds]
 
     agent, primary_model = parse_model_from_dir(dir_name)
-    primary_model = require_identity(primary_model, 'SWE-PolyBench model')
-    developer = require_identity(
-        get_developer(primary_model),
-        'SWE-PolyBench model developer',
-    )
-    model_id = get_model_id(primary_model, developer)
+    if primary_model is None:
+        raise ValueError(f'submission directory {dir_name} names no model')
+    identity = resolve_model_identity(primary_model)
+    if identity is None:
+        raise ValueError(
+            f'no developer could be attributed to model {primary_model!r} '
+            f'of {dir_name}'
+        )
+    model_id, developer, run_settings = identity
 
     sanitized_id = re.sub(r'[^a-zA-Z0-9_.-]', '_', model_id.replace('/', '_'))
     submission_slug = re.sub(r'[^a-zA-Z0-9_.-]', '_', dir_name)
@@ -124,8 +128,10 @@ def convert_submission(
         'site': str(metadata.get('site', '')),
         'pass_rate': str(metadata.get('pass_rate', '')),
         'submission_dir': dir_name,
-        'agent': agent,
     }
+    if run_settings:
+        additional_details['raw_model_id'] = primary_model
+        additional_details.update(run_settings)
 
     score_details: dict[str, str] = {
         'resolved_count': str(resolved_count),
@@ -149,6 +155,7 @@ def convert_submission(
         evaluation_results_timestamp=evaluation_timestamp,
         metric_config=MetricConfig(
             evaluation_description=f'Fraction of {lang} GitHub issues resolved (0.0–1.0)',
+            **resolved_rate_metric_fields(METRIC_ID),
             lower_is_better=False,
             score_type=ScoreType.continuous,
             min_score=0.0,
@@ -160,7 +167,7 @@ def convert_submission(
         ),
         generation_config=GenerationConfig(
             additional_details=agentic_eval_details(
-                available_tools=[{'name': 'bash'}],
+                agentic_additional_details={'agent': agent},
             ),
         ),
     )

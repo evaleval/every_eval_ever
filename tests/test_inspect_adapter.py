@@ -285,8 +285,9 @@ def test_arc_qwen_eval():
     assert len(converted_eval.evaluation_results[0].source_data.sample_ids) == 3
 
     assert converted_eval.model_info.name == 'ollama/qwen2.5:0.5b'
-    assert converted_eval.model_info.id == 'ollama/qwen2.5-0.5b'
-    assert converted_eval.model_info.developer == 'ollama'
+    # Ollama is the engine, not the developer.
+    assert converted_eval.model_info.id == 'Qwen/qwen2.5-0.5b'
+    assert converted_eval.model_info.developer == 'alibaba'
     assert converted_eval.model_info.inference_platform is None
     assert converted_eval.model_info.inference_engine.name == 'ollama'
 
@@ -712,7 +713,7 @@ def test_convert_model_path_to_standarized_model_ids():
         'mistral/azure/Mistral-Large-2411': 'mistral/Mistral-Large-2411',
         'openai-api/deepseek/deepseek-reasoner': 'deepseek/deepseek-reasoner',
         'bedrock/meta.llama2-70b-chat-v1': 'meta/llama2-70b-chat',
-        'azureai/Llama-3.3-70B-Instruct': 'azureai/Llama-3.3-70B-Instruct',
+        'azureai/Llama-3.3-70B-Instruct': 'meta-llama/Llama-3.3-70B-Instruct',
         'together/meta-llama/Meta-Llama-3.1-70B-Instruct': 'meta-llama/Meta-Llama-3.1-70B-Instruct',
         'groq/llama-3.1-70b-versatile': 'meta-llama/llama-3.1-70b-versatile',
         'fireworks/accounts/fireworks/models/deepseek-r1-0528': 'deepseek-ai/deepseek-r1-0528',
@@ -723,16 +724,98 @@ def test_convert_model_path_to_standarized_model_ids():
         'vllm/openai-community/gpt2': 'openai-community/gpt2',
         'vllm/meta-llama/Meta-Llama-3-8B-Instruct': 'meta-llama/Meta-Llama-3-8B-Instruct',
         'sglang/meta-llama/Meta-Llama-3-8B-Instruct': 'meta-llama/Meta-Llama-3-8B-Instruct',
-        'ollama/llama3.1': 'ollama/llama3.1',
-        'llama-cpp-python/llama3': 'llama-cpp-python/llama3',
+        'ollama/llama3.1': 'meta-llama/llama3.1',
+        'llama-cpp-python/llama3': 'meta-llama/llama3',
         'openrouter/gryphe/mythomax-l2-13b': 'gryphe/mythomax-l2-13b',
         'hf-inference-providers/openai/gpt-oss-120b': 'openai/gpt-oss-120b',
-        'hf-inference-providers/openai/gpt-oss-120b:cerebras': 'openai/gpt-oss-120b:cerebras',
+        'hf-inference-providers/openai/gpt-oss-120b:cerebras': 'openai/gpt-oss-120b',
     }
 
     for model_path, model_id in model_path_to_standarized_id_map.items():
         model_info = extract_model_info_from_model_path(model_path)
         assert model_info.id == model_id
+
+
+@pytest.mark.parametrize(
+    'model_path,model_id,developer,platform',
+    [
+        # Cross-region prefix and version suffix are not part of the model.
+        (
+            'bedrock/us.anthropic.claude-3-5-sonnet-20241022-v2:0',
+            'anthropic/claude-3-5-sonnet-20241022',
+            'anthropic',
+            'bedrock',
+        ),
+        (
+            'anthropic/bedrock/us.anthropic.claude-sonnet-4-20250514-v1:0',
+            'anthropic/claude-sonnet-4-20250514',
+            'anthropic',
+            'bedrock',
+        ),
+        # The serving platform is not the developer.
+        ('groq/qwen-qwq-32b', 'Qwen/qwen-qwq-32b', 'alibaba', 'groq'),
+        (
+            'groq/deepseek-r1-distill-llama-70b',
+            'deepseek-ai/deepseek-r1-distill-llama-70b',
+            'deepseek',
+            'groq',
+        ),
+        (
+            'sambanova/DeepSeek-R1-Distill-Llama-70B',
+            'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
+            'deepseek',
+            'sambanova',
+        ),
+        ('azureai/Phi-4', 'microsoft/Phi-4', 'microsoft', 'azureai'),
+        ('vllm/Qwen3-8B', 'Qwen/Qwen3-8B', 'alibaba', None),
+        # A routing tag is a setting.
+        (
+            'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+            'meta-llama/llama-3.3-70b-instruct',
+            'meta',
+            'openrouter',
+        ),
+    ],
+)
+def test_model_path_identity_follows_the_model_not_the_platform(
+    model_path, model_id, developer, platform
+):
+    model_info = extract_model_info_from_model_path(model_path)
+
+    assert model_info.id == model_id
+    assert model_info.developer == developer
+    assert model_info.inference_platform == platform
+    assert model_info.name == model_path
+
+
+def test_routing_tag_is_kept_as_a_setting():
+    model_info = extract_model_info_from_model_path(
+        'openrouter/meta-llama/llama-3.3-70b-instruct:free'
+    )
+    assert model_info.additional_details['routing'] == 'free'
+
+
+@pytest.mark.parametrize(
+    'model_path',
+    [
+        'anthropic/vertex/claude-3-5-sonnet-v2',
+        'anthropic/vertex/claude-3-5-haiku',
+    ],
+)
+def test_a_claude_name_without_a_date_is_not_given_one(model_path):
+    model_info = extract_model_info_from_model_path(model_path)
+    assert '@' not in model_info.id
+    assert model_info.id == f'anthropic/{model_path.rsplit("/", 1)[1]}'
+
+
+@pytest.mark.parametrize(
+    'model_path', ['ollama/mystery-model', 'vllm/mystery-model', 'groq/mystery']
+)
+def test_an_unattributable_bare_name_fails_instead_of_naming_the_platform(
+    model_path,
+):
+    with pytest.raises(ValueError, match='developer'):
+        extract_model_info_from_model_path(model_path)
 
 
 def test_supplemental_eval_details_fill_only_top_level_fields():

@@ -1,0 +1,81 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "swe-polybench/pb-verified/Python/anthropic_claude-opus-4-8/20260623_migbot_claude-opus-4-8/1789461568.850825",
+  "evaluation_timestamp": "2026-06-23",
+  "retrieved_timestamp": "1789461568.850825",
+  "source_metadata": {
+    "source_name": "SWE-PolyBench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "AmazonScience",
+    "source_organization_url": "https://github.com/amazon-science/SWE-PolyBench",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-15",
+      "cron_adapter": "swe_polybench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/34947954679",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "swe-polybench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "claude-opus-4-8",
+    "id": "anthropic/claude-opus-4-8",
+    "developer": "anthropic",
+    "additional_details": {
+      "submission_name": "HMigBot",
+      "language": "Python",
+      "dataset": "pb-verified",
+      "oss": "False",
+      "site": "https://github.com/binbinxiaoge/HMigBot",
+      "pass_rate": "51.31% (196/382)",
+      "submission_dir": "20260623_migbot_claude-opus-4-8",
+      "agent": "migbot",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "SWE-PolyBench Verified (Python)",
+      "source_data": {
+        "dataset_name": "SWE-PolyBench Verified (Python)",
+        "source_type": "hf_dataset",
+        "hf_repo": "AmazonScience/SWE-PolyBench_Verified",
+        "hf_split": "test",
+        "samples_number": 113
+      },
+      "evaluation_timestamp": "2026-06-23",
+      "metric_config": {
+        "evaluation_description": "Fraction of Python GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.6194690265486725,
+        "details": {
+          "resolved_count": "70",
+          "total_instances_for_language": "113",
+          "patch_applied_count": "113",
+          "no_p2p_failed_count": "107"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

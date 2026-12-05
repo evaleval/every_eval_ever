@@ -269,7 +269,6 @@ def test_every_identity_declares_availability_and_id_provenance() -> None:
             label
         )
         assert identity.id_source in allowed_sources, label
-        assert identity.model_id.startswith(f'{identity.developer}/'), label
         assert identity.developer_org_id, label
         # No leaderboard display label leaks into an id as-is.
         assert identity.model_id != label
@@ -307,14 +306,27 @@ def test_no_registry_drift_against_the_vendored_snapshot() -> None:
         assert entry['score_type'] == 'continuous', spec.metric_id
 
 
-def test_developer_matches_the_datastore_path() -> None:
-    """`developer` comes from the shared helper, the datastore path from the id.
-
-    If the helper ever normalizes an org differently (`Qwen` -> `alibaba`), a
-    record would claim one developer and land in another's directory.
-    """
+def test_developer_is_the_registry_org_not_the_id_prefix() -> None:
+    """`developer` is the company org; the id keeps the HF namespace."""
     for label, identity in _MODEL_IDENTITIES.items():
-        assert identity.developer == identity.model_id.split('/')[0], label
+        assert identity.developer == identity.developer_org_id, label
+    qwq = _model_identity('QwQ-32B')
+    assert qwq.model_id == 'Qwen/QwQ-32B'
+    assert qwq.developer == 'alibaba'
+
+
+def test_judge_developers_are_registry_orgs() -> None:
+    llm_scoring = json.loads(
+        _gpt5_results()[OPEN_EVAL_NAME].metric_config.additional_details[
+            'llm_scoring'
+        ]
+    )
+    developers = {
+        judge['model_info']['id']: judge['model_info']['developer']
+        for judge in llm_scoring['judges']
+    }
+    assert developers['deepseek-ai/DeepSeek-V3'] == 'deepseek'
+    assert developers['Qwen/Qwen3-32B'] == 'alibaba'
 
 
 def test_one_retrieval_timestamp_per_run() -> None:

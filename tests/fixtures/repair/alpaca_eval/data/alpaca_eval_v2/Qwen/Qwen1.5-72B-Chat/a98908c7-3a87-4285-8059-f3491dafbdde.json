@@ -1,0 +1,114 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "alpaca_eval_v2/Qwen/Qwen1.5-72B-Chat/1776272218.029713",
+  "retrieved_timestamp": "1776272218.029713",
+  "source_metadata": {
+    "source_name": "AlpacaEval 2.0",
+    "source_type": "documentation",
+    "source_organization_name": "Stanford CRFM / Tatsu Lab",
+    "source_organization_url": "https://github.com/tatsu-lab/alpaca_eval",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "alpaca_eval",
+    "version": "2.0",
+    "additional_details": {
+      "annotator": "weighted_alpaca_eval_gpt4_turbo",
+      "baseline_model": "gpt4_turbo",
+      "github": "https://github.com/tatsu-lab/alpaca_eval"
+    }
+  },
+  "model_info": {
+    "name": "Qwen1.5-72B-Chat",
+    "id": "Qwen/Qwen1.5-72B-Chat",
+    "developer": "Qwen"
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Win Rate",
+      "source_data": {
+        "dataset_name": "AlpacaEval 2.0",
+        "source_type": "url",
+        "url": [
+          "https://github.com/tatsu-lab/alpaca_eval"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Fraction of outputs preferred over the gpt4_turbo baseline by the weighted_alpaca_eval_gpt4_turbo judge.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.264983,
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.013042,
+            "method": "bootstrap"
+          }
+        }
+      }
+    },
+    {
+      "evaluation_name": "Length-Controlled Win Rate",
+      "source_data": {
+        "dataset_name": "AlpacaEval 2.0",
+        "source_type": "url",
+        "url": [
+          "https://github.com/tatsu-lab/alpaca_eval"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Win rate debiased for output length, raising Chatbot Arena rank correlation from 0.93 to 0.98.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.365718
+      }
+    },
+    {
+      "evaluation_name": "Discrete Win Rate",
+      "source_data": {
+        "dataset_name": "AlpacaEval 2.0",
+        "source_type": "url",
+        "url": [
+          "https://github.com/tatsu-lab/alpaca_eval"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Binary win rate \u2014 no partial credit for ties.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.252174
+      }
+    },
+    {
+      "evaluation_name": "Average Response Length",
+      "source_data": {
+        "dataset_name": "AlpacaEval 2.0",
+        "source_type": "url",
+        "url": [
+          "https://github.com/tatsu-lab/alpaca_eval"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Mean number of tokens in model responses.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100000.0
+      },
+      "score_details": {
+        "score": 1549.0
+      }
+    }
+  ]
+}

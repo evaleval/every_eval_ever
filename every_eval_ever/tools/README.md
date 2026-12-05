@@ -237,3 +237,36 @@ opening a datastore PR.
 `--report PATH` writes the same account as JSON: the target schema version, whether
 files were written, the totals by status, the failure tally, and per result its path,
 status, change counts, notes, row and trace counts, and failure messages.
+
+# Normalization repair (one-time)
+
+`every_eval_ever/tools/repair_normalization/` rewrites datastore records that
+adapters published before their normalization fixes: developer and org ids,
+run settings glued onto model ids, sentinel values and invented bounds, metric
+and benchmark ids, and duplicate copies. Each affected collection has a
+`fix_record` in its adapter's `repair.py` (listed in `core.COLLECTION_REPAIRS`).
+
+```bash
+# Plan one collection from the Hub and write a report; commits nothing.
+uv run python -m every_eval_ever.tools.repair_normalization --collection hle
+
+# Plan against a local mirror of data/.
+uv run python -m every_eval_ever.tools.repair_normalization \
+  --collection bfcl --local-data /path/to/mirror/data
+
+# Commit every collection's repair.
+uv run python -m every_eval_ever.tools.repair_normalization --all --write
+```
+
+For every aggregate the plan is one of `unchanged`, `rewrite` (written under a
+fresh UUID at its corrected path, sidecars moved, old files deleted in the same
+commit), `delete` (unattributable, or a duplicate of an earlier record with the
+same model id and content) or `failed` (left in place and listed in the
+report: the fixer cannot correct it from the record alone, or the corrected
+record does not pass the validator without warnings). The command exits 1
+when any record failed.
+
+Run it from GitHub with the `Normalization repair` workflow, once, after the
+first scheduled ingestion that used the fixed adapters: the fresh records then
+already sit at their corrected paths, and de-duplication keeps them over the
+rewritten copies. Dispatch without `write` first and read the report.

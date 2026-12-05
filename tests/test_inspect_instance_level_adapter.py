@@ -136,7 +136,7 @@ def test_arc_qwen_instance_level():
         assert len(instance_logs) == 3
         log = instance_logs[0]
 
-        assert log.model_id == 'ollama/qwen2.5-0.5b'
+        assert log.model_id == 'Qwen/qwen2.5-0.5b'
         assert log.interaction_type == InteractionType.single_turn
 
         assert log.input.choices == [

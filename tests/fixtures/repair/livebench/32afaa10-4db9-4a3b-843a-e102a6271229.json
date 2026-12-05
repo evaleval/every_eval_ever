@@ -1,0 +1,111 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "livebench/2026-06-25/claude-opus-4-5-20251101-thinking-64k-high-effort",
+  "retrieved_timestamp": "1790516258.747769",
+  "source_metadata": {
+    "source_name": "LiveBench 2026-06-25",
+    "source_type": "documentation",
+    "source_organization_name": "LiveBench",
+    "source_organization_url": "https://livebench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "release": "2026-06-25",
+      "source_repository": "https://github.com/LiveBench/livebench.github.io",
+      "source_file": "https://raw.githubusercontent.com/LiveBench/livebench.github.io/main/public/table_2026_06_25.csv",
+      "categories_file": "https://raw.githubusercontent.com/LiveBench/livebench.github.io/main/public/categories_2026_06_25.json",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-27",
+      "cron_adapter": "livebench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/36322973712",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "livebench",
+    "version": "2026-06-25",
+    "additional_details": {
+      "github": "https://github.com/LiveBench/LiveBench"
+    }
+  },
+  "model_info": {
+    "name": "claude-opus-4-5-20251101-thinking-64k-high-effort",
+    "id": "anthropic/claude-opus-4-5-20251101-thinking-64k-high-effort",
+    "developer": "Anthropic",
+    "additional_details": {
+      "livebench_organization": "Anthropic",
+      "developer_registry_id": "anthropic",
+      "developer_registry_strategy": "snapshot_identifier",
+      "developer_registry_review_status": "reviewed",
+      "deployment_type": "unknown",
+      "model_availability": "unknown",
+      "livebench_display_name": "Claude 4.5 Opus Thinking High Effort",
+      "livebench_model_url": "https://www.anthropic.com/news/claude-opus-4-5",
+      "livebench_model_version": "2025-11-01",
+      "livebench_reasoner": "True"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "livebench/2026-06-25/overall",
+      "evaluation_name": "livebench/overall",
+      "source_data": {
+        "dataset_name": "livebench",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/livebench"
+        ],
+        "additional_details": {
+          "release": "2026-06-25"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "LiveBench 2026-06-25 overall: mean of the category scores",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 72.58216666666667,
+        "details": {
+          "aggregation_level": "overall"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "livebench/2026-06-25/reasoning/theory_of_mind",
+      "evaluation_name": "livebench/reasoning/theory_of_mind",
+      "source_data": {
+        "dataset_name": "livebench",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/livebench"
+        ],
+        "additional_details": {
+          "release": "2026-06-25"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "LiveBench 2026-06-25 task theory_of_mind (Reasoning)",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 78.846,
+        "details": {
+          "aggregation_level": "task"
+        }
+      }
+    }
+  ]
+}

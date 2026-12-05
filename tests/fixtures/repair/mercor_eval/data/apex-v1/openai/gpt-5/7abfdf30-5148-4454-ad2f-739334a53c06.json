@@ -1,0 +1,155 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "apex-v1/openai_gpt-5/1773260200",
+  "retrieved_timestamp": "1773260200",
+  "source_metadata": {
+    "source_name": "Mercor APEX-v1 Leaderboard",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Mercor",
+    "source_organization_url": "https://www.mercor.com",
+    "evaluator_relationship": "first_party"
+  },
+  "model_info": {
+    "name": "GPT 5",
+    "developer": "openai",
+    "id": "openai/GPT 5",
+    "inference_platform": "unknown"
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "apex-v1",
+      "source_data": {
+        "dataset_name": "apex-v1",
+        "source_type": "hf_dataset",
+        "hf_repo": "Mercor/APEX-v1"
+      },
+      "metric_config": {
+        "evaluation_description": "Overall APEX-v1 mean score across all jobs.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0,
+        "max_score": 1,
+        "additional_details": {
+          "raw_evaluation_name": "Overall Score"
+        },
+        "metric_id": "apex_v1.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.67,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.024,
+            "upper": 0.024,
+            "method": "bootstrap"
+          }
+        }
+      },
+      "generation_config": {
+        "additional_details": {
+          "run_setting": "High"
+        }
+      },
+      "evaluation_result_id": "apex-v1/openai_gpt-5/1773260200#apex_v1#apex_v1_score"
+    },
+    {
+      "evaluation_name": "Big Law",
+      "source_data": {
+        "dataset_name": "apex-v1",
+        "source_type": "hf_dataset",
+        "hf_repo": "Mercor/APEX-v1"
+      },
+      "metric_config": {
+        "evaluation_description": "Big law associate score.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0,
+        "max_score": 1,
+        "additional_details": {
+          "raw_evaluation_name": "Big Law Score"
+        },
+        "metric_id": "apex_v1.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.78
+      },
+      "generation_config": {
+        "additional_details": {
+          "run_setting": "High"
+        }
+      },
+      "evaluation_result_id": "apex-v1/openai_gpt-5/1773260200#big_law#apex_v1_score"
+    },
+    {
+      "evaluation_name": "Medicine (MD)",
+      "source_data": {
+        "dataset_name": "apex-v1",
+        "source_type": "hf_dataset",
+        "hf_repo": "Mercor/APEX-v1"
+      },
+      "metric_config": {
+        "evaluation_description": "Primary care physician (MD) score.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0,
+        "max_score": 1,
+        "additional_details": {
+          "raw_evaluation_name": "Medicine (MD) Score"
+        },
+        "metric_id": "apex_v1.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.66
+      },
+      "generation_config": {
+        "additional_details": {
+          "run_setting": "High"
+        }
+      },
+      "evaluation_result_id": "apex-v1/openai_gpt-5/1773260200#medicine_md#apex_v1_score"
+    },
+    {
+      "evaluation_name": "Investment Banking",
+      "source_data": {
+        "dataset_name": "apex-v1",
+        "source_type": "hf_dataset",
+        "hf_repo": "Mercor/APEX-v1"
+      },
+      "metric_config": {
+        "evaluation_description": "Investment banking associate score.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0,
+        "max_score": 1,
+        "additional_details": {
+          "raw_evaluation_name": "Investment Banking Score"
+        },
+        "metric_id": "apex_v1.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.61
+      },
+      "generation_config": {
+        "additional_details": {
+          "run_setting": "High"
+        }
+      },
+      "evaluation_result_id": "apex-v1/openai_gpt-5/1773260200#investment_banking#apex_v1_score"
+    }
+  ],
+  "eval_library": {
+    "name": "archipelago",
+    "version": "1.0.0"
+  }
+}

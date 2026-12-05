@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from every_eval_ever.adapters.swe_helpers import id_prefix
 from every_eval_ever.adapters.tau_bench import adapter
 from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.helpers import FetchError
@@ -171,7 +172,8 @@ def test_text_submission_maps_domain_metrics_and_cost():
     pass_1 = by_id[
         'tau_bench:gpt-5-5_sierra_2026-05-05:banking_knowledge:pass_1'
     ]
-    assert pass_1.evaluation_name == ('tau_bench.text.banking_knowledge.pass_1')
+    # The registry has no benchmark for this domain yet.
+    assert pass_1.evaluation_name == 'tau_bench.text.banking_knowledge'
     assert pass_1.metric_config.metric_id == 'tau_bench.pass_hat_k'
     assert pass_1.metric_config.metric_parameters == {'k': 1}
     assert pass_1.metric_config.metric_unit == 'percent'
@@ -205,7 +207,9 @@ def test_text_submission_maps_domain_metrics_and_cost():
     cost = by_id['tau_bench:gpt-5-5_sierra_2026-05-05:banking_knowledge:cost']
     assert cost.metric_config.lower_is_better is True
     assert cost.metric_config.metric_unit == 'usd_per_trajectory'
-    assert cost.metric_config.score_type is None
+    assert cost.metric_config.score_type.value == 'continuous'
+    assert cost.metric_config.min_score == 0
+    assert cost.metric_config.max_score == float('inf')
     assert cost.score_details.score == 1.988
 
 
@@ -221,7 +225,7 @@ def test_voice_submission_preserves_voice_metadata():
 
     assert voice.source_metadata.evaluator_relationship.value == 'first_party'
     result = voice.evaluation_results[0]
-    assert result.evaluation_name == 'tau_bench.voice.retail.pass_1'
+    assert result.evaluation_name == 'tau2-retail'
     assert result.score_details.score == 55.5
     assert (
         result.generation_config.additional_details['voice_provider']
@@ -254,10 +258,7 @@ def test_voice_interaction_metrics_are_emitted_with_units_and_direction():
     }
 
     latency = by_id[f'{prefix}:retail:response_latency_mean']
-    assert (
-        latency.evaluation_name
-        == 'tau_bench.voice.retail.response_latency_mean'
-    )
+    assert latency.evaluation_name == 'tau2-retail'
     assert (
         latency.metric_config.metric_id
         == 'tau_bench.interaction.response_latency_mean'
@@ -273,14 +274,11 @@ def test_voice_interaction_metrics_are_emitted_with_units_and_direction():
         == 50
     )
     assert (
-        latency.metric_config.additional_details[
-            'interaction_metrics_version'
-        ]
+        latency.metric_config.additional_details['interaction_metrics_version']
         == '1.0'
     )
     assert (
-        'interaction_metrics_config'
-        in latency.metric_config.additional_details
+        'interaction_metrics_config' in latency.metric_config.additional_details
     )
 
     response_rate = by_id[f'{prefix}:retail:response_rate']
@@ -367,11 +365,50 @@ def test_pass_metric_names_pass_hat_k_and_says_so():
 
 def test_one_provider_spelled_two_ways_gets_one_developer():
     """`Z.ai` and `Zhipu AI` are the same provider on this leaderboard."""
-    assert adapter.organization_slug('Z.ai') == 'zhipu-ai'
-    assert adapter.organization_slug('Zhipu AI') == 'zhipu-ai'
-    assert adapter.organization_slug('z.AI ') == 'zhipu-ai'
+    assert adapter.organization_slug('Z.ai') == 'zai'
+    assert adapter.organization_slug('Zhipu AI') == 'zai'
+    assert adapter.organization_slug('Qwen') == 'alibaba'
+    assert adapter.organization_slug('Alibaba Cloud') == 'alibaba'
+    assert adapter.organization_slug('Moonshot AI') == 'moonshotai'
     # A provider that is genuinely new still gets a slug of its own.
     assert adapter.organization_slug('Some New Lab') == 'some-new-lab'
+
+
+def test_the_id_prefix_is_the_publishing_namespace_of_the_family():
+    assert id_prefix('alibaba', 'Qwen3.5 397B A17B') == 'Qwen'
+    assert id_prefix('zai', 'GLM-5') == 'zai-org'
+    assert id_prefix('anthropic', 'Claude Opus 4.5') == 'anthropic'
+    # A name the family patterns do not know keeps the stated developer.
+    assert id_prefix('alibaba', 'TermiGen-32B') == 'alibaba'
+
+
+def test_multiple_providers_is_not_a_developer():
+    with pytest.raises(ValueError, match='no single model developer'):
+        adapter.organization_slug('Multiple providers')
+
+
+def test_original_tau_bench_results_use_the_v1_benchmark():
+    submission = {'methodology': {'tau2_bench_version': 'original tau-bench'}}
+    assert adapter.benchmark_name(submission, 'airline') == 'tau-bench-airline'
+    assert adapter.benchmark_name({}, 'airline') == 'tau2-airline'
+    assert (
+        adapter.benchmark_name({'modality': 'voice'}, 'overall')
+        == 'tau_bench.voice.overall'
+    )
+
+
+def test_effort_in_the_model_name_is_peeled_when_the_source_agrees():
+    assert adapter.model_settings(
+        'gemini-3.1-flash-live-preview-thinking-high', 'high'
+    ) == ('gemini-3.1-flash-live-preview', {'reasoning': 'true'})
+    # A name that disagrees with the stated effort stays whole.
+    assert adapter.model_settings(
+        'gemini-3.1-flash-live-preview-thinking-high', 'minimal'
+    ) == ('gemini-3.1-flash-live-preview-thinking-high', {})
+    assert adapter.model_settings('qwen3-max-thinking', None) == (
+        'qwen3-max-thinking',
+        {},
+    )
 
 
 def test_replay_inputs_cannot_smuggle_impossible_scores():
@@ -483,9 +520,10 @@ def test_local_replay_does_not_claim_an_upstream_url(tmp_path):
 
     assert loaded[0].source_url is None
     assert loaded[0].local_path == str(submission_dir / 'submission.json')
-    assert loaded[0].content_sha256 == hashlib.sha256(
-        payload.encode('utf-8')
-    ).hexdigest()
+    assert (
+        loaded[0].content_sha256
+        == hashlib.sha256(payload.encode('utf-8')).hexdigest()
+    )
 
     log = adapter.make_logs(loaded, retrieved_timestamp='1.0')[0].log
     source_data = log.evaluation_results[0].source_data
@@ -591,7 +629,9 @@ def test_pin_base_url_falls_back_to_git_ls_remote_on_403(monkeypatch):
         adapter, '_git_ls_remote_commit', lambda owner, repo, ref: sha
     )
 
-    pinned_url, resolved = adapter.pin_base_url(adapter.RAW_SUBMISSIONS_BASE_URL)
+    pinned_url, resolved = adapter.pin_base_url(
+        adapter.RAW_SUBMISSIONS_BASE_URL
+    )
     assert resolved == sha
     assert sha in pinned_url
 
@@ -603,7 +643,9 @@ def test_git_ls_remote_prefers_peeled_tag_and_emit_source_version(
     peeled_commit = '2' * 40
 
     def fake_run(cmd, **kwargs):
-        out = f'{tag_obj}\trefs/tags/v1.0\n{peeled_commit}\trefs/tags/v1.0^{{}}\n'
+        out = (
+            f'{tag_obj}\trefs/tags/v1.0\n{peeled_commit}\trefs/tags/v1.0^{{}}\n'
+        )
         return type('Proc', (), {'returncode': 0, 'stdout': out})()
 
     monkeypatch.setattr(adapter.subprocess, 'run', fake_run)

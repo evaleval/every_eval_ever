@@ -47,7 +47,9 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import require_identity
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 SRC = "vectara-hallucination-leaderboard"
 # ONE collection per SOURCE: every Vectara leaderboard record lands under this
@@ -84,6 +86,9 @@ TEMPERATURE_NOTE = (
     "Temperature 0 when calling the LLMs, except where that was impossible or "
     "not available (per source documentation)."
 )
+
+# Source folder names that differ from the HF namespace only in casing.
+HF_NAMESPACE_CASING = {"qwen": "Qwen", "snowflake": "Snowflake"}
 
 # Vectara's accessibility annotation describes weight availability.
 _MODEL_AVAILABILITY_BY_ACCESSIBILITY = {
@@ -244,6 +249,25 @@ def model_identity(source_path: str) -> tuple[str, str]:
     developer = require_identity(parts[0], "Vectara model developer")
     model_name = require_identity(parts[1], "Vectara model name")
     return developer, model_name
+
+
+def split_reasoning_effort(model_name: str) -> tuple[str, dict[str, str]]:
+    """Peel a reasoning-effort tier (``gpt-5-high-2025-08-07``) off a model name.
+
+    The snapshot date stays. Other suffixes the shared splitter knows (such as
+    Bedrock's ``:0`` version) are part of the name Vectara evaluated.
+    """
+    base, settings = split_run_settings(model_name)
+    if settings and set(settings) == {"reasoning_effort"}:
+        return base, settings
+    return model_name, {}
+
+
+def model_id_for(developer: str, model_name: str) -> tuple[str, dict[str, str]]:
+    """Return ``(model_info.id, run settings)`` for a source path's names."""
+    namespace = HF_NAMESPACE_CASING.get(developer, developer)
+    base, settings = split_reasoning_effort(model_name)
+    return f"{namespace}/{base}", settings
 
 
 def _score(value: object, spec: MetricSpec) -> float:
@@ -423,9 +447,15 @@ def build_log(
     if not results:
         raise ValueError("model has no usable results")
 
+    model_id, settings = model_id_for(developer, model_name)
+    run_details = (
+        {"raw_model_id": f"{developer}/{model_name}", **settings}
+        if model_id != f"{developer}/{model_name}"
+        else {}
+    )
     model_info = make_model_info(
         model_name=model_name,
-        developer=developer,
+        developer=developer_for(developer) or developer,
         additional_details={
             # The pinned result files record no serving platform, and the
             # leaderboard's prose API notes cover only part of the roster.
@@ -438,8 +468,10 @@ def build_log(
             "source_model_dtype": str(config.get("model_dtype", "")),
             "source_model_sha": str(config.get("model_sha", "")),
             "source_model_size": str(annotations.get("model_size", "unknown")),
+            **run_details,
         },
     )
+    model_info.id = model_id
 
     eval_log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
@@ -482,7 +514,8 @@ def build_log(
         model_info=model_info,
         evaluation_results=results,
     )
-    return eval_log, developer, model_name
+    route_developer, route_model = model_id.split("/", 1)
+    return eval_log, route_developer, route_model
 
 
 def convert_rows(

@@ -1,0 +1,171 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "arc-agi/anthropic/claude-sonnet-4-20250514-thinking-16k-bedrock/1775549757.5805042",
+  "retrieved_timestamp": "1775549757.5805042",
+  "source_metadata": {
+    "source_name": "ARC Prize leaderboard JSON",
+    "source_type": "documentation",
+    "source_organization_name": "ARC Prize",
+    "source_organization_url": "https://arcprize.org/leaderboard",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "api_endpoint": "https://arcprize.org/media/data/leaderboard/evaluations.json",
+      "filtered_to_display_true": "True"
+    }
+  },
+  "eval_library": {
+    "name": "ARC Prize leaderboard",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "claude-sonnet-4-20250514-thinking-16k-bedrock",
+    "id": "anthropic/claude-sonnet-4-20250514-thinking-16k-bedrock",
+    "developer": "anthropic",
+    "additional_details": {
+      "raw_model_id": "claude-sonnet-4-20250514-thinking-16k-bedrock",
+      "raw_model_aliases_json": "[\"claude-sonnet-4-20250514-thinking-16k-bedrock\"]"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "arc-agi/anthropic/claude-sonnet-4-20250514-thinking-16k-bedrock/1775549757.5805042#v1_public_eval#score",
+      "evaluation_name": "v1_Public_Eval",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "url": [
+          "https://arcprize.org/media/data/leaderboard/evaluations.json"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "score",
+        "metric_name": "ARC score",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_metric_field": "score"
+        }
+      },
+      "score_details": {
+        "score": 0.5675,
+        "details": {
+          "datasetId": "v1_Public_Eval",
+          "costPerTask": "0.322",
+          "resultsUrl": "",
+          "display": "True",
+          "raw_model_id": "claude-sonnet-4-20250514-thinking-16k-bedrock",
+          "raw_model_aliases_json": "[\"claude-sonnet-4-20250514-thinking-16k-bedrock\"]"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "arc-agi/anthropic/claude-sonnet-4-20250514-thinking-16k-bedrock/1775549757.5805042#v1_public_eval#cost_per_task",
+      "evaluation_name": "v1_Public_Eval",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "url": [
+          "https://arcprize.org/media/data/leaderboard/evaluations.json"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "cost_per_task",
+        "metric_name": "Cost per task",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 77.16309638,
+        "additional_details": {
+          "raw_metric_field": "costPerTask"
+        }
+      },
+      "score_details": {
+        "score": 0.322,
+        "details": {
+          "datasetId": "v1_Public_Eval",
+          "score": "0.5675",
+          "resultsUrl": "",
+          "display": "True",
+          "raw_model_id": "claude-sonnet-4-20250514-thinking-16k-bedrock",
+          "raw_model_aliases_json": "[\"claude-sonnet-4-20250514-thinking-16k-bedrock\"]"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "arc-agi/anthropic/claude-sonnet-4-20250514-thinking-16k-bedrock/1775549757.5805042#v1_semi_private#score",
+      "evaluation_name": "v1_Semi_Private",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "url": [
+          "https://arcprize.org/media/data/leaderboard/evaluations.json"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "score",
+        "metric_name": "ARC score",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_metric_field": "score"
+        }
+      },
+      "score_details": {
+        "score": 0.4,
+        "details": {
+          "datasetId": "v1_Semi_Private",
+          "costPerTask": "0.3658",
+          "resultsUrl": "",
+          "display": "True",
+          "raw_model_id": "claude-sonnet-4-20250514-thinking-16k-bedrock",
+          "raw_model_aliases_json": "[\"claude-sonnet-4-20250514-thinking-16k-bedrock\"]"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "arc-agi/anthropic/claude-sonnet-4-20250514-thinking-16k-bedrock/1775549757.5805042#v1_semi_private#cost_per_task",
+      "evaluation_name": "v1_Semi_Private",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "ARC Prize evaluations leaderboard JSON",
+        "url": [
+          "https://arcprize.org/media/data/leaderboard/evaluations.json"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "cost_per_task",
+        "metric_name": "Cost per task",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 77.16309638,
+        "additional_details": {
+          "raw_metric_field": "costPerTask"
+        }
+      },
+      "score_details": {
+        "score": 0.3658,
+        "details": {
+          "datasetId": "v1_Semi_Private",
+          "score": "0.4",
+          "resultsUrl": "",
+          "display": "True",
+          "raw_model_id": "claude-sonnet-4-20250514-thinking-16k-bedrock",
+          "raw_model_aliases_json": "[\"claude-sonnet-4-20250514-thinking-16k-bedrock\"]"
+        }
+      }
+    }
+  ]
+}

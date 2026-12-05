@@ -6,7 +6,7 @@ import json
 import math
 import re
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -48,7 +48,13 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import (
+    Registry,
+    hf_namespace_of,
+)
 from every_eval_ever.helpers.io import require_identity
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 SOURCE_NAME = 'Vals.ai'
 SOURCE_ORGANIZATION_URL = 'https://www.vals.ai'
@@ -57,17 +63,23 @@ API_URL = 'https://benchmcp.vals.ai'
 OUTPUT_DIR = 'data/vals-ai'
 USER_AGENT = 'every-eval-ever vals-ai adapter'
 ASTRO_UNDEFINED = object()
-NAMESPACE_DEVELOPER_ALIASES = {
-    'grok': 'xai',
-    'kimi': 'moonshotai',
-    'meta-llama': 'meta',
-    'qwen': 'alibaba',
-    'togethercomputer': 'together',
-}
+# Route namespaces the vendored registry does not fold into their company yet.
+# Remove an entry once the registry resolves it (grok -> xai is a deferred fold).
+PENDING_REGISTRY_FOLDS = {'grok': 'xai'}
 # Leading route segments naming the serving platform, not the developer.
 ROUTE_PREFIXES = frozenset({'baseten', 'openrouter', 'together'})
 # Hosts whose two-segment routes (`fireworks/kimi-k3`) omit the developer.
 HOSTED_ROUTE_PREFIXES = ROUTE_PREFIXES | {'fireworks', 'groq'}
+# A host's own namespace in its route (`together/togethercomputer/llama-2-7b`)
+# names the host serving the model, not the model's developer.
+HOST_OWN_NAMESPACES = {'together': frozenset({'together', 'togethercomputer'})}
+# Settings Vals states per row that a model-name tail can repeat.
+ROUTE_SETTING_KEYS = ('reasoning', 'reasoning_effort', 'harness')
+# Registry org matches on a spelling it records, not a punctuation-folded one.
+_SPELLED_ORG_STRATEGIES = frozenset(
+    {'snapshot_exact', 'snapshot_identifier', 'snapshot_alias_identifier'}
+)
+_QWEN_PLUS_THINKING_TAIL = re.compile(r'^qwen[\d.]+-plus(?P<t>-thinking)$')
 
 
 @dataclass(frozen=True)
@@ -111,6 +123,12 @@ class ValsModelIdentity:
     inference_engine: str | None = None
     route: str | None = None
     baseline_model: str | None = None
+    settings: tuple[tuple[str, str], ...] = ()
+    raw_model_id: str | None = None
+
+
+class UnattributableRouteError(ValueError):
+    """A Vals route whose model developer cannot be determined."""
 
 
 class NoBenchmarkViewError(ValueError):
@@ -675,6 +693,7 @@ def _group_metrics(
                         else ''
                     ),
                     identity.inference_engine or '',
+                    ','.join(f'{k}={v}' for k, v in identity.settings),
                 )
             ),
         )
@@ -744,6 +763,7 @@ def _make_bundle(
         for row in sorted(rows, key=lambda row: row.task_key)
     ]
 
+    id_prefix, _, id_model = identity.model_id.rpartition('/')
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
         evaluation_id=(
@@ -786,6 +806,8 @@ def _make_bundle(
                     'vals_provider': provider,
                     'vals_route': identity.route,
                     'vals_baseline_model': identity.baseline_model,
+                    'raw_model_id': identity.raw_model_id,
+                    **dict(identity.settings),
                 }
             ),
         ),
@@ -793,8 +815,8 @@ def _make_bundle(
     )
     return EvaluationBundle(
         log=log,
-        developer=identity.developer,
-        model_name=identity.model_name,
+        developer=id_prefix,
+        model_name=id_model,
     )
 
 
@@ -1080,8 +1102,85 @@ def save_raw_payload(payload: dict[str, Any], path: Path) -> None:
 
 
 def _canonical_developer(namespace: str) -> str:
+    """The registry org for a route namespace or provider name."""
     slug = _slug(namespace)
-    return NAMESPACE_DEVELOPER_ALIASES.get(slug, slug)
+    developer = PENDING_REGISTRY_FOLDS.get(slug) or developer_for(namespace)
+    if not developer or developer == 'unknown':
+        raise UnattributableRouteError(
+            f'Vals.ai route namespace {namespace!r} names no developer'
+        )
+    return developer
+
+
+def _id_prefix(namespace: str, developer: str) -> str:
+    """The namespace as spelled when it is the developer's HF namespace, else the org."""
+    hf_namespace = hf_namespace_of(developer)
+    if hf_namespace and namespace.lower() == hf_namespace.lower():
+        return namespace
+    return developer
+
+
+def _hosted_developer(model_name: str, raw_id: str) -> str:
+    """The developer of a model a host serves under its own route.
+
+    The model family resolves it (``gpt-oss-120b`` -> openai), else a leading
+    name token the registry records as an org spelling (``minimax-m3``).
+    """
+    namespace = get_developer(model_name)
+    if namespace != 'unknown':
+        return _canonical_developer(namespace)
+    token = re.split(r'[-_]', model_name, maxsplit=1)[0]
+    org = Registry().org(token)
+    if org.resolved and org.strategy in _SPELLED_ORG_STRATEGIES:
+        return org.canonical_id
+    raise UnattributableRouteError(
+        f'Vals.ai hosted route {raw_id!r} does not name the model developer'
+    )
+
+
+def stated_route_settings(
+    metrics: list[dict[str, Any]],
+) -> dict[str, set[str]]:
+    """The ``ROUTE_SETTING_KEYS`` values Vals states across a model's rows."""
+    stated: dict[str, set[str]] = {key: set() for key in ROUTE_SETTING_KEYS}
+    for row in metrics:
+        for key in ROUTE_SETTING_KEYS:
+            value = row.get(key)
+            if value is None or value is ASTRO_UNDEFINED or value == '':
+                continue
+            stated[key].add(_setting_value(value))
+    return stated
+
+
+def _setting_value(value: Any) -> str:
+    text = _detail_value(value).strip().lower()
+    return re.sub(r'[\s_]+', '-', text)
+
+
+def split_route_settings(
+    model_name: str, stated: dict[str, set[str]]
+) -> tuple[str, dict[str, str]]:
+    """Split a run-setting tail off a Vals model name.
+
+    ``-claude-code``, ``-thinking``, an effort tier and ``-<tier>-reasoning``
+    are settings, not models; so is ``-thinking`` on a ``qwen<version>-plus``
+    API model, which ``split_run_settings`` keeps whole as a Qwen3 name. A
+    tail is kept in the name when a row states a different value for the same
+    setting, and an effort tier is peeled only when the rows state that tier.
+    """
+    base, settings = split_run_settings(model_name)
+    if not settings and (
+        m := _QWEN_PLUS_THINKING_TAIL.search(model_name.lower())
+    ):
+        base = model_name[: m.start('t')]
+        settings = {'reasoning': 'true'}
+    for key, value in settings.items():
+        known = stated.get(key) or set()
+        if key == 'reasoning_effort' and known != {value}:
+            return model_name, {}
+        if known and known != {value}:
+            return model_name, {}
+    return base, settings
 
 
 def _rows_identity(raw_id: str, rows: list[ValsMetric]) -> ValsModelIdentity:
@@ -1095,7 +1194,32 @@ def _rows_identity(raw_id: str, rows: list[ValsMetric]) -> ValsModelIdentity:
         ),
         None,
     )
-    return resolve_model_identity(raw_id, provider, baseline_model)
+    return model_identity(
+        raw_id,
+        provider,
+        baseline_model,
+        stated_route_settings([row.metrics for row in rows]),
+    )
+
+
+def model_identity(
+    vals_model_id: str,
+    provider: str | None,
+    baseline_model: str | None,
+    stated: dict[str, set[str]],
+) -> ValsModelIdentity:
+    """:func:`resolve_model_identity` with run settings split off the model id."""
+    identity = resolve_model_identity(vals_model_id, provider, baseline_model)
+    prefix, _, model = identity.model_id.rpartition('/')
+    base, settings = split_route_settings(model, stated)
+    if not settings:
+        return identity
+    return replace(
+        identity,
+        model_id=f'{prefix}/{base}' if prefix else base,
+        settings=tuple(sorted(settings.items())),
+        raw_model_id=identity.model_id,
+    )
 
 
 def resolve_model_identity(
@@ -1136,31 +1260,49 @@ def resolve_model_identity(
     inference_platform = provider
     inference_engine = None
     route = None
+    host = _slug(parts[0])
 
     if (
         len(parts) == 5
-        and _slug(parts[0]) == 'together'
+        and host == 'together'
         and _slug(parts[1]) == 'langston'
         and _slug(parts[2]) == 'nim'
     ):
         # Vals exposes this as a Together route through its Langston service
         # and NVIDIA NIM. These are infrastructure, not model-name segments.
         developer = _canonical_developer(parts[3])
+        id_prefix = _id_prefix(parts[3], developer)
         model_name = parts[4]
         inference_engine = 'NIM'
         route = '/'.join(parts[:3])
-    elif len(parts) == 3 and _slug(parts[0]) in ROUTE_PREFIXES:
-        developer = _canonical_developer(parts[1])
+    elif (
+        len(parts) == 3
+        and host in ROUTE_PREFIXES
+        and _slug(parts[1]) in HOST_OWN_NAMESPACES.get(host, {host})
+    ):
         model_name = parts[2]
+        developer = id_prefix = _hosted_developer(model_name, raw_id)
+        inference_platform = provider or parts[0]
+        route = parts[0]
+    elif len(parts) == 3 and host in ROUTE_PREFIXES:
+        developer = _canonical_developer(parts[1])
+        id_prefix = _id_prefix(parts[1], developer)
+        model_name = parts[2]
+        route = parts[0]
+    elif len(parts) == 2 and host in HOSTED_ROUTE_PREFIXES:
+        model_name = parts[1]
+        developer = id_prefix = _hosted_developer(model_name, raw_id)
+        inference_platform = provider or parts[0]
         route = parts[0]
     elif len(parts) == 2:
         developer = _canonical_developer(parts[0])
+        id_prefix = _id_prefix(parts[0], developer)
         model_name = parts[1]
     elif len(parts) == 1:
-        developer = (
+        developer = id_prefix = (
             _canonical_developer(provider)
             if provider
-            else get_developer(raw_id)
+            else _hosted_developer(raw_id, raw_id)
         )
         model_name = raw_id
     else:
@@ -1176,7 +1318,7 @@ def resolve_model_identity(
         model_name,
         f'Vals.ai model name for {raw_id!r}',
     )
-    model_id = get_model_id(model_name, developer)
+    model_id = get_model_id(model_name, id_prefix)
     return ValsModelIdentity(
         raw_id=raw_id,
         developer=developer,

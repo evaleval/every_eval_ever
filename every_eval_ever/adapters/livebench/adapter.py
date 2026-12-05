@@ -54,12 +54,18 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import (
+    canonical_developer,
+    developer_for,
+    get_developer,
+)
 from every_eval_ever.helpers.eval_card_registry import (
     REGISTRY_BASE_URL,
     Registry,
 )
 from every_eval_ever.helpers.fetch import fetch_text
 from every_eval_ever.helpers.io import datastore_path_components
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 COLLECTION = 'livebench'
 OUTPUT_DIR = f'data/{COLLECTION}'
@@ -81,6 +87,28 @@ REGISTRY_MAP = Path(__file__).with_name('registry_snapshot.json')
 REGISTRY_TIMEOUT = 120
 
 _RELEASE = re.compile(r"setSelectedDate\('(\d{4}-\d{2}-\d{2})'\)")
+
+#: Run settings peeled off a LiveBench model name. Other tails
+#: split_run_settings knows (``:0`` of ``amazon.nova-lite-v1:0`` is a Bedrock
+#: version, not a routing tag) stay in the name.
+RUN_SETTING_KEYS = frozenset(
+    {'reasoning_effort', 'reasoning', 'thinking_budget'}
+)
+
+#: Organization labels that place no model.
+UNATTRIBUTED_ORGANIZATIONS = frozenset({'unknown'})
+
+#: LiveBench names split_run_settings reads wrongly, handled here:
+#: ``perplexity-sonar-reasoning`` is a shipped model;
+#: ``qwen3-32b-thinking`` is the thinking mode of a hybrid Qwen3 checkpoint
+#: (unlike ``Qwen3-235B-A22B-Thinking-2507``);
+#: ``claude-opus-4-6-thinking-auto-high-effort`` is adaptive thinking.
+PRODUCT_NAMES = frozenset({'perplexity-sonar-reasoning'})
+_HYBRID_QWEN3_THINKING = re.compile(
+    r'^(?P<base>qwen3-\d+(?:\.\d+)?b(?:-a\d+(?:\.\d+)?b)?)-thinking$',
+    re.IGNORECASE,
+)
+_THINKING_AUTO = re.compile(r'^(?P<base>.+)-thinking-auto(?P<rest>-.+)?$')
 
 
 # -- source files -------------------------------------------------------------
@@ -168,6 +196,115 @@ def namespace_casing(
 def _with_namespace_casing(model_id: str, casing: dict[str, str]) -> str:
     namespace, sep, rest = model_id.partition('/')
     return casing.get(namespace.lower(), namespace) + sep + rest
+
+
+def split_model_settings(model: str) -> tuple[str, dict[str, str]]:
+    """Return (LiveBench name without its effort/thinking tail, the settings).
+
+    ``claude-opus-4-5-20251101-thinking-64k-high-effort`` ->
+    ``claude-opus-4-5-20251101`` with ``reasoning_effort=high``,
+    ``thinking_budget=64k``, ``reasoning=true``.
+    """
+    name = model.rpartition('/')[2]
+    if name.lower() in PRODUCT_NAMES:
+        return model, {}
+    if m := _HYBRID_QWEN3_THINKING.match(name):
+        return model[: len(model) - len(name)] + m.group('base'), {
+            'reasoning': 'true'
+        }
+    if m := _THINKING_AUTO.match(model):
+        base, settings = split_model_settings(
+            m.group('base') + (m.group('rest') or '')
+        )
+        return base, {
+            **settings,
+            'reasoning': 'true',
+            'thinking_budget': 'auto',
+        }
+    base, settings = split_run_settings(model)
+    if not settings or set(settings) - RUN_SETTING_KEYS:
+        return model, {}
+    return base, settings
+
+
+def pinned_resolution(
+    model: str, base: str, registry_models: dict[str, dict[str, Any]] | None
+) -> dict[str, Any] | None:
+    """The pinned registry entry for *base*, else for *model*.
+
+    An entry whose canonical id itself carries a run setting
+    (``google/gemini-3-1-pro-preview-high``) names a mode, not a model, and
+    is not used.
+    """
+    for name in (base, model):
+        entry = (registry_models or {}).get(name)
+        if entry and not split_model_settings(entry['canonical_id'])[1]:
+            return entry
+    return None
+
+
+def model_identity(
+    model: str,
+    organization: str | None,
+    registry: Registry,
+    registry_models: dict[str, dict[str, Any]] | None,
+) -> tuple[str, str, dict[str, Any]]:
+    """Return (model_info.id, developer, additional_details) for one model.
+
+    ``organization`` is the site's own (``modelLinks.js``); where the site
+    gives none, the resolved registry model's organization is used. The id is
+    the registry canonical id of the model without its run settings where the
+    pinned map resolves it, else ``<org id>/<name without settings>``, its
+    namespace spelled as ``namespace_casing`` settles. A community finetune
+    the site files under its base lab (``Llama-3.1-Nemotron-70B-Instruct-HF``
+    under Meta) goes to its author. Raises ValueError when no organization
+    places the model.
+    """
+    base, settings = split_model_settings(model)
+    resolved = pinned_resolution(model, base, registry_models)
+    details: dict[str, Any] = {}
+    if organization and organization.strip().lower() in (
+        UNATTRIBUTED_ORGANIZATIONS
+    ):
+        organization = None
+    if organization:
+        org = registry.org(organization)
+        org_id = org.canonical_id or developer_for(organization)
+        details['livebench_organization'] = organization
+        details.update(org.provenance('developer'))
+    elif resolved and resolved.get('developer') and resolved.get('org_id'):
+        org_id = resolved['org_id']
+        details['developer_registry_id'] = org_id
+    else:
+        raise ValueError(
+            f'{model}: the site names no organization for this model (no '
+            'modelLinks.js entry) and the pinned registry map has no model '
+            'with an organization for it'
+        )
+    namespace = get_developer(model)
+    author = canonical_developer(namespace) if namespace != 'unknown' else None
+    if not resolved and author and author != org_id:
+        details['developer_from_model_name'] = author
+        org_id = author
+    if resolved:
+        model_id = resolved['canonical_id']
+        details.update(
+            {
+                'model_registry_id': resolved['canonical_id'],
+                'model_registry_strategy': resolved.get('strategy'),
+                'model_registry_confidence': resolved.get('confidence'),
+                'model_registry_review_status': resolved.get('review_status'),
+            }
+        )
+    else:
+        model_id = f'{org_id}/{base}'
+    model_id = _with_namespace_casing(
+        model_id, namespace_casing(registry_models)
+    )
+    if settings:
+        details['raw_model_id'] = model
+        details.update(settings)
+    return model_id, org_id, details
 
 
 def refresh_registry_map(
@@ -288,50 +425,21 @@ def convert_row(
 ) -> tuple[EvaluationLog, str, str]:
     """One table row -> one EvaluationLog and its datastore directories.
 
-    ``model_info.id`` is the model's registry canonical id where the pinned
-    map resolves it, else ``<registry org id>/<LiveBench name>``, its
-    namespace spelled as ``namespace_casing`` settles. The organization is the
-    site's own (``modelLinks.js``); where the site gives none, the resolved
-    registry model's organization is used.
+    Identity comes from :func:`model_identity`.
     """
     model = (row.get('model') or '').strip()
     if not model:
         raise ValueError('row has no model name')
     info = model_links.get(model) or {}
-    resolved = (registry_models or {}).get(model)
-    organization = info.get('organization')
-    details: dict[str, Any] = {}
-    if organization:
-        org = registry.org(organization)
-        org_id = org.canonical_id or re.sub(r'\W+', '-', organization.lower())
-        details['livebench_organization'] = organization
-        details.update(org.provenance('developer'))
-        open_weights = info.get('openweight')
-    elif resolved and resolved.get('developer') and resolved.get('org_id'):
-        organization = resolved['developer']
-        details['developer_registry_id'] = resolved['org_id']
-        open_weights = resolved.get('open_weights')
-    else:
-        raise ValueError(
-            f'{model}: the site names no organization for this model (no '
-            'modelLinks.js entry) and the pinned registry map has no model '
-            'with an organization for it'
-        )
-    if resolved:
-        model_id = resolved['canonical_id']
-        details.update(
-            {
-                'model_registry_id': resolved['canonical_id'],
-                'model_registry_strategy': resolved.get('strategy'),
-                'model_registry_confidence': resolved.get('confidence'),
-                'model_registry_review_status': resolved.get('review_status'),
-            }
-        )
-    else:
-        model_id = f'{org_id}/{model}'
-    model_id = _with_namespace_casing(
-        model_id, namespace_casing(registry_models)
+    model_id, developer, details = model_identity(
+        model, info.get('organization'), registry, registry_models
     )
+    if 'livebench_organization' in details:
+        open_weights = info.get('openweight')
+    else:
+        base = split_model_settings(model)[0]
+        resolved = pinned_resolution(model, base, registry_models) or {}
+        open_weights = resolved.get('open_weights')
 
     results = []
     category_scores = []
@@ -420,7 +528,7 @@ def convert_row(
         model_info=ModelInfo(
             name=model,
             id=model_id,
-            developer=organization,
+            developer=developer,
             additional_details={
                 k: str(v) for k, v in details.items() if v is not None
             },

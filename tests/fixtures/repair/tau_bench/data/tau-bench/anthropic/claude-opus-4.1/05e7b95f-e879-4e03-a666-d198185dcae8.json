@@ -1,0 +1,200 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "tau-bench/anthropic_claude-opus-4.1/claude-opus-4-1_anthropic_2025-01-15/1795877317.6760006",
+  "evaluation_timestamp": "2025-08-05",
+  "retrieved_timestamp": "1795877317.6760006",
+  "source_metadata": {
+    "source_name": "tau-bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "Sierra",
+    "source_organization_url": "https://taubench.com",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions",
+      "submission_source_url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/claude-opus-4-1_anthropic_2025-01-15/submission.json",
+      "submission_sha256": "4cc4f6ec476aa454012a9303833364bb8fdb7a2c319f6e861e0f0c34d9acce1f",
+      "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+      "submission_id": "claude-opus-4-1_anthropic_2025-01-15",
+      "manifest_section": "legacy_submissions",
+      "submission_date": "2025-08-05",
+      "modality": "text",
+      "submitting_organization": "Anthropic",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-28",
+      "cron_adapter": "tau_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46156399014",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "tau2-bench",
+    "version": "original tau-bench",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions"
+    }
+  },
+  "model_info": {
+    "name": "Claude Opus 4.1",
+    "id": "anthropic/claude-opus-4.1",
+    "developer": "anthropic",
+    "additional_details": {
+      "raw_model_organization": "Anthropic",
+      "submitting_organization": "Anthropic",
+      "submission_id": "claude-opus-4-1_anthropic_2025-01-15",
+      "submission_date": "2025-08-05",
+      "modality": "text",
+      "trajectories_available": "false",
+      "model_release_date": "2025-08-05",
+      "model_release_announcement_url": "https://www.anthropic.com/news/claude-opus-4-1",
+      "references": "[{\"title\": \"Claude Opus 4.1 Model Card\", \"type\": \"model_card\", \"url\": \"https://www.anthropic.com/news/claude-opus-4-1\"}]",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "tau_bench:claude-opus-4-1_anthropic_2025-01-15:retail:pass_1",
+      "evaluation_name": "tau_bench.text.retail.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/claude-opus-4-1_anthropic_2025-01-15/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "claude-opus-4-1_anthropic_2025-01-15",
+          "manifest_section": "legacy_submissions",
+          "submission_sha256": "4cc4f6ec476aa454012a9303833364bb8fdb7a2c319f6e861e0f0c34d9acce1f",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead"
+        }
+      },
+      "evaluation_timestamp": "2025-08-05",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 82.4,
+        "details": {
+          "submission_id": "claude-opus-4-1_anthropic_2025-01-15",
+          "model_id": "anthropic/claude-opus-4.1",
+          "domain": "retail",
+          "metric": "pass_1",
+          "raw_score": "82.4"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2025-08-05",
+          "tau2_bench_version": "original tau-bench",
+          "methodology_notes": "Scores were achieved with a prompt addendum to both the Airline and Retail Agent Policy instructing Claude to better leverage its reasoning abilities while using extended thinking with tool use. The model is encouraged to write down its thoughts as it solves the problem distinct from our usual thinking mode, during the multi-turn trajectories to best leverage its reasoning abilities. To accommodate the additional steps Claude incurs by utilizing more thinking, the maximum number of steps (counted by model completions) was increased from 30 to 100 (most trajectories completed under 30 steps with only one trajectory reaching above 50 steps).",
+          "verification": "{\"details\": \"Unverified submission - no trajectory data available, unknown evaluation methodology, telecom domain omitted, incomplete evaluation (Pass^1 only)\", \"modified_prompts\": null, \"omitted_questions\": null}",
+          "modality": "text"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:claude-opus-4-1_anthropic_2025-01-15:airline:pass_1",
+      "evaluation_name": "tau_bench.text.airline.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench airline",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/claude-opus-4-1_anthropic_2025-01-15/submission.json"
+        ],
+        "additional_details": {
+          "domain": "airline",
+          "submission_id": "claude-opus-4-1_anthropic_2025-01-15",
+          "manifest_section": "legacy_submissions",
+          "submission_sha256": "4cc4f6ec476aa454012a9303833364bb8fdb7a2c319f6e861e0f0c34d9acce1f",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead"
+        }
+      },
+      "evaluation_timestamp": "2025-08-05",
+      "metric_config": {
+        "evaluation_description": "tau-bench airline Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "airline",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 56.0,
+        "details": {
+          "submission_id": "claude-opus-4-1_anthropic_2025-01-15",
+          "model_id": "anthropic/claude-opus-4.1",
+          "domain": "airline",
+          "metric": "pass_1",
+          "raw_score": "56.0"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench airline tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "airline"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2025-08-05",
+          "tau2_bench_version": "original tau-bench",
+          "methodology_notes": "Scores were achieved with a prompt addendum to both the Airline and Retail Agent Policy instructing Claude to better leverage its reasoning abilities while using extended thinking with tool use. The model is encouraged to write down its thoughts as it solves the problem distinct from our usual thinking mode, during the multi-turn trajectories to best leverage its reasoning abilities. To accommodate the additional steps Claude incurs by utilizing more thinking, the maximum number of steps (counted by model completions) was increased from 30 to 100 (most trajectories completed under 30 steps with only one trajectory reaching above 50 steps).",
+          "verification": "{\"details\": \"Unverified submission - no trajectory data available, unknown evaluation methodology, telecom domain omitted, incomplete evaluation (Pass^1 only)\", \"modified_prompts\": null, \"omitted_questions\": null}",
+          "modality": "text"
+        }
+      }
+    }
+  ]
+}

@@ -44,6 +44,9 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import hf_namespace_of
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 SRC = "aixamine"
 ORG_NAME = "aiXamine"
@@ -81,14 +84,6 @@ def _access_date(model):
     return ts[:10] if len(ts) >= 10 else None
 
 
-def _dated_name(model):
-    name = model["name"]
-    if model.get("accessType") == "huggingface":
-        return name
-    date = _access_date(model)
-    return f"{name}-{date}" if date else name
-
-
 def _model_id(name, model):
     if "/" in name:
         return name
@@ -102,6 +97,24 @@ def _resolve_developer(model):
         return dev
     name = model.get("name", "")
     return name.split("/")[0] if "/" in name else None
+
+
+def model_identity(model_id, developer_label, open_weights):
+    """Return ``(model_info.id, developer)`` for an aiXamine model.
+
+    The developer is the registry's canonical org for aiXamine's developer
+    label. An open-weight model keeps its HuggingFace repo id. Otherwise the id
+    prefix is kept when it is that org or the HuggingFace namespace the
+    registry records for it, and becomes the org otherwise.
+    """
+    developer = developer_for(developer_label)
+    prefix, _, leaf = model_id.rpartition("/")
+    if open_weights or not prefix or not developer:
+        return model_id, developer
+    namespace = hf_namespace_of(developer) or ""
+    if prefix.lower() not in (developer.lower(), namespace.lower()):
+        prefix = developer
+    return f"{prefix}/{leaf}", developer
 
 
 def _metric_config(test_value, description):
@@ -153,15 +166,26 @@ def _static_categories(cats):
 
 def build_service_logs(report, model, catalog, retrieved_ts):
     """One EvaluationLog per service present in the report (static + dynamic)."""
-    name = _dated_name(model)
-    developer = _resolve_developer(model)
-    model_id = _model_id(name, model)
+    name = model["name"]
+    open_weights = model.get("accessType") == "huggingface"
+    raw_id = _model_id(name, model)
+    model_id, settings = split_run_settings(raw_id)
+    model_id, developer = model_identity(
+        model_id, _resolve_developer(model), open_weights)
     if "/" in model_id:
         path_developer, model_leaf = model_id.split("/", 1)
     else:
         path_developer, model_leaf = developer, model_id
+    details = _model_details(model.get("accessType"))
+    if settings:
+        details.update(settings)
+        details["raw_model_id"] = raw_id
+    created = _access_date(model)
+    if created and not open_weights:
+        # aiXamine's model-record date, not an evaluation time.
+        details["aixamine_model_created_at"] = created
     mi = ModelInfo(name=name, id=model_id, developer=developer,
-                   additional_details=_model_details(model.get("accessType")))
+                   additional_details=details)
 
     # catalog lookups: service_value -> {name, tests:{test_value:{name,description}}}
     svc_meta = {s["value"]: s for s in catalog}

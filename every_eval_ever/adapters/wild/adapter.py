@@ -47,7 +47,7 @@ from every_eval_ever.eval_types import (
     SourceMetadata,
 )
 from every_eval_ever.helpers import SCHEMA_VERSION, raw_capture
-from every_eval_ever.helpers.developer import get_developer
+from every_eval_ever.helpers.developer import developer_for, get_developer
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
@@ -283,7 +283,12 @@ def _result(task: str, subtask: str | None, agg: Agg) -> EvaluationResult:
 def build_log(model: str, task: str, subs: dict[str | None, Agg],
               eval_ts: str, retrieved_ts: str,
               revision: str | None = None) -> tuple[EvaluationLog, str, str]:
-    developer = get_developer(model)
+    namespace = get_developer(model)
+    developer = developer_for(namespace) if namespace != 'unknown' else None
+    if not developer:
+        raise ValueError(
+            f'{model!r} names no publisher, so its developer cannot be attributed'
+        )
     model_slug = model.split('/')[-1]
     sanitized = model.replace('/', '_')
     real_subs = sorted(k for k in subs if k is not None)
@@ -693,21 +698,24 @@ def run(args: argparse.Namespace) -> int:
     keys = sorted(groups)
     logs: list[EvaluationLog] = []
     file_uuids: list[str] = []
+    converted_keys = []
     for model, task in keys:
-        log, _developer, _model_slug = build_log(model, task, groups[(model, task)],
-                                                eval_ts, retrieved_ts, revision)
+        try:
+            log, _developer, _model_slug = build_log(
+                model, task, groups[(model, task)], eval_ts, retrieved_ts,
+                revision)
+        except ValueError as exc:
+            failures.append(SourceRecordFailure(
+                source_ref=f'{model}/{task}',
+                reason=str(exc),
+                source_record={'model': model, 'task': task,
+                               'n_items': groups[(model, task)][None].n},
+            ))
+            continue
+        converted_keys.append((model, task))
         logs.append(log)
         file_uuids.append(str(uuid.uuid4()))
-
-    unresolved = sorted({log.model_info.id for log in logs
-                         if log.model_info.developer == 'unknown'})
-    if unresolved:
-        raise SystemExit(
-            f'{len(unresolved)} model id(s) name no publisher, and the datastore '
-            f'path needs one: {", ".join(unresolved)}. A flat id is resolved by '
-            'every_eval_ever.helpers.developer; add the model family there rather '
-            'than filing these under a placeholder.'
-        )
+    keys = converted_keys
 
     # Checked before the instance pass so a rejected rerun costs nothing.
     superseded = superseded_records(base_output_dir, logs)

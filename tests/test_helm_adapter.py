@@ -555,3 +555,42 @@ def test_missing_model_deployment_falls_back_to_model():
     assert converted_eval.model_info.id == 'openai/gpt2'
     assert converted_eval.model_info.developer == 'openai'
     assert converted_eval.model_info.inference_platform == 'unknown'
+
+
+def test_a_thinking_budget_is_a_run_setting_not_a_model():
+    """A ``-thinking-<N>k`` model name is the model under a thinking budget."""
+    import json
+    import shutil
+
+    src = Path(
+        'tests/data/helm/'
+        'mmlu-subject=philosophy,method=multiple_choice_joint,model=openai_gpt2'
+    )
+    with tempfile.TemporaryDirectory() as tmpdir:
+        dst = Path(tmpdir) / src.name
+        shutil.copytree(src, dst)
+        run_spec_fpath = dst / 'run_spec.json'
+        run_spec = json.loads(run_spec_fpath.read_text())
+        run_spec['adapter_spec'].pop('model_deployment', None)
+        run_spec['adapter_spec']['model'] = (
+            'anthropic/claude-3-7-sonnet-20250219-thinking-10k'
+        )
+        run_spec_fpath.write_text(json.dumps(run_spec))
+
+        converted_eval = _load_eval(
+            HELMAdapter(),
+            dst,
+            {
+                'source_organization_name': 'TestOrg',
+                'evaluator_relationship': EvaluatorRelationship.first_party,
+            },
+        )
+
+    info = converted_eval.model_info
+    assert info.id == 'anthropic/claude-3-7-sonnet-20250219'
+    assert info.name == 'anthropic/claude-3-7-sonnet-20250219-thinking-10k'
+    assert info.additional_details['thinking_budget'] == '10k'
+    assert info.additional_details['reasoning'] == 'true'
+    assert info.additional_details['raw_model_id'] == info.name
+    # The evaluation id stays keyed on HELM's own name.
+    assert 'thinking-10k' in converted_eval.evaluation_id

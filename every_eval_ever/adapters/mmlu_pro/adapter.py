@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 from typing import Iterable
 
+from every_eval_ever.adapters.swe_helpers import resolve_model_identity
 from every_eval_ever.eval_types import (
     EvalLibrary,
     EvaluationLog,
@@ -55,17 +56,12 @@ from every_eval_ever.helpers import (
     SourceRecordExclusion,
     SourceRecordFailure,
     default_failure_report_path,
-    get_developer,
-    get_model_id,
     raw_capture,
     sanitize_filename,
     save_evaluation_logs,
     save_failure_report,
 )
-from every_eval_ever.helpers.io import (
-    datastore_path_components,
-    require_identity,
-)
+from every_eval_ever.helpers.io import datastore_path_components
 
 SOURCE_NAME = 'MMLU-Pro Leaderboard'
 SOURCE_ORGANIZATION = 'TIGER-Lab'
@@ -105,57 +101,6 @@ SUBJECTS: tuple[str, ...] = (
 DATA_SOURCE_NORMALIZATIONS: dict[str, str] = {
     'TIGER-LAb': 'TIGER-Lab',
     'Sefl-Reported': 'Self-Reported',
-}
-
-# A few MMLU-Pro models aren't covered by the helpers/developer.py
-# pattern map. Provide explicit overrides for those.
-DEVELOPER_OVERRIDES: dict[str, str] = {
-    'llemma': 'eleutherai',
-    # Some Gemini rows include a parenthesized MM/YY date. Match the family
-    # before get_developer mistakes that slash for an organization namespace.
-    'gemini': 'google',
-    'openchat': 'openchat',
-    'zephyr': 'huggingface',
-    'neo': 'm-a-p',
-    # The upstream CSV and paper spell Starling-7B as "Staring-7B".
-    'staring': 'berkeley-nest',
-    'internmath': 'shanghai-ai-lab',
-    'mathstral': 'mistralai',
-    'magnum': 'anthracite',
-    # The leaderboard does not publish an organization for this self-reported
-    # model. Keep a stable family namespace instead of silently losing it.
-    'rrd2.5': 'rrd',
-    'ministral': 'mistralai',
-    'smollm': 'huggingface',
-    'qwq': 'alibaba',
-    'skythought': 'novasky',
-    'minimax': 'minimax-ai',
-    'hunyuan': 'tencent',
-    'doubao': 'bytedance',
-    'azerogpt': 'soundai',
-    'llada': 'gsai',
-    'reka': 'reka-ai',
-    'nemotron': 'nvidia',
-    'mimo': 'xiaomi',
-    'general-reasoner': 'tiger-lab',
-    'echo_ego': 'mythworx',
-    'ernie': 'baidu',
-    'seed': 'bytedance',
-    'intern-s1': 'internlm',
-    'longcat': 'meituan',
-    'k2.5': 'moonshotai',
-    'exaone': 'lg-ai',
-    'mammoth': 'tiger-lab',
-    'smaug': 'abacus-ai',
-    'athene': 'nexusflow',
-    'tulu': 'allenai',
-    'sailor2': 'sail',
-    'xverse': 'xverse',
-    'internlm': 'shanghai-ai-lab',
-    'orca': 'microsoft',
-    'wizardlm': 'wizardlm',
-    'minicpm': 'openbmb',
-    'rho': 'microsoft',
 }
 
 
@@ -243,12 +188,21 @@ def parse_size(value: str) -> float | None:
         return None
 
 
-def normalize_developer(model_name: str) -> str:
-    lower = model_name.lower()
-    for key, developer in DEVELOPER_OVERRIDES.items():
-        if lower.startswith(key) or f'-{key}' in lower:
-            return developer
-    return get_developer(model_name)
+def model_identity(model_name: str) -> tuple[str, str, str, dict[str, str]]:
+    """Return ``(model id, developer, raw slug, run settings)`` for a CSV model name.
+
+    The CSV names models only by display name, so the org comes from
+    :func:`resolve_model_identity` on the slug; a name it cannot attribute
+    raises ``ValueError``.
+    """
+    model_slug = slugify(model_name)
+    identity = resolve_model_identity(model_slug)
+    if identity is None:
+        raise ValueError(
+            f'no developer could be attributed to model {model_name!r}'
+        )
+    model_id, developer, settings = identity
+    return model_id, developer, model_slug, settings
 
 
 def make_source_data() -> SourceDataHf:
@@ -342,12 +296,8 @@ def make_log(
     if overall is None:
         return None
 
-    developer = require_identity(
-        normalize_developer(model_name),
-        f'MMLU-Pro developer for model {model_name!r}',
-    )
-    model_slug = slugify(model_name)
-    model_id = get_model_id(model_slug, developer)
+    model_id, developer, model_slug, settings = model_identity(model_name)
+    prefix = model_id.split('/', 1)[0]
     _, route_developer, route_model = datastore_path_components(
         'mmlu-pro', model_id, developer
     )
@@ -384,6 +334,9 @@ def make_log(
         )
 
     model_additional: dict[str, str] = {'raw_model_name': model_name}
+    if settings:
+        model_additional['raw_model_id'] = f'{prefix}/{model_slug}'
+        model_additional.update(settings)
     if size_b is not None:
         model_additional['size_billions_parameters'] = str(size_b)
     if data_source:
@@ -391,7 +344,7 @@ def make_log(
     if raw_data_source and raw_data_source != data_source:
         model_additional['raw_leaderboard_data_source'] = raw_data_source
 
-    sanitized_model_id = model_id.replace('/', '_')
+    sanitized_model_id = f'{prefix}_{model_slug}'
     data_source_slug = slugify(data_source) if data_source else 'unknown'
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
@@ -477,7 +430,7 @@ def convert_logs(
             ),
             '',
         )
-        key = (log.model_info.id, data_source, overall)
+        key = (log.evaluation_id, data_source, overall)
         if key in seen:
             exclusions.append(
                 SourceRecordExclusion(

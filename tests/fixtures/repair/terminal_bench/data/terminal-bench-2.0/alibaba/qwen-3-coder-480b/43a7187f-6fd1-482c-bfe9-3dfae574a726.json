@@ -1,0 +1,82 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "terminal-bench-2.0/openhands__qwen-3-coder-480b/1787839722.1177838",
+  "evaluation_timestamp": "2025-11-02",
+  "retrieved_timestamp": "1787839722.1177838",
+  "source_metadata": {
+    "source_name": "Terminal-Bench 2.0",
+    "source_type": "documentation",
+    "source_organization_name": "Terminal-Bench",
+    "source_organization_url": "https://www.tbench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-27",
+      "cron_adapter": "terminal_bench_2",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/33080415898",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "harbor",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen 3 Coder 480B",
+    "id": "alibaba/qwen-3-coder-480b",
+    "developer": "Alibaba",
+    "additional_details": {
+      "agent_name": "OpenHands",
+      "agent_organization": "OpenHands",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "terminal-bench-2.0/openhands__qwen-3-coder-480b/1787839722.1177838#accuracy",
+      "evaluation_name": "terminal-bench-2.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.0"
+        ]
+      },
+      "evaluation_timestamp": "2025-11-02",
+      "metric_config": {
+        "evaluation_description": "Task resolution accuracy across 87 terminal tasks with 5 trials each",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 25.4,
+        "uncertainty": {
+          "standard_error": {
+            "value": 2.6
+          },
+          "num_samples": 435
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "execution_command": "harbor run -d terminal-bench/terminal-bench-2 -a \"OpenHands\" -m \"Qwen 3 Coder 480B\" -k 5",
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "terminal",
+                "description": "Full terminal/shell access"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      }
+    }
+  ]
+}

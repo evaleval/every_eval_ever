@@ -1,0 +1,100 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "vals-ai/voice-code-bench/groq_whisper-large-v3/1789804940.951357",
+  "retrieved_timestamp": "1789804940.951357",
+  "source_metadata": {
+    "source_name": "Vals.ai Leaderboard - VoiceCodeBench",
+    "source_type": "documentation",
+    "source_organization_name": "Vals.ai",
+    "source_organization_url": "https://www.vals.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "benchmark_slug": "voice-code-bench",
+      "benchmark_name": "VoiceCodeBench",
+      "benchmark_updated": "2026-09-18",
+      "dataset_type": "public",
+      "industry": "voice",
+      "leaderboard_page_url": "https://www.vals.ai/benchmarks/voice-code-bench",
+      "extraction_method": "static_astro_benchmark_view_props",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-19",
+      "cron_adapter": "vals_ai",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/35430778231",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "Vals.ai",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "whisper-large-v3",
+    "id": "groq/whisper-large-v3",
+    "developer": "groq",
+    "inference_platform": "Groq",
+    "additional_details": {
+      "vals_model_id": "groq/whisper-large-v3",
+      "vals_provider": "Groq",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "voice-code-bench:ctem:groq/whisper-large-v3:score",
+      "evaluation_name": "vals_ai.voice-code-bench.ctem",
+      "source_data": {
+        "dataset_name": "VoiceCodeBench - CTEM",
+        "source_type": "url",
+        "url": [
+          "https://www.vals.ai/benchmarks/voice-code-bench"
+        ],
+        "additional_details": {
+          "benchmark_slug": "voice-code-bench",
+          "task_key": "ctem",
+          "dataset_type": "public",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/voice-code-bench"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy reported by Vals.ai for VoiceCodeBench (CTEM).",
+        "metric_id": "vals_ai.voice-code-bench.ctem.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "score_scale": "percent_0_to_100",
+          "max_score_source": "fixed_percentage_bound",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/voice-code-bench"
+        }
+      },
+      "score_details": {
+        "score": 87.247,
+        "details": {
+          "benchmark_slug": "voice-code-bench",
+          "benchmark_name": "VoiceCodeBench",
+          "benchmark_updated": "2026-09-18",
+          "task_key": "ctem",
+          "task_name": "CTEM",
+          "dataset_type": "public",
+          "industry": "voice",
+          "raw_score": "87.247",
+          "raw_stderr": "0",
+          "latency": "2.197",
+          "cost_per_test": "0.002067",
+          "provider": "Groq"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.0,
+            "method": "vals_reported"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,617 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405",
+  "retrieved_timestamp": "1773936496.366405",
+  "source_metadata": {
+    "source_name": "Global MMLU Lite Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "kaggle",
+    "source_organization_url": "www.kaggle.com",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "kaggle kernel",
+    "version": "4",
+    "additional_details": {
+      "url": "https://www.kaggle.com/code/shivalikasingh95/global-mmlu-lite-sample-notebook"
+    }
+  },
+  "model_info": {
+    "name": "aya-expanse-32b",
+    "id": "unknown/aya-expanse-32b",
+    "developer": "unknown",
+    "inference_platform": "unknown",
+    "additional_details": {
+      "display_name": "Aya Expanse 32B"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Global MMLU Lite",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Global MMLU Lite",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7353
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#global_mmlu_lite#accuracy"
+    },
+    {
+      "evaluation_name": "Culturally Sensitive",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Culturally Sensitive",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.6891
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#culturally_sensitive#accuracy"
+    },
+    {
+      "evaluation_name": "Culturally Agnostic",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Culturally Agnostic",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7815
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#culturally_agnostic#accuracy"
+    },
+    {
+      "evaluation_name": "Arabic",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Arabic",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7425,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0429,
+            "upper": 0.0429,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#arabic#accuracy"
+    },
+    {
+      "evaluation_name": "English",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - English",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7544,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0422,
+            "upper": 0.0422,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#english#accuracy"
+    },
+    {
+      "evaluation_name": "Bengali",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Bengali",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7343,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0433,
+            "upper": 0.0433,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#bengali#accuracy"
+    },
+    {
+      "evaluation_name": "German",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - German",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7425,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0429,
+            "upper": 0.0429,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#german#accuracy"
+    },
+    {
+      "evaluation_name": "French",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - French",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7325,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0434,
+            "upper": 0.0434,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#french#accuracy"
+    },
+    {
+      "evaluation_name": "Hindi",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Hindi",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7375,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0431,
+            "upper": 0.0431,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#hindi#accuracy"
+    },
+    {
+      "evaluation_name": "Indonesian",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Indonesian",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7594,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0419,
+            "upper": 0.0419,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#indonesian#accuracy"
+    },
+    {
+      "evaluation_name": "Italian",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Italian",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7305,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0436,
+            "upper": 0.0436,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#italian#accuracy"
+    },
+    {
+      "evaluation_name": "Japanese",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Japanese",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7419,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0429,
+            "upper": 0.0429,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#japanese#accuracy"
+    },
+    {
+      "evaluation_name": "Korean",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Korean",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7525,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0423,
+            "upper": 0.0423,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#korean#accuracy"
+    },
+    {
+      "evaluation_name": "Portuguese",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Portuguese",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7544,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0422,
+            "upper": 0.0422,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#portuguese#accuracy"
+    },
+    {
+      "evaluation_name": "Spanish",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Spanish",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7362,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0433,
+            "upper": 0.0433,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#spanish#accuracy"
+    },
+    {
+      "evaluation_name": "Swahili",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Swahili",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7071,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0448,
+            "upper": 0.0448,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#swahili#accuracy"
+    },
+    {
+      "evaluation_name": "Yoruba",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Yoruba",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.6942,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0452,
+            "upper": 0.0452,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#yoruba#accuracy"
+    },
+    {
+      "evaluation_name": "Chinese",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Chinese",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.743,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0432,
+            "upper": 0.0432,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#chinese#accuracy"
+    },
+    {
+      "evaluation_name": "Burmese",
+      "source_data": {
+        "dataset_name": "global-mmlu-lite",
+        "source_type": "url",
+        "url": [
+          "https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Global MMLU Lite - Burmese",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.7025,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": -0.0448,
+            "upper": 0.0448,
+            "method": "unknown"
+          }
+        }
+      },
+      "evaluation_result_id": "global-mmlu-lite/unknown_aya-expanse-32b/1773936496.366405#burmese#accuracy"
+    }
+  ]
+}
