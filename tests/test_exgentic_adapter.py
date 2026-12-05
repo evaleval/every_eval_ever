@@ -94,16 +94,37 @@ def test_every_model_family_on_the_live_board_resolves_a_developer():
             'openai/gcp/gemini-3-pro-preview',
         )
     }
+    # (registry org, publishing namespace, model)
     assert resolved['openai/azure/DeepSeek-V3.2'] == (
-        'DeepSeek',
         'deepseek',
+        'deepseek-ai',
         'DeepSeek-V3.2',
     )
     assert resolved['openai/azure/Kimi-K2.5'] == (
-        'Moonshot AI',
-        'moonshot',
+        'moonshotai',
+        'moonshotai',
         'Kimi-K2.5',
     )
+    assert resolved['openai/aws/claude-opus-4-5'][:2] == (
+        'anthropic',
+        'anthropic',
+    )
+
+
+def test_results_name_their_metric():
+    [output] = convert_results(
+        [_result()], retrieved_timestamp='1', output_dir='x'
+    ).records
+    config = output.eval_log.evaluation_results[0].metric_config
+    assert config.metric_id == 'exgentic.success_rate'
+    assert config.metric_name == 'Success rate'
+
+    row = _result(benchmark_score=None, average_score=0.5)
+    [output] = convert_results(
+        [row], retrieved_timestamp='1', output_dir='x'
+    ).records
+    config = output.eval_log.evaluation_results[0].metric_config
+    assert config.metric_id == 'exgentic.average_score'
 
 
 def test_exgentic_does_not_fabricate_eval_timestamp(

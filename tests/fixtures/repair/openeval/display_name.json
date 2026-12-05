@@ -1,0 +1,106 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "openeval/anthropic_Claude Haiku 4.5/ecbcd897f0b1",
+  "retrieved_timestamp": "1795878227.8201969",
+  "source_metadata": {
+    "source_name": "OpenEval",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Open Eval Commons",
+    "source_organization_url": "https://open-eval.github.io/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "hf_repo": "Open-Eval-Commons/OpenEval",
+      "hf_dataset_url": "https://huggingface.co/datasets/Open-Eval-Commons/OpenEval",
+      "github_url": "https://github.com/open-eval/OpenEval",
+      "hf_revision": "main",
+      "include_instances": "false",
+      "partial_export": "false",
+      "allow_unknown_benchmark": "false",
+      "source_role": "aggregator",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-28",
+      "cron_adapter": "openeval",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46156399014",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "OpenEval",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Claude Haiku 4.5",
+    "id": "anthropic/Claude Haiku 4.5",
+    "developer": "anthropic",
+    "additional_details": {
+      "raw_model_name": "Claude Haiku 4.5",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "last-translation-benchmark::passes-all-rules",
+      "evaluation_name": "openeval.last-translation-benchmark.passes-all-rules",
+      "source_data": {
+        "dataset_name": "last-translation-benchmark",
+        "source_type": "hf_dataset",
+        "hf_repo": "Open-Eval-Commons/OpenEval",
+        "hf_split": "train",
+        "samples_number": 3408,
+        "additional_details": {
+          "benchmark_name": "last-translation-benchmark",
+          "benchmark_version": "LTBv1",
+          "paper_url": "https://arxiv.org/abs/2609.04173",
+          "dataset_url": "https://huggingface.co/datasets/zouhar/last-translation-benchmark",
+          "source_urls_json": "[\"https://huggingface.co/datasets/Open-Eval-Commons/OpenEval\",\"https://github.com/open-eval/OpenEval\",\"https://huggingface.co/datasets/zouhar/last-translation-benchmark\"]"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean OpenEval score for passes_all_rules on last-translation-benchmark.",
+        "metric_id": "openeval.last-translation-benchmark.passes-all-rules",
+        "metric_name": "passes_all_rules",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "benchmark_tags_json": "[\"translation\",\"multilingual\",\"multimodal\"]",
+          "aggregation": "mean",
+          "raw_metric_name": "passes_all_rules",
+          "response_count": "3408",
+          "unique_sample_count": "3408",
+          "score_values_are_binary": "true",
+          "bounds_source": "binary_values",
+          "metric_models_json": "[\"google/gemini-3.1-pro-preview\"]",
+          "extra_artifact_types_json": "[\"rule_verdicts\",\"verification_rules\"]"
+        }
+      },
+      "score_details": {
+        "score": 0.01584507042253521,
+        "details": {
+          "min_instance_score": "0.0",
+          "max_instance_score": "1.0",
+          "response_count": "3408",
+          "example_response_ids_json": "[\"last-translation-benchmark_20261001T100504Z_0_claude-haiku-4.5_0\",\"last-translation-benchmark_20261001T100504Z_1_claude-haiku-4.5_0\",\"last-translation-benchmark_20261001T100504Z_2_claude-haiku-4.5_0\",\"last-translation-benchmark_20261001T100504Z_3_claude-haiku-4.5_0\",\"last-translation-benchmark_20261001T100504Z_4_claude-haiku-4.5_0\"]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.002139403767029459,
+            "method": "analytic"
+          },
+          "standard_deviation": 0.12489428015052767,
+          "num_samples": 3408
+        }
+      },
+      "generation_config": {
+        "generation_args": {},
+        "additional_details": {
+          "generation_config_hash": "ecbcd897f0b1"
+        }
+      }
+    }
+  ]
+}

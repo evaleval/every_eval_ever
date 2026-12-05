@@ -7,9 +7,10 @@ Data source:
   https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions
 
 The adapter emits one ``EvaluationLog`` per tau-bench submission. Each log
-contains one ``EvaluationResult`` per populated domain metric, for example
-``tau_bench.text.retail.pass_1`` or
-``tau_bench.text.banking_knowledge.cost``.
+contains one ``EvaluationResult`` per populated domain metric. A domain the
+registry knows is named by its benchmark id (``tau2-retail``, or
+``tau-bench-retail`` for a result run on the original tau-bench); any other
+keeps ``tau_bench.<modality>.<domain>``. The metric is in ``metric_config``.
 
 A remote run resolves the base URL's ref to a commit before fetching anything,
 so every record cites bytes that cannot change under it; a local run records
@@ -35,6 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from every_eval_ever.adapters.swe_helpers import id_prefix, split_model_settings
 from every_eval_ever.eval_types import (
     AgenticEvalConfig,
     AvailableTool,
@@ -66,6 +68,8 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import normalize
 
 SOURCE_NAME = 'tau-bench Leaderboard'
 SOURCE_ORGANIZATION = 'Sierra'
@@ -205,32 +209,19 @@ INTERACTION_METRICS: tuple[InteractionMetricSpec, ...] = (
     ),
 )
 
-ORGANIZATION_SLUGS = {
-    'Alibaba Cloud': 'alibaba',
-    'Anthropic': 'anthropic',
-    'DeepSeek': 'deepseek',
-    'Distyl AI': 'distyl',
-    'Google': 'google',
-    'Moonshot AI': 'moonshot-ai',
-    'Multiple providers': 'multiple',
-    'NVIDIA': 'nvidia',
-    'OpenAI': 'openai',
-    'Qwen': 'qwen',
-    'Sierra': 'sierra',
-    'xAI': 'xai',
-    'Z.ai': 'zhipu-ai',
-    'Zhipu': 'zhipu-ai',
-    'Zhipu AI': 'zhipu-ai',
+#: Registry benchmark ids for the domains the registry knows, keyed by
+#: ``(domain, is_original_tau_bench)``. Other domains keep the adapter's own
+#: ``tau_bench.<modality>.<domain>`` name.
+BENCHMARK_IDS = {
+    ('retail', False): 'tau2-retail',
+    ('airline', False): 'tau2-airline',
+    ('telecom', False): 'tau2-telecom',
+    ('retail', True): 'tau-bench-retail',
+    ('airline', True): 'tau-bench-airline',
 }
-
-# The leaderboard spells one provider several ways across submissions ('Z.ai'
-# and 'Zhipu AI' are both present), and an unmapped spelling becomes its own
-# developer slug and its own datastore directory. Matching on a normalized
-# name keeps a new spelling of a provider already in the map from splitting
-# it; a genuinely new provider still falls through to slugify.
-_ORGANIZATION_SLUGS_BY_NORMALIZED_NAME = {
-    name.strip().lower(): slug for name, slug in ORGANIZATION_SLUGS.items()
-}
+#: The ``methodology.tau2_bench_version`` the leaderboard gives results that
+#: were run on the original tau-bench rather than tau2-bench.
+ORIGINAL_TAU_BENCH_VERSION = 'original tau-bench'
 
 
 @dataclass(frozen=True)
@@ -344,7 +335,12 @@ def _git_ls_remote_commit(owner: str, repo: str, ref: str) -> str | None:
         else [f'refs/heads/{ref}', f'refs/tags/{ref}^{{}}', f'refs/tags/{ref}']
     )
     completed = subprocess.run(
-        ['git', 'ls-remote', f'https://github.com/{owner}/{repo}.git', *query_refs],
+        [
+            'git',
+            'ls-remote',
+            f'https://github.com/{owner}/{repo}.git',
+            *query_refs,
+        ],
         env=env,
         capture_output=True,
         text=True,
@@ -586,8 +582,12 @@ def make_log(
         submission, 'model_organization', record.submission_id
     )
     developer = organization_slug(model_org)
-    model_slug = slugify(model_name)
-    model_id = f'{developer}/{model_slug}'
+    raw_slug = slugify(model_name)
+    model_slug, run_settings = model_settings(
+        raw_slug, submission.get('reasoning_effort')
+    )
+    prefix = id_prefix(developer, model_name)
+    model_id = f'{prefix}/{model_slug}'
     results = make_results(record, model_id)
     if not results:
         return None
@@ -621,7 +621,11 @@ def make_log(
             name=model_name,
             id=model_id,
             developer=developer,
-            additional_details=make_model_details(record),
+            additional_details=make_model_details(
+                record,
+                raw_model_id=(f'{prefix}/{raw_slug}' if run_settings else None),
+                run_settings=run_settings,
+            ),
         ),
         evaluation_results=results,
     )
@@ -757,12 +761,11 @@ def make_interaction_result(
     config: Any,
 ) -> EvaluationResult:
     submission = record.submission
-    modality = str(submission.get('modality') or 'text')
     return EvaluationResult(
         evaluation_result_id=(
             f'tau_bench:{record.submission_id}:{domain}:{spec.key}'
         ),
-        evaluation_name=f'tau_bench.{modality}.{domain}.{spec.key}',
+        evaluation_name=benchmark_name(submission, domain),
         source_data=make_source_data(record, domain, panel),
         evaluation_timestamp=evaluation_date(submission),
         metric_config=make_interaction_metric_config(
@@ -830,9 +833,8 @@ def make_result(
     domain_results: dict[str, Any],
 ) -> EvaluationResult:
     submission = record.submission
-    modality = str(submission.get('modality') or 'text')
     metric_config = make_metric_config(domain=domain, metric=metric)
-    evaluation_name = f'tau_bench.{modality}.{domain}.{metric}'
+    evaluation_name = benchmark_name(submission, domain)
 
     return EvaluationResult(
         evaluation_result_id=(
@@ -901,6 +903,9 @@ def make_metric_config(*, domain: str, metric: str) -> MetricConfig:
             metric_kind='cost',
             metric_unit='usd_per_trajectory',
             lower_is_better=True,
+            score_type=ScoreType.continuous,
+            min_score=0.0,
+            max_score=float('inf'),
             additional_details=_clean_details({'domain': domain}),
         )
 
@@ -967,13 +972,16 @@ def make_source_metadata(record: TauBenchSubmission) -> SourceMetadata:
 
 def make_model_details(
     record: TauBenchSubmission,
+    *,
+    raw_model_id: str | None = None,
+    run_settings: dict[str, str] | None = None,
 ) -> dict[str, str] | None:
     submission = record.submission
     model_release = _mapping(submission.get('model_release'))
     references = submission.get('references') or []
     if not isinstance(references, list):
         references = [references]
-    return _clean_details(
+    details = _clean_details(
         {
             'raw_model_organization': submission.get('model_organization'),
             'submitting_organization': submission.get(
@@ -992,6 +1000,12 @@ def make_model_details(
             'references': references or None,
         }
     )
+    extras = {**(run_settings or {}), 'raw_model_id': raw_model_id}
+    details = details or {}
+    for key, value in extras.items():
+        if value is not None:
+            details.setdefault(key, value)
+    return details or None
 
 
 def make_generation_config(
@@ -1105,9 +1119,52 @@ def parse_score(
 
 
 def organization_slug(name: str) -> str:
-    normalized = name.strip().lower()
-    mapped = _ORGANIZATION_SLUGS_BY_NORMALIZED_NAME.get(normalized)
-    return mapped if mapped is not None else slugify(name)
+    """The registry org id for a ``model_organization`` label, else its slug.
+
+    Raises ``ValueError`` for a label that names several providers: such a row
+    credits no single model developer.
+    """
+    developer = developer_for(name)
+    if (
+        not developer
+        or developer == 'multiple'
+        or (normalize(name).startswith('multiple'))
+    ):
+        raise ValueError(
+            f'model_organization {name!r} names no single model developer'
+        )
+    return sanitize_filename(developer)
+
+
+def model_settings(
+    model_slug: str, reasoning_effort: Any
+) -> tuple[str, dict[str, str]]:
+    """Split run settings off a model slug, unless they contradict the source.
+
+    A setting the name carries that the submission states differently (its
+    ``reasoning_effort``) leaves the name whole.
+    """
+    base, settings = split_model_settings(model_slug)
+    stated = str(reasoning_effort or '').strip().lower()
+    effort = settings.get('reasoning_effort')
+    if effort and stated and effort != stated:
+        return model_slug, {}
+    if effort and stated:
+        settings = {
+            k: v for k, v in settings.items() if k != 'reasoning_effort'
+        }
+    return base, settings
+
+
+def benchmark_name(submission: dict[str, Any], domain: str) -> str:
+    """The registry benchmark id for *domain*, else ``tau_bench.<modality>.<domain>``."""
+    version = _mapping(submission.get('methodology')).get('tau2_bench_version')
+    original = str(version or '').strip().lower() == ORIGINAL_TAU_BENCH_VERSION
+    benchmark = BENCHMARK_IDS.get((domain, original))
+    if benchmark:
+        return benchmark
+    modality = str(submission.get('modality') or 'text')
+    return f'tau_bench.{modality}.{domain}'
 
 
 def slugify(value: str) -> str:
@@ -1187,7 +1244,9 @@ def _probe_submissions_commit(
         with urlopen(req, timeout=30) as resp:  # noqa: S310
             commits = json.loads(resp.read().decode('utf-8'))
         if isinstance(commits, list) and commits:
-            sha = commits[0].get('sha') if isinstance(commits[0], dict) else None
+            sha = (
+                commits[0].get('sha') if isinstance(commits[0], dict) else None
+            )
             if isinstance(sha, str) and _COMMIT_SHA_RE.match(sha):
                 return sha
     except HTTPError as exc:
@@ -1227,8 +1286,7 @@ def run(args: argparse.Namespace) -> int:
     if result.failures or result.exclusions:
         report_path = save_failure_report(
             result,
-            args.failure_report
-            or default_failure_report_path(args.output_dir),
+            args.failure_report or default_failure_report_path(args.output_dir),
         )
         print(f'Conversion report: {report_path}')
     result.raise_if_incomplete()

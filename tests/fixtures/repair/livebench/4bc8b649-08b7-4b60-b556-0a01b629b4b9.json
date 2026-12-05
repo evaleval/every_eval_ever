@@ -1,0 +1,92 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "livebench/reflection-llama-3.1-70b/1777649819.489959",
+  "retrieved_timestamp": "1777649819.489959",
+  "source_metadata": {
+    "source_name": "LiveBench",
+    "source_type": "documentation",
+    "source_organization_name": "LiveBench",
+    "source_organization_url": "https://livebench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "livebench_hf_repo": "livebench/live_bench"
+    }
+  },
+  "model_info": {
+    "name": "reflection-llama-3.1-70b",
+    "id": "meta/Reflection-Llama-3.1-70B",
+    "developer": "Meta",
+    "inference_platform": "unknown",
+    "additional_details": {
+      "deployment_type": "unknown",
+      "model_availability": "open_weights",
+      "livebench_organization": "Meta",
+      "developer_registry_id": "meta",
+      "developer_registry_strategy": "snapshot_identifier",
+      "developer_registry_review_status": "reviewed"
+    }
+  },
+  "eval_library": {
+    "name": "livebench",
+    "version": "unknown",
+    "additional_details": {
+      "github": "https://github.com/LiveBench/LiveBench"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "livebench/coding/LCB_generation",
+      "source_data": {
+        "dataset_name": "LiveBench",
+        "source_type": "url",
+        "url": [
+          "https://livebench.ai"
+        ]
+      },
+      "metric_config": {
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "metric_name": "Accuracy",
+        "metric_id": "accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent"
+      },
+      "score_details": {
+        "score": 20.0,
+        "uncertainty": {
+          "num_samples": 15
+        }
+      },
+      "evaluation_result_id": "4bc8b649-08b7-4b60-b556-0a01b629b4b9/coding/LCB_generation"
+    },
+    {
+      "evaluation_name": "livebench/coding",
+      "source_data": {
+        "dataset_name": "LiveBench",
+        "source_type": "url",
+        "url": [
+          "https://livebench.ai"
+        ]
+      },
+      "metric_config": {
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "metric_name": "Accuracy",
+        "metric_id": "accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent"
+      },
+      "score_details": {
+        "score": 20.0,
+        "uncertainty": {
+          "num_samples": 15
+        }
+      },
+      "evaluation_result_id": "4bc8b649-08b7-4b60-b556-0a01b629b4b9/coding"
+    }
+  ]
+}

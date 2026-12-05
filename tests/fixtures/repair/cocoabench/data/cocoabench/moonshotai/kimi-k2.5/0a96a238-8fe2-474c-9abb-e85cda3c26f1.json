@@ -1,0 +1,247 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "cocoabench/cocoa-agent__moonshotai_kimi-k2.5/1776863190.542123",
+  "retrieved_timestamp": "1776863190.542123",
+  "source_metadata": {
+    "source_name": "CocoaBench aggregate results shared by benchmark authors",
+    "source_type": "evaluation_run",
+    "source_organization_name": "CocoaBench",
+    "source_organization_url": "https://cocoabench.github.io/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "benchmark_version": "1.0",
+      "release_artifact": "aggregate_author_release"
+    }
+  },
+  "eval_library": {
+    "name": "cocoabench",
+    "version": "1.0"
+  },
+  "model_info": {
+    "name": "Kimi-k2.5",
+    "id": "moonshotai/kimi-k2.5",
+    "developer": "Moonshot AI",
+    "inference_platform": "moonshotai",
+    "additional_details": {
+      "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+      "agent_name": "Cocoa Agent",
+      "agent_framework": "cocoa-agent",
+      "agent_organization": "CocoaBench"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "overall::accuracy_percent",
+      "evaluation_name": "cocoabench.overall.accuracy_percent",
+      "source_data": {
+        "dataset_name": "CocoaBench v1.0",
+        "source_type": "other",
+        "additional_details": {
+          "samples_number": "153",
+          "benchmark_version": "1.0",
+          "benchmark_reference_urls_json": "[\"https://arxiv.org/abs/2604.11201\",\"https://cocoabench.github.io/\"]",
+          "artifact_visibility": "private",
+          "artifact_provenance": "shared_directly_by_benchmark_authors"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Overall task success rate on CocoaBench aggregate release",
+        "metric_id": "cocoabench.overall.accuracy_percent",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 11.76,
+        "details": {
+          "correct": "18",
+          "wrong": "135",
+          "answered": "153",
+          "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+          "agent_name": "Cocoa Agent"
+        },
+        "uncertainty": {
+          "num_samples": 153
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "additional_details": {
+              "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+              "agent_name": "Cocoa Agent",
+              "agent_framework": "cocoa-agent",
+              "benchmark_version": "1.0",
+              "agent_organization": "CocoaBench"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "benchmark_name": "CocoaBench",
+          "benchmark_version": "1.0"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "overall::avg_time_s",
+      "evaluation_name": "cocoabench.overall.avg_time_seconds",
+      "source_data": {
+        "dataset_name": "CocoaBench v1.0",
+        "source_type": "other",
+        "additional_details": {
+          "samples_number": "153",
+          "benchmark_version": "1.0",
+          "benchmark_reference_urls_json": "[\"https://arxiv.org/abs/2604.11201\",\"https://cocoabench.github.io/\"]",
+          "artifact_visibility": "private",
+          "artifact_provenance": "shared_directly_by_benchmark_authors"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Average task runtime in seconds",
+        "metric_id": "cocoabench.overall.avg_time_seconds",
+        "metric_name": "Average time per task",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 3322.1
+      },
+      "score_details": {
+        "score": 3322.1,
+        "details": {
+          "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+          "agent_name": "Cocoa Agent",
+          "answered": "153"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "additional_details": {
+              "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+              "agent_name": "Cocoa Agent",
+              "agent_framework": "cocoa-agent",
+              "benchmark_version": "1.0",
+              "agent_organization": "CocoaBench"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "benchmark_name": "CocoaBench",
+          "benchmark_version": "1.0"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "overall::avg_cost_usd",
+      "evaluation_name": "cocoabench.overall.avg_cost_usd",
+      "source_data": {
+        "dataset_name": "CocoaBench v1.0",
+        "source_type": "other",
+        "additional_details": {
+          "samples_number": "153",
+          "benchmark_version": "1.0",
+          "benchmark_reference_urls_json": "[\"https://arxiv.org/abs/2604.11201\",\"https://cocoabench.github.io/\"]",
+          "artifact_visibility": "private",
+          "artifact_provenance": "shared_directly_by_benchmark_authors"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Average task cost in USD",
+        "metric_id": "cocoabench.overall.avg_cost_usd",
+        "metric_name": "Average cost per task",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 2.314
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+          "agent_name": "Cocoa Agent",
+          "answered": "153"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "additional_details": {
+              "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+              "agent_name": "Cocoa Agent",
+              "agent_framework": "cocoa-agent",
+              "benchmark_version": "1.0",
+              "agent_organization": "CocoaBench"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "benchmark_name": "CocoaBench",
+          "benchmark_version": "1.0"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "overall::total_cost_usd",
+      "evaluation_name": "cocoabench.overall.total_cost_usd",
+      "source_data": {
+        "dataset_name": "CocoaBench v1.0",
+        "source_type": "other",
+        "additional_details": {
+          "samples_number": "153",
+          "benchmark_version": "1.0",
+          "benchmark_reference_urls_json": "[\"https://arxiv.org/abs/2604.11201\",\"https://cocoabench.github.io/\"]",
+          "artifact_visibility": "private",
+          "artifact_provenance": "shared_directly_by_benchmark_authors"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Total cost of the released evaluation run in USD",
+        "metric_id": "cocoabench.overall.total_cost_usd",
+        "metric_name": "Total evaluation cost",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 342.416
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+          "agent_name": "Cocoa Agent",
+          "answered": "153"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "additional_details": {
+              "agent_label": "Cocoa Agent w/ Kimi-k2.5",
+              "agent_name": "Cocoa Agent",
+              "agent_framework": "cocoa-agent",
+              "benchmark_version": "1.0",
+              "agent_organization": "CocoaBench"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "benchmark_name": "CocoaBench",
+          "benchmark_version": "1.0"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "openeval/google_palmyra-x-004/b096627cf7ed/1795876295.9257357",
+  "retrieved_timestamp": "1795876295.9257357",
+  "source_metadata": {
+    "source_name": "OpenEval",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Open Eval Commons",
+    "source_organization_url": "https://open-eval.github.io/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "hf_repo": "Open-Eval-Commons/OpenEval",
+      "hf_dataset_url": "https://huggingface.co/datasets/Open-Eval-Commons/OpenEval",
+      "github_url": "https://github.com/open-eval/OpenEval",
+      "hf_revision": "main",
+      "hf_commit": "527ac42de705d7ab704c5baafa784ade9739e4b7",
+      "downloaded_response_shards": "165",
+      "total_response_shards": "165",
+      "include_instances": "false",
+      "partial_export": "false",
+      "allow_unknown_benchmark": "false",
+      "source_role": "aggregator",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-28",
+      "cron_adapter": "openeval",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46154702241",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "OpenEval",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "palmyra-x-004",
+    "id": "google/palmyra-x-004",
+    "developer": "google",
+    "additional_details": {
+      "raw_model_name": "palmyra-x-004",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "narrativeqa::bleu-1",
+      "evaluation_name": "openeval.narrativeqa.bleu-1",
+      "source_data": {
+        "dataset_name": "narrativeqa",
+        "source_type": "hf_dataset",
+        "hf_repo": "Open-Eval-Commons/OpenEval",
+        "hf_split": "train",
+        "samples_number": 470,
+        "additional_details": {
+          "benchmark_name": "narrativeqa",
+          "paper_url": "https://arxiv.org/abs/1712.07040",
+          "dataset_url": "https://huggingface.co/datasets/deepmind/narrativeqa",
+          "source_urls_json": "[\"https://huggingface.co/datasets/Open-Eval-Commons/OpenEval\",\"https://github.com/open-eval/OpenEval\",\"https://huggingface.co/datasets/deepmind/narrativeqa\"]"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean OpenEval score for bleu_1 on narrativeqa.",
+        "metric_id": "openeval.narrativeqa.bleu-1",
+        "metric_name": "bleu_1",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "score",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "benchmark_tags_json": "[\"question answering\"]",
+          "aggregation": "mean",
+          "raw_metric_name": "bleu_1",
+          "response_count": "470",
+          "unique_sample_count": "470",
+          "score_values_are_binary": "false",
+          "bounds_source": "normalized_observed_values",
+          "metric_models_json": "[]",
+          "extra_artifact_types_json": "[]"
+        }
+      },
+      "score_details": {
+        "score": 0.6187322852247571,
+        "details": {
+          "min_instance_score": "0.0",
+          "max_instance_score": "1.0",
+          "response_count": "470",
+          "example_response_ids_json": "[\"narrativeqa_20261012T061838Z_0_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_1_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_2_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_3_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_4_palmyra-x-004_0\"]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.015699850234482414,
+            "method": "analytic"
+          },
+          "standard_deviation": 0.34036464236320646,
+          "num_samples": 470
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0,
+          "top_p": 1.0,
+          "top_k": 1.0,
+          "max_tokens": 100
+        },
+        "additional_details": {
+          "do_sample": "false",
+          "generation_config_hash": "b096627cf7ed"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "narrativeqa::bleu-4",
+      "evaluation_name": "openeval.narrativeqa.bleu-4",
+      "source_data": {
+        "dataset_name": "narrativeqa",
+        "source_type": "hf_dataset",
+        "hf_repo": "Open-Eval-Commons/OpenEval",
+        "hf_split": "train",
+        "samples_number": 470,
+        "additional_details": {
+          "benchmark_name": "narrativeqa",
+          "paper_url": "https://arxiv.org/abs/1712.07040",
+          "dataset_url": "https://huggingface.co/datasets/deepmind/narrativeqa",
+          "source_urls_json": "[\"https://huggingface.co/datasets/Open-Eval-Commons/OpenEval\",\"https://github.com/open-eval/OpenEval\",\"https://huggingface.co/datasets/deepmind/narrativeqa\"]"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean OpenEval score for bleu_4 on narrativeqa.",
+        "metric_id": "openeval.narrativeqa.bleu-4",
+        "metric_name": "bleu_4",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "score",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "benchmark_tags_json": "[\"question answering\"]",
+          "aggregation": "mean",
+          "raw_metric_name": "bleu_4",
+          "response_count": "470",
+          "unique_sample_count": "470",
+          "score_values_are_binary": "false",
+          "bounds_source": "normalized_observed_values",
+          "metric_models_json": "[]",
+          "extra_artifact_types_json": "[]"
+        }
+      },
+      "score_details": {
+        "score": 0.09736827537606046,
+        "details": {
+          "min_instance_score": "0.0",
+          "max_instance_score": "1.0",
+          "response_count": "470",
+          "example_response_ids_json": "[\"narrativeqa_20261012T061838Z_0_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_1_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_2_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_3_palmyra-x-004_0\",\"narrativeqa_20261012T061838Z_4_palmyra-x-004_0\"]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.011262334910051044,
+            "method": "analytic"
+          },
+          "standard_deviation": 0.24416160260018896,
+          "num_samples": 470
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0,
+          "top_p": 1.0,
+          "top_k": 1.0,
+          "max_tokens": 100
+        },
+        "additional_details": {
+          "do_sample": "false",
+          "generation_config_hash": "b096627cf7ed"
+        }
+      }
+    }
+  ]
+}

@@ -34,6 +34,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, TextIO
 
+from every_eval_ever.converters.common.metrics import (
+    metric_bounds_fields,
+    metric_unit,
+)
 from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
 )
@@ -65,6 +69,8 @@ from every_eval_ever.helpers import (
     require_identity,
     sanitize_filename,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import Registry
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
@@ -73,6 +79,7 @@ from every_eval_ever.helpers.io import (
     default_failure_report_path,
     save_failure_report,
 )
+from every_eval_ever.helpers.run_settings import split_run_settings
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
     Evaluation,
@@ -683,30 +690,71 @@ def make_generation_config(params: dict[str, Any]) -> GenerationConfig | None:
     )
 
 
+#: Model-id prefixes rewritten to another namespace (decided policy).
+ID_PREFIX_REWRITES = {'google-deepmind': 'google'}
+
+
+@dataclass(frozen=True)
+class ModelIdentity:
+    """Who an OpenEval model name is, and the run settings it carried."""
+
+    model_id: str
+    developer: str  # canonical registry org
+    namespace: str  # the id prefix and the datastore folder
+    settings: dict[str, str]
+    raw_model_id: str  # namespace + the name as OpenEval spells it
+
+
+def model_identity(name: str) -> ModelIdentity:
+    """Resolve an OpenEval model name to its id, developer and run settings.
+
+    Run settings glued onto the name (``-thinking-10k``) are split off. The
+    namespace is the one the name states, else the shared family table's; the
+    model part is a lowercase slug (spaces become ``-``). Raises
+    ``ValueError`` for a name no known lab publishes.
+    """
+    name = require_identity(name, 'OpenEval model name')
+    base, settings = split_run_settings(name)
+    namespace = require_identity(
+        get_developer(base), f'OpenEval model developer for {name!r}'
+    )
+    model = base.split('/', 1)[1] if '/' in base else base
+    # OpenEval spells one model several ways (`Llama-2-13b-hf`,
+    # `llama-2-13b-hf`, `Claude Haiku 4.5`); one lowercase slug gives it one path.
+    model = re.sub(r'\s+', '-', model.strip()).lower()
+    namespace = ID_PREFIX_REWRITES.get(namespace, namespace)
+    return ModelIdentity(
+        model_id=f'{namespace}/{model}',
+        developer=developer_for(namespace) or namespace,
+        namespace=namespace,
+        settings=settings,
+        raw_model_id=get_model_id(name, namespace),
+    )
+
+
 def normalize_model_info(
     name: str, size: str | None
 ) -> tuple[ModelInfo, str, str]:
-    name = require_identity(name, 'OpenEval model name')
-    developer = require_identity(
-        get_developer(name), 'OpenEval model developer'
+    identity = model_identity(name)
+    details = stringify_details(
+        {
+            'raw_model_name': name,
+            'raw_model_id': identity.raw_model_id
+            if identity.raw_model_id != identity.model_id
+            else None,
+            **identity.settings,
+            'model_size': size,
+        }
     )
-    model_id = require_identity(
-        get_model_id(name, developer), 'OpenEval model id'
-    )
-    model_slug = require_identity(
-        normalize_slug(model_id.split('/', 1)[-1], name),
-        'OpenEval model path name',
-    )
-    details = stringify_details({'raw_model_name': name, 'model_size': size})
     return (
         ModelInfo(
             name=name,
-            id=model_id,
-            developer=developer,
+            id=identity.model_id,
+            developer=identity.developer,
             additional_details=details,
         ),
-        normalize_slug(developer),
-        model_slug,
+        identity.namespace,
+        identity.model_id.split('/', 1)[1],
     )
 
 
@@ -864,19 +912,64 @@ def values_are_binary(values: list[float]) -> bool:
     return bool(values) and all(value in {0.0, 1.0} for value in values)
 
 
-def metric_bounds(values: list[float]) -> tuple[float, float, str, str]:
-    if values_are_binary(values):
-        return 0.0, 1.0, 'proportion', 'binary_values'
-    if values and all(0.0 <= value <= 1.0 for value in values):
-        return 0.0, 1.0, 'score', 'normalized_observed_values'
-    observed_min = min(values) if values else 0.0
-    observed_max = max(values) if values else 1.0
-    return (
-        min(0.0, observed_min),
-        max(1.0, observed_max),
-        'points',
-        'observed_values',
-    )
+def metric_scale(metric_name: str, binary: bool) -> dict[str, Any]:
+    """Range, direction and unit of one OpenEval metric.
+
+    From the registry where the metric resolves, else the converters' shared
+    metric tables. A metric neither knows is a proportion when every score it
+    averages is 0 or 1 (the mean of indicators); otherwise its range is left
+    unset and marked ``bounds_status: unknown``. An unknown direction is
+    ``polarity: unknown``. No bound is taken from the observed range.
+
+    Returns ``lower_is_better``, ``score_type``, ``min_score``, ``max_score``,
+    ``metric_unit`` and ``details`` (keys for ``additional_details``).
+    """
+    lookup = re.sub(r'@\d+$', '', metric_name)
+    entry = Registry().metric(metric_name).record or {}
+    if entry:
+        lo, hi = entry.get('min_score'), entry.get('max_score')
+        fields: dict[str, Any] = {
+            'lower_is_better': bool(entry.get('lower_is_better')),
+            'min_score': float('-inf') if lo is None else lo,
+            'max_score': float('inf') if hi is None else hi,
+            'additional_details': None
+            if entry.get('lower_is_better') is not None
+            else {'polarity': 'unknown'},
+        }
+        source = 'registry'
+    else:
+        fields = metric_bounds_fields(lookup)
+        source = 'metric_definition'
+    details = dict(fields.get('additional_details') or {})
+    out: dict[str, Any] = {
+        'lower_is_better': fields['lower_is_better'],
+        'score_type': None,
+        'min_score': None,
+        'max_score': None,
+        'metric_unit': None,
+    }
+    if 'min_score' in fields:
+        details['bounds_source'] = source
+        bounds = (fields['min_score'], fields['max_score'])
+        out.update(
+            score_type=ScoreType.continuous,
+            min_score=bounds[0],
+            max_score=bounds[1],
+            metric_unit=metric_unit(lookup, bounds),
+        )
+    elif binary:
+        details.pop('bounds_status', None)
+        details['bounds_source'] = 'binary_values'
+        out.update(
+            score_type=ScoreType.continuous,
+            min_score=0.0,
+            max_score=1.0,
+            metric_unit='proportion',
+        )
+    else:
+        details['bounds_status'] = 'unknown'
+    out['details'] = details
+    return out
 
 
 def benchmark_name(benchmark: dict[str, Any]) -> str:
@@ -897,7 +990,7 @@ def make_evaluation_result(
 ) -> EvaluationResult:
     values = accumulator.values
     score = sum(values) / len(values)
-    min_score, max_score, unit, bounds_source = metric_bounds(values)
+    scale = metric_scale(accumulator.metric_name, values_are_binary(values))
     benchmark = accumulator.benchmark
     bench_slug = normalize_slug(benchmark_name(benchmark))
     metric_slug = normalize_slug(accumulator.metric_name)
@@ -944,11 +1037,11 @@ def make_evaluation_result(
             metric_id=f'openeval.{bench_slug}.{metric_slug}',
             metric_name=accumulator.metric_name,
             metric_kind='benchmark_score',
-            metric_unit=unit,
-            lower_is_better=False,
-            score_type=ScoreType.continuous,
-            min_score=min_score,
-            max_score=max_score,
+            metric_unit=scale['metric_unit'],
+            lower_is_better=scale['lower_is_better'],
+            score_type=scale['score_type'],
+            min_score=scale['min_score'],
+            max_score=scale['max_score'],
             additional_details=stringify_details(
                 {
                     'benchmark_tags_json': tags,
@@ -957,7 +1050,7 @@ def make_evaluation_result(
                     'response_count': len(values),
                     'unique_sample_count': unique_sample_count,
                     'score_values_are_binary': values_are_binary(values),
-                    'bounds_source': bounds_source,
+                    **scale['details'],
                     'metric_models_json': sorted(accumulator.metric_models),
                     'extra_artifact_types_json': sorted(
                         accumulator.extra_artifact_types
@@ -1285,7 +1378,11 @@ def _make_log_bundle(
         make_evaluation_result(metric, generation_config) for metric in results
     ]
 
-    sanitized_model_id = model_info.id.replace('/', '_')
+    # The raw id keeps one model's runs under different settings apart.
+    raw_model_id = (model_info.additional_details or {}).get(
+        'raw_model_id', model_info.id
+    )
+    sanitized_model_id = raw_model_id.replace('/', '_')
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
         evaluation_id=f'openeval/{sanitized_model_id}/{gen_key}',

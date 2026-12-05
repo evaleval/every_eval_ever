@@ -37,6 +37,8 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import Registry
 
 # Source URL
 SOURCE_URL = 'https://open-llm-leaderboard-open-llm-leaderboard.hf.space/api/leaderboard/formatted'
@@ -62,6 +64,19 @@ EVALUATION_DESCRIPTIONS = {
     'MUSR': 'Accuracy on MUSR',
     'MMLU-PRO': 'Accuracy on MMLU-PRO',
 }
+
+# Metric each leaderboard column reports: (metric_id, metric_name, metric_kind)
+METRICS = {
+    'math': ('exact_match', 'Exact Match', 'exact_match'),
+}
+DEFAULT_METRIC = ('accuracy', 'Accuracy', 'accuracy')
+
+
+def canonical_evaluation_name(display_name: str) -> str:
+    """The registry's benchmark id for *display_name*, else *display_name*."""
+    resolution = Registry().benchmark(display_name)
+    return resolution.canonical_id if resolution.resolved else display_name
+
 
 # Source data mapping: eval_key -> SourceDataHf
 SOURCE_DATA_MAPPING = {
@@ -114,7 +129,8 @@ def convert_model(
     model_id = model_data['model']['name']
     if '/' not in model_id:
         raise ValueError(f"Expected 'org/model' format, got: {model_id}")
-    developer, model_name = model_id.split('/', 1)
+    namespace, model_name = model_id.split('/', 1)
+    developer = developer_for(namespace) or namespace
 
     # Build evaluation results
     eval_results: List[EvaluationResult] = []
@@ -135,12 +151,19 @@ def convert_model(
                     'SOURCE_DATA_MAPPING'
                 )
 
+            metric_id, metric_name, metric_kind = METRICS.get(
+                eval_key, DEFAULT_METRIC
+            )
             eval_results.append(
                 EvaluationResult(
-                    evaluation_name=display_name,
+                    evaluation_name=canonical_evaluation_name(display_name),
                     source_data=source_data,
                     metric_config=MetricConfig(
                         evaluation_description=description,
+                        metric_id=metric_id,
+                        metric_name=metric_name,
+                        metric_kind=metric_kind,
+                        metric_unit='proportion',
                         lower_is_better=False,
                         score_type=ScoreType.continuous,
                         min_score=0.0,
@@ -192,10 +215,11 @@ def convert_model(
         inference_platform='unknown',
         additional_details=additional_details if additional_details else None,
     )
+    model_info.id = model_id
 
     # Build evaluation ID
     evaluation_id = (
-        f'hfopenllm_v2/{developer}_{model_name}/{retrieved_timestamp}'
+        f'hfopenllm_v2/{namespace}_{model_name}/{retrieved_timestamp}'
     )
 
     return EvaluationLog(

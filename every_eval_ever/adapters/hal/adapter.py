@@ -35,6 +35,7 @@ from urllib.request import Request, urlopen
 
 from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.helpers import SCHEMA_VERSION, raw_capture
+from every_eval_ever.helpers.developer import developer_for, get_developer
 from every_eval_ever.helpers.io import (
     EvaluationLogOutput,
     SourceConversionResult,
@@ -46,6 +47,7 @@ from every_eval_ever.helpers.io import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 HAL_BASE_URL = 'https://hal.cs.princeton.edu'
 
@@ -262,34 +264,8 @@ BENCHMARKS: list[BenchmarkDef] = [
 BENCHMARK_BY_SLUG: dict[str, BenchmarkDef] = {b.slug: b for b in BENCHMARKS}
 
 # ---------------------------------------------------------------------------
-# Model name → developer mapping
+# Model identity
 # ---------------------------------------------------------------------------
-
-# HAL model names (as displayed on the leaderboard) mapped to EEE developer slugs.
-# These override the automatic pattern-matching in helpers/developer.py.
-MODEL_DEVELOPER_MAP: dict[str, str] = {
-    # OpenAI
-    'o1': 'openai',
-    'o3': 'openai',
-    'o4': 'openai',
-    'gpt': 'openai',
-    # Anthropic
-    'claude': 'anthropic',
-    # Google
-    'gemini': 'google',
-    'gemma': 'google',
-    # Meta
-    'llama': 'meta',
-    # DeepSeek
-    'deepseek': 'deepseek',
-    # Mistral
-    'mistral': 'mistralai',
-    'mixtral': 'mistralai',
-    # Qwen / Alibaba — use "qwen" to match all other adapters in this repo
-    'qwen': 'qwen',
-    # Microsoft
-    'phi': 'microsoft',
-}
 
 # Maps cleaned model name → canonical EEE model ID
 # This handles date-stripped versions of model names.
@@ -309,8 +285,8 @@ MODEL_ID_OVERRIDES: dict[str, str] = {
     'gemini 2.5 pro': 'google/gemini-2.5-pro',
     'gemini 2.5 flash': 'google/gemini-2.5-flash',
     'gemini 1.5 pro': 'google/gemini-1.5-pro',
-    'deepseek r1': 'deepseek/deepseek-r1',
-    'deepseek v3': 'deepseek/deepseek-v3',
+    'deepseek r1': 'deepseek-ai/deepseek-r1',
+    'deepseek v3': 'deepseek-ai/deepseek-v3',
     'gpt-5': 'openai/gpt-5',
     'gpt-4.1': 'openai/gpt-4.1',
     'gpt-4o': 'openai/gpt-4o',
@@ -319,9 +295,19 @@ MODEL_ID_OVERRIDES: dict[str, str] = {
     'o4-mini': 'openai/o4-mini',
     'llama-4-maverick': 'meta-llama/llama-4-maverick',
     'llama-4-scout': 'meta-llama/llama-4-scout',
-    'qwen3-235b': 'qwen/qwen3-235b',
-    'qwen3-32b': 'qwen/qwen3-32b',
+    'qwen3-235b': 'Qwen/qwen3-235b',
+    'qwen3-32b': 'Qwen/qwen3-32b',
 }
+
+#: HAL's leaderboard column for every benchmark is "Accuracy" (0-1).
+ACCURACY_METRIC = {
+    'metric_id': 'accuracy',
+    'metric_name': 'Accuracy',
+    'metric_kind': 'accuracy',
+    'metric_unit': 'proportion',
+}
+
+_TRAILING_EFFORT = re.compile(r'\s+(low|medium|high)$', re.IGNORECASE)
 
 
 def _normalize_model_name(raw: str) -> str:
@@ -340,19 +326,32 @@ def _normalize_model_name(raw: str) -> str:
     return cleaned.lower()
 
 
+def split_effort(raw: str) -> tuple[str, Optional[str]]:
+    """Return ``(cleaned name without its effort, effort)`` for a HAL model name.
+
+    Only a trailing Low/Medium/High after the date is an effort, and only when
+    ``split_run_settings`` agrees the name is not a product that ends in one
+    (``Mistral Medium``).
+    """
+    cleaned = _normalize_model_name(raw)
+    match = _TRAILING_EFFORT.search(cleaned)
+    if not match:
+        return cleaned, None
+    _, settings = split_run_settings(slugify(cleaned))
+    if settings.get('reasoning_effort') != match.group(1).lower():
+        return cleaned, None
+    return cleaned[: match.start()], match.group(1).lower()
+
+
 def _effort_level(raw: str) -> Optional[str]:
-    """Extract effort level like Low/Medium/High from model name."""
-    m = re.search(r'\b(low|medium|high)\b', raw, re.IGNORECASE)
-    return m.group(1).lower() if m else None
+    """Extract a trailing effort level (Low/Medium/High) from a HAL model name."""
+    return split_effort(raw)[1]
 
 
-def get_developer_for_model(raw_model: str) -> str:
-    """Resolve developer name from a HAL model name string."""
-    lower = raw_model.lower()
-    for prefix, dev in MODEL_DEVELOPER_MAP.items():
-        if lower.startswith(prefix) or f' {prefix}' in lower:
-            return dev
-    return 'unknown'
+def get_developer_for_model(model_id: str) -> str:
+    """The registry org of a HAL model id's namespace (``deepseek-ai`` → ``deepseek``)."""
+    namespace = model_id.split('/', 1)[0]
+    return developer_for(namespace) or namespace
 
 
 def get_model_id(raw_model: str) -> str:
@@ -361,33 +360,24 @@ def get_model_id(raw_model: str) -> str:
 
     Strategy:
       1. Check explicit overrides (case-insensitive)
-      2. Strip date suffix, slugify, prepend developer
+      2. Strip date and trailing effort, slugify, prepend the publishing
+         namespace of the model family
     """
-    cleaned = _normalize_model_name(raw_model)
+    cleaned, _ = split_effort(raw_model)
 
-    # Check overrides — longest key first to avoid shorter keys shadowing more
-    # specific ones (e.g. "gpt-4.1" must not match "gpt-4.1-mini").
-    # A prefix match is only accepted when the remaining suffix is solely a
-    # known inference-effort token (low / medium / high).
-    _EFFORT_SUFFIX = re.compile(r'^(low|medium|high)$', re.IGNORECASE)
+    # Longest key first so a shorter key cannot shadow a more specific one
+    # (e.g. "gpt-4.1" must not match "gpt-4.1-mini").
     for key, model_id in sorted(
         MODEL_ID_OVERRIDES.items(), key=lambda kv: len(kv[0]), reverse=True
     ):
         if cleaned == key:
             return model_id
-        if cleaned.startswith(f'{key} '):
-            suffix = cleaned[len(key) :].strip()
-            if _EFFORT_SUFFIX.fullmatch(suffix):
-                return model_id
 
-    # Auto-derive: developer/slugified-name
-    developer = get_developer_for_model(raw_model)
-    # Remove effort level from the slug
-    slug = re.sub(r'\b(low|medium|high)\b', '', cleaned, flags=re.IGNORECASE)
-    slug = re.sub(r'\s+', '-', slug.strip()).strip('-')
+    slug = re.sub(r'\s+', '-', cleaned.strip()).strip('-')
     slug = re.sub(r'-+', '-', slug)
-    if developer != 'unknown':
-        return f'{developer}/{slug}'
+    namespace = get_developer(slug)
+    if namespace != 'unknown':
+        return f'{namespace}/{slug}'
     raise ValueError(f'Cannot determine HAL model developer from {raw_model!r}')
 
 
@@ -736,6 +726,7 @@ def build_evaluation_result(
         'source_data': build_source_data(benchmark),
         'metric_config': {
             'evaluation_description': description,
+            **ACCURACY_METRIC,
             'lower_is_better': False,
             'score_type': 'continuous',
             'min_score': 0.0,
@@ -766,8 +757,11 @@ def build_eee_record(
     model_id = get_model_id(row.model_raw)
     if '/' not in model_id:
         raise ValueError(f'HAL model id must be developer/model: {model_id!r}')
-    developer, model_slug_clean = model_id.split('/', 1)
-    developer = require_identity(developer, 'HAL model developer')
+    namespace, model_slug_clean = model_id.split('/', 1)
+    require_identity(namespace, 'HAL model namespace')
+    developer = require_identity(
+        get_developer_for_model(model_id), 'HAL model developer'
+    )
     model_slug_clean = require_identity(model_slug_clean, 'HAL model name')
 
     effort = _effort_level(row.model_raw)
@@ -819,7 +813,7 @@ def build_eee_record(
         'model_availability': 'unknown',
     }
     if effort:
-        model_additional['inference_effort'] = effort
+        model_additional['reasoning_effort'] = effort
     if row.cost_usd is not None:
         model_additional['total_cost_usd'] = str(row.cost_usd)
 

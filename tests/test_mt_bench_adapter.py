@@ -124,25 +124,77 @@ def test_metric_config_uses_one_to_ten_scale():
     assert judge.model_info.id == 'openai/gpt-4'
 
 
-def test_developer_overrides_used_for_fastchat_models():
+def test_fastchat_models_are_filed_under_their_publisher():
     bundles = adapter.make_logs(
         sample_rows(), retrieved_timestamp='1234567890.0'
     )
-    by_dev = {bundle[1] for bundle in bundles}
-    # vicuna-13b-v1.3 should land under 'lmsys' via DEVELOPER_OVERRIDES,
-    # not under the generic 'unknown' fallback.
-    assert 'lmsys' in by_dev
-    assert 'openai' in by_dev
-    assert 'unknown' not in by_dev
+    by_id = {log.model_info.id: (log, dev) for log, dev, _ in bundles}
+    vicuna, vicuna_dir = by_id['lmsys/vicuna-13b-v1.3']
+    assert vicuna_dir == 'lmsys'
+    assert vicuna.model_info.developer == 'lmsys'
+    gpt4, gpt4_dir = by_id['openai/gpt-4']
+    assert gpt4_dir == 'openai'
 
 
-def test_evaluation_id_uses_sanitized_model_id():
-    bundles = adapter.make_logs(
-        sample_rows(), retrieved_timestamp='1234567890.0'
+def test_namespace_is_the_hf_publisher_and_developer_the_registry_org():
+    rows = [
+        {**row, 'model': model}
+        for model in ('Llama-2-7b-chat', 'chatglm-6b', 'nous-hermes-13b')
+        for row in sample_rows()[:2]
+    ]
+    bundles = adapter.make_logs(rows, retrieved_timestamp='1')
+    got = {
+        log.model_info.id: (dev, log.model_info.developer)
+        for log, dev, _ in bundles
+    }
+    assert got == {
+        'meta-llama/Llama-2-7b-chat': ('meta-llama', 'meta'),
+        'zai-org/chatglm-6b': ('zai-org', 'zai'),
+        'NousResearch/nous-hermes-13b': ('NousResearch', 'nous-research'),
+    }
+
+
+def test_an_unattributable_model_is_reported_not_filed_under_unknown():
+    rows = [{**row, 'model': 'mystery-model'} for row in sample_rows()[:2]]
+    result = adapter.convert_logs(rows, retrieved_timestamp='1')
+    assert result.records == []
+    assert len(result.failures) == 1
+    assert 'mystery-model' in result.failures[0].source_ref
+
+
+def test_evaluation_id_is_keyed_on_source_content_not_retrieval_time():
+    first = adapter.make_logs(sample_rows(), retrieved_timestamp='1')
+    second = adapter.make_logs(
+        list(reversed(sample_rows())), retrieved_timestamp='2'
     )
-    ids = {log.evaluation_id for log, _, _ in bundles}
-    assert 'mt-bench/openai_gpt-4/1234567890.0' in ids
-    assert 'mt-bench/lmsys_vicuna-13b-v1.3/1234567890.0' in ids
+    ids = sorted(log.evaluation_id for log, _, _ in first)
+    assert ids == sorted(log.evaluation_id for log, _, _ in second)
+    assert all(i.startswith('mt-bench/') for i in ids)
+    assert any(i.startswith('mt-bench/gpt-4/') for i in ids)
+
+    changed = sample_rows()
+    changed[0] = {**changed[0], 'score': 7}
+    assert (
+        sorted(
+            log.evaluation_id
+            for log, _, _ in adapter.make_logs(changed, retrieved_timestamp='1')
+        )
+        != ids
+    )
+
+
+def test_results_keep_source_names_until_the_registry_resolves_them():
+    log = adapter.make_logs(sample_rows(), retrieved_timestamp='1')[0][0]
+    names = {
+        r.evaluation_result_id: r.evaluation_name
+        for r in log.evaluation_results
+    }
+    if adapter.registry_metric_id() is None:
+        assert {
+            r.metric_config.metric_id for r in log.evaluation_results
+        } == set(names)
+    if adapter.evaluation_name_for('overall') == 'MT-Bench (overall)':
+        assert names['mt_bench/overall'] == 'MT-Bench (overall)'
 
 
 def test_source_data_url_contains_judgment_url():
@@ -157,8 +209,7 @@ def test_source_data_url_contains_judgment_url():
     }
     assert adapter.PAPER_URL not in overall.source_data.url
     assert (
-        overall.source_data.additional_details['paper_url']
-        == adapter.PAPER_URL
+        overall.source_data.additional_details['paper_url'] == adapter.PAPER_URL
     )
     assert overall.source_data.source_type == 'url'
 
