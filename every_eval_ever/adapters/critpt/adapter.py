@@ -31,6 +31,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.eval_card_registry import Registry
 from every_eval_ever.helpers.io import (
     datastore_path_components,
@@ -43,6 +44,8 @@ URLS = {
 }
 REGISTRY_URL = 'https://evaleval-entity-registry.hf.space/api/v1/resolve'
 DATASET = 'CritPt-Benchmark/CritPt'
+#: The eval-card-registry benchmark id; the leaderboard version is a detail.
+BENCHMARK_ID = 'critpt'
 FOOTNOTE = '²'
 
 
@@ -126,7 +129,6 @@ def convert_rows(
     """Convert each source row independently and report all rejected rows."""
     outputs, failures = [], []
     registry = Registry(enabled=resolve)
-    benchmark = registry.benchmark(f'critpt-{version}')
     metric = registry.metric('accuracy')
     seen: set[str] = set()
     cache: dict[str, tuple[str, dict[str, str]]] = {}
@@ -152,8 +154,11 @@ def convert_rows(
             if model not in cache:
                 cache[model] = model_resolution(model, resolve)
             model_id, provenance = cache[model]
-            # A flat unresolved source name has no known developer.
-            developer = model_id.split('/')[0] if '/' in model_id else 'unattributed'
+            if '/' not in model_id:
+                raise ValueError(
+                    f'no developer is known for {model!r}: the registry did not resolve it'
+                )
+            developer = developer_for(model_id.split('/', 1)[0])
             _, dev_dir, model_dir = datastore_path_components(
                 f'critpt-{version}', model_id, developer
             )
@@ -164,7 +169,6 @@ def convert_rows(
                 'reported_by': 'CritPt maintainers (GitHub README)',
                 'benchmark_version': version,
                 'metric_definition': 'Average accuracy over 5 runs × 70 test challenges',
-                'benchmark_registry_strategy': benchmark.strategy,
             }
             if independent:
                 details['evaluator'] = 'Artificial Analysis'
@@ -172,7 +176,7 @@ def convert_rows(
                 details['tools'] = 'without tools'
             generation = GenerationConfig(additional_details={'source_variant': variant}) if variant else None
             result = EvaluationResult(
-                evaluation_name=benchmark.canonical_id or f'critpt-{version}',
+                evaluation_name=BENCHMARK_ID,
                 source_data=SourceDataHf(
                     dataset_name=f'critpt-{version}', source_type='hf_dataset',
                     hf_repo=DATASET,

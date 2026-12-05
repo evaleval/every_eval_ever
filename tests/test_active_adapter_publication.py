@@ -31,15 +31,9 @@ def test_bfcl_keeps_valid_rows_when_another_row_is_malformed(
             'Overall Acc': '50',
         }
     )
-    for spec in bfcl.METRIC_SPECS:
-        if spec.use_observed_max:
-            valid[spec.column] = '1'
     invalid = valid | {'Overall Acc': 'nan'}
 
-    bounds = bfcl.compute_observed_max_scores([valid, invalid])
-    result = bfcl.convert_rows(
-        [valid, invalid], tmp_path / 'data', bounds, '123'
-    )
+    result = bfcl.convert_rows([valid, invalid], tmp_path / 'data', '123')
 
     assert len(result.records) == 1
     assert len(result.failures) == 1
@@ -61,10 +55,7 @@ def test_sciarena_keeps_valid_rows_when_provider_is_unmapped(
     }
     invalid = valid | {'modelId': 'Unmapped Model'}
 
-    bounds = sciarena.compute_metric_bounds([valid, invalid])
-    result = sciarena.convert_rows(
-        [valid, invalid], tmp_path / 'data', bounds, '123'
-    )
+    result = sciarena.convert_rows([valid, invalid], tmp_path / 'data', '123')
 
     assert len(result.records) == 1
     assert len(result.failures) == 1
@@ -76,7 +67,7 @@ def test_cocoabench_keeps_valid_rows_when_row_map_entry_is_missing(
     tmp_path: Path,
 ):
     valid = {
-        'Agent': 'CodeX',
+        'Agent': 'Cocoa Agent w/ GPT-5.4-high',
         'AccuracyPercent': '50',
         'Answered': '10',
         'Correct': '5',
@@ -92,7 +83,6 @@ def test_cocoabench_keeps_valid_rows_when_row_map_entry_is_missing(
         [valid, invalid],
         cocoabench.DEFAULT_ROW_MAP,
         output_dir=output_dir,
-        bounds=cocoabench.compute_metric_bounds([valid, invalid]),
         benchmark_version='1',
         eval_library_version='unknown',
         public_source_urls=[],
