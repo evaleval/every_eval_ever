@@ -1,0 +1,78 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "multi-swe-bench/typescript/unknown_Doubao-1.5-pro/20250329_MopenHands_Doubao-1.5-pro/1776704403.994647",
+  "evaluation_timestamp": "2025-03-29",
+  "retrieved_timestamp": "1776704403.994647",
+  "source_metadata": {
+    "source_name": "Multi-SWE-Bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "ByteDance-Seed",
+    "source_organization_url": "https://github.com/multi-swe-bench/experiments",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "multi-swe-bench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Doubao-1.5-pro",
+    "id": "unknown/Doubao-1.5-pro",
+    "additional_details": {
+      "submission_name": "MopenHands + Doubao-1.5-pro",
+      "language": "typescript",
+      "oss": "True",
+      "site": "https://github.com/multi-swe-bench/MopenHands",
+      "verified": "True",
+      "submission_dir": "20250329_MopenHands_Doubao-1.5-pro",
+      "agent": "MopenHands"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Multi-SWE-Bench (typescript)",
+      "source_data": {
+        "dataset_name": "Multi-SWE-bench (typescript)",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/datasets/ByteDance-Seed/Multi-SWE-bench"
+        ]
+      },
+      "evaluation_timestamp": "2025-03-29",
+      "metric_config": {
+        "evaluation_description": "Fraction of typescript GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "multi_swe_bench_leaderboard.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "resolved_count": "0",
+          "total_instances": "224",
+          "submitted_instances": "198",
+          "completed_instances": "198",
+          "unresolved_instances": "198",
+          "empty_error_patch_instances": "26"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      },
+      "evaluation_result_id": "multi-swe-bench/typescript/unknown_Doubao-1.5-pro/20250329_MopenHands_Doubao-1.5-pro/1776704403.994647#multi_swe_bench_typescript#multi_swe_bench_leaderboard_score"
+    }
+  ]
+}

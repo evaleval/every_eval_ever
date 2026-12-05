@@ -1,0 +1,70 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "swe-bench-verified/unknown_amazon.nova-premier-v1_0/20250527_amazon.nova-premier-v1.0/1776703162.2660758",
+  "evaluation_timestamp": "2025-05-27",
+  "retrieved_timestamp": "1776703162.2660758",
+  "source_metadata": {
+    "source_name": "SWE-bench Verified Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "SWE-bench",
+    "source_organization_url": "https://www.swebench.com",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "swe-bench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "amazon.nova-premier-v1:0",
+    "id": "unknown/amazon.nova-premier-v1:0",
+    "additional_details": {
+      "submission_name": "Amazon Nova Premier 1.0 (2025-04-30)",
+      "agent_organization": "Amazon Nova",
+      "open_source_model": "False",
+      "open_source_system": "False",
+      "verified": "False",
+      "attempts": "2+",
+      "submission_dir": "20250527_amazon.nova-premier-v1.0",
+      "site": "aws.amazon.com/nova"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "SWE-bench Verified",
+      "source_data": {
+        "dataset_name": "SWE-bench Verified",
+        "source_type": "url",
+        "url": [
+          "https://www.swebench.com"
+        ]
+      },
+      "evaluation_timestamp": "2025-05-27",
+      "metric_config": {
+        "evaluation_description": "Fraction of 500 verified GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.424,
+        "details": {
+          "resolved_count": "212",
+          "no_generation_count": "15"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      }
+    }
+  ]
+}

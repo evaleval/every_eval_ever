@@ -1,2 +1,1 @@
 """tau-bench leaderboard adapter."""
-
