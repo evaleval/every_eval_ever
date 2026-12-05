@@ -1,0 +1,204 @@
+{
+  "_meta": {
+    "endpoint": "https://evaleval-entity-registry.hf.space/api/v1/resolve/batch",
+    "mode": "exact",
+    "refreshed": "2026-12-04",
+    "n_queried": 65,
+    "n_resolved": 24
+  },
+  "model": {
+    "RedHatAI/Kimi-K2.6-FP8-BLOCK": {
+      "canonical_id": "RedHatAI/Kimi-K2.6-FP8-BLOCK",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/Kimi-K2.6-NVFP4": {
+      "canonical_id": "RedHatAI/Kimi-K2.6-NVFP4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/MiniMax-M2.5-NVFP4": {
+      "canonical_id": "RedHatAI/MiniMax-M2.5-NVFP4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/MiniMax-M2.5-quantized.w4a16": {
+      "canonical_id": "RedHatAI/MiniMax-M2.5-quantized.w4a16",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/MiniMax-M2.5-quantized.w8a8": {
+      "canonical_id": "RedHatAI/MiniMax-M2.5-quantized.w8a8",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/Ministral-3-14B-Instruct-2512-NVFP4": {
+      "canonical_id": "RedHatAI/Ministral-3-14B-Instruct-2512-NVFP4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/Qwen3-235B-A22B-Instruct-2507.w8a8": null,
+    "RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic": {
+      "canonical_id": "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/gemma-4-26B-A4B-it-NVFP4": {
+      "canonical_id": "RedHatAI/gemma-4-26B-A4B-it-NVFP4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/gemma-4-31B-it-FP8-Dynamic": {
+      "canonical_id": "RedHatAI/gemma-4-31B-it-FP8-dynamic",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/gemma-4-31B-it-FP8-block": {
+      "canonical_id": "RedHatAI/gemma-4-31B-it-FP8-block",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "RedHatAI/gemma-4-31B-it-NVFP4": {
+      "canonical_id": "RedHatAI/gemma-4-31B-it-NVFP4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": null
+    },
+    "anthropic/claude-haiku-4-5-20251001": {
+      "canonical_id": "anthropic/claude-haiku-4.5-20251001",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "anthropic/claude-sonnet-5-5": {
+      "canonical_id": "anthropic/claude-sonnet-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "mistralai/mistral-large-2512": {
+      "canonical_id": "mistralai/mistral-large-2512",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft"
+    }
+  },
+  "org": {
+    "RedHatAI": null,
+    "anthropic": {
+      "canonical_id": "anthropic",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "mistralai": {
+      "canonical_id": "mistralai",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    }
+  },
+  "benchmark": {
+    "aime25": {
+      "canonical_id": "aime-2025",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "bfcl_v4/live": null,
+    "bfcl_v4/memory": null,
+    "bfcl_v4/multi_turn": null,
+    "bfcl_v4/non_live": null,
+    "bfcl_v4/web_search": null,
+    "drupal.org/ai_best_practices/drupal_automated_testing": null,
+    "gpqa:diamond": null,
+    "gsm8k_platinum_cot_llama/flexible-extract": null,
+    "gsm8k_platinum_cot_llama/strict-match": null,
+    "ifeval": {
+      "canonical_id": "ifeval",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "lcb:codegeneration_v6": null,
+    "math_500": {
+      "canonical_id": "math-500",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "mmlu_cot_llama/strict_match": null,
+    "mmlu_pro_chat/custom-extract": null,
+    "mmlu_pro_chat_biology/custom-extract": null,
+    "mmlu_pro_chat_business/custom-extract": null,
+    "mmlu_pro_chat_chemistry/custom-extract": null,
+    "mmlu_pro_chat_computer_science/custom-extract": null,
+    "mmlu_pro_chat_economics/custom-extract": null,
+    "mmlu_pro_chat_engineering/custom-extract": null,
+    "mmlu_pro_chat_health/custom-extract": null,
+    "mmlu_pro_chat_history/custom-extract": null,
+    "mmlu_pro_chat_law/custom-extract": null,
+    "mmlu_pro_chat_math/custom-extract": null,
+    "mmlu_pro_chat_other/custom-extract": null,
+    "mmlu_pro_chat_philosophy/custom-extract": null,
+    "mmlu_pro_chat_physics/custom-extract": null,
+    "mmlu_pro_chat_psychology/custom-extract": null,
+    "mmmu_val": {
+      "canonical_id": "mmmu-val",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "module-pick A0 lenient": null,
+    "module-pick A0 strict": null,
+    "module-pick A1 lenient": null,
+    "module-pick A1 strict": null,
+    "module-pick A2 lenient": null,
+    "module-pick A2 strict": null,
+    "swebench_lite_dev/resolved_rate": null,
+    "swebench_lite_dev/submission_rate": null
+  },
+  "metric": {
+    "module_pick.good_pick_rate_lenient": null,
+    "module_pick.good_pick_rate_strict": null,
+    "pass_rate": {
+      "canonical_id": "success-rate",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft"
+    }
+  },
+  "harness": {
+    "ai_best_practices module-pick": null,
+    "ai_best_practices/run-evals.py": null,
+    "bfcl": {
+      "canonical_id": "bfcl-harness",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed"
+    },
+    "lighteval": {
+      "canonical_id": "lighteval",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft"
+    },
+    "lm_eval": {
+      "canonical_id": "lm-evaluation-harness",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed"
+    },
+    "swebench": null
+  }
+}

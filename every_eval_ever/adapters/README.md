@@ -107,6 +107,23 @@ re-hosting bytes that are already durably stored.
 | `typed_decisions` | Local run rows + predictions JSONL (typed-decisions) | Converts one typed-decisions run (two local JSONL files) into `data/typed-decisions/`: one aggregate accuracy over all typed decisions (choice/noul/score) plus a per-decision `*_samples.jsonl` sidecar. Local inputs only — not scheduled. |
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
+| `hf_native_eee` | Publishers' own Hub repos (`hf_native_eee/sources.json`) | Mirrors EEE records that Red Hat AI and the Drupal ai_best_practices project publish in their own repos into `data/redhat-ai/`, `data/drupal-automated-testing/` and `data/module-pick/`, pinned to each repo's commit and upgraded with `tools.migrate_v040`. Not scheduled until the publishers agree. |
+
+### hf_native_eee
+
+Copies EEE records that publishers host in their own Hub repos into the
+datastore, pinned to each repo's commit. Scores and other values are copied
+as published. Files not named by a UUID4 get a fixed UUID derived from the
+repo and path. Registry-canonical join keys replace the publisher's spelling,
+which stays under `publisher_*`; the origin is recorded in
+`source_metadata.additional_details.mirror_*`.
+
+```bash
+uv run python -m every_eval_ever.adapters.hf_native_eee.adapter --output-dir <datastore>/data [--source REPO_ID]
+# Refresh the source list, or the pinned registry ids
+uv run python -m every_eval_ever.adapters.hf_native_eee.adapter --discover-author RedHatAI --discover-collection redhat-ai
+uv run python -m every_eval_ever.adapters.hf_native_eee.adapter --refresh-registry-snapshot
+```
 
 ### Artificial Analysis
 

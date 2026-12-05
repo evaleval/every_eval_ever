@@ -72,6 +72,7 @@ every_eval_ever = [
     "adapters/**/*.md",
     "adapters/**/*.sh",
     "adapters/**/registry_snapshot.json",
+    "adapters/hf_native_eee/sources.json",
     "cron/*.md",
     "cron/flat_acknowledged_conflicts.txt",
     "tools/*.md",

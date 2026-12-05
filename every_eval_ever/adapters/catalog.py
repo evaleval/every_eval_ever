@@ -300,10 +300,15 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         # A 15 GB log may take a run alone: the first log is always admitted.
         timeout_minutes=120,
         extra_args=(
-            '--url', 'https://epoch.ai/data/benchmark_data.zip',
-            '--instance-level', '--max-log-mb', '0',
-            '--max-download-gb', '10',
-            '--skip-published', 'evaleval/EEE_datastore',
+            '--url',
+            'https://epoch.ai/data/benchmark_data.zip',
+            '--instance-level',
+            '--max-log-mb',
+            '0',
+            '--max-download-gb',
+            '10',
+            '--skip-published',
+            'evaleval/EEE_datastore',
         ),
         with_packages=('inspect_ai',),
         skip_if_unchanged=False,
@@ -371,6 +376,26 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         notes=(
             'The adapter still works for a one-off manual conversion of the '
             'frozen archive (around 4,576 models).'
+        ),
+    ),
+    AdapterSpec(
+        key='hf_native_eee',
+        module='every_eval_ever.adapters.hf_native_eee.adapter',
+        # The enabled sources' collections in hf_native_eee/sources.json; a
+        # new collection there must be added here.
+        collections=('drupal-automated-testing', 'module-pick', 'redhat-ai'),
+        output_scope='data_root',
+        timeout_minutes=20,
+        runnable=False,
+        unrunnable_reason=(
+            'Waiting on the publishers (Red Hat AI, Drupal ai_best_practices) '
+            'to agree to their records being mirrored into the datastore.'
+        ),
+        notes=(
+            'Mirrors EEE records publishers host on the Hub themselves '
+            '(Red Hat AI model repos, Drupal ai_best_practices datasets), '
+            'pinned to each repo commit; --emit-source-version reports those '
+            'commits plus a digest of sources.json and registry_snapshot.json.'
         ),
     ),
     AdapterSpec(
