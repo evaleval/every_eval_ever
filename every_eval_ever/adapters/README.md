@@ -88,6 +88,7 @@ re-hosting bytes that are already durably stored.
 | `lm_harmony` | LM-Harmony results matrix (GitHub) | Converts the train-before-test results matrix (arXiv:2507.05195) into `data/lm-harmony/`: 24 benchmarks x 61 open-weights models x 2 protocols, with published standard errors. The zero-shot and fine-tuned-first protocols share an `evaluation_name` and are kept apart by `metric_id`. See [`lm_harmony/README.md`](lm_harmony/README.md). |
 | `mercor_eval` | Mercor Evaluation Exports API | Fetches authenticated Mercor benchmark leaderboards and writes aggregate EEE records. |
 | `mt_bench` | LMSYS / FastChat | Converts MT-Bench GPT-4 single-answer judgments into `data/mt-bench/`. Emits overall, turn-1, and turn-2 means per model. |
+| `olmo_eval` | Local OlmoEval run files | Converts a complete standalone ARC-Easy likelihood run into aggregate accuracy and optional instance rows. |
 | `open_medical_llm` | HuggingFace (`openlifescienceai/results`) | Converts the Open Medical-LLM Leaderboard's lm-evaluation-harness results into `data/open-medical-llm/`. One record per model, one result per medical benchmark (9). See [`open_medical_llm/README.md`](open_medical_llm/README.md). |
 | `openeval` | HuggingFace | Converts OpenEval response scores from `Open-Eval-Commons/OpenEval` into `data/openeval/`; pass `--include-instances` to also write `*_samples.jsonl` sidecars. |
 | `rewardbench` | HuggingFace | Fetches RewardBench v1 (CSV) and RewardBench v2 (JSON) leaderboard data. |
@@ -207,6 +208,30 @@ Records are generated under benchmark-specific datastore directories, for
 example `data/apex-agents/<developer>/<model>/<uuid>.json`. Generated records
 are intended for the Hugging Face datastore submission, not the GitHub adapter
 PR.
+
+### OlmoEval
+
+Convert a complete standalone `arc_easy:mc:olmo3base` run using its OlmoEval
+manifest, metrics, saved requests, saved predictions and checkpoint metadata.
+Use `--include-instances` to publish the optional sidecar alongside the
+aggregate. Incomplete splits and disagreement between aggregate and per-item
+accuracy fail conversion. The adapter is for HGptProvider run artifacts for this
+particular task configuration.
+
+```bash
+uv run python -m every_eval_ever.adapters.olmo_eval.adapter \
+  --run-dir /path/to/olmo-eval/run \
+  --checkpoint-metadata /path/to/metadata.json \
+  --output-dir /tmp/olmo-eval/data --include-instances
+```
+
+The five-shot `ARC-Easy` test configuration has 2,376 examples. Choice scores
+are mean log probability per character. The first highest-scoring candidate
+is the selected response, as in the pinned upstream scorer. The generic
+prediction `final_output` field is not the chosen multiple-choice candidate.
+Each output is a standalone ARC-Easy result with model revision, exact task
+spec, runtime, task hash, and benchmark commit. Its collection contains no
+OlmoBaseEval composite. The source dataset is Ai2's ARC, licensed CC BY-SA 4.0.
 
 ### LEXam
 

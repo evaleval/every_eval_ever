@@ -609,6 +609,15 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='olmo_eval',
+        module='every_eval_ever.adapters.olmo_eval.adapter',
+        collections=('olmo-eval',),
+        output_scope='data_root',
+        runnable=False,
+        unrunnable_reason='requires local OlmoEval run and checkpoint metadata files',
+        captures_raw=False,
+    ),
+    AdapterSpec(
         key='bfcl',
         module='every_eval_ever.adapters.bfcl.adapter',
         collections=('bfcl',),

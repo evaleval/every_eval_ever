@@ -1,0 +1,1 @@
+"""OlmoEval output adapter."""
