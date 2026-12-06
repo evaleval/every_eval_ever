@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -96,6 +98,20 @@ class FakeApi:
                 self.files[operation.path_in_repo] = bytes(data)
             elif isinstance(operation, CommitOperationDelete):
                 self.files.pop(operation.path_in_repo, None)
+
+
+@pytest.fixture(autouse=True)
+def fake_bulk_sha256(monkeypatch):
+    """Hash FakeApi's files in place of the shallow git clone."""
+
+    def bulk(api, repo_id, paths):
+        return {
+            path: fr.sha256_bytes(api.files[path])
+            for path in paths
+            if path in api.files
+        }
+
+    monkeypatch.setattr(fr, 'bulk_sha256', bulk)
 
 
 def committed_paths(api: FakeApi) -> set[str]:
@@ -1213,7 +1229,9 @@ def test_moved_companion_conflict_excludes_samples_path():
             path: record_bytes(row.object_uuid, 'gsm8k'),
             sample_path: b'{"x":2000}\n',
         },
-        lambda object_path: published if object_path == row.instance_level_path else None,
+        lambda object_path: (
+            published if object_path == row.instance_level_path else None
+        ),
     )
     assert not result.errors
     assert len(result.conflicts) == 1
@@ -1318,3 +1336,83 @@ def test_verify_bootstrap_allows_planned_new_objects(tmp_path):
     assert not report.conflicts
     assert report.verified_files == 0
     assert row.object_path in api.files
+
+
+def test_verify_rows_downloads_only_files_whose_bulk_hash_differs(
+    tmp_path, monkeypatch
+):
+    clean = make_row(str(uuid4()), 'gsm8k')
+    drifted = make_row(str(uuid4()), 'gsm8k')
+    files = {
+        clean.legacy_path: record_bytes(clean.object_uuid, 'gsm8k'),
+        clean.object_path: record_bytes(clean.object_uuid, 'gsm8k'),
+        drifted.legacy_path: b'{"other": true}',
+        drifted.object_path: record_bytes(drifted.object_uuid, 'gsm8k'),
+    }
+    api = FakeApi(files, tmp_path)
+    fetched: list[str] = []
+    download = api.hf_hub_download
+
+    def counting(repo_id, repo_type, filename):
+        fetched.append(filename)
+        return download(repo_id, repo_type, filename)
+
+    monkeypatch.setattr(api, 'hf_hub_download', counting)
+    checked, _, drift = fr.verify_rows(
+        api, 'org/ds', [clean, drifted], {p: len(v) for p, v in files.items()}
+    )
+    assert checked == 2 and len(drift) == 1
+    assert clean.legacy_path not in fetched
+    assert clean.object_path not in fetched
+
+
+def test_verify_does_not_turn_reported_conflicts_into_drift(tmp_path):
+    row = make_row(str(uuid4()), 'gsm8k')
+    published = record_bytes(row.object_uuid, 'gsm8k')
+    parsed = json.loads(published)
+    parsed['evaluation_results'][0]['score_details']['score'] = 0.25
+    files = {
+        row.legacy_path: json.dumps(parsed).encode(),
+        row.object_path: published,
+    }
+    seed_pointer(files, seed_manifest_files(files, [row], RECENT.isoformat()))
+    seed_derived(files, [row])
+    api = FakeApi(files, tmp_path)
+    report = fr.orchestrate(api, 'org/ds', now=NOW, verify=True)
+    assert report.excluded_paths == frozenset({row.legacy_path})
+    assert fr.exit_code_for(report, frozenset({row.legacy_path})) == 0
+
+
+@pytest.mark.skipif(shutil.which('git') is None, reason='needs git')
+def test_git_sha256s_hashes_blobs_and_reads_lfs_pointers(tmp_path):
+    work = tmp_path / 'work'
+    plain = b'{"a": 1}\n'
+    lfs_sha = 'ab' * 32
+    pointer = (
+        'version https://git-lfs.github.com/spec/v1\n'
+        f'oid sha256:{lfs_sha}\nsize 123\n'
+    ).encode()
+    (work / 'data' / 'b').mkdir(parents=True)
+    (work / 'data' / 'b' / 'x.json').write_bytes(plain)
+    (work / 'data' / 'b' / 'x_samples.jsonl').write_bytes(pointer)
+
+    def git(*args):
+        subprocess.run(
+            ['git', '-C', str(work), *args], check=True, capture_output=True
+        )
+
+    git('init', '-q')
+    git('add', '.')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'seed')
+    hashes = fr.git_sha256s(
+        work.as_uri(),
+        ['data/b/x.json', 'data/b/x_samples.jsonl', 'data/b/gone.json'],
+    )
+    assert hashes == {
+        'data/b/x.json': fr.sha256_bytes(plain),
+        'data/b/x_samples.jsonl': lfs_sha,
+    }
+
+
+def test_lfs_pointer_sha256_ignores_ordinary_content():
+    assert fr.lfs_pointer_sha256(b'{"oid sha256:x": 1}') is None
