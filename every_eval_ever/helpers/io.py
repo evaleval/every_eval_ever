@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Generic, Iterable, TypeVar, Union
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.eval_types import EvaluationLog
 
 _INVALID_PATH_CHARS = re.compile(r'[<>:"\\|?*\x00-\x1f]')
@@ -345,6 +346,25 @@ def datastore_repo_file_path(
         model_name,
         filename,
     ).as_posix()
+
+
+def flat_object_path(
+    object_uuid: str | None,
+    suffix: str,
+    compression: str = eee_io.COMPRESSION_NONE,
+) -> str:
+    """Return the canonical flat/objects/<u[:2]>/<u[2:4]>/<u_lower><suffix> path."""
+    canonical_uuid = require_uuid4(object_uuid, 'object UUID').lower()
+    if not suffix or '/' in suffix or '\\' in suffix:
+        raise ValueError(f'invalid object suffix: {suffix!r}')
+    base = PurePosixPath(
+        'flat',
+        'objects',
+        canonical_uuid[:2],
+        canonical_uuid[2:4],
+        f'{canonical_uuid}{suffix}',
+    ).as_posix()
+    return eee_io.add_compression_suffix_text(base, compression)
 
 
 def require_uuid4(value: str | None, field_name: str = 'file UUID') -> str:

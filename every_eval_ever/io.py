@@ -15,8 +15,12 @@ from typing import BinaryIO, Literal, TextIO, cast
 
 Compression = Literal['none', 'gz', 'zst', 'bz2', 'xz', 'lz4']
 ResultKind = Literal['aggregate', 'samples', 'traces']
-SAMPLES_SUFFIX = '_samples.jsonl'
+ITEMS_SUFFIX = '_items.jsonl'
+LEGACY_SAMPLES_SUFFIX = '_samples.jsonl'
+SAMPLES_SUFFIX = LEGACY_SAMPLES_SUFFIX
 TRACES_SUFFIX = '_traces.jsonl'
+DEFAULT_COMPANION_COMPRESSION: Compression = 'zst'
+DEFAULT_ZSTD_WRITE_LEVEL = 10
 ResultKey = tuple[Path, str, ResultKind]
 
 COMPRESSION_NONE: Compression = 'none'
@@ -134,7 +138,13 @@ def eee_uuid_stem(path: str | Path) -> str | None:
     """Return the logical filename stem shared by compression variants."""
     name = strip_compression_suffix(path).name
     lower = name.lower()
-    for suffix in (TRACES_SUFFIX, SAMPLES_SUFFIX, '.jsonl', '.json'):
+    for suffix in (
+        TRACES_SUFFIX,
+        ITEMS_SUFFIX,
+        LEGACY_SAMPLES_SUFFIX,
+        '.jsonl',
+        '.json',
+    ):
         if lower.endswith(suffix):
             return name[: -len(suffix)]
     return None
@@ -254,7 +264,10 @@ def _import_lz4_frame():
 
 @contextmanager
 def open_eee_binary(
-    path: str | Path, mode: str = 'rb'
+    path: str | Path,
+    mode: str = 'rb',
+    *,
+    zstd_level: int = DEFAULT_ZSTD_WRITE_LEVEL,
 ) -> Iterator[BinaryIO]:
     """Open a plain or compressed EEE result as a binary stream."""
     if mode not in {'rb', 'wb'}:
@@ -291,7 +304,8 @@ def open_eee_binary(
             yield handle
         return
     if compression == 'zst':
-        with _import_zstd().open(path, mode=mode) as handle:
+        zstd_kwargs = {'level': zstd_level} if mode == 'wb' else {}
+        with _import_zstd().open(path, mode=mode, **zstd_kwargs) as handle:
             yield handle
         return
     if compression == 'lz4':
@@ -301,7 +315,12 @@ def open_eee_binary(
     raise AssertionError(f'unhandled compression {compression!r}')
 
 
-def open_eee_text(path: str | Path, mode: str = 'r') -> TextIO:
+def open_eee_text(
+    path: str | Path,
+    mode: str = 'r',
+    *,
+    zstd_level: int = DEFAULT_ZSTD_WRITE_LEVEL,
+) -> TextIO:
     """Open a plain or compressed EEE result as UTF-8 text."""
     if mode in {'r', 'rt'}:
         text_mode = 'rt'
@@ -323,7 +342,10 @@ def open_eee_text(path: str | Path, mode: str = 'r') -> TextIO:
     if compression == 'xz':
         return lzma.open(path, text_mode, encoding='utf-8')
     if compression == 'zst':
-        return _import_zstd().open(path, mode=text_mode, encoding='utf-8')
+        zstd_kwargs = {'level': zstd_level} if text_mode == 'wt' else {}
+        return _import_zstd().open(
+            path, mode=text_mode, encoding='utf-8', **zstd_kwargs
+        )
     if compression == 'lz4':
         lz4_frame = _import_lz4_frame()
         return lz4_frame.open(path, mode=text_mode, encoding='utf-8')
@@ -406,7 +428,12 @@ def iter_eee_text_lines(path: str | Path) -> Iterator[str]:
             yield from handle
 
 
-def compress_bytes(content: bytes, compression: str) -> bytes:
+def compress_bytes(
+    content: bytes,
+    compression: str,
+    *,
+    zstd_level: int = DEFAULT_ZSTD_WRITE_LEVEL,
+) -> bytes:
     """Compress bytes deterministically for publication."""
     compression = normalize_compression(compression)
     if compression == 'none':
@@ -423,7 +450,7 @@ def compress_bytes(content: bytes, compression: str) -> bytes:
     if compression == 'xz':
         return lzma.compress(content, format=lzma.FORMAT_XZ)
     if compression == 'zst':
-        return _import_zstd().compress(content)
+        return _import_zstd().compress(content, level=zstd_level)
     if compression == 'lz4':
         return _import_lz4_frame().compress(content)
     raise AssertionError(f'unhandled compression {compression!r}')

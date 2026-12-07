@@ -17,6 +17,10 @@ dependencies = [
     "huggingface-hub>=1.0.0,<2.0.0",
     "jsonschema>=4.26.0,<5.0.0",
     "matplotlib>=3.10.8",
+    # Python 3.14 ships compression.zstd. Older supported Pythons use the official
+    # backport of that API so it does not conflict with HELM's legacy
+    # python-zstandard==0.18.x dependency.
+    "backports.zstd>=1.0; python_version < '3.14'",
     "numpy>=2.4.1",
     "pandas>=2.3.3",
     "pydantic>=2.12.5,<3.0.0",
@@ -42,10 +46,9 @@ helm = [
 ]
 paperswithcode = ["pgdumplib>=4.0.0"]
 wild = ["pyarrow>=14.0"]  # every_eval_ever/adapters/wild reads WILD-raw parquet via pyarrow
-# Python 3.14 ships compression.zstd. Older supported Pythons use the official
-# backport of that API so this feature does not conflict with HELM's legacy
-# python-zstandard==0.18.x dependency.
-zst = ["backports.zstd>=1.0; python_version < '3.14'"]
+# Kept as an empty extra for backwards compatibility with `uv sync --extra zst`
+# now that backports.zstd is a core dependency.
+zst = []
 lz4 = ["lz4>=4.4"]
 all = [
     "every-eval-ever[inspect]",

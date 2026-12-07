@@ -311,6 +311,7 @@ def _cmd_convert_deepeval(args: argparse.Namespace) -> int:
                 output_dir,
                 eval_uuids,
                 staged_output_dir=staging_dir,
+                **_publication_compression_kwargs(args),
             )
             if logs
             else []
@@ -726,7 +727,11 @@ def _cmd_convert_sayf_eval(args: argparse.Namespace) -> int:
         collection = f'{collection_prefix}{task.replace("_", "-")}'
         paths.extend(
             publish_evaluation_logs(
-                [log], output_dir, [eval_uuid], collection_override=collection
+                [log],
+                output_dir,
+                [eval_uuid],
+                collection_override=collection,
+                **_publication_compression_kwargs(args),
             )
         )
     for path in paths:
@@ -770,7 +775,14 @@ def _cmd_convert_ragas(args: argparse.Namespace) -> int:
     output_dir = Path(args.output_dir)
     eval_uuids = [str(uuid.uuid4()) for _ in logs]
     paths = (
-        publish_evaluation_logs(logs, output_dir, eval_uuids) if logs else []
+        publish_evaluation_logs(
+            logs,
+            output_dir,
+            eval_uuids,
+            **_publication_compression_kwargs(args),
+        )
+        if logs
+        else []
     )
     for path in paths:
         print(path)
@@ -965,11 +977,14 @@ def build_parser() -> argparse.ArgumentParser:
             help='Override --compress for aggregate JSON output.',
         )
         source_parser.add_argument(
+            '--compress-items',
+            '--compress_items',
             '--compress-samples',
             '--compress_samples',
+            dest='compress_samples',
             choices=eee_io.COMPRESSION_CHOICES,
             default=None,
-            help='Override --compress for instance-level JSONL output.',
+            help='Override --compress for item-level JSONL output.',
         )
         source_parser.add_argument(
             '--compress-traces',

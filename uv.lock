@@ -1016,6 +1016,7 @@ name = "every-eval-ever"
 version = "0.3.0"
 source = { editable = "." }
 dependencies = [
+    { name = "backports-zstd", marker = "python_full_version < '3.14'" },
     { name = "datamodel-code-generator", extra = ["ruff"] },
     { name = "duckdb" },
     { name = "huggingface-hub" },
@@ -1032,7 +1033,6 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
-    { name = "backports-zstd", marker = "python_full_version < '3.14'" },
     { name = "crfm-helm" },
     { name = "inspect-ai" },
     { name = "lz4" },
@@ -1058,9 +1058,6 @@ paperswithcode = [
 wild = [
     { name = "pyarrow" },
 ]
-zst = [
-    { name = "backports-zstd", marker = "python_full_version < '3.14'" },
-]
 
 [package.dev-dependencies]
 cron = [
@@ -1077,7 +1074,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "backports-zstd", marker = "python_full_version < '3.14' and extra == 'zst'", specifier = ">=1.0" },
+    { name = "backports-zstd", marker = "python_full_version < '3.14'", specifier = ">=1.0" },
     { name = "crfm-helm", marker = "extra == 'helm'", specifier = ">=0.5.14" },
     { name = "datamodel-code-generator", extras = ["ruff"], specifier = ">=0.52.2" },
     { name = "duckdb", specifier = ">=1.5.2" },
