@@ -672,6 +672,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='simplebench',
+        module='every_eval_ever.adapters.simplebench.adapter',
+        collections=('simplebench',),
+        runnable=False,
+        unrunnable_reason=(
+            'manual snapshot converter pending maintainer approval for '
+            'scheduled cron ingestion'
+        ),
+        captures_raw=True,
+        notes=(
+            'Reads simple-bench.com/static/js/leaderboard-data.js; excludes '
+            'human baseline rows and supports --input-js for offline replay.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
