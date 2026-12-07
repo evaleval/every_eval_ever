@@ -1,0 +1,1 @@
+"""EuroEval results adapter."""
