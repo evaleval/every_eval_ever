@@ -242,17 +242,22 @@ class _ResolvedMetric:
     def scale(self) -> float:
         """Divide a raw CSV cell by this to land on the declared bounds.
 
-        ``1.0`` for every metric as the registry currently stands, because its
-        ``win-rate`` is declared on ``[0, 100]`` and that is what the CSV holds.
-        The division exists so that a registry that later publishes win rate as
-        a proportion moves the scores with it instead of putting ``95.3`` in a
-        field bounded at ``1.0``.
+        ``1.0`` when the registry declares ``[0, 100]`` (the CSV's scale), or
+        ``100.0`` when the registry publishes a win rate as a proportion on
+        ``[0, 1]`` so we never put ``95.3`` in a field bounded at ``1.0``.
         """
         if self.spec.source_max is None:
             return 1.0
         if not math.isfinite(self.max_score) or self.max_score <= 0:
             return 1.0
         return self.spec.source_max / self.max_score
+
+    @property
+    def metric_unit(self) -> str:
+        """Unit of the published score after rescaling to the registry bounds."""
+        if self.spec.metric_unit == 'percent' and self.max_score == 1.0:
+            return 'proportion'
+        return self.spec.metric_unit
 
 
 def _resolve_metrics(
@@ -516,7 +521,7 @@ def _metric_config(
         metric_id=metric.metric_id,
         metric_name=spec.metric_name,
         metric_kind=spec.metric_kind,
-        metric_unit=spec.metric_unit,
+        metric_unit=metric.metric_unit,
         metric_parameters={
             'baseline_model': cfg['baseline'],
             'annotator': cfg['annotator'],
