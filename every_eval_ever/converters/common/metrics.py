@@ -60,6 +60,7 @@ LOWER_IS_BETTER: frozenset[str] = frozenset(
         'calibration_error',
         'cer',
         'ece',
+        'noise_sensitivity',
         'perplexity',
         'ter',
         'wer',
