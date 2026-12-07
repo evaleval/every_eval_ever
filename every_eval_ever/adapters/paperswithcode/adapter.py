@@ -81,6 +81,7 @@ from every_eval_ever.helpers.developer import (
     developer_for,
 )
 from every_eval_ever.helpers.eval_card_registry import Registry
+from every_eval_ever.helpers.provenance import relationship_from_cited_urls
 from every_eval_ever.helpers.run_settings import split_run_settings
 
 SRC = 'paperswithcode'
@@ -1224,10 +1225,47 @@ def build_results(
     return results
 
 
+def infer_evaluator_relationship(
+    identity: ModelIdentity,
+    ev: dict[str, Any],
+    paper: dict[str, Any] | None,
+) -> tuple[str, str]:
+    """Derive per-row evaluator relationship from cited original publisher URLs.
+
+    Papers with Code aggregates both model-developer release posts/cards and
+    independent third-party leaderboards. We inspect the original cited URLs
+    (``external_source_url`` first when ``external`` is true, otherwise
+    ``paper_source_url`` first, ignoring PwC self-URLs and unmapped arXiv
+    links) and compare the publisher against the model developer, falling back
+    to ``other`` when no original publisher URL resolves.
+    """
+    paper = paper or {}
+    is_external = coerce_bool(ev.get('external')) is True
+    if is_external:
+        cited_urls = (
+            ev.get('external_source_url'),
+            paper.get('source_url'),
+            ev.get('source_url'),
+        )
+    else:
+        cited_urls = (
+            paper.get('source_url'),
+            ev.get('external_source_url'),
+            ev.get('source_url'),
+        )
+    dev_candidates = (
+        identity.developer,
+        identity.namespace,
+        identity.model_id.split('/', 1)[0] if '/' in identity.model_id else None,
+    )
+    return relationship_from_cited_urls(dev_candidates, cited_urls)
+
+
 def build_source_metadata(
     dump_version: str,
     source_bucket: str | None = None,
     dump_file: str | None = None,
+    relationship: str | EvaluatorRelationship = EvaluatorRelationship.other,
 ) -> SourceMetadata:
     # Provenance reflects the ACTUAL source of this run: the HF bucket only when
     # the dump was fetched from one, plus the dump file name. Naming the default
@@ -1245,14 +1283,17 @@ def build_source_metadata(
         details['source_bucket'] = source_bucket
     if dump_file:
         details['source_dump_file'] = dump_file
+    rel_enum = (
+        relationship
+        if isinstance(relationship, EvaluatorRelationship)
+        else EvaluatorRelationship(relationship)
+    )
     return SourceMetadata(
         source_name='Papers with Code',
         source_type='documentation',
         source_organization_name='Papers with Code',
         source_organization_url=PWC_SITE,
-        # A leaderboard aggregating reported numbers is third_party wrt the model
-        # developer, even when a score was self-reported to it (see fields.md).
-        evaluator_relationship=EvaluatorRelationship.third_party,
+        evaluator_relationship=rel_enum,
         additional_details=stringify_details(details),
     )
 
@@ -1459,11 +1500,25 @@ def build_logs(
                 )
             )
             continue
-        # One log per model and run setting: 'Claude Opus 4.8 (Max)' and
-        # 'Claude Opus 4.8 (High)' are one model under two settings.
+        relationship, rel_reason = infer_evaluator_relationship(
+            identity, ev, paper
+        )
+        for res in results:
+            if res.score_details.details is None:
+                res.score_details.details = {}
+            res.score_details.details['inferred_evaluator_relationship'] = (
+                relationship
+            )
+            res.score_details.details['relationship_inference_reason'] = (
+                rel_reason
+            )
+        # One log per model, run setting, and inferred evaluator relationship:
+        # 'Claude Opus 4.8 (Max)' and 'Claude Opus 4.8 (High)' stay separate,
+        # and first-party / third-party / other cited sources stay distinct.
         key = (
             identity.model_id.lower(),
             tuple(sorted(identity.settings.items())),
+            relationship,
         )
         groups[key].extend(results)
         harness = _clean_harness(ev.get('harness'))
@@ -1476,12 +1531,15 @@ def build_logs(
         )
         # The remaining model fields repeat across a model's rows; take the first
         # row of the spelling that wins, so name and url agree with the id.
-        first_row.setdefault((identity.model_id, key[1]), (identity, ev))
+        first_row.setdefault(
+            (identity.model_id, key[1], relationship), (identity, ev)
+        )
 
     bundles: list[LogBundle] = []
     for key, results in sorted(groups.items()):
+        _, settings_key, relationship = key
         model_id, namespace, model_slug = canonical_spelling(spellings[key])
-        identity, model_row = first_row[(model_id, key[1])]
+        identity, model_row = first_row[(model_id, settings_key, relationship)]
         # eval_library is reserved for the eval *harness* (inspect_ai/lm-eval/helm).
         # PwC's `harness` column is usually an agent scaffold (SWE-agent, OpenHands)
         # or "Not reported" -- NOT a harness -- so eval_library stays 'unknown' and
@@ -1492,17 +1550,21 @@ def build_logs(
             if harness_set
             else None
         )
-        settings_tag = ''.join(f'__{k}-{v}' for k, v in key[1])
+        settings_tag = ''.join(f'__{k}-{v}' for k, v in settings_key)
         log = EvaluationLog(
             schema_version=SCHEMA_VERSION,
-            # STABLE anchor: model id + settings + dump version -> idempotent
-            # per dump, never `now`.
+            # STABLE anchor: relationship + model id + settings + dump version ->
+            # idempotent per dump, never `now`.
             evaluation_id=(
-                f'{SRC}/{model_id.replace("/", "_")}{settings_tag}/{dump_version}'
+                f'{SRC}/{relationship}/{model_id.replace("/", "_")}'
+                f'{settings_tag}/{dump_version}'
             ),
             retrieved_timestamp=retrieved_ts,
             source_metadata=build_source_metadata(
-                dump_version, source_bucket, dump_file
+                dump_version,
+                source_bucket,
+                dump_file,
+                relationship=relationship,
             ),
             eval_library=EvalLibrary(
                 name='unknown',

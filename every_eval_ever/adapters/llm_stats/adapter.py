@@ -59,6 +59,11 @@ from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import (
     require_identity,
 )
+from every_eval_ever.helpers.provenance import (
+    canonical_org,
+    publisher_org_from_url,
+    relationship_from_cited_urls,
+)
 from every_eval_ever.helpers.run_settings import split_run_settings
 
 DEFAULT_BASE_URL = 'https://api.llm-stats.com'
@@ -1155,57 +1160,11 @@ def source_domain_from_url(url: Any) -> str | None:
 
 def source_organization_from_url(url: Any) -> str | None:
     urls = extract_urls(url)
-    if not urls:
-        return None
-
-    parsed = urlparse(urls[0])
-    host = (parsed.hostname or '').removeprefix('www.')
-    path_parts = [part for part in parsed.path.split('/') if part]
-    if host in {'x.com', 'twitter.com'} and path_parts:
-        return normalize_slug(path_parts[0])
-
-    # On hosting platforms the organization is the account that owns the
-    # content, not the platform, so read it from the URL instead of the
-    # domain. Editorial and paper URLs carry no account, so infer nothing.
-    if host in {'github.com', 'gist.github.com', 'raw.githubusercontent.com'}:
-        return normalize_slug(path_parts[0]) if path_parts else None
-    if host == 'huggingface.co':
-        if not path_parts or path_parts[0] in {
-            'blog',
-            'papers',
-            'posts',
-            'collections',
-            'docs',
-        }:
-            return None
-        if path_parts[0] in {'datasets', 'spaces'}:
-            if len(path_parts) > 1:
-                return normalize_slug(path_parts[1])
-            return None
-        return normalize_slug(path_parts[0])
-    if host.endswith('.github.io'):
-        owner = host.removesuffix('.github.io')
-        return normalize_slug(owner) if owner else None
-    if host == 'arxiv.org':
-        return None
-
-    domain_overrides = {
-        'openai.com': 'openai',
-        'anthropic.com': 'anthropic',
-        'google.com': 'google',
-        'blog.google': 'google',
-        'deepmind.google': 'google',
-        'ai.google.dev': 'google',
-        'x.ai': 'xai',
-        'artificialanalysis.ai': 'artificial-analysis',
-    }
-    if host in domain_overrides:
-        return domain_overrides[host]
-
-    parts = host.split('.')
-    if len(parts) >= 2:
-        return normalize_slug(parts[-2])
-    return normalize_slug(host) if host else None
+    for candidate in urls:
+        org = publisher_org_from_url(candidate)
+        if org:
+            return org
+    return None
 
 
 def explicit_score_source_organization(score: dict[str, Any]) -> str | None:
@@ -1269,7 +1228,15 @@ def model_organization_candidates(
         if raw_developer:
             candidates.add(normalize_slug(raw_developer))
 
-    return {candidate for candidate in candidates if candidate != 'unknown'}
+    expanded: set[str] = set()
+    for candidate in candidates:
+        if candidate == 'unknown':
+            continue
+        expanded.add(candidate)
+        canon = canonical_org(candidate)
+        if canon:
+            expanded.add(canon)
+    return expanded
 
 
 def bool_value(value: Any) -> bool | None:
@@ -1307,80 +1274,36 @@ def relationship_inference(
         if isinstance(explicit, str) and explicit in RELATIONSHIP_VALUES:
             return explicit, f'explicit_{key}'
 
-    source_organization = explicit_score_source_organization(score)
     model_organizations = model_organization_candidates(score, model)
-    if source_organization and source_organization in model_organizations:
-        return (
-            EvaluatorRelationship.first_party.value,
-            'explicit_source_matches_model_developer',
-        )
+    source_organization = explicit_score_source_organization(score)
     if source_organization:
-        return (
-            EvaluatorRelationship.third_party.value,
-            'explicit_source_differs_from_model_developer',
+        canon_src = canonical_org(source_organization) or source_organization
+        if canon_src in model_organizations or source_organization in model_organizations:
+            return (
+                EvaluatorRelationship.first_party.value,
+                'explicit_source_matches_model_developer',
+            )
+        if model_organizations:
+            return (
+                EvaluatorRelationship.third_party.value,
+                'explicit_source_differs_from_model_developer',
+            )
+
+    # Derive relationship from the original cited publisher URL relative to the
+    # model developer, falling back to `other` when no original publisher URL
+    # resolves (rather than trusting LLM Stats's unverified `self_reported`
+    # flag without a publisher citation).
+    cited_urls: list[str] = []
+    for key in URL_KEYS:
+        cited_urls.extend(extract_urls(first_present(score, (key,))))
+    if cited_urls:
+        url_rel, url_reason = relationship_from_cited_urls(
+            model_organizations, cited_urls
         )
+        if url_rel != EvaluatorRelationship.other.value:
+            return url_rel, url_reason
 
-    url_source_organization = url_score_source_organization(score)
-    if (
-        url_source_organization
-        and url_source_organization in model_organizations
-    ):
-        return (
-            EvaluatorRelationship.first_party.value,
-            'source_matches_model_developer',
-        )
-
-    self_reported = score_self_reported(score)
-    if self_reported is True:
-        return EvaluatorRelationship.first_party.value, 'self_reported_true'
-    if self_reported is False:
-        return EvaluatorRelationship.third_party.value, 'self_reported_false'
-
-    if url_source_organization:
-        return (
-            EvaluatorRelationship.third_party.value,
-            'source_differs_from_model_developer',
-        )
-
-    labels = []
-    for key in PROVENANCE_KEYS:
-        value = first_present(score, (key,))
-        if value not in (None, '') and not isinstance(value, (dict, list)):
-            labels.append(str(value))
-
-    text = ' '.join(labels).lower().replace('-', '_').replace(' ', '_')
-    if not text:
-        return EvaluatorRelationship.other.value, 'no_provenance_signal'
-
-    if any(
-        marker in text
-        for marker in (
-            'first_party',
-            'model_developer',
-            'provider',
-            'official',
-            'model_card',
-            'system_card',
-            'self_reported',
-            'selfreported',
-        )
-    ):
-        return EvaluatorRelationship.first_party.value, 'provenance_text'
-    if any(
-        marker in text
-        for marker in (
-            'third_party',
-            'independent',
-            'external',
-            'benchmark_runner',
-            'thirdparty',
-        )
-    ):
-        return EvaluatorRelationship.third_party.value, 'provenance_text'
-    if 'collaborative' in text or 'joint' in text:
-        return EvaluatorRelationship.collaborative.value, 'provenance_text'
-
-    return EvaluatorRelationship.other.value, 'unrecognized_provenance_text'
+    return EvaluatorRelationship.other.value, 'no_original_publisher_url'
 
 
 def relationship_from_score(

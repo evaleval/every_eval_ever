@@ -182,7 +182,7 @@ def test_raw_citation_and_provenance_are_preserved():
     other_details = other_result.score_details.details or {}
     assert other_details['raw_provenance_label'] == 'unknown'
     assert other_details['relationship_inference_reason'] == (
-        'no_provenance_signal'
+        'no_original_publisher_url'
     )
 
 
@@ -663,9 +663,29 @@ def test_relationship_uses_score_source_against_model_developer():
         )
         == 'third_party'
     )
+    # Without an original publisher URL, even `self_reported` flags fall back to `other`.
     assert (
         adapter.relationship_from_score(
             {'self_reported': False, 'score': 0.065},
+            openai_model,
+        )
+        == 'other'
+    )
+    assert (
+        adapter.relationship_from_score(
+            {'self_reported': True, 'score': 0.065},
+            openai_model,
+        )
+        == 'other'
+    )
+    # Third-party cited URL overrides `self_reported: True`.
+    assert (
+        adapter.relationship_from_score(
+            {
+                'self_reported': True,
+                'self_reported_source': 'https://artificialanalysis.ai/evaluations/gdpval-aa',
+                'score': 1620,
+            },
             openai_model,
         )
         == 'third_party'
@@ -864,7 +884,7 @@ def test_effort_tier_stated_by_the_display_name_leaves_the_id():
     assert info.additional_details['reasoning_effort'] == 'high'
     assert info.additional_details['raw_model_id'] == 'gpt-oss-120b-high'
     assert bundle.log.evaluation_id == (
-        'llm-stats/first_party/openai_gpt-oss-120b-high/1234567890.0'
+        'llm-stats/other/openai_gpt-oss-120b-high/1234567890.0'
     )
 
 
