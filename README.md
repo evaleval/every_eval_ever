@@ -8,7 +8,7 @@
 
 - 📋 **A metadata schema** ([`eval.schema.json`](every_eval_ever/schemas/eval.schema.json)) that defines the information needed for meaningful comparison of evaluation results, including [instance-level data](every_eval_ever/schemas/instance_level_eval.schema.json) and [traces](every_eval_ever/schemas/trace.schema.json) of multi-turn and agent runs
 - 🔧 **Validation** that checks data against the schema before it enters the repository
-- 🔌 **Converters** for [Inspect AI](every_eval_ever/converters/inspect/), [HELM](every_eval_ever/converters/helm/), [lm-eval-harness](every_eval_ever/converters/lm_eval/), and [DeepEval](every_eval_ever/converters/deepeval/), so you can transform your existing evaluation logs into the standard format
+- 🔌 **Converters** for [Inspect AI](every_eval_ever/converters/inspect/), [HELM](every_eval_ever/converters/helm/), [lm-eval-harness](every_eval_ever/converters/lm_eval/), [DeepEval](every_eval_ever/converters/deepeval/), and [RAGAS](every_eval_ever/converters/ragas/), so you can transform your existing evaluation logs into the standard format
 
 Add the package to your project:
 
@@ -433,7 +433,7 @@ quietly telling the next contributor something untrue.
 
 ## 🔌 Eval Converters
 
-We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness`, `DeepEval` and `Harbor` into our unified schema. Each converter produces aggregate JSON and optionally instance-level JSONL output; the Inspect AI and Harbor converters also produce traces.
+We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness`, `DeepEval`, `Harbor` and `RAGAS` into our unified schema. Each converter produces aggregate JSON and optionally instance-level JSONL output; the Inspect AI and Harbor converters also produce traces.
 
 | Framework | Command | Instance-Level JSONL | Traces JSONL |
 |---|---|---|---|
@@ -442,6 +442,7 @@ We have prepared converters to make adapting to our schema as easy as possible. 
 | [lm-evaluation-harness](every_eval_ever/converters/lm_eval/) | `every_eval_ever convert lm_eval --log_path <path> --include_samples` | With `--include_samples` | No |
 | [DeepEval](every_eval_ever/converters/deepeval/) | `every_eval_ever convert deepeval --log_path <path> --model_id <developer/model>` | Always | No |
 | [Harbor](every_eval_ever/converters/harbor/) | `every_eval_ever convert harbor --log_path <job or trial dir>` | One row per trial and reward, for trials with an ATIF trajectory | One row per trial: `agent/trajectory.json` as written, its other ATIF files in `linked_traces` |
+| [RAGAS](every_eval_ever/converters/ragas/) | `every_eval_ever convert ragas --log_path <path> --model_id <developer/model>` | Never | No |
 
 Every converter accepts `--compress {none,gz,zst,bz2,xz,lz4}` for all of its output, with `--compress-aggregate`, `--compress-samples` and `--compress-traces` to override it per file kind. `every_eval_ever transcode --to <codec> <paths>` changes the compression of results that already exist, keeping an aggregate and its companions consistent.
 

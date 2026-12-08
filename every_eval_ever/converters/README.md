@@ -382,6 +382,68 @@ JSON files in `agent/` that are not ATIF (a harness's native log, an empty file)
 listed as exclusions and not carried. The command exits non-zero when any trial was
 reported, after publishing the rest.
 
+### RAGAS
+
+You can convert a [RAGAS](https://github.com/vibrantlabsai/ragas) evaluation run into the unified schema via `every_eval_ever/converters/ragas/__main__.py`. The input is the CSV a user writes from the run's results DataFrame, which is the documented way to take results out of RAGAS:
+
+```python
+result.to_pandas().to_csv("ragas_results.csv", index=False)
+```
+
+Each row of the CSV is one evaluated sample: the dataset fields (`user_input`, `retrieved_contexts`, `response`, `reference`, ...) plus one score column per metric. Convert the export as RAGAS wrote it: any further column is read as a metric score column. An index column written by `to_csv` without `index=False` is recognized by its values, the row sequence itself, and dropped; it is never published as a metric. Its values must be exactly the row sequence (0, 1, 2, ...): an export of a filtered frame carries the frame's original index values instead and is rejected by name, so export it again with `index=False` or after `reset_index()`. One CSV becomes one EvaluationLog with one result per metric; the score is the mean of the scores recorded for each sample, skipping samples the metric did not score, which is the same mean RAGAS itself reports for the run, computed while skipping NaN values. The converter writes no JSONL at the level of single samples: RAGAS metrics are graded, and the library reports no correctness judgement for any sample, which a row at that level requires.
+
+RAGAS exports do not record the model under test, so `--model_id` is required and nothing about the model is inferred from the file. `--dataset_name` names the evaluation; it defaults to the export file stem (the file name without its extension). The record's run key is a short hash of the file's bytes: it is the part of the `evaluation_id` that identifies the run, and the identical file produces it under any file name, while distinct export contents produce distinct run keys (up to hash collision). Exports with identical bytes are the same run by this keying, by design.
+
+For example:
+
+```bash
+uv run every_eval_ever convert ragas --log_path ragas_results.csv --model_id meta-llama/Llama-3.1-8B
+```
+
+```
+usage: __main__.py [-h] --log_path LOG_PATH [--output_dir OUTPUT_DIR]
+                   --model_id MODEL_ID [--model_name MODEL_NAME]
+                   [--dataset_name DATASET_NAME]
+                   [--source_organization_name SOURCE_ORGANIZATION_NAME]
+                   [--evaluator_relationship {first_party,third_party,collaborative,other}]
+                   [--source_organization_url SOURCE_ORGANIZATION_URL]
+                   [--source_organization_logo_url SOURCE_ORGANIZATION_LOGO_URL]
+                   [--eval_library_name EVAL_LIBRARY_NAME]
+                   [--eval_library_version EVAL_LIBRARY_VERSION]
+
+options:
+  -h, --help            show this help message and exit
+  --log_path LOG_PATH   Path to a RAGAS export CSV file (written from
+                        EvaluationResult.to_pandas()) or a directory
+                        containing export CSVs
+  --output_dir OUTPUT_DIR
+                        Output directory for converted files
+  --model_id MODEL_ID   HF format id of the model under test (e.g.
+                        meta-llama/Llama-3.1-8B). RAGAS exports do not
+                        record it, so it must be provided manually.
+  --model_name MODEL_NAME
+                        Display name of the model under test. Defaults
+                        to --model_id.
+  --dataset_name DATASET_NAME
+                        Name of the evaluation dataset. Defaults to the export
+                        file stem (the file name without its extension).
+  --source_organization_name SOURCE_ORGANIZATION_NAME
+                        Name of the organization that ran the evaluation
+  --evaluator_relationship {first_party,third_party,collaborative,other}
+                        Relationship of the evaluator to the model
+  --source_organization_url SOURCE_ORGANIZATION_URL
+                        URL of the source organization
+  --source_organization_logo_url SOURCE_ORGANIZATION_LOGO_URL
+                        Logo of the source organization
+  --eval_library_name EVAL_LIBRARY_NAME
+                        Name of the evaluation library (e.g. inspect_ai,
+                        lm_eval, helm)
+  --eval_library_version EVAL_LIBRARY_VERSION
+                        Version of the evaluation library. It should be
+                        extracted in the adapter if available in the
+                        evaluation log.
+```
+
 ### HELM
 
 You can convert HELM evaluation log into unified schema via `every_eval_ever/converters/helm/__main__.py`. For example:

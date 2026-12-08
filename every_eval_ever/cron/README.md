@@ -429,9 +429,12 @@ The nightly diff detects changes by size, which cannot see a same-length
 edit. `--verify` hashes inherited aggregate and companion source files
 against their snapshot sha256 values. Missing inherited files and content
 drift are errors; reserialization is accepted only against intact published
-objects. Objects explicitly planned for first upload are excluded from this
-inherited-file check. The
-workflow runs it in a weekly Sunday sweep; expect it to be slow.
+objects. Objects explicitly planned for first upload, and data files this run
+already reports as conflicts, are excluded from this inherited-file check.
+Source hashes come from one shallow bare `git clone` of the datastore (LFS
+files contribute their pointer's sha256), not per-file downloads, which would
+exceed the Hub's per-5-minute resolver quota; only mismatching files are
+downloaded. The workflow runs it in a weekly Sunday sweep.
 
 Exit codes follow the house convention: 0 clean or no-op, 1 error, 2
 completed with excluded conflicts that are not all acknowledged. Records are not validated here: the ingestion cron validated

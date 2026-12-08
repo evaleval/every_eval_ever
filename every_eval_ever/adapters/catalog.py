@@ -434,6 +434,30 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='mteb',
+        module='every_eval_ever.adapters.mteb.adapter',
+        collections=('mteb',),
+        # Weekly because each run fetches a ~470MB tarball of several hundred
+        # thousand small JSON files.
+        cadence='weekly',
+        weekday=6,
+        timeout_minutes=45,
+        runnable=False,
+        unrunnable_reason=(
+            'eight metric ids it publishes are pending in eval-card-registry '
+            '(evaleval/eval-entity-registry#111); scheduling it before that '
+            'merges would commit records whose metric_id would be rewritten'
+        ),
+        notes=(
+            'Converts embeddings-benchmark/results at --ref (default main, '
+            'resolved to a commit each record names). Scoped to the '
+            'MTEB(eng, v2) and MTEB(Multilingual, v2) suites; tasks over '
+            '--max-subsets-per-task are reported as exclusions. Flip runnable '
+            'once the registry ids land; see '
+            'every_eval_ever/adapters/mteb/README.md.'
+        ),
+    ),
+    AdapterSpec(
         key='mmlu_pro',
         module='every_eval_ever.adapters.mmlu_pro.adapter',
         collections=('mmlu-pro',),
@@ -648,6 +672,19 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='last_translation_benchmark',
+        module=(
+            'every_eval_ever.adapters.last_translation_benchmark.adapter'
+        ),
+        collections=('last-translation-benchmark',),
+        runnable=False,
+        unrunnable_reason=(
+            'requires --input-path to the LTB release v1.json; the release is '
+            'a periodic snapshot, not a live endpoint'
+        ),
+        captures_raw=False,
+    ),
+    AdapterSpec(
         key='sciarena',
         module='every_eval_ever.adapters.sciarena.adapter',
         collections=('sciarena',),
@@ -670,6 +707,20 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras. A dataset '
             'revision that adds models is a bump of DEFAULT_REVISION and a '
             'refresh of registry_snapshot.json.'
+        ),
+    ),
+    AdapterSpec(
+        key='suicide_memory_bench',
+        module='every_eval_ever.adapters.suicide_memory_bench.adapter',
+        collections=('suicide-memory-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'results are released a few times a year and submitted by hand; '
+            'a new model needs a reviewed registry id before it is published'
+        ),
+        notes=(
+            'Reads the results object embedded in the public results page. '
+            'A manual run needs no credentials and no extras.'
         ),
     ),
 )

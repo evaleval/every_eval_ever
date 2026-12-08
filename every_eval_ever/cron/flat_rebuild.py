@@ -37,7 +37,10 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
+import tempfile
+import threading
 import time
 import warnings
 from collections import defaultdict
@@ -52,6 +55,8 @@ from huggingface_hub import (
     CommitOperationAdd,
     CommitOperationDelete,
     HfApi,
+    constants,
+    get_token,
 )
 from huggingface_hub.errors import EntryNotFoundError
 
@@ -369,6 +374,105 @@ def download_bytes(
         return dict(pool.map(one, paths))
 
 
+LFS_POINTER_PREFIX = b'version https://git-lfs.github.com/spec/'
+
+
+def lfs_pointer_sha256(blob: bytes) -> str | None:
+    """Return the sha256 a Git LFS pointer names, or ``None`` for content."""
+    if not blob.startswith(LFS_POINTER_PREFIX) or len(blob) > 1024:
+        return None
+    for line in blob.splitlines():
+        if line.startswith(b'oid sha256:'):
+            return line[len(b'oid sha256:') :].decode('ascii').strip()
+    return None
+
+
+def git_sha256s(
+    repo_url: str, paths: Sequence[str], *, token: str | None = None
+) -> dict[str, str]:
+    """Return the sha256 of each path's content at the repository's HEAD.
+
+    Fetches every git blob in one shallow bare clone and hashes it locally;
+    an LFS file is not downloaded, its pointer supplies the sha256. Paths
+    absent from HEAD are left out of the result.
+    """
+    env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0'}
+    if token:
+        # via the environment, so the token never appears in argv
+        env.update(
+            GIT_CONFIG_COUNT='1',
+            GIT_CONFIG_KEY_0='http.extraHeader',
+            GIT_CONFIG_VALUE_0=f'Authorization: Bearer {token}',
+        )
+    with tempfile.TemporaryDirectory(prefix='eee-flat-verify-') as tmp:
+        clone = os.path.join(tmp, 'repo.git')
+        subprocess.run(
+            [
+                'git',
+                'clone',
+                '--quiet',
+                '--bare',
+                '--depth',
+                '1',
+                repo_url,
+                clone,
+            ],
+            check=True,
+            env=env,
+        )
+        tree = subprocess.run(
+            ['git', '-C', clone, 'ls-tree', '-r', '-z', '--full-tree', 'HEAD'],
+            check=True,
+            capture_output=True,
+        ).stdout
+        oids: dict[str, str] = {}
+        for record in tree.split(b'\0'):
+            if record:
+                meta, path = record.split(b'\t', 1)
+                oids[path.decode('utf-8')] = meta.split()[2].decode('ascii')
+        wanted = [(path, oids[path]) for path in paths if path in oids]
+        reader = subprocess.Popen(
+            ['git', '-C', clone, 'cat-file', '--batch'],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+        assert reader.stdin is not None and reader.stdout is not None
+        stdin, stdout = reader.stdin, reader.stdout
+
+        def feed() -> None:
+            # a separate writer, so neither pipe fills up and deadlocks
+            for _, oid in wanted:
+                stdin.write(oid.encode('ascii') + b'\n')
+            stdin.close()
+
+        writer = threading.Thread(target=feed, daemon=True)
+        writer.start()
+        hashes: dict[str, str] = {}
+        for path, _ in wanted:
+            header = stdout.readline().split()
+            if len(header) != 3 or header[1] != b'blob':
+                raise FlatRebuildError(
+                    f'{path}: git returned {header!r} instead of a blob'
+                )
+            blob = stdout.read(int(header[2]))
+            stdout.read(1)
+            hashes[path] = lfs_pointer_sha256(blob) or sha256_bytes(blob)
+        writer.join()
+        if reader.wait() != 0:
+            raise FlatRebuildError('git cat-file failed while hashing blobs')
+    return hashes
+
+
+def bulk_sha256(
+    api: HfApi, repo_id: str, paths: Sequence[str]
+) -> dict[str, str]:
+    """Hash the dataset repository's current files without per-file requests."""
+    url = f'{constants.ENDPOINT}/datasets/{repo_id}'
+    return git_sha256s(
+        url, paths, token=getattr(api, 'token', None) or get_token()
+    )
+
+
 # -- planning (pure; unit-tested without network) --------------------------
 
 
@@ -480,13 +584,16 @@ def verify_rows(
     *,
     workers: int = DOWNLOAD_WORKERS,
     pending_objects: frozenset[str] = frozenset(),
+    excluded_sources: frozenset[str] = frozenset(),
 ) -> tuple[int, int, list[str]]:
     """Check inherited aggregates and companions against their snapshot hashes.
 
-    Only explicitly planned new objects are skipped. Missing inherited files
-    are drift. Reserialization is accepted only against intact published
+    Explicitly planned new objects and data files already reported as
+    conflicts are skipped. Missing inherited files are drift. Every source is
+    hashed in bulk through ``bulk_sha256``; only a file whose hash differs is
+    downloaded. Reserialization is accepted only against intact published
     objects, using ordered, type-preserving JSONL comparison for companions.
-    Returns ``(checked, reserialized, drift)``; source hashing streams bytes.
+    Returns ``(checked, reserialized, drift)``.
     """
     targets: list[tuple[str, str, str, bool]] = []
     for row in rows:
@@ -504,14 +611,30 @@ def verify_rows(
                     True,
                 )
             )
-    targets = [target for target in targets if target[1] not in pending_objects]
+    targets = [
+        target
+        for target in targets
+        if target[1] not in pending_objects
+        and target[0] not in excluded_sources
+    ]
     drift: list[str] = []
+    hashes = (
+        bulk_sha256(
+            api,
+            repo_id,
+            [source for source, *_ in targets if source in listing],
+        )
+        if targets
+        else {}
+    )
 
     def check(target: tuple[str, str, str, bool]) -> tuple[str, str | None]:
         source, destination, expected_sha, jsonl = target
         for path in (source, destination):
             if path not in listing:
                 return 'drift', f'{path}: inherited file is missing'
+        if hashes.get(source) == expected_sha:
+            return 'clean', None
         local = api.hf_hub_download(
             repo_id=repo_id, repo_type='dataset', filename=source
         )
@@ -1324,7 +1447,12 @@ def orchestrate(
             ]
         )
         checked, reserialized, drift = verify_rows(
-            api, repo_id, rows, listing, pending_objects=pending_objects
+            api,
+            repo_id,
+            rows,
+            listing,
+            pending_objects=pending_objects,
+            excluded_sources=build.excluded_paths,
         )
         report.verified_files = checked
         report.verified_reserialized = reserialized

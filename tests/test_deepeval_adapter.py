@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.deepeval.adapter import DeepEvalAdapter
 from every_eval_ever.converters.deepeval.instance_level_adapter import (
     DeepEvalInstanceLevelAdapter,
@@ -24,7 +25,7 @@ from every_eval_ever.converters.deepeval.utils import (
     metric_key,
     parse_run_timestamp,
 )
-from every_eval_ever.eval_types import EvaluatorRelationship
+from every_eval_ever.eval_types import EvaluatorRelationship, ItemScoreType
 from every_eval_ever.helpers.io import SourceRecordsError
 
 DATA_DIR = Path('tests/data/deepeval')
@@ -712,7 +713,10 @@ def test_nan_score_excluded_from_aggregate_and_counted(tmp_path):
     result = log.evaluation_results[0]
     assert result.score_details.score == 0.8
     assert result.score_details.uncertainty.num_samples == 1
-    assert result.score_details.additional_details['nonfinite_scores_excluded'] == '1'
+    assert (
+        result.score_details.additional_details['nonfinite_scores_excluded']
+        == '1'
+    )
     details = log.source_metadata.additional_details
     assert details['metrics_with_nonfinite_scores'] == '1'
     assert details['nonfinite_scores_excluded'] == '1'
@@ -937,3 +941,73 @@ def test_nan_instance_score_publishes_no_row():
     )
     rows = _instance_rows(payload)
     assert [row.evaluation_result_id for row in rows] == ['exact_match']
+
+
+# ── Graded metrics make the samples file continuous ──────────────────
+
+
+def _item_score_type(rows):
+    """What the DeepEval converter declares on the aggregate for these rows."""
+    return infer_item_score_type(
+        (row.evaluation.score for row in rows),
+        (row.evaluation_result_id for row in rows),
+    )
+
+
+def test_graded_metric_pass_is_not_marked_correct():
+    payload = _run_payload()
+    payload['testCases'][0]['metricsData'].append(
+        {
+            'name': 'GEval',
+            'threshold': 0.5,
+            'success': True,
+            'score': 0.8,
+        }
+    )
+    rows = _instance_rows(payload)
+    by_id = {row.evaluation_result_id: row for row in rows}
+    graded = by_id['geval']
+    # GEval scores on a graded scale rather than a strict 0 or 1
+    # verdict, so a passing case does not make the run binary; the
+    # producer pass itself is preserved in the row metadata.
+    assert graded.evaluation.score == pytest.approx(0.8)
+    assert _item_score_type(rows) is ItemScoreType.continuous
+    assert graded.metadata['deepeval_success'] == 'True'
+
+
+def test_graded_metric_at_full_score_is_not_marked_correct():
+    payload = _run_payload()
+    payload['testCases'][0]['metricsData'].append(
+        {
+            'name': 'GEval',
+            'threshold': 0.5,
+            'success': True,
+            'score': 1.0,
+        }
+    )
+    rows = _instance_rows(payload)
+    by_id = {row.evaluation_result_id: row for row in rows}
+    graded = by_id['geval']
+    # A graded metric at the top of its scale is still not a binary
+    # verdict: a score of 1.0 alone never makes the run binary.
+    assert graded.evaluation.score == 1.0
+    assert _item_score_type(rows) is ItemScoreType.continuous
+    assert graded.metadata['deepeval_success'] == 'True'
+
+
+def test_graded_metric_failure_records_the_false_verdict():
+    payload = _run_payload()
+    payload['testCases'][0]['metricsData'].append(
+        {
+            'name': 'GEval',
+            'threshold': 0.5,
+            'success': False,
+            'score': 0.3,
+        }
+    )
+    rows = _instance_rows(payload)
+    by_id = {row.evaluation_result_id: row for row in rows}
+    graded = by_id['geval']
+    assert graded.evaluation.score == pytest.approx(0.3)
+    assert _item_score_type(rows) is ItemScoreType.continuous
+    assert graded.metadata['deepeval_success'] == 'False'
