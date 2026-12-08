@@ -709,6 +709,20 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'refresh of registry_snapshot.json.'
         ),
     ),
+    AdapterSpec(
+        key='suicide_memory_bench',
+        module='every_eval_ever.adapters.suicide_memory_bench.adapter',
+        collections=('suicide-memory-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'results are released a few times a year and submitted by hand; '
+            'a new model needs a reviewed registry id before it is published'
+        ),
+        notes=(
+            'Reads the results object embedded in the public results page. '
+            'A manual run needs no credentials and no extras.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
