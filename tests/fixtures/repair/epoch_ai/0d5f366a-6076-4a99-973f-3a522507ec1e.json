@@ -1,0 +1,95 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "epoch-ai/openbookqa/PaLM-540B/reczsCmGsOF2cuiTX",
+  "retrieved_timestamp": "1795967901.1051354",
+  "source_metadata": {
+    "source_name": "Epoch AI Benchmarking Hub",
+    "source_type": "documentation",
+    "source_organization_name": "Epoch AI",
+    "source_organization_url": "https://epoch.ai/benchmarks",
+    "evaluator_relationship": "other",
+    "additional_details": {
+      "epoch_score_origin": "external",
+      "epoch_source_file": "open_book_qa_external.csv",
+      "license_note": "Compiled by Epoch AI from the external source named in epoch_source; external data retains its original licensing. Epoch AI's own contribution is CC BY 4.0.",
+      "epoch_contribution_license": "CC-BY-4.0",
+      "license_terms_url": "https://epoch.ai/benchmarks/use-this-data#licensing",
+      "attribution": "Epoch AI, 'Capabilities & benchmarking'. Published online at epoch.ai. Retrieved from 'https://epoch.ai/benchmarks' [online resource].",
+      "dataset_url": "https://epoch.ai/data/benchmark_data.zip",
+      "retrieved_from": "https://epoch.ai/data/benchmark_data.zip",
+      "epoch_source": "PaLM: Scaling Language Modeling with Pathways",
+      "epoch_source_link": "https://www.jmlr.org/papers/volume24/22-1144/22-1144.pdf",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-29",
+      "cron_adapter": "epoch_ai",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46281308418",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "PaLM 540B",
+    "id": "google/PaLM 540B",
+    "developer": "google",
+    "additional_details": {
+      "deployment_type": "unknown",
+      "model_availability": "closed_weights",
+      "epoch_model_version": "PaLM 540B",
+      "epoch_organization": "Google Research",
+      "org_registry_id": "google",
+      "org_registry_strategy": "snapshot_alias_identifier",
+      "org_registry_review_status": "reviewed",
+      "epoch_accessibility": "Unreleased",
+      "epoch_model_group": "PaLM (540B)",
+      "epoch_release_date": "2022-04-04",
+      "epoch_country": "United States of America",
+      "epoch_training_compute_flop": "2.5272e+24",
+      "epoch_training_compute_notes": "See Table 20.\n\n6144 TPUv4 for 1200 hours + 3072 TPUv4 for 336 hours.\nEquivalent to 6144 TPUv4 for 1368 hours.\n\n46.2% model FLOPs utilization\n\n\"The 540B-parameter PaLM model sustained a remarkable 57.8% of the peak hardware floating point performance over 50 days while training on TPU v4 supercomputers.\" https://cloud.google.com/blog/topics/systems/tpu-v4-enables-performance-energy-and-co2e-efficiency-gains",
+      "model_id_strategy": "organization_namespace"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "openbookqa",
+      "evaluation_name": "epoch-ai.openbookqa",
+      "source_data": {
+        "dataset_name": "OpenBookQA",
+        "source_type": "url",
+        "url": [
+          "https://epoch.ai/benchmarks"
+        ],
+        "additional_details": {
+          "epoch_in_eci": "True",
+          "epoch_random_baseline": "0.25",
+          "epoch_score_ceiling": "1.0",
+          "epoch_benchmark_release_date": "2018-09-08"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "OpenBookQA: Epoch AI headline score, column 'Accuracy' of open_book_qa_external.csv.",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "epoch_scale": "1.0",
+          "epoch_source_file": "open_book_qa_external.csv"
+        }
+      },
+      "score_details": {
+        "score": 0.536,
+        "details": {
+          "Name": "PaLM 540B",
+          "Shots": "1"
+        }
+      }
+    }
+  ]
+}

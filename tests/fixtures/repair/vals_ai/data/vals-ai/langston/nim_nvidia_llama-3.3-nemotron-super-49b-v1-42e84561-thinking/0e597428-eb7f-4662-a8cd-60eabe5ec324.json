@@ -1,0 +1,100 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "vals-ai/math500/langston_nim_nvidia_llama-3.3-nemotron-super-49b-v1-42e84561-thinking/1777395187.3170502",
+  "retrieved_timestamp": "1777395187.3170502",
+  "source_metadata": {
+    "source_name": "Vals.ai Leaderboard - MATH 500",
+    "source_type": "documentation",
+    "source_organization_name": "Vals.ai",
+    "source_organization_url": "https://www.vals.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "benchmark_slug": "math500",
+      "benchmark_name": "MATH 500",
+      "benchmark_updated": "2026-01-09",
+      "dataset_type": "public",
+      "industry": "math",
+      "leaderboard_page_url": "https://www.vals.ai/benchmarks/math500",
+      "extraction_method": "static_astro_benchmark_view_props"
+    }
+  },
+  "eval_library": {
+    "name": "Vals.ai",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "nim/nvidia/llama-3.3-nemotron-super-49b-v1-42e84561-thinking",
+    "id": "langston/nim/nvidia/llama-3.3-nemotron-super-49b-v1-42e84561-thinking",
+    "developer": "langston",
+    "additional_details": {
+      "vals_model_id": "together/langston/nim/nvidia/llama-3.3-nemotron-super-49b-v1-42e84561-thinking",
+      "vals_provider": "Together AI"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "math500:overall:together/langston/nim/nvidia/llama-3.3-nemotron-super-49b-v1-42e84561-thinking:score",
+      "evaluation_name": "vals_ai.math500.overall",
+      "source_data": {
+        "dataset_name": "MATH 500 - Overall",
+        "source_type": "url",
+        "url": [
+          "https://www.vals.ai/benchmarks/math500"
+        ],
+        "additional_details": {
+          "benchmark_slug": "math500",
+          "task_key": "overall",
+          "dataset_type": "public",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/math500"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy reported by Vals.ai for MATH 500 (Overall).",
+        "metric_id": "vals_ai.math500.overall.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "score_scale": "percent_0_to_100",
+          "max_score_source": "fixed_percentage_bound",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/math500"
+        }
+      },
+      "score_details": {
+        "score": 91.4,
+        "details": {
+          "benchmark_slug": "math500",
+          "benchmark_name": "MATH 500",
+          "benchmark_updated": "2026-01-09",
+          "task_key": "overall",
+          "task_name": "Overall",
+          "dataset_type": "public",
+          "industry": "math",
+          "raw_score": "91.4",
+          "raw_stderr": "1.254",
+          "latency": "42.828",
+          "temperature": "0.6",
+          "max_output_tokens": "32768",
+          "provider": "Together AI"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 1.254,
+            "method": "vals_reported"
+          }
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.6,
+          "max_tokens": 32768,
+          "max_attempts": 1
+        }
+      }
+    }
+  ]
+}

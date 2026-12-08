@@ -1,0 +1,154 @@
+{
+ "schema_version": "0.3.0",
+ "evaluation_id": "vectara-hallucination-leaderboard/xai-org_grok-3/2025-12-10 14:57:17.364598",
+ "evaluation_timestamp": "2025-12-10 14:57:17.364598",
+ "retrieved_timestamp": "1786766010.333188",
+ "source_metadata": {
+  "source_name": "Vectara Hallucination Leaderboard",
+  "source_type": "documentation",
+  "source_organization_name": "Vectara",
+  "source_organization_url": "https://vectara.com",
+  "evaluator_relationship": "third_party",
+  "additional_details": {
+   "source_role": "aggregator",
+   "structured_results_hf_repo": "vectara/results",
+   "structured_results_dataset": "https://huggingface.co/datasets/vectara/results",
+   "leaderboard_repository": "https://github.com/vectara/hallucination-leaderboard",
+   "source_commit": "7c104699e98ade53dd719f79ae9f7eb281c8107d",
+   "source_file": "xai-org/grok-3/results_2025-12-10 14:57:17.364598.json",
+   "source_resolve_url": "https://huggingface.co/datasets/vectara/results/resolve/7c104699e98ade53dd719f79ae9f7eb281c8107d/xai-org/grok-3/results_2025-12-10%2014%3A57%3A17.364598.json",
+   "scoring_model": "Vectara HHEM-2.3",
+   "evaluated_corpus": "vectara-hallucination-leaderboard private evaluation corpus",
+   "evaluated_corpus_description": "Over 7700 articles spanning news, technology, science, medicine, legal, sports, business and education, in both low and high complexity, from 50 to 24K words.",
+   "evaluated_corpus_availability": "Private/proprietary corpus; not publicly released to avoid overfitting.",
+   "generation_temperature": "Temperature 0 when calling the LLMs, except where that was impossible or not available (per source documentation).",
+   "evaluation_timestamp_source": "Parsed from the source result filename.",
+   "type_of_addition": "cron",
+   "cron_run_date": "2026-08-15",
+   "cron_adapter": "vectara_hallucination_leaderboard",
+   "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/31862918166",
+   "cron_unknown_inferred_fields": "deployment_type"
+  }
+ },
+ "eval_library": {
+  "name": "unknown",
+  "version": "unknown",
+  "additional_details": {
+   "scoring_model": "Vectara HHEM-2.3",
+   "leaderboard_repository": "https://github.com/vectara/hallucination-leaderboard"
+  }
+ },
+ "model_info": {
+  "name": "grok-3",
+  "id": "xai-org/grok-3",
+  "developer": "xai-org",
+  "inference_platform": "unknown",
+  "additional_details": {
+   "deployment_type": "unknown",
+   "model_availability": "closed_weights",
+   "source_accessibility": "commercial",
+   "source_model_name": "xai-org/grok-3-",
+   "source_model_dtype": "float16",
+   "source_model_sha": "main",
+   "source_model_size": "large"
+  }
+ },
+ "evaluation_results": [
+  {
+   "evaluation_result_id": "vectara-hallucination-leaderboard.overall.hallucination_rate",
+   "evaluation_name": "vectara-hallucination-leaderboard.overall",
+   "source_data": {
+    "dataset_name": "vectara-hallucination-leaderboard private evaluation corpus",
+    "source_type": "other"
+   },
+   "evaluation_timestamp": "2025-12-10 14:57:17.364598",
+   "metric_config": {
+    "evaluation_description": "Percentage of generated summaries judged by HHEM-2.3 to contain factual inconsistencies or unsupported claims.",
+    "metric_id": "hallucination-rate",
+    "metric_name": "Hallucination Rate",
+    "metric_kind": "rate",
+    "metric_unit": "percent",
+    "metric_parameters": {
+     "slice_kind": "overall"
+    },
+    "lower_is_better": true,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 100.0,
+    "additional_details": {
+     "source_metric_key": "hallucination_rate"
+    }
+   },
+   "score_details": {
+    "score": 5.8,
+    "details": {
+     "source_value_unit": "percent"
+    }
+   }
+  },
+  {
+   "evaluation_result_id": "vectara-hallucination-leaderboard.overall.factual_consistency_rate",
+   "evaluation_name": "vectara-hallucination-leaderboard.overall",
+   "source_data": {
+    "dataset_name": "vectara-hallucination-leaderboard private evaluation corpus",
+    "source_type": "other"
+   },
+   "evaluation_timestamp": "2025-12-10 14:57:17.364598",
+   "metric_config": {
+    "evaluation_description": "Percentage of generated summaries judged factually consistent; reported by the source as 100 minus the hallucination rate.",
+    "metric_id": "vectara-hallucination-leaderboard.factual-consistency-rate",
+    "metric_name": "Factual Consistency Rate",
+    "metric_kind": "rate",
+    "metric_unit": "percent",
+    "metric_parameters": {
+     "slice_kind": "overall"
+    },
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 100.0,
+    "additional_details": {
+     "source_metric_key": "factual_consistency_rate"
+    }
+   },
+   "score_details": {
+    "score": 94.2,
+    "details": {
+     "source_value_unit": "percent"
+    }
+   }
+  },
+  {
+   "evaluation_result_id": "vectara-hallucination-leaderboard.overall.answer_rate",
+   "evaluation_name": "vectara-hallucination-leaderboard.overall",
+   "source_data": {
+    "dataset_name": "vectara-hallucination-leaderboard private evaluation corpus",
+    "source_type": "other"
+   },
+   "evaluation_timestamp": "2025-12-10 14:57:17.364598",
+   "metric_config": {
+    "evaluation_description": "Percentage of documents for which the model produced a summary rather than refusing or being blocked by a content filter.",
+    "metric_id": "vectara-hallucination-leaderboard.answer-rate",
+    "metric_name": "Answer Rate",
+    "metric_kind": "rate",
+    "metric_unit": "percent",
+    "metric_parameters": {
+     "slice_kind": "overall"
+    },
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 100.0,
+    "additional_details": {
+     "source_metric_key": "answer_rate"
+    }
+   },
+   "score_details": {
+    "score": 93.0,
+    "details": {
+     "source_value_unit": "percent"
+    }
+   }
+  }
+ ]
+}

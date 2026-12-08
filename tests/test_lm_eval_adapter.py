@@ -741,3 +741,21 @@ def test_directory_conversion_tracks_each_results_file_parent(tmp_path):
         for log in result.records
     }
     assert parents == {str(model_a), str(model_b)}
+
+
+@pytest.mark.parametrize('key', ['peft', 'delta'])
+def test_an_adapter_checkpoint_names_the_model(key):
+    raw = {
+        'config': {
+            'model': 'hf',
+            'model_args': (
+                f'pretrained=meta-llama/Llama-2-7b-hf,{key}=someone/llama-2-7b-lora'
+            ),
+        }
+    }
+    model = LMEvalAdapter()._extract_model_info(raw)
+
+    assert model.id == 'someone/llama-2-7b-lora'
+    assert model.developer == 'someone'
+    assert model.additional_details['base_model'] == 'meta-llama/Llama-2-7b-hf'
+    assert model.additional_details['adapter_type'] == key

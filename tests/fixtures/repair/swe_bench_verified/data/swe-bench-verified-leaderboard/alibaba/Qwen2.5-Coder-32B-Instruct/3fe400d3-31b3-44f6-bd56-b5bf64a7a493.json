@@ -1,0 +1,81 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "swe-bench-verified/alibaba_Qwen2.5-Coder-32B-Instruct/20250616_Skywork-SWE-32B_TTS_Bo8/1786939257.3453615",
+  "evaluation_timestamp": "2025-06-16",
+  "retrieved_timestamp": "1786939257.3453615",
+  "source_metadata": {
+    "source_name": "SWE-bench Verified Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "SWE-bench",
+    "source_organization_url": "https://www.swebench.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-17",
+      "cron_adapter": "swe_bench_verified",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/31992913703",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "swe-bench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen2.5-Coder-32B-Instruct",
+    "id": "alibaba/Qwen2.5-Coder-32B-Instruct",
+    "developer": "alibaba",
+    "additional_details": {
+      "submission_name": "Skywork-SWE-32B + TTS(Bo8)",
+      "agent_organization": "Skywork AI",
+      "open_source_model": "True",
+      "open_source_system": "True",
+      "verified": "True",
+      "attempts": "2+",
+      "submission_dir": "20250616_Skywork-SWE-32B+TTS_Bo8",
+      "site": "https://quixotic-sting-239.notion.site/eb17f379610040ceb54da5d5d24065bd",
+      "report": "https://huggingface.co/Skywork/Skywork-SWE-32B/resolve/main/assets/Report.pdf",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "SWE-bench Verified",
+      "source_data": {
+        "dataset_name": "SWE-bench Verified",
+        "source_type": "url",
+        "url": [
+          "https://www.swebench.com"
+        ]
+      },
+      "evaluation_timestamp": "2025-06-16",
+      "metric_config": {
+        "evaluation_description": "Fraction of 500 verified GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.47,
+        "details": {
+          "resolved_count": "235",
+          "no_logs_count": "1"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      }
+    }
+  ]
+}

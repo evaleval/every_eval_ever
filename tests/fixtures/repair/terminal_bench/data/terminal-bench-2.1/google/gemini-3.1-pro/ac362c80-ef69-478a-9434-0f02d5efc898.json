@@ -1,0 +1,214 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "terminal-bench-2.1/360942d9-d27b-4f7e-bcf6-e0ea9cdcdee8",
+  "evaluation_timestamp": "2026-02-19",
+  "retrieved_timestamp": "1790516336.4844377",
+  "source_metadata": {
+    "source_name": "Terminal-Bench 2.1",
+    "source_type": "documentation",
+    "source_organization_name": "Terminal-Bench",
+    "source_organization_url": "https://www.tbench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-27",
+      "cron_adapter": "terminal_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/36322973712",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "harbor",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Gemini 3.1 Pro",
+    "id": "google/gemini-3.1-pro",
+    "developer": "Google",
+    "additional_details": {
+      "agent_name": "Terminus 2",
+      "agent_organization": "Terminal-Bench",
+      "reasoning_effort": "high",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "terminal-bench-2.1/360942d9-d27b-4f7e-bcf6-e0ea9cdcdee8#accuracy",
+      "evaluation_name": "terminal-bench-2.1",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.1",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.1"
+        ]
+      },
+      "evaluation_timestamp": "2026-02-19",
+      "metric_config": {
+        "evaluation_description": "Share of trials whose task verifier accepted the result on Terminal-Bench 2.1",
+        "metric_id": "terminal-bench-2.1.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 65.62,
+        "details": {
+          "n_trials": "445",
+          "total_cost_usd": "229.99",
+          "total_tokens": "136661331",
+          "uncached_input_tokens": "27525560",
+          "cached_input_tokens": "96199940",
+          "output_tokens": "12935831",
+          "avg_trial_duration_sec": "672.8",
+          "reward_hacks": "0.45"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 1.65
+          },
+          "confidence_interval": {
+            "lower": 62.39,
+            "upper": 68.85,
+            "confidence_level": 0.95
+          },
+          "num_samples": 445
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "execution_command": "harbor run -d terminal-bench/terminal-bench-2-1 -a \"Terminus 2\" -m \"Gemini 3.1 Pro\"",
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "terminal",
+                "description": "Full terminal/shell access"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-2.1/360942d9-d27b-4f7e-bcf6-e0ea9cdcdee8#pass_at_2",
+      "evaluation_name": "terminal-bench-2.1",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.1",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.1"
+        ]
+      },
+      "evaluation_timestamp": "2026-02-19",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 2 trials on Terminal-Bench 2.1",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@2",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 2.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.7775
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-2.1/360942d9-d27b-4f7e-bcf6-e0ea9cdcdee8#pass_at_3",
+      "evaluation_name": "terminal-bench-2.1",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.1",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.1"
+        ]
+      },
+      "evaluation_timestamp": "2026-02-19",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 3 trials on Terminal-Bench 2.1",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@3",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 3.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.8225
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-2.1/360942d9-d27b-4f7e-bcf6-e0ea9cdcdee8#pass_at_4",
+      "evaluation_name": "terminal-bench-2.1",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.1",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.1"
+        ]
+      },
+      "evaluation_timestamp": "2026-02-19",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 4 trials on Terminal-Bench 2.1",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@4",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 4.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.8472
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-2.1/360942d9-d27b-4f7e-bcf6-e0ea9cdcdee8#pass_at_5",
+      "evaluation_name": "terminal-bench-2.1",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.1",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.1"
+        ]
+      },
+      "evaluation_timestamp": "2026-02-19",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 5 trials on Terminal-Bench 2.1",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@5",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 5.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.8652
+      }
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "vals-ai/mmlu_pro/xai_grok-3-mini-fast-high-reasoning/1777395187.3170502",
+  "retrieved_timestamp": "1777395187.3170502",
+  "source_metadata": {
+    "source_name": "Vals.ai Leaderboard - MMLU Pro",
+    "source_type": "documentation",
+    "source_organization_name": "Vals.ai",
+    "source_organization_url": "https://www.vals.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "benchmark_slug": "mmlu_pro",
+      "benchmark_name": "MMLU Pro",
+      "benchmark_updated": "2026-04-23",
+      "dataset_type": "public",
+      "industry": "academic",
+      "leaderboard_page_url": "https://www.vals.ai/benchmarks/mmlu_pro",
+      "extraction_method": "static_astro_benchmark_view_props"
+    }
+  },
+  "eval_library": {
+    "name": "Vals.ai",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "grok-3-mini-fast-high-reasoning",
+    "id": "xai/grok-3-mini-fast-high-reasoning",
+    "developer": "xai",
+    "additional_details": {
+      "vals_model_id": "grok/grok-3-mini-fast-high-reasoning",
+      "vals_provider": "xAI"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "mmlu_pro:biology:grok/grok-3-mini-fast-high-reasoning:score",
+      "evaluation_name": "vals_ai.mmlu_pro.biology",
+      "source_data": {
+        "dataset_name": "MMLU Pro - Biology",
+        "source_type": "url",
+        "url": [
+          "https://www.vals.ai/benchmarks/mmlu_pro"
+        ],
+        "additional_details": {
+          "benchmark_slug": "mmlu_pro",
+          "task_key": "biology",
+          "dataset_type": "public",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/mmlu_pro"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy reported by Vals.ai for MMLU Pro (Biology).",
+        "metric_id": "vals_ai.mmlu_pro.biology.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "score_scale": "percent_0_to_100",
+          "max_score_source": "fixed_percentage_bound",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/mmlu_pro"
+        }
+      },
+      "score_details": {
+        "score": 90.934,
+        "details": {
+          "benchmark_slug": "mmlu_pro",
+          "benchmark_name": "MMLU Pro",
+          "benchmark_updated": "2026-04-23",
+          "task_key": "biology",
+          "task_name": "Biology",
+          "dataset_type": "public",
+          "industry": "academic",
+          "raw_score": "90.934",
+          "raw_stderr": "1.072",
+          "latency": "9.654",
+          "cost_per_test": "0.00126",
+          "temperature": "0.7",
+          "top_p": "0.95",
+          "max_output_tokens": "131000",
+          "reasoning_effort": "high",
+          "provider": "xAI"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 1.072,
+            "method": "vals_reported"
+          }
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.7,
+          "top_p": 0.95,
+          "max_tokens": 131000,
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "reasoning_effort": "high"
+        }
+      }
+    }
+  ]
+}

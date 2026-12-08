@@ -1,0 +1,114 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "openeval/anthropic_claude-opus-4-20250514-thinking-10k/794ff6d8d4cf/1792658267.5094993",
+  "retrieved_timestamp": "1792658267.5094993",
+  "source_metadata": {
+    "source_name": "OpenEval",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Human-Centered Eval",
+    "source_organization_url": "https://open-eval.github.io/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "hf_repo": "human-centered-eval/OpenEval",
+      "hf_dataset_url": "https://huggingface.co/datasets/human-centered-eval/OpenEval",
+      "github_url": "https://github.com/open-eval/OpenEval",
+      "hf_revision": "main",
+      "hf_commit": "fb7f96dfcf87179bbf8e92ee65f9cd3ea96effbe",
+      "downloaded_response_shards": "127",
+      "total_response_shards": "127",
+      "include_instances": "false",
+      "partial_export": "false",
+      "allow_unknown_benchmark": "false",
+      "source_role": "aggregator",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-10-22",
+      "cron_adapter": "openeval",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/39748449515",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "OpenEval",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "claude-opus-4-20250514-thinking-10k",
+    "id": "anthropic/claude-opus-4-20250514-thinking-10k",
+    "developer": "anthropic",
+    "additional_details": {
+      "raw_model_name": "claude-opus-4-20250514-thinking-10k",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "mmlu-pro::chain-of-thought-correctness",
+      "evaluation_name": "openeval.mmlu-pro.chain-of-thought-correctness",
+      "source_data": {
+        "dataset_name": "mmlu-pro",
+        "source_type": "hf_dataset",
+        "hf_repo": "human-centered-eval/OpenEval",
+        "hf_split": "train",
+        "samples_number": 998,
+        "additional_details": {
+          "benchmark_name": "mmlu-pro",
+          "paper_url": "https://neurips.cc/virtual/2024/poster/97435",
+          "dataset_url": "https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro",
+          "source_urls_json": "[\"https://huggingface.co/datasets/human-centered-eval/OpenEval\",\"https://github.com/open-eval/OpenEval\",\"https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro\"]"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean OpenEval score for chain_of_thought_correctness on mmlu-pro.",
+        "metric_id": "openeval.mmlu-pro.chain-of-thought-correctness",
+        "metric_name": "chain_of_thought_correctness",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "benchmark_tags_json": "[\"knowledge\",\"multiple_choice\",\"reasoning\"]",
+          "aggregation": "mean",
+          "raw_metric_name": "chain_of_thought_correctness",
+          "response_count": "1000",
+          "unique_sample_count": "998",
+          "score_values_are_binary": "true",
+          "bounds_source": "binary_values",
+          "metric_models_json": "[]",
+          "extra_artifact_types_json": "[]"
+        }
+      },
+      "score_details": {
+        "score": 0.875,
+        "details": {
+          "min_instance_score": "0.0",
+          "max_instance_score": "1.0",
+          "response_count": "1000",
+          "example_response_ids_json": "[\"mmlu-pro_20260421T014755Z_8416_claude-opus-4-20250514-thinking-10k_0\",\"mmlu-pro_20260421T014755Z_1570_claude-opus-4-20250514-thinking-10k_0\",\"mmlu-pro_20260421T014755Z_6943_claude-opus-4-20250514-thinking-10k_0\",\"mmlu-pro_20260421T014755Z_6058_claude-opus-4-20250514-thinking-10k_0\",\"mmlu-pro_20260421T014755Z_10267_claude-opus-4-20250514-thinking-10k_0\"]"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.010463483381956722,
+            "method": "analytic"
+          },
+          "standard_deviation": 0.33088439746304826,
+          "num_samples": 1000
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 1.0,
+          "top_p": 1.0,
+          "top_k": 5.0,
+          "max_tokens": 14096
+        },
+        "additional_details": {
+          "do_sample": "true",
+          "generation_config_hash": "794ff6d8d4cf"
+        }
+      }
+    }
+  ]
+}

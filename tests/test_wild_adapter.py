@@ -307,24 +307,26 @@ def test_model_ids_without_a_namespace_still_name_a_publisher(tmp_path):
     _flat_id_parquet(pqt, ["gpt-4o", "claude-3-haiku", "llama-3.1-8b", "nova-pro"])
     out = _out(tmp_path)
     adapter.run(_args(pqt, out))
-    # The publisher is the namespace the model is published under, not its
-    # parent company, so a bare llama name files where `meta-llama/...` files.
+    # A flat id files under its developer, the registry org: a bare llama name
+    # belongs to `meta`, not the `meta-llama` HF namespace.
     assert {p.relative_to(out).parts[:2] for p in out.rglob("*.json")} == {
         ("openai", "gpt-4o"), ("anthropic", "claude-3-haiku"),
-        ("meta-llama", "llama-3.1-8b"), ("amazon", "nova-pro")}
+        ("meta", "llama-3.1-8b"), ("amazon", "nova-pro")}
     for path in out.rglob("*.json"):
         assert validate_file(path).valid
 
 
-def test_a_model_that_names_no_publisher_is_named_in_the_error(tmp_path):
-    # the path helper's own refusal says only "model_info.developer must be known",
-    # which does not say which of the run's models it was
+def test_a_model_that_names_no_publisher_goes_to_the_failure_report(tmp_path):
     pqt = tmp_path / "w.parquet"
-    _flat_id_parquet(pqt, ["entirely-novel-model"])
+    _flat_id_parquet(pqt, ["entirely-novel-model", "gpt-4o"])
     out = _out(tmp_path)
-    with pytest.raises(SystemExit, match="entirely-novel-model"):
+    with pytest.raises(SourceRecordsError, match="entirely-novel-model"):
         adapter.run(_args(pqt, out))
-    assert not list(out.rglob("*.json*"))
+    published = {p.relative_to(out).parts[:2] for p in out.rglob("*.json")
+                 if not p.name.startswith("_")}
+    assert ("openai", "gpt-4o") in published
+    assert not any("entirely-novel-model" in part for parts in published
+                   for part in parts)
 
 
 def test_bare_models_flag_is_an_error(monkeypatch):

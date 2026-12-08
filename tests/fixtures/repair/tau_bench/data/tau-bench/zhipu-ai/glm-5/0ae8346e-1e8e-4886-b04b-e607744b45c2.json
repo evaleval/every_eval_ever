@@ -1,0 +1,360 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "tau-bench/zhipu-ai_glm-5/glm-5-think_sierra_2026-03-02/1795877317.6760006",
+  "evaluation_timestamp": "2026-02-27",
+  "retrieved_timestamp": "1795877317.6760006",
+  "source_metadata": {
+    "source_name": "tau-bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "Sierra",
+    "source_organization_url": "https://taubench.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions",
+      "submission_source_url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/glm-5-think_sierra_2026-03-02/submission.json",
+      "submission_sha256": "f6e400fb4565c4bacaac324b91c75c4eeb7c3b0bc66a9018f9135934ec3e8a07",
+      "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+      "submission_id": "glm-5-think_sierra_2026-03-02",
+      "manifest_section": "submissions",
+      "submission_date": "2026-03-02",
+      "submission_type": "standard",
+      "modality": "text",
+      "submitting_organization": "Sierra",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-28",
+      "cron_adapter": "tau_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46156399014",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "tau2-bench",
+    "version": "1.0.1",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions"
+    }
+  },
+  "model_info": {
+    "name": "GLM-5",
+    "id": "zhipu-ai/glm-5",
+    "developer": "zhipu-ai",
+    "additional_details": {
+      "raw_model_organization": "Zhipu AI",
+      "submitting_organization": "Sierra",
+      "submission_id": "glm-5-think_sierra_2026-03-02",
+      "submission_date": "2026-03-02",
+      "submission_type": "standard",
+      "modality": "text",
+      "trajectories_available": "true",
+      "reasoning_effort": "enabled",
+      "model_release_date": "2026-02-11",
+      "model_release_announcement_url": "https://docs.z.ai/guides/llm/glm-5",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "tau_bench:glm-5-think_sierra_2026-03-02:retail:pass_1",
+      "evaluation_name": "tau_bench.text.retail.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/glm-5-think_sierra_2026-03-02/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "manifest_section": "submissions",
+          "submission_sha256": "f6e400fb4565c4bacaac324b91c75c4eeb7c3b0bc66a9018f9135934ec3e8a07",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+          "trajectory_file": "glm-5_enabled_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-02-27",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 73.68,
+        "details": {
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "model_id": "zhipu-ai/glm-5",
+          "domain": "retail",
+          "metric": "pass_1",
+          "raw_score": "73.68"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-02-27",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using GLM-5 with thinking enabled. User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Temperature: 1.0, top_p: 0.95. Infrastructure errors treated as failures. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "enabled"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:glm-5-think_sierra_2026-03-02:retail:pass_2",
+      "evaluation_name": "tau_bench.text.retail.pass_2",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/glm-5-think_sierra_2026-03-02/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "manifest_section": "submissions",
+          "submission_sha256": "f6e400fb4565c4bacaac324b91c75c4eeb7c3b0bc66a9018f9135934ec3e8a07",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+          "trajectory_file": "glm-5_enabled_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-02-27",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^2 success rate reported on the public leaderboard: the share of tasks solved in all 2 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^2",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 2.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 2 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 60.38,
+        "details": {
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "model_id": "zhipu-ai/glm-5",
+          "domain": "retail",
+          "metric": "pass_2",
+          "raw_score": "60.38"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-02-27",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using GLM-5 with thinking enabled. User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Temperature: 1.0, top_p: 0.95. Infrastructure errors treated as failures. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "enabled"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:glm-5-think_sierra_2026-03-02:retail:pass_3",
+      "evaluation_name": "tau_bench.text.retail.pass_3",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/glm-5-think_sierra_2026-03-02/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "manifest_section": "submissions",
+          "submission_sha256": "f6e400fb4565c4bacaac324b91c75c4eeb7c3b0bc66a9018f9135934ec3e8a07",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+          "trajectory_file": "glm-5_enabled_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-02-27",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^3 success rate reported on the public leaderboard: the share of tasks solved in all 3 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^3",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 3.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 3 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 51.1,
+        "details": {
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "model_id": "zhipu-ai/glm-5",
+          "domain": "retail",
+          "metric": "pass_3",
+          "raw_score": "51.1"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-02-27",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using GLM-5 with thinking enabled. User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Temperature: 1.0, top_p: 0.95. Infrastructure errors treated as failures. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "enabled"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:glm-5-think_sierra_2026-03-02:retail:pass_4",
+      "evaluation_name": "tau_bench.text.retail.pass_4",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/glm-5-think_sierra_2026-03-02/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "manifest_section": "submissions",
+          "submission_sha256": "f6e400fb4565c4bacaac324b91c75c4eeb7c3b0bc66a9018f9135934ec3e8a07",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+          "trajectory_file": "glm-5_enabled_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-02-27",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^4 success rate reported on the public leaderboard: the share of tasks solved in all 4 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^4",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 4.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 4 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 43.86,
+        "details": {
+          "submission_id": "glm-5-think_sierra_2026-03-02",
+          "model_id": "zhipu-ai/glm-5",
+          "domain": "retail",
+          "metric": "pass_4",
+          "raw_score": "43.86"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-02-27",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using GLM-5 with thinking enabled. User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Temperature: 1.0, top_p: 0.95. Infrastructure errors treated as failures. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "enabled"
+        }
+      }
+    }
+  ]
+}
