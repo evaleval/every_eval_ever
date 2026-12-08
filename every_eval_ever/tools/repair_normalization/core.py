@@ -36,6 +36,7 @@ from every_eval_ever.helpers.io import datastore_repo_file_path
 from every_eval_ever.schema import get_schema_version
 from every_eval_ever.tools.migrate_v040 import MigrationError, migrate_aggregate
 from every_eval_ever.validator.check_duplicate_entries import normalized_hash
+from every_eval_ever.validator.legacy_schemas import is_legacy_aggregate_version
 
 #: Collection -> module whose ``fix_record`` repairs it.
 COLLECTION_REPAIRS: Dict[str, str] = {
@@ -308,6 +309,7 @@ def plan_collection(
             )
             continue
         try:
+            _guard_supported_repair_record(original, old_repo, data_root)
             fixed = _in_stored_shape(fixer(upgrade_legacy(original)))
         except LeaveInPlace as exc:
             actions.append(
@@ -344,6 +346,47 @@ def plan_collection(
                 action.old_path, data_root
             )
     return actions
+
+
+def _guard_supported_repair_record(
+    record: dict[str, Any], aggregate_path: str, data_root: Path
+) -> None:
+    """Refuse to rewrite 0.4.0+ or flat-companion records in this one-time legacy tool."""
+    version = record.get('schema_version')
+    if (
+        isinstance(version, str)
+        and version == get_schema_version()
+        and not is_legacy_aggregate_version(version)
+    ):
+        for ref_key in ('detailed_evaluation_results', 'detailed_traces'):
+            ref = record.get(ref_key)
+            if isinstance(ref, dict) and str(ref.get('file_path', '')).startswith(
+                'flat/objects/'
+            ):
+                raise LeaveInPlace(
+                    f'flat/objects/ companion ({ref_key}) is immutable in 0.4.0+'
+                )
+    for ref_key, suffix in (
+        ('detailed_evaluation_results', '_samples.jsonl'),
+        ('detailed_traces', '_traces.jsonl'),
+    ):
+        ref = record.get(ref_key)
+        if not isinstance(ref, dict):
+            continue
+        file_path = str(ref.get('file_path', ''))
+        if file_path.startswith('flat/objects/'):
+            raise LeaveInPlace(
+                f'flat/objects/ companion ({ref_key}) cannot be rewritten in place'
+            )
+        sibling = (
+            data_root.parent
+            / PurePosixPath(aggregate_path).parent
+            / f'{PurePosixPath(aggregate_path).stem}{suffix}'
+        )
+        if not sibling.exists():
+            raise LeaveInPlace(
+                f'companion sidecar for {ref_key} is not present locally under data/'
+            )
 
 
 def _existing_sidecars(aggregate_path: str, data_root: Path) -> List[str]:

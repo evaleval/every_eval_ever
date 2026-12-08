@@ -132,40 +132,110 @@ def download_log(url: str, dest: Path, max_bytes: int | None,
     return digest.hexdigest()
 
 
+def _normalize_aggregate_for_comparison(data: dict) -> dict:
+    """Upgrade legacy (<0.4.0) aggregates in memory so score_details.details matches."""
+    from every_eval_ever.tools.migrate_v040 import (
+        MigrationError,
+        migrate_aggregate,
+    )
+    from every_eval_ever.validator.legacy_schemas import (
+        is_legacy_aggregate_version,
+    )
+
+    if is_legacy_aggregate_version(data.get('schema_version')):
+        try:
+            return migrate_aggregate(data)
+        except MigrationError:
+            return data
+    return data
+
+
+def _aggregate_paths_from_collection_index(
+    api, repo_id: str, collection: str, cache_dir: str
+) -> list[str] | None:
+    """Return aggregate repo paths with companions from flat/indexes/by_collection."""
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import EntryNotFoundError
+
+    index_path = f'flat/indexes/by_collection/{collection}.jsonl'
+    file_exists = getattr(api, 'file_exists', None)
+    if file_exists is None or not file_exists(
+        repo_id, index_path, repo_type='dataset'
+    ):
+        return None
+    try:
+        local = hf_hub_download(
+            repo_id, index_path, repo_type='dataset', cache_dir=cache_dir
+        )
+    except EntryNotFoundError:
+        return None
+    aggregates: list[str] = []
+    for raw_line in Path(local).read_text(encoding='utf-8').splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        row = json.loads(line)
+        if not row.get('instance_level_available'):
+            continue
+        target = row.get('object_path') or row.get('legacy_path')
+        if isinstance(target, str) and target:
+            aggregates.append(target)
+    return sorted(aggregates)
+
+
 def published_companions(repo_id: str, collection: str,
                          ) -> dict[str, tuple[str, list[dict]]]:
     """Map ``evaluation_id`` to (log URL, results) for published companions.
 
-    Reads only the aggregates in ``data/<collection>`` that have a
-    ``_samples.jsonl`` beside them. Returns an empty mapping, with a warning,
-    when the datastore cannot be read.
+    Prefers ``flat/indexes/by_collection/<collection>.jsonl`` so moved
+    companions in ``EEE_datastore_items`` are discovered without scanning
+    ``data/``; falls back to listing ``data/<collection>`` when the flat index
+    does not exist yet. Returns an empty mapping, with a warning, when the
+    datastore cannot be read.
     """
     from huggingface_hub import HfApi, hf_hub_download
     from huggingface_hub.hf_api import RepoFile
 
     try:
-        paths = {
-            entry.path for entry in HfApi().list_repo_tree(
-                repo_id, path_in_repo=f'data/{collection}', recursive=True,
-                repo_type='dataset')
-            if isinstance(entry, RepoFile)
-        }
+        api = HfApi()
         published = {}
         with tempfile.TemporaryDirectory() as cache:
-            for path in sorted(paths):
-                logical = eee_io.strip_compression_suffix_text(path)
-                if not logical.endswith(eee_io.SAMPLES_SUFFIX):
-                    continue
-                agg_logical = (
-                    logical[: -len(eee_io.SAMPLES_SUFFIX)] + '.json'
-                )
-                agg_variants = eee_io.present_repo_variants(agg_logical, paths)
-                if not agg_variants:
-                    continue
-                aggregate = agg_variants[0]
+            aggregates = _aggregate_paths_from_collection_index(
+                api, repo_id, collection, cache
+            )
+            if aggregates is None:
+                paths = {
+                    entry.path for entry in api.list_repo_tree(
+                        repo_id, path_in_repo=f'data/{collection}',
+                        recursive=True, repo_type='dataset')
+                    if isinstance(entry, RepoFile)
+                }
+                aggregates = []
+                for path in sorted(paths):
+                    logical = eee_io.strip_compression_suffix_text(path)
+                    if not (
+                        logical.endswith(eee_io.SAMPLES_SUFFIX)
+                        or logical.endswith(eee_io.ITEMS_SUFFIX)
+                    ):
+                        continue
+                    suffix = (
+                        eee_io.ITEMS_SUFFIX
+                        if logical.endswith(eee_io.ITEMS_SUFFIX)
+                        else eee_io.SAMPLES_SUFFIX
+                    )
+                    agg_logical = logical[: -len(suffix)] + '.json'
+                    agg_variants = eee_io.present_repo_variants(
+                        agg_logical, paths
+                    )
+                    if agg_variants:
+                        aggregates.append(agg_variants[0])
+
+            for aggregate in aggregates:
                 local = hf_hub_download(repo_id, aggregate,
                                         repo_type='dataset', cache_dir=cache)
-                data = json.loads(eee_io.read_eee_text(local))
+                data = _normalize_aggregate_for_comparison(
+                    json.loads(eee_io.read_eee_text(local))
+                )
                 url = ((data.get('source_metadata') or {})
                        .get('additional_details') or {}).get('epoch_logs')
                 if url:

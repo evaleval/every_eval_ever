@@ -44,6 +44,7 @@ import datetime
 import hashlib
 import io
 import json
+import os
 import re
 import tempfile
 import time
@@ -771,9 +772,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              'much has been downloaded; records whose logs are left over are '
              'deferred to a later run. 0 = no limit.')
     parser.add_argument(
-        '--skip-published', metavar='REPO_ID', default=None,
+        '--skip-published', metavar='REPO_ID', nargs='?', const='env',
+        default=None,
         help='With --instance-level, leave out records whose companion is '
-             'already in this datastore dataset with the same log and scores.')
+             'already in this datastore dataset with the same log and scores. '
+             'When passed without a value, reads EEE_DATASTORE_REPO_ID '
+             '(default: evaleval/EEE_datastore).')
     parser.add_argument(
         '--seed', default=None,
         help='Order in which logs are tried (default: the UTC date).')
@@ -791,9 +795,15 @@ def run(args: argparse.Namespace) -> int:
     file_uuids = [str(uuid.uuid4()) for _ in result.records]
     with tempfile.TemporaryDirectory() as staged:
         if args.instance_level:
+            skip_repo = (
+                os.environ.get('EEE_DATASTORE_REPO_ID')
+                or 'evaleval/EEE_datastore'
+                if args.skip_published == 'env'
+                else args.skip_published
+            )
             published = (
-                published_companions(args.skip_published, args.output_dir.name)
-                if args.skip_published else {})
+                published_companions(skip_repo, args.output_dir.name)
+                if skip_repo else {})
             budget = DownloadBudget(
                 int(args.max_download_gb * 1e9) or None)
             records, file_uuids, skipped = attach_instance_level(
