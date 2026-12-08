@@ -169,16 +169,18 @@ In each evaluation result of the aggregate:
 
 In the companions:
 
-- Samples rows lose `evaluation.is_correct` and `messages`. When the samples file is
-  rewritten, the aggregate's declared `checksum` and `total_rows` are recomputed.
-- A `detailed_evaluation_results.file_path` that names the sibling samples file
-  relative to the aggregate's folder becomes its full repository path.
+- Legacy sibling `_samples.jsonl` companions are rewritten to
+  `flat/objects/<u[:2]>/<u[2:4]>/<run_uuid>_items.jsonl.zst` (default zstd level 10),
+  every row is stamped with `run_uuid`, `evaluation.is_correct` and `messages` are dropped,
+  `detailed_evaluation_results.file_path` is updated to the flat path with
+  `hash_algorithm: "sha256"` and recomputed stored-bytes `checksum` and `total_rows`,
+  and the legacy sibling file is removed transactionally on commit.
 - A missing `detailed_evaluation_results.item_score_type` is set: `binary` only when
   every row's score is 0 or 1 and every row's metric is one the library recognises as a
   binary item metric, otherwise `continuous`.
-- The `messages` of every `multi_turn` or `agentic` samples row move to a
-  `<uuid>_traces.jsonl`, declared under `detailed_traces`. Each row holds an ATIF
-  trajectory built from one rollout's `messages` with
+- The `messages` of every `multi_turn` or `agentic` samples row move to
+  `flat/objects/<u[:2]>/<u[2:4]>/<run_uuid>_traces.jsonl.zst`, declared under `detailed_traces`.
+  Each row holds `run_uuid` and an ATIF trajectory built from one rollout's `messages` with
   `helpers.traces.trace_from_messages`, with the aggregate's `model_info.name` as
   `agent.model_name`. A rollout is a `sample_id` together with the samples row's
   `metadata.epoch`; the first samples row of a rollout supplies the messages, and the

@@ -619,7 +619,7 @@ def test_converter_module_entrypoint_converts(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert len(list(output_dir.rglob('*.json'))) == 1
-    assert len(list(output_dir.rglob('*.jsonl'))) == 1
+    assert len(list((tmp_path / 'flat' / 'objects').rglob('*_items.jsonl.zst'))) == 1
 
 
 def test_cli_directory_mode_publishes_good_and_reports_bad(tmp_path):
@@ -656,7 +656,7 @@ def test_cli_directory_mode_publishes_good_and_reports_bad(tmp_path):
         )
 
     published = sorted(output_dir.rglob('*.json'))
-    sidecars = sorted(output_dir.rglob('*.jsonl'))
+    sidecars = sorted((tmp_path / 'flat' / 'objects').rglob('*_items.jsonl.zst'))
     assert len(published) == 1
     assert len(sidecars) == 1
     record = json.loads(published[0].read_text(encoding='utf-8'))

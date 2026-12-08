@@ -1,7 +1,9 @@
-# Instance level — the `_samples.jsonl` sidecar
+# Instance level — the `_items.jsonl.zst` companion
 
 *Scope: everything about the per-item instance record and its link to the aggregate.
-A samples row says **what was graded** and never holds a transcript: the record of how a
+In v0.4.0+, item companions live at `flat/objects/<u[:2]>/<u[2:4]>/<run_uuid>_items.jsonl.zst`
+in `evaleval/EEE_datastore_items` (legacy pre-0.4.0 files keep `_samples.jsonl`).
+An items row says **what was graded** and never holds a transcript: the record of how a
 multi-call attempt got there, one row per rollout, is a separate file → `traces.md`.*
 
 ## One model call, or more?
@@ -15,14 +17,14 @@ More than one model call for a sample? Write a trace row for that attempt; never
 transcript in the samples row.
 
 ## json vs jsonl
-| | Aggregate `.json` | Instance `<uuid>_samples.jsonl` |
+| | Aggregate `.json` | Instance `flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst` |
 |---|---|---|
 | Schema | `eval.schema.json` (`EvaluationLog`) | `instance_level_eval.schema.json` (`InstanceLevelEvaluationLog`) |
 | Grain | one file per (model[, relationship]) | one JSON object per line, one per item |
-| Link | — | aggregate's `detailed_evaluation_results`: `format`, `file_path`, `item_score_type`, `hash_algorithm`, `checksum`, `total_rows` |
+| Link | `run_uuid` | aggregate's `detailed_evaluation_results`: `format`, `file_path`, `item_score_type`, `hash_algorithm`, `checksum`, `total_rows` |
 | When | always | only if you have per-item data |
 
-- Instances are a sidecar next to the aggregate, not a replacement.
+- Items are a companion linked by `run_uuid`, stored in the gated `EEE_datastore_items` repo, not a replacement for the aggregate.
 - Gate them behind `--include-instances` — they're large.
 - If the raw per-item data is already publicly hosted, consider **not** re-hosting
   (ship aggregates + a generator pointer / on-demand mode instead).
@@ -32,7 +34,7 @@ Unknown top-level keys hard-fail. There is **no top-level `additional_details`**
 the instance record (the aggregate only offers `additional_details` on nested
 sub-objects, never at top level either) — route instance extras into `metadata`.
 
-**Required on every line:** `schema_version`, `evaluation_id`, `model_id`,
+**Required on every line:** `schema_version`, `run_uuid`, `evaluation_id`, `model_id`,
 `evaluation_name`, `sample_id`, `interaction_type`, `input`, `answer_attribution`,
 `evaluation`.
 
@@ -41,6 +43,8 @@ sub-objects, never at top level either) — route instance extras into `metadata
 ### Identity & linking
 - `schema_version` — import `SCHEMA_VERSION` from `every_eval_ever.helpers` (the same
   value the aggregate uses); never hardcode a separate "instance version".
+- `run_uuid` — required lowercase UUIDv4 matching the aggregate's `run_uuid` and the
+  companion filename stem (`<run_uuid>_items.jsonl.zst`). This is the cross-repo join key.
 - `evaluation_id` — required FK, byte-identical to the aggregate log's
   `evaluation_id`. A mismatch orphans the sidecar.
 - `model_id` — a flat, required HF `developer/model` string on the instance —
@@ -157,34 +161,35 @@ sample_hash = hashlib.sha256(
 The apparent chicken-and-egg (you need the uuid to name the sidecar, and the sidecar's
 bytes to checksum it) is solved by minting the uuid yourself first and letting the
 repo's publisher do the writing:
-1. `file_uuid = str(uuid.uuid4())` — you own it; the publisher rejects anything that
-   isn't a canonical UUIDv4.
-2. Write the jsonl into a staging dir at
-   `datastore_output_dir(staged_root, collection, model_id, developer)/<uuid>_samples.jsonl`,
-   accumulating `hashlib.sha256()` over the exact bytes you write.
+1. `file_uuid = str(uuid.uuid4())` — you own it; set `log.run_uuid = file_uuid` and stamp
+   `run_uuid=file_uuid` on every `InstanceLevelEvaluationLog` row. The publisher rejects
+   anything that isn't a canonical lowercase UUIDv4.
+2. Compute `repo_path = flat_object_path(file_uuid, suffix=ITEMS_SUFFIX)` (from
+   `every_eval_ever.helpers.io` and `every_eval_ever.io`) and write plain JSONL into
+   `staged_root / repo_path`, accumulating `hashlib.sha256()` over the exact bytes you write.
 3. `log.detailed_evaluation_results = DetailedEvaluationResults(format=jsonl,
-   file_path=datastore_repo_file_path(collection, model_id, developer,
-   f"{file_uuid}_samples.jsonl"), item_score_type=..., hash_algorithm=sha256,
+   file_path=repo_path, item_score_type=..., hash_algorithm=sha256,
    checksum=..., total_rows=n)`.
 4. `publish_evaluation_logs([log], base_output_dir, [file_uuid],
    staged_output_dir=staged_root, collection_override=collection)` — from
    `every_eval_ever.converters.common.publication`. It re-validates the log, re-reads
-   and re-checksums the staged samples, re-parses every line, refuses to overwrite
-   an existing file, refuses two identities that route to the same directory, and rolls
-   back everything it created if any of that fails.
+   and re-checksums the staged items, compresses them with zstd (default `samples_compression="zst"`),
+   writes them to `base_output_dir.parent / "flat/objects/<aa>/<bb>/<file_uuid>_items.jsonl.zst"`,
+   updates `detailed_evaluation_results.file_path` and stored-bytes SHA-256 `checksum`,
+   refuses to overwrite an existing file, and rolls back everything it created on failure.
 
 `file_path` is the full repository-relative path
-`data/<collection>/<developer>/<model>/<uuid>_samples.jsonl` — **not** the basename.
-Build it with `helpers.datastore_repo_file_path(...)`; a basename (or any other spelling)
-is a hard error from both the publisher and `validate`'s companion check.
+`flat/objects/<u[:2]>/<u[2:4]>/<run_uuid>_items.jsonl.zst` — **not** a basename and no longer
+under `data/`. Build the staged path with `flat_object_path(...)` and let the publisher add
+the `.zst` suffix and recompute the checksum.
 
 **The collection directory comes from `evaluation_results[0].source_data.dataset_name`**
 unless you pass `collection_override`. Pass the override whenever the first result's
 dataset name isn't the collection you want (see `fields.md` §collection).
 
 What the gate then re-derives and compares (all hard errors — see
-`reference/datastore-gate.md`): every sample's `evaluation_id` and `model_id` equal
+`reference/datastore-gate.md`): every item's `run_uuid`, `evaluation_id`, and `model_id` equal
 the aggregate's · `total_rows` equals the real line count · at least one row · no blank
-rows · `hash_algorithm=sha256` and the checksum matches the staged bytes (publisher) ·
-aggregate and sidecar share one uuid and one directory · every traces row joins a
-samples row. See `templates/instance_sidecar.py`.
+rows · `hash_algorithm=sha256` and `checksum` matches the stored bytes ·
+aggregate and companion share `run_uuid` · every traces row joins an
+items row · no blocking secrets. See `templates/instance_sidecar.py`.

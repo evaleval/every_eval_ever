@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -23,8 +24,8 @@ from every_eval_ever.validate import (
 UUID = '550e8400-e29b-41d4-a716-446655440000'
 FOLDER = 'data/bench/dev/model'
 AGGREGATE_REPO_PATH = f'{FOLDER}/{UUID}.json'
-SAMPLES_REPO_PATH = f'{FOLDER}/{UUID}_samples.jsonl'
-TRACES_REPO_PATH = f'{FOLDER}/{UUID}_traces.jsonl'
+SAMPLES_REPO_PATH = f'flat/objects/{UUID[:2]}/{UUID[2:4]}/{UUID}_items.jsonl'
+TRACES_REPO_PATH = f'flat/objects/{UUID[:2]}/{UUID[2:4]}/{UUID}_traces.jsonl'
 RFC_EXAMPLE = Path(__file__).parent / 'data/traces/atif_rfc_example.json'
 SCHEMA = Draft7Validator(schema_json('trace.schema.json'))
 
@@ -61,6 +62,7 @@ def atif_trajectory() -> dict:
 def trace_row(**overrides) -> dict:
     row = {
         'schema_version': get_schema_version(),
+        'run_uuid': UUID,
         'evaluation_id': 'bench/dev_model/123',
         'model_id': 'dev/model',
         'sample_id': 'sample-1',
@@ -73,6 +75,7 @@ def trace_row(**overrides) -> dict:
 def aggregate(*, samples: bool = False, total_rows: int | None = 1) -> dict:
     data = {
         'schema_version': get_schema_version(),
+        'run_uuid': UUID,
         'evaluation_id': 'bench/dev_model/123',
         'retrieved_timestamp': '123',
         'source_metadata': {
@@ -107,6 +110,8 @@ def aggregate(*, samples: bool = False, total_rows: int | None = 1) -> dict:
             'format': 'jsonl',
             'file_path': TRACES_REPO_PATH,
             'trace_format': 'ATIF',
+            'hash_algorithm': 'sha256',
+            'checksum': '0' * 64,
         },
     }
     if total_rows is not None:
@@ -116,6 +121,8 @@ def aggregate(*, samples: bool = False, total_rows: int | None = 1) -> dict:
             'format': 'jsonl',
             'file_path': SAMPLES_REPO_PATH,
             'item_score_type': 'binary',
+            'hash_algorithm': 'sha256',
+            'checksum': '0' * 64,
         }
     return data
 
@@ -123,6 +130,7 @@ def aggregate(*, samples: bool = False, total_rows: int | None = 1) -> dict:
 def sample_row(sample_id: str = 'sample-1', **overrides) -> dict:
     row = {
         'schema_version': get_schema_version(),
+        'run_uuid': UUID,
         'evaluation_id': 'bench/dev_model/123',
         'model_id': 'dev/model',
         'evaluation_name': 'bench',
@@ -137,14 +145,41 @@ def sample_row(sample_id: str = 'sample-1', **overrides) -> dict:
     return row
 
 
+def _agg_index_for(repo_files: dict[str, str]) -> dict[str, list[str]]:
+    if AGGREGATE_REPO_PATH not in repo_files:
+        return {}
+    return {UUID: [AGGREGATE_REPO_PATH]}
+
+
+def _with_matching_checksums(
+    data: dict, repo_files: dict[str, str]
+) -> dict:
+    patched = copy.deepcopy(data)
+    for field in ('detailed_evaluation_results', 'detailed_traces'):
+        detail = patched.get(field)
+        if not isinstance(detail, dict):
+            continue
+        fp = detail.get('file_path')
+        if (
+            isinstance(fp, str)
+            and fp in repo_files
+            and detail.get('checksum') == '0' * 64
+        ):
+            detail['checksum'] = hashlib.sha256(
+                repo_files[fp].encode('utf-8')
+            ).hexdigest()
+    return patched
+
+
 def validate_samples(
     tmp_path: Path, rows: list[dict], repo_files: dict[str, str]
 ):
     return validate_instance_file(
-        write(tmp_path, f'{UUID}_samples.jsonl', jsonl(rows)),
+        write(tmp_path, f'{UUID}_items.jsonl', jsonl(rows)),
         repo_path=SAMPLES_REPO_PATH,
         available_files={SAMPLES_REPO_PATH, *repo_files},
         read_repo_file=repo_files.__getitem__,
+        aggregates_by_run_uuid=_agg_index_for(repo_files),
         run_semantic_checks=True,
     )
 
@@ -169,6 +204,7 @@ def validate_traces(
         repo_path=TRACES_REPO_PATH,
         available_files={TRACES_REPO_PATH, *repo_files},
         read_repo_file=repo_files.__getitem__,
+        aggregates_by_run_uuid=_agg_index_for(repo_files),
         run_semantic_checks=True,
     )
 
@@ -176,8 +212,9 @@ def validate_traces(
 def validate_aggregate_with(
     tmp_path: Path, data: dict, repo_files: dict[str, str]
 ):
+    patched = _with_matching_checksums(data, repo_files)
     return validate_aggregate(
-        write(tmp_path, f'{UUID}.json', json.dumps(data)),
+        write(tmp_path, f'{UUID}.json', json.dumps(patched)),
         repo_path=AGGREGATE_REPO_PATH,
         available_files={AGGREGATE_REPO_PATH, *repo_files},
         read_repo_file=repo_files.__getitem__,
@@ -437,7 +474,9 @@ def test_traces_file_requires_its_aggregate(tmp_path):
     report = validate_traces(tmp_path, [trace_row()], {})
 
     assert report.valid is False
-    assert any('requires sibling aggregate' in m for m in messages(report))
+    assert any(
+        'requires a referencing aggregate' in m for m in messages(report)
+    )
 
 
 def test_aggregate_must_declare_a_sibling_traces_file(tmp_path):
@@ -468,13 +507,16 @@ def test_declared_traces_file_must_exist_beside_the_aggregate(tmp_path):
     moved = validate_aggregate_with(tmp_path, elsewhere, {})
 
     assert any('was not found' in m for m in messages(missing))
-    assert any('share one UUID and folder' in m for m in messages(moved))
+    assert any('matching run_uuid' in m for m in messages(moved))
 
 
 @pytest.mark.parametrize(
     ('change', 'expected'),
     [
-        ({'evaluation_id': 'other/run/1'}, 'evaluation_id values must match'),
+        (
+            {'run_uuid': '550e8400-e29b-41d4-a716-446655440001'},
+            'run_uuid values must match',
+        ),
         ({'model_id': 'dev/other'}, 'model_id values must match'),
     ],
 )
@@ -831,14 +873,28 @@ def test_a_samples_row_stored_as_030_needs_no_trace(tmp_path):
         messages=[{'turn_idx': 0, 'role': 'user', 'content': 'go'}],
         evaluation={'score': 1.0, 'is_correct': True},
     )
+    legacy.pop('run_uuid', None)
+    legacy_samples_path = f'{FOLDER}/{UUID}_samples.jsonl'
     data = aggregate(samples=True)
+    data['schema_version'] = '0.3.0'
+    data.pop('run_uuid', None)
     del data['detailed_traces']
+    data['detailed_evaluation_results'] = {
+        'format': 'jsonl',
+        'file_path': legacy_samples_path,
+    }
     repo_files = {
         AGGREGATE_REPO_PATH: json.dumps(data),
-        SAMPLES_REPO_PATH: jsonl([legacy]),
+        legacy_samples_path: jsonl([legacy]),
     }
 
-    report = validate_samples(tmp_path, [legacy], repo_files)
+    report = validate_instance_file(
+        write(tmp_path, f'{UUID}_samples.jsonl', jsonl([legacy])),
+        repo_path=legacy_samples_path,
+        available_files={legacy_samples_path, *repo_files},
+        read_repo_file=repo_files.__getitem__,
+        run_semantic_checks=True,
+    )
 
     assert report.valid is True, report.errors
 

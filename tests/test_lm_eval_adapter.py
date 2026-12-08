@@ -348,10 +348,10 @@ def test_instance_level_transform_and_save():
         assert result.total_rows == 10
         assert result.format.value == 'jsonl'
         assert result.checksum  # non-empty sha256
-        assert (Path(tmpdir) / Path(result.file_path).name).exists()
+        assert (Path(tmpdir) / result.file_path).exists()
         assert result.file_path == (
-            'data/test/dev/test-model/'
-            '123e4567-e89b-42d3-a456-426614174000_samples.jsonl'
+            'flat/objects/12/3e/'
+            '123e4567-e89b-42d3-a456-426614174000_items.jsonl'
         )
 
 

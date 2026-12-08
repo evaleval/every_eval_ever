@@ -80,32 +80,58 @@ def test_wrong_canonical_depth_is_advisory(tmp_path: Path):
     assert 'Unexpected path depth' in report.warnings[0]['msg']
 
 
+ITEMS_REPO_PATH = f'flat/objects/{UUID[:2]}/{UUID[2:4]}/{UUID}_items.jsonl'
+TRACES_REPO_PATH = f'flat/objects/{UUID[:2]}/{UUID[2:4]}/{UUID}_traces.jsonl'
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def test_arbitrary_folder_uses_physical_companion(tmp_path: Path):
     folder = tmp_path / 'arbitrary' / 'output'
     aggregate_path = folder / f'{UUID}.json'
-    sample_path = folder / f'{UUID}_samples.jsonl'
+    sample_path = folder / ITEMS_REPO_PATH
+    write_jsonl(sample_path, [valid_sample()])
     aggregate = valid_aggregate()
+    aggregate['run_uuid'] = UUID
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
-        'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'file_path': ITEMS_REPO_PATH,
         'item_score_type': 'binary',
+        'hash_algorithm': 'sha256',
+        'checksum': _sha256(sample_path),
         'total_rows': 1,
     }
     write_json(aggregate_path, aggregate)
-    write_jsonl(sample_path, [valid_sample()])
 
-    aggregate_report = local_validate.validate_local_file(aggregate_path)
-    sample_report = local_validate.validate_local_file(sample_path)
+    batch_files, agg_index = local_validate._build_batch_context(
+        [aggregate_path, sample_path], search_roots=[folder]
+    )
+    aggregate_report = local_validate.validate_local_file(
+        aggregate_path,
+        search_roots=[folder],
+        batch_files=batch_files,
+        aggregates_by_run_uuid=agg_index,
+    )
+    sample_report = local_validate.validate_local_file(
+        sample_path,
+        search_roots=[folder],
+        batch_files=batch_files,
+        aggregates_by_run_uuid=agg_index,
+    )
 
     assert aggregate_report.valid is True, aggregate_report.errors
     assert sample_report.valid is True, sample_report.errors
     assert aggregate_report.warnings
-    assert sample_report.warnings
 
 
 def valid_trace() -> dict:
     return {
         'schema_version': valid_aggregate()['schema_version'],
+        'run_uuid': UUID,
         'evaluation_id': valid_aggregate()['evaluation_id'],
         'model_id': valid_aggregate()['model_info']['id'],
         'sample_id': valid_sample()['sample_id'],
@@ -120,11 +146,13 @@ def valid_trace() -> dict:
     }
 
 
-def traces_reference(total_rows: int = 1) -> dict:
+def traces_reference(traces_path: Path, total_rows: int = 1) -> dict:
     return {
         'format': 'jsonl',
-        'file_path': f'data/bench/dev/model/{UUID}_traces.jsonl',
+        'file_path': TRACES_REPO_PATH,
         'trace_format': 'ATIF',
+        'hash_algorithm': 'sha256',
+        'checksum': _sha256(traces_path),
         'total_rows': total_rows,
     }
 
@@ -132,7 +160,11 @@ def traces_reference(total_rows: int = 1) -> dict:
 def test_a_companion_path_resolves_to_its_aggregate(tmp_path: Path):
     aggregate_path = tmp_path / f'{UUID}.json'
 
-    for name in (f'{UUID}_samples.jsonl', f'{UUID}_traces.jsonl'):
+    for name in (
+        f'{UUID}_items.jsonl',
+        f'{UUID}_samples.jsonl',
+        f'{UUID}_traces.jsonl',
+    ):
         assert local_validate._aggregate_sibling(tmp_path / name) == (
             aggregate_path
         )
@@ -142,51 +174,80 @@ def test_a_companion_path_resolves_to_its_aggregate(tmp_path: Path):
 def test_arbitrary_folder_uses_physical_traces_companion(tmp_path: Path):
     folder = tmp_path / 'arbitrary' / 'output'
     aggregate_path = folder / f'{UUID}.json'
-    traces_path = folder / f'{UUID}_traces.jsonl'
-    aggregate = valid_aggregate()
-    aggregate['detailed_traces'] = traces_reference()
-    write_json(aggregate_path, aggregate)
+    traces_path = folder / TRACES_REPO_PATH
     write_jsonl(traces_path, [valid_trace()])
+    aggregate = valid_aggregate()
+    aggregate['run_uuid'] = UUID
+    aggregate['detailed_traces'] = traces_reference(traces_path)
+    write_json(aggregate_path, aggregate)
 
-    aggregate_report = local_validate.validate_local_file(aggregate_path)
-    traces_report = local_validate.validate_local_file(traces_path)
+    batch_files, agg_index = local_validate._build_batch_context(
+        [aggregate_path, traces_path], search_roots=[folder]
+    )
+    aggregate_report = local_validate.validate_local_file(
+        aggregate_path,
+        search_roots=[folder],
+        batch_files=batch_files,
+        aggregates_by_run_uuid=agg_index,
+    )
+    traces_report = local_validate.validate_local_file(
+        traces_path,
+        search_roots=[folder],
+        batch_files=batch_files,
+        aggregates_by_run_uuid=agg_index,
+    )
 
     assert aggregate_report.valid is True, aggregate_report.errors
     assert traces_report.valid is True, traces_report.errors
     assert aggregate_report.warnings
-    assert traces_report.warnings
 
 
 def test_arbitrary_folder_uses_both_physical_companions(tmp_path: Path):
     folder = tmp_path / 'arbitrary' / 'output'
+    sample_path = write_jsonl(folder / ITEMS_REPO_PATH, [valid_sample()])
+    traces_path = write_jsonl(folder / TRACES_REPO_PATH, [valid_trace()])
     aggregate = valid_aggregate()
+    aggregate['run_uuid'] = UUID
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
-        'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'file_path': ITEMS_REPO_PATH,
         'item_score_type': 'binary',
+        'hash_algorithm': 'sha256',
+        'checksum': _sha256(sample_path),
         'total_rows': 1,
     }
-    aggregate['detailed_traces'] = traces_reference()
+    aggregate['detailed_traces'] = traces_reference(traces_path)
     paths = [
         write_json(folder / f'{UUID}.json', aggregate),
-        write_jsonl(folder / f'{UUID}_samples.jsonl', [valid_sample()]),
-        write_jsonl(folder / f'{UUID}_traces.jsonl', [valid_trace()]),
+        sample_path,
+        traces_path,
     ]
 
+    batch_files, agg_index = local_validate._build_batch_context(
+        paths, search_roots=[folder]
+    )
     for path in paths:
-        report = local_validate.validate_local_file(path)
+        report = local_validate.validate_local_file(
+            path,
+            search_roots=[folder],
+            batch_files=batch_files,
+            aggregates_by_run_uuid=agg_index,
+        )
         assert report.valid is True, (path.name, report.errors)
 
 
 def test_traces_content_mismatch_remains_blocking(tmp_path: Path):
-    folder = tmp_path / 'flat'
+    folder = tmp_path / 'scratch'
     aggregate_path = folder / f'{UUID}.json'
+    traces_path = write_jsonl(folder / TRACES_REPO_PATH, [valid_trace()])
     aggregate = valid_aggregate()
-    aggregate['detailed_traces'] = traces_reference(total_rows=2)
+    aggregate['run_uuid'] = UUID
+    aggregate['detailed_traces'] = traces_reference(traces_path, total_rows=2)
     write_json(aggregate_path, aggregate)
-    write_jsonl(folder / f'{UUID}_traces.jsonl', [valid_trace()])
 
-    report = local_validate.validate_local_file(aggregate_path)
+    report = local_validate.validate_local_file(
+        aggregate_path, search_roots=[folder]
+    )
 
     assert report.valid is False
     assert any('total_rows' in error['loc'] for error in report.errors)
@@ -194,20 +255,24 @@ def test_traces_content_mismatch_remains_blocking(tmp_path: Path):
 
 
 def test_companion_content_mismatch_remains_blocking(tmp_path: Path):
-    folder = tmp_path / 'flat'
+    folder = tmp_path / 'scratch'
     aggregate_path = folder / f'{UUID}.json'
-    sample_path = folder / f'{UUID}_samples.jsonl'
+    sample_path = write_jsonl(folder / ITEMS_REPO_PATH, [valid_sample()])
     aggregate = valid_aggregate()
+    aggregate['run_uuid'] = UUID
     aggregate['detailed_evaluation_results'] = {
         'format': 'jsonl',
-        'file_path': f'data/bench/dev/model/{UUID}_samples.jsonl',
+        'file_path': ITEMS_REPO_PATH,
         'item_score_type': 'binary',
+        'hash_algorithm': 'sha256',
+        'checksum': _sha256(sample_path),
         'total_rows': 2,
     }
     write_json(aggregate_path, aggregate)
-    write_jsonl(sample_path, [valid_sample()])
 
-    report = local_validate.validate_local_file(aggregate_path)
+    report = local_validate.validate_local_file(
+        aggregate_path, search_roots=[folder]
+    )
 
     assert report.valid is False
     assert any('total_rows' in error['loc'] for error in report.errors)

@@ -67,13 +67,41 @@ def _fixture_json(relative: str) -> dict:
 
 def _samples_path(aggregate_path: Path, suffix: str = '') -> Path:
     return aggregate_path.with_name(
-        f'{aggregate_path.stem}{eee_io.SAMPLES_SUFFIX}{suffix}'
+        f'{aggregate_path.stem}{eee_io.LEGACY_SAMPLES_SUFFIX}{suffix}'
     )
 
 
 def _traces_path(aggregate_path: Path, suffix: str = '') -> Path:
     return aggregate_path.with_name(
         f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}{suffix}'
+    )
+
+
+def _flat_items_path(
+    root: Path, aggregate_path: Path, suffix: str = '.zst'
+) -> Path:
+    file_uuid = eee_io.strip_compression_suffix(aggregate_path).stem
+    return (
+        root
+        / 'flat'
+        / 'objects'
+        / file_uuid[:2]
+        / file_uuid[2:4]
+        / f'{file_uuid}{eee_io.ITEMS_SUFFIX}{suffix}'
+    )
+
+
+def _flat_traces_path(
+    root: Path, aggregate_path: Path, suffix: str = '.zst'
+) -> Path:
+    file_uuid = eee_io.strip_compression_suffix(aggregate_path).stem
+    return (
+        root
+        / 'flat'
+        / 'objects'
+        / file_uuid[:2]
+        / file_uuid[2:4]
+        / f'{file_uuid}{eee_io.TRACES_SUFFIX}{suffix}'
     )
 
 
@@ -90,13 +118,17 @@ def _rows(path: Path) -> list[dict]:
     ]
 
 
-def _migrated_agentic_row(source: dict) -> dict:
+def _migrated_agentic_row(
+    source: dict, *, run_uuid: str | None = None
+) -> dict:
     """The stored form of an AGENTIC fixture row, spelled out."""
     expected: dict = {}
     for key, value in source.items():
         if key == 'messages':
             continue
         expected[key] = copy.deepcopy(value)
+        if key == 'schema_version' and run_uuid is not None:
+            expected['run_uuid'] = run_uuid
     expected['schema_version'] = TARGET
     del expected['evaluation']['is_correct']
     return expected
@@ -148,19 +180,31 @@ def _snapshot(root: Path) -> dict[str, bytes | None]:
 
 def _assert_validates(root: Path, *results: str) -> None:
     """Validate every file of the given results, semantic checks included."""
-    paths = [
-        path
-        for result in results
-        for path in eee_io.iter_eee_results([(root / result).parent])
-    ]
+    roots = [(root / result).parent for result in results]
+    if (root / 'flat' / 'objects').is_dir():
+        roots.append(root / 'flat' / 'objects')
+    paths = list(dict.fromkeys(eee_io.iter_eee_results(roots)))
     assert len(paths) >= len(results)
     repository = {path.relative_to(root).as_posix(): path for path in paths}
+    aggregates_by_run_uuid: dict[str, list[str]] = {}
+    for repo_path, path in repository.items():
+        if eee_io.is_eee_result(path) == 'aggregate':
+            data = json.loads(eee_io.read_eee_text(path))
+            run_uuid = data.get('run_uuid')
+            if isinstance(run_uuid, str):
+                aggregates_by_run_uuid.setdefault(run_uuid, []).append(
+                    repo_path
+                )
     for repo_path, path in repository.items():
         report = validate_file(
             path,
             repo_path=repo_path,
             available_files=repository,
             read_repo_file=lambda name: eee_io.read_eee_text(repository[name]),
+            hash_repo_file=lambda name: hashlib.sha256(
+                repository[name].read_bytes()
+            ).hexdigest(),
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
             run_semantic_checks=True,
         )
         assert report.valid and not report.errors, (repo_path, report.errors)
@@ -520,7 +564,10 @@ def test_migrate_sample_row_drops_is_correct_messages_and_a_zero_turn_idx():
     ]
     assert 'rollout_id' not in migrated
     assert migrate_sample_row(migrated) == migrated
-    InstanceLevelEvaluationLog.model_validate(migrated)
+    demo_uuid = 'f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40'
+    migrated_with_uuid = migrate_sample_row(row, run_uuid=demo_uuid)
+    assert migrated_with_uuid['run_uuid'] == demo_uuid
+    InstanceLevelEvaluationLog.model_validate(migrated_with_uuid)
 
 
 @pytest.mark.parametrize('turn_idx', [1, 12, '0', None, False, 0.0])
@@ -617,7 +664,9 @@ def test_a_placement_restates_turn_idx_as_the_step():
         'step_id',
     ]
     assert migrated['output'] is None
-    InstanceLevelEvaluationLog.model_validate(migrated)
+    InstanceLevelEvaluationLog.model_validate(
+        {**migrated, 'run_uuid': '2c6f8a1e-7b3d-4f59-9a1c-5e0d8b7c4a31'}
+    )
     assert migrate_sample_row(migrated) == migrated
 
 
@@ -918,7 +967,11 @@ def test_multi_turn_rows_yield_a_trace_and_single_turn_rows_none(helper_calls):
 def test_a_multi_turn_trace_holds_every_message_in_order():
     row = _wordle_row()
 
-    (trace_row,) = trace_rows_from_samples([row], _fixture_json(AGENTIC))
+    (trace_row,) = trace_rows_from_samples(
+        [row],
+        _fixture_json(AGENTIC),
+        run_uuid='2c6f8a1e-7b3d-4f59-9a1c-5e0d8b7c4a31',
+    )
 
     TraceLog.model_validate(trace_row)
     assert [
@@ -973,11 +1026,13 @@ def test_frozen_030_conversion_migrates_and_validates(datastore):
     assert report.rows_total == report.rows_rewritten == 1
     assert report.item_score_type == 'binary'
     assert report.traces == 0
-    assert not _traces_path(aggregate_path).exists()
+    assert not _flat_traces_path(datastore, aggregate_path).exists()
+    assert not _samples_path(aggregate_path).exists()
     assert report.changes == {'schema_version': 1, 'item_score_type': 1}
 
     migrated = json.loads(aggregate_path.read_text(encoding='utf-8'))
-    samples_bytes = _samples_path(aggregate_path).read_bytes()
+    items_path = _flat_items_path(datastore, aggregate_path)
+    items_bytes = items_path.read_bytes()
     detail = migrated['detailed_evaluation_results']
     assert list(detail) == [
         'format',
@@ -987,24 +1042,30 @@ def test_frozen_030_conversion_migrates_and_validates(datastore):
         'checksum',
         'total_rows',
     ]
-    assert detail['checksum'] == hashlib.sha256(samples_bytes).hexdigest()
+    assert detail['file_path'] == items_path.relative_to(datastore).as_posix()
+    assert detail['checksum'] == hashlib.sha256(items_bytes).hexdigest()
     assert (
         detail['checksum'] != source['detailed_evaluation_results']['checksum']
     )
     assert detail['total_rows'] == 1
     assert 'detailed_traces' not in migrated
+    assert migrated['run_uuid'] == aggregate_path.stem
     # Everything else is as stored, in the source file's own JSON style.
     expected = copy.deepcopy(source)
     expected['schema_version'] = TARGET
+    expected['run_uuid'] = aggregate_path.stem
     expected['detailed_evaluation_results'] = detail
     assert migrated == expected
     assert aggregate_path.read_text(encoding='utf-8') == (
         json.dumps(migrated, indent=2) + '\n'
     )
-    (row,) = _rows(_samples_path(aggregate_path))
+    (row,) = _rows(items_path)
     assert row['schema_version'] == TARGET
+    assert row['run_uuid'] == aggregate_path.stem
     assert row['evaluation'] == {'score': 1.0}
-    assert samples_bytes == (json.dumps(row) + '\n').encode('utf-8')
+    assert eee_io.read_eee_bytes(items_path) == (
+        json.dumps(row) + '\n'
+    ).encode('utf-8')
     _assert_validates(datastore, DEMO)
 
 
@@ -1097,7 +1158,9 @@ def test_multi_turn_result_moves_its_transcript_to_a_trace_and_validates(
     assert report.status == 'migrated', report.error
     assert report.rows_total == report.rows_rewritten == 1
     assert report.traces == 1
-    (row,) = _rows(_samples_path(aggregate_path))
+    assert not _samples_path(aggregate_path).exists()
+    (row,) = _rows(_flat_items_path(datastore, aggregate_path))
+    assert row['run_uuid'] == aggregate_path.stem
     assert 'messages' not in row
     assert 'rollout_id' not in row
     assert row['interaction_type'] == 'multi_turn'
@@ -1112,7 +1175,8 @@ def test_multi_turn_result_moves_its_transcript_to_a_trace_and_validates(
             'is_terminal': True,
         }
     ]
-    (trace_row,) = _rows(_traces_path(aggregate_path))
+    (trace_row,) = _rows(_flat_traces_path(datastore, aggregate_path))
+    assert trace_row['run_uuid'] == aggregate_path.stem
     assert trace_row['sample_id'] == row['sample_id']
     assert 'rollout_id' not in trace_row
     steps = trace_row['trace']['steps']
@@ -1198,7 +1262,7 @@ def _compress_samples(aggregate_path: Path, suffix: str = '.gz') -> Path:
     return compressed
 
 
-def test_compressed_companion_stays_compressed(datastore):
+def test_compressed_companion_migrates_to_flat_zstd(datastore):
     aggregate_path = datastore / AGENTIC
     samples_path = _compress_samples(aggregate_path)
 
@@ -1206,21 +1270,25 @@ def test_compressed_companion_stays_compressed(datastore):
 
     assert report.status == 'migrated', report.error
     assert report.notes == []
+    assert not samples_path.exists()
     assert sorted(path.name for path in aggregate_path.parent.iterdir()) == [
         aggregate_path.name,
-        samples_path.name,
-        _traces_path(aggregate_path, '.gz').name,
     ]
+    items_path = _flat_items_path(datastore, aggregate_path)
+    traces_path = _flat_traces_path(datastore, aggregate_path)
+    assert items_path.is_file()
+    assert traces_path.is_file()
     detail = json.loads(aggregate_path.read_text(encoding='utf-8'))[
         'detailed_evaluation_results'
     ]
-    assert detail['file_path'].endswith('_samples.jsonl.gz')
+    assert detail['file_path'].endswith('_items.jsonl.zst')
     assert detail['checksum'] == (
-        hashlib.sha256(samples_path.read_bytes()).hexdigest()
+        hashlib.sha256(items_path.read_bytes()).hexdigest()
     )
     assert detail['total_rows'] == 4
-    assert _rows(samples_path) == [
-        _migrated_agentic_row(row) for row in _fixture_rows(AGENTIC)
+    assert _rows(items_path) == [
+        _migrated_agentic_row(row, run_uuid=aggregate_path.stem)
+        for row in _fixture_rows(AGENTIC)
     ]
     _assert_validates(datastore, AGENTIC)
 
@@ -1327,8 +1395,13 @@ def test_row_text_is_split_on_newlines_only_and_keeps_its_json_style(datastore):
         'the declared checksum did not match the stored samples file before '
         'migration'
     ]
-    assert samples_path.read_text(encoding='utf-8') == (
-        json.dumps(migrate_sample_row(row), **compact) + '\n'
+    assert not samples_path.exists()
+    items_path = _flat_items_path(datastore, aggregate_path)
+    assert eee_io.read_eee_text(items_path) == (
+        json.dumps(
+            migrate_sample_row(row, run_uuid=aggregate_path.stem), **compact
+        )
+        + '\n'
     )
     _assert_validates(datastore, DEMO)
 
@@ -1353,23 +1426,34 @@ def test_existing_item_score_type_is_kept(datastore):
 
 def test_samples_already_migrated_are_not_rewritten(datastore):
     aggregate_path = datastore / DEMO
-    samples_path = _samples_path(aggregate_path)
+    _samples_path(aggregate_path).unlink()
+    items_path = _flat_items_path(datastore, aggregate_path)
+    items_path.parent.mkdir(parents=True, exist_ok=True)
     (row,) = _fixture_rows(DEMO)
-    samples_bytes = (json.dumps(migrate_sample_row(row)) + '\n').encode('utf-8')
-    samples_path.write_bytes(samples_bytes)
+    items_bytes = eee_io.compress_bytes(
+        (
+            json.dumps(migrate_sample_row(row, run_uuid=aggregate_path.stem))
+            + '\n'
+        ).encode('utf-8'),
+        'zst',
+    )
+    items_path.write_bytes(items_bytes)
     aggregate = _fixture_json(DEMO)
+    aggregate['detailed_evaluation_results']['file_path'] = (
+        items_path.relative_to(datastore).as_posix()
+    )
     aggregate['detailed_evaluation_results']['checksum'] = hashlib.sha256(
-        samples_bytes
+        items_bytes
     ).hexdigest()
     aggregate_path.write_text(json.dumps(aggregate), encoding='utf-8')
-    samples_stat = samples_path.stat()
+    items_stat = items_path.stat()
 
     report = migrate_result(aggregate_path, write=True)
 
     assert report.status == 'migrated', report.error
     assert report.rows_rewritten == 0
-    assert samples_path.stat().st_ino == samples_stat.st_ino
-    assert samples_path.read_bytes() == samples_bytes
+    assert items_path.stat().st_ino == items_stat.st_ino
+    assert items_path.read_bytes() == items_bytes
     _assert_validates(datastore, DEMO)
 
 
@@ -1413,7 +1497,7 @@ def test_cli_write_then_rerun(datastore, capsys):
 
     assert '3 migrated, 0 unchanged, 0 failed' in first
     assert '0 migrated, 3 unchanged, 0 failed' in second
-    assert len(_rows(_traces_path(datastore / AGENTIC))) == 2
+    assert len(_rows(_flat_traces_path(datastore, datastore / AGENTIC))) == 2
     _assert_validates(datastore, DEMO, AGENTIC, JUDGE)
 
 
@@ -1493,8 +1577,10 @@ def test_legacy_versions_migrate_and_validate(datastore, row_version):
     assert report.notes == []
     aggregate = json.loads(aggregate_path.read_text(encoding='utf-8'))
     assert aggregate['schema_version'] == TARGET
-    (row,) = _rows(_samples_path(aggregate_path))
-    assert row == migrate_sample_row(_fixture_rows(DEMO)[0])
+    (row,) = _rows(_flat_items_path(datastore, aggregate_path))
+    assert row == migrate_sample_row(
+        _fixture_rows(DEMO)[0], run_uuid=aggregate_path.stem
+    )
     _assert_validates(datastore, DEMO)
 
 
@@ -1525,7 +1611,12 @@ def test_relative_companion_path_becomes_the_repository_path(
     detail = json.loads(aggregate_path.read_text(encoding='utf-8'))[
         'detailed_evaluation_results'
     ]
-    assert detail['file_path'] == DEMO.replace('.json', '_samples.jsonl')
+    assert (
+        detail['file_path']
+        == _flat_items_path(datastore, aggregate_path)
+        .relative_to(datastore)
+        .as_posix()
+    )
     _assert_validates(datastore, DEMO)
 
 
@@ -1544,8 +1635,10 @@ def test_relative_path_to_a_compressed_companion_gets_its_suffix(datastore):
     detail = json.loads(aggregate_path.read_text(encoding='utf-8'))[
         'detailed_evaluation_results'
     ]
-    assert detail['file_path'] == DEMO.replace('.json', '_samples.jsonl.gz')
-    assert samples_path.is_file()
+    items_path = _flat_items_path(datastore, aggregate_path)
+    assert detail['file_path'] == items_path.relative_to(datastore).as_posix()
+    assert not samples_path.exists()
+    assert items_path.is_file()
     _assert_validates(datastore, DEMO)
 
 
@@ -1636,7 +1729,7 @@ def test_non_string_metadata_values_are_carried_over_as_stored(datastore):
 
     # The validator's row type accepts any metadata value, so this migrates.
     assert report.status == 'migrated', report.error
-    (stored,) = _rows(samples_path)
+    (stored,) = _rows(_flat_items_path(datastore, aggregate_path))
     assert stored['metadata'] == {'item_index': 3, 'unparsed': False}
 
 
@@ -1823,7 +1916,9 @@ def test_cli_prints_the_failure_tally_and_writes_the_report(
 
 def test_derived_traces_rows_are_valid_trace_logs():
     traces = trace_rows_from_samples(
-        _fixture_rows(AGENTIC), _fixture_json(AGENTIC)
+        _fixture_rows(AGENTIC),
+        _fixture_json(AGENTIC),
+        run_uuid='2c6f8a1e-7b3d-4f59-9a1c-5e0d8b7c4a31',
     )
 
     assert len(traces) == 2
@@ -1839,13 +1934,14 @@ def test_agentic_result_gets_a_traces_file_and_validates(datastore):
     assert report.status == 'migrated', report.error
     assert report.rows_total == report.rows_rewritten == 4
     assert report.traces == 2
-    traces_path = _traces_path(aggregate_path)
+    items_path = _flat_items_path(datastore, aggregate_path)
+    traces_path = _flat_traces_path(datastore, aggregate_path)
     assert report.traces_path == traces_path
 
     migrated = json.loads(aggregate_path.read_text(encoding='utf-8'))
     assert migrated['detailed_traces'] == {
         'format': 'jsonl',
-        'file_path': AGENTIC.replace('.json', '_traces.jsonl'),
+        'file_path': traces_path.relative_to(datastore).as_posix(),
         'trace_format': 'ATIF',
         'hash_algorithm': 'sha256',
         'checksum': hashlib.sha256(traces_path.read_bytes()).hexdigest(),
@@ -1861,6 +1957,7 @@ def test_agentic_result_gets_a_traces_file_and_validates(datastore):
         ('task-1', '2'),
     ]
     for row in rows:
+        assert row['run_uuid'] == aggregate_path.stem
         assert row['evaluation_id'] == migrated['evaluation_id']
         assert row['model_id'] == migrated['model_info']['id']
         assert row['additional_details'] == {
@@ -1868,8 +1965,9 @@ def test_agentic_result_gets_a_traces_file_and_validates(datastore):
             'derived_from': 'instance-level messages of a 0.3.0 record',
         }
         assert 'scores' not in row
-    assert _rows(_samples_path(aggregate_path)) == [
-        _migrated_agentic_row(row) for row in _fixture_rows(AGENTIC)
+    assert _rows(items_path) == [
+        _migrated_agentic_row(row, run_uuid=aggregate_path.stem)
+        for row in _fixture_rows(AGENTIC)
     ]
     _assert_validates(datastore, AGENTIC)
 
@@ -1889,24 +1987,26 @@ def test_dry_run_counts_traces_without_writing_them(datastore):
     assert _snapshot(datastore) == before
 
 
-def test_traces_file_takes_the_samples_compression(datastore):
+def test_traces_file_writes_flat_zstd_from_compressed_samples(datastore):
     aggregate_path = datastore / AGENTIC
     samples_path = _compress_samples(aggregate_path)
 
     report = migrate_result(aggregate_path, write=True)
 
     assert report.status == 'migrated', report.error
-    traces_path = _traces_path(aggregate_path, '.gz')
+    items_path = _flat_items_path(datastore, aggregate_path)
+    traces_path = _flat_traces_path(datastore, aggregate_path)
     assert report.traces_path == traces_path
+    assert not samples_path.exists()
     assert sorted(path.name for path in aggregate_path.parent.iterdir()) == [
         aggregate_path.name,
-        samples_path.name,
-        traces_path.name,
     ]
+    assert items_path.is_file()
+    assert traces_path.is_file()
     detail = json.loads(aggregate_path.read_text(encoding='utf-8'))[
         'detailed_traces'
     ]
-    assert detail['file_path'].endswith('_traces.jsonl.gz')
+    assert detail['file_path'].endswith('_traces.jsonl.zst')
     assert detail['checksum'] == (
         hashlib.sha256(traces_path.read_bytes()).hexdigest()
     )
@@ -1917,12 +2017,13 @@ def test_traces_file_takes_the_samples_compression(datastore):
 def test_failed_commit_removes_the_new_traces_file(datastore, monkeypatch):
     aggregate_path = datastore / AGENTIC
     before = _snapshot(datastore)
-    # Two backups, the samples and traces installs, then the aggregate.
+    # Two backups (aggregate + legacy samples), the flat items and traces
+    # installs, then the aggregate.
     targets = _fail_nth_replace(monkeypatch, 5)
 
     report = migrate_result(aggregate_path, write=True)
 
-    assert targets[3] == _traces_path(aggregate_path).name
+    assert targets[3] == _flat_traces_path(datastore, aggregate_path).name
     assert targets[4] == aggregate_path.name
     assert report.status == 'failed'
     assert 'disk full' in report.error
@@ -1934,7 +2035,7 @@ def test_cli_reports_and_writes_traces(datastore, capsys):
 
     assert migrate_v040.main(arguments) == 0
     dry_run = capsys.readouterr().out
-    assert not _traces_path(datastore / AGENTIC).exists()
+    assert not _flat_traces_path(datastore, datastore / AGENTIC).exists()
     assert migrate_v040.main([*arguments, '--write']) == 0
     written = capsys.readouterr().out
 
@@ -1947,7 +2048,7 @@ def test_cli_reports_and_writes_traces(datastore, capsys):
             'samples rows rewritten 4; traces 2'
         )
     )
-    assert len(_rows(_traces_path(datastore / AGENTIC))) == 2
+    assert len(_rows(_flat_traces_path(datastore, datastore / AGENTIC))) == 2
     _assert_validates(datastore, AGENTIC)
 
 
@@ -1962,7 +2063,9 @@ def test_legacy_agentic_record_gets_traces_and_validates(datastore):
 
     assert report.status == 'migrated', report.error
     assert report.traces == 2
-    rows = _rows(_traces_path(aggregate_path))
+    items_path = _flat_items_path(datastore, aggregate_path)
+    traces_path = _flat_traces_path(datastore, aggregate_path)
+    rows = _rows(traces_path)
     assert [row['rollout_id'] for row in rows] == ['1', '2']
     assert all(
         row['additional_details']
@@ -1973,11 +2076,13 @@ def test_legacy_agentic_record_gets_traces_and_validates(datastore):
         for row in rows
     )
     aggregate = json.loads(aggregate_path.read_text(encoding='utf-8'))
-    assert aggregate['detailed_evaluation_results']['file_path'] == (
-        AGENTIC.replace('.json', '_samples.jsonl')
+    assert (
+        aggregate['detailed_evaluation_results']['file_path']
+        == items_path.relative_to(datastore).as_posix()
     )
-    assert aggregate['detailed_traces']['file_path'] == (
-        AGENTIC.replace('.json', '_traces.jsonl')
+    assert (
+        aggregate['detailed_traces']['file_path']
+        == traces_path.relative_to(datastore).as_posix()
     )
     _assert_validates(datastore, AGENTIC)
 
@@ -1996,13 +2101,14 @@ def test_integer_epochs_give_one_traces_row_each(datastore):
     assert report.status == 'migrated', report.error
     assert report.traces == 2
     assert [
-        row['rollout_id'] for row in _rows(_traces_path(aggregate_path))
+        row['rollout_id']
+        for row in _rows(_flat_traces_path(datastore, aggregate_path))
     ] == ['1', '2']
     # The samples rows keep the epoch as stored and stay sample-level: each
     # joins every trace of its sample.
     assert [
         (row['metadata']['epoch'], row.get('rollout_id'))
-        for row in _rows(_samples_path(aggregate_path))
+        for row in _rows(_flat_items_path(datastore, aggregate_path))
     ] == [(1, None), (1, None), (2, None), (2, None)]
     _assert_validates(datastore, AGENTIC)
 
@@ -2332,7 +2438,7 @@ def test_022_single_turn_with_missing_deployment_and_samples_stem_eval_id_migrat
         for note in report.notes
     )
     migrated_agg = json.loads(aggregate_path.read_text(encoding='utf-8'))
-    (migrated_row,) = _rows(samples_path)
+    (migrated_row,) = _rows(_flat_items_path(datastore, aggregate_path))
     assert migrated_row['evaluation_id'] == migrated_agg['evaluation_id']
     assert migrated_row['schema_version'] == TARGET
     assert 'is_correct' not in migrated_row['evaluation']
@@ -2373,8 +2479,8 @@ def test_022_agentic_with_missing_deployment_and_samples_stem_eval_id_migrates(
         'deployment_type': 'unknown',
         'model_availability': 'unknown',
     }
-    sample_rows = _rows(samples_path)
-    trace_rows = _rows(_traces_path(aggregate_path))
+    sample_rows = _rows(_flat_items_path(datastore, aggregate_path))
+    trace_rows = _rows(_flat_traces_path(datastore, aggregate_path))
     assert all(
         row['evaluation_id'] == migrated_agg['evaluation_id']
         for row in sample_rows
@@ -2398,7 +2504,6 @@ def test_022_multi_turn_with_missing_deployment_and_agg_id_samples_suffix_migrat
     datastore,
 ):
     aggregate_path = datastore / AGENTIC
-    samples_path = _samples_path(aggregate_path)
     source_agg = _fixture_json(AGENTIC)
     row = _wordle_row()
     row['schema_version'] = 'instance_level_eval_0.2.2'
@@ -2416,8 +2521,8 @@ def test_022_multi_turn_with_missing_deployment_and_agg_id_samples_suffix_migrat
     assert report.status == 'migrated', report.error
     assert report.traces == 1
     assert report.changes['samples evaluation_id repaired'] == 1
-    (migrated_row,) = _rows(samples_path)
-    (trace_row,) = _rows(_traces_path(aggregate_path))
+    (migrated_row,) = _rows(_flat_items_path(datastore, aggregate_path))
+    (trace_row,) = _rows(_flat_traces_path(datastore, aggregate_path))
     assert migrated_row['evaluation_id'] == source_agg['evaluation_id']
     assert trace_row['evaluation_id'] == source_agg['evaluation_id']
     assert trace_row['evaluation_name'] == migrated_row['evaluation_name']
@@ -2433,14 +2538,14 @@ def test_022_compressed_samples_stem_eval_id_is_repaired(datastore):
     rows = _rows(plain)
     rows[0]['evaluation_id'] = plain.stem
     plain.write_text(json.dumps(rows[0]) + '\n', encoding='utf-8')
-    samples_path = _compress_samples(aggregate_path)
+    _compress_samples(aggregate_path)
 
     report = migrate_result(aggregate_path, write=True)
 
     assert report.status == 'migrated', report.error
     assert report.changes['samples evaluation_id repaired'] == 1
     migrated_agg = json.loads(aggregate_path.read_text(encoding='utf-8'))
-    (migrated_row,) = _rows(samples_path)
+    (migrated_row,) = _rows(_flat_items_path(datastore, aggregate_path))
     assert migrated_row['evaluation_id'] == migrated_agg['evaluation_id']
     _assert_validates(datastore, DEMO)
 
@@ -2498,7 +2603,11 @@ def test_multi_benchmark_same_sample_id_derives_distinct_traces_per_eval_name():
     row_b['sample_id'] = 'shared-sample-1'
     row_b['messages'][1]['content'] = 'different benchmark prompt'
 
-    trace_rows = trace_rows_from_samples([row_a, row_b], _fixture_json(AGENTIC))
+    trace_rows = trace_rows_from_samples(
+        [row_a, row_b],
+        _fixture_json(AGENTIC),
+        run_uuid='2c6f8a1e-7b3d-4f59-9a1c-5e0d8b7c4a31',
+    )
 
     assert len(trace_rows) == 2
     for trace_row in trace_rows:
@@ -2533,7 +2642,7 @@ def test_multi_benchmark_migration_preserves_evaluation_name_on_traces(
 
     assert report.status == 'migrated', report.error
     assert report.traces == 2
-    trace_rows = _rows(_traces_path(aggregate_path))
+    trace_rows = _rows(_flat_traces_path(datastore, aggregate_path))
     assert [
         (row['evaluation_name'], row['sample_id']) for row in trace_rows
     ] == [

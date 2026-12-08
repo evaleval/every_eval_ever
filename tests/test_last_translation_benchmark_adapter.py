@@ -155,22 +155,39 @@ def _fixture_examples() -> list[dict]:
 
 
 def _validate_with_semantics(path: Path, data_root: Path):
+    from every_eval_ever import io as eee_io
+
     repo_root = data_root.parent
     repo_path = path.relative_to(repo_root).as_posix()
     available = frozenset(
         candidate.relative_to(repo_root).as_posix()
-        for candidate in path.parent.iterdir()
-        if candidate.is_file()
+        for subdir in (repo_root / "data", repo_root / "flat" / "objects")
+        if subdir.is_dir()
+        for candidate in eee_io.iter_eee_results([subdir])
     )
+    aggregates_by_run_uuid: dict[str, list[str]] = {}
+    for agg in eee_io.iter_eee_results([repo_root / "data"]):
+        if eee_io.is_eee_result(agg) == "aggregate":
+            data = json.loads(eee_io.read_eee_text(agg))
+            run_uuid = data.get("run_uuid")
+            if isinstance(run_uuid, str):
+                aggregates_by_run_uuid.setdefault(run_uuid, []).append(
+                    agg.relative_to(repo_root).as_posix()
+                )
 
     def reader(repo_file: str) -> str:
-        return (repo_root / repo_file).read_text(encoding="utf-8")
+        return eee_io.read_eee_text(repo_root / repo_file)
+
+    def hasher(repo_file: str) -> str:
+        return hashlib.sha256((repo_root / repo_file).read_bytes()).hexdigest()
 
     return validate_file(
         path,
         repo_path=repo_path,
         available_files=available,
         read_repo_file=reader,
+        hash_repo_file=hasher,
+        aggregates_by_run_uuid=aggregates_by_run_uuid,
         run_semantic_checks=True,
     )
 
@@ -506,8 +523,10 @@ def test_publish_and_semantic_validation_end_to_end(tmp_path: Path):
     assert not list(data_root.rglob("conversion_report.json"))
 
     for agg_path in published:
-        samples_path = agg_path.with_name(f"{agg_path.stem}_samples.jsonl")
+        payload = json.loads(agg_path.read_text(encoding="utf-8"))
+        samples_path = tmp_path / payload["detailed_evaluation_results"]["file_path"]
         assert samples_path.is_file()
+        assert samples_path.name == f"{agg_path.stem}_items.jsonl.zst"
 
         agg_report = _validate_with_semantics(agg_path, data_root)
         assert not agg_report.errors, f"aggregate errors: {agg_report.errors}"
@@ -517,7 +536,6 @@ def test_publish_and_semantic_validation_end_to_end(tmp_path: Path):
         assert not inst_report.errors, f"instance errors: {inst_report.errors}"
         assert not inst_report.warnings, f"instance warnings: {inst_report.warnings}"
 
-        payload = json.loads(agg_path.read_text(encoding="utf-8"))
         checksum = hashlib.sha256(samples_path.read_bytes()).hexdigest()
         assert payload["detailed_evaluation_results"]["checksum"] == checksum
         assert payload["detailed_evaluation_results"]["file_path"] == (

@@ -3,7 +3,6 @@ from argparse import Namespace
 import pytest
 
 from every_eval_ever import cli
-from tests.test_transcode import _write_triple
 
 
 def test_compression_parser_defaults():
@@ -11,8 +10,8 @@ def test_compression_parser_defaults():
         ['convert', 'lm_eval', '--log-path', 'input.json']
     )
     assert cli._resolved_compression(args, 'aggregate') == 'none'
-    assert cli._resolved_compression(args, 'samples') == 'none'
-    assert cli._resolved_compression(args, 'traces') == 'none'
+    assert cli._resolved_compression(args, 'samples') == 'zst'
+    assert cli._resolved_compression(args, 'traces') == 'zst'
 
 
 def test_compression_parser_overrides():
@@ -64,8 +63,8 @@ def test_every_convert_source_accepts_compress_traces(source):
 def test_compression_resolution_accepts_legacy_namespace():
     args = Namespace()
     assert cli._resolved_compression(args, 'aggregate') == 'none'
-    assert cli._resolved_compression(args, 'samples') == 'none'
-    assert cli._resolved_compression(args, 'traces') == 'none'
+    assert cli._resolved_compression(args, 'samples') == 'zst'
+    assert cli._resolved_compression(args, 'traces') == 'zst'
     assert cli._publication_compression_kwargs(args) == {}
 
 
@@ -74,7 +73,7 @@ def test_publication_kwargs_omit_default_compression():
         compress='gz',
         compress_aggregate='none',
         compress_samples='xz',
-        compress_traces='none',
+        compress_traces='zst',
     )
     assert cli._publication_compression_kwargs(args) == {
         'samples_compression': 'xz',
@@ -84,10 +83,11 @@ def test_publication_kwargs_omit_default_compression():
 def test_publication_kwargs_carry_traces_override():
     args = Namespace(
         compress='none',
-        compress_traces='zst',
+        compress_traces='gz',
     )
     assert cli._publication_compression_kwargs(args) == {
-        'traces_compression': 'zst',
+        'samples_compression': 'none',
+        'traces_compression': 'gz',
     }
 
 
@@ -113,18 +113,27 @@ def test_transcode_parser():
 
 
 def test_transcode_command_reports_every_file_of_a_result(tmp_path, capsys):
-    aggregate, samples, traces, _, _ = _write_triple(tmp_path)
+    import json
 
-    assert cli.main(['transcode', str(traces), '--to', 'gz']) == 0
+    from tests.test_validation_scope import UUID, valid_aggregate
+
+    folder = tmp_path / 'data' / 'bench' / 'dev' / 'model'
+    folder.mkdir(parents=True, exist_ok=True)
+    agg_data = valid_aggregate()
+    agg_data['schema_version'] = '0.2.2'
+    agg_data.pop('run_uuid', None)
+    aggregate = folder / f'{UUID}.json'
+    aggregate.write_text(json.dumps(agg_data, indent=2) + '\n', encoding='utf-8')
+
+    assert cli.main(['transcode', str(aggregate), '--to', 'gz']) == 0
 
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         'Transcoded 1 of 1 logical result(s) to gz.',
         f'  {aggregate} -> {aggregate}.gz',
-        f'  {samples} -> {samples}.gz',
-        f'  {traces} -> {traces}.gz',
     ]
-    assert not traces.exists()
+    assert not aggregate.exists()
+    assert (folder / f'{UUID}.json.gz').is_file()
 
 
 def test_transcode_command_fails_for_orphan_traces(tmp_path, capsys):

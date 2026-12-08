@@ -353,6 +353,7 @@ def unavailable(case: ConverterCase) -> str | None:
 def convert(case: ConverterCase, tmp_path: Path) -> list[Path]:
     """Run the real CLI over a case's log; return the published record files."""
     from every_eval_ever import cli
+    from every_eval_ever import io as eee_io
 
     data_dir = tmp_path / 'data'
     exit_code = cli.main(
@@ -369,11 +370,12 @@ def convert(case: ConverterCase, tmp_path: Path) -> list[Path]:
         ]
     )
     assert exit_code == 0, f'{case.source} conversion exited {exit_code}'
-    return sorted(
-        path
-        for path in data_dir.rglob('*')
-        if path.is_file() and path.suffix in {'.json', '.jsonl'}
-    )
+    roots = [
+        subdir
+        for subdir in (data_dir, tmp_path / 'flat' / 'objects')
+        if subdir.is_dir()
+    ]
+    return sorted(eee_io.iter_eee_results(roots))
 
 
 def gate_complaints(paths: list[Path], capsys) -> list[dict[str, Any]]:

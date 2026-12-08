@@ -130,13 +130,16 @@ def test_published_records_validate(tmp_path: Path):
 
     assert adapter.run(_args(tmp_path, logs_dir)) == 1
 
-    published = sorted((tmp_path / 'data').rglob('*'))
-    files = [path for path in published if path.is_file()]
+    from every_eval_ever import io as eee_io
+
+    files = sorted(
+        eee_io.iter_eee_results([tmp_path / 'data', tmp_path / 'flat' / 'objects'])
+    )
     # Everything after the 36-character UUID names the file kind.
     assert sorted(path.name[36:] for path in files) == [
         '.json',
-        '_samples.jsonl',
-        '_traces.jsonl',
+        '_items.jsonl.zst',
+        '_traces.jsonl.zst',
     ]
     for path in files:
         report = validate_file(path)
@@ -164,10 +167,8 @@ def test_companion_path_is_the_full_repository_path(tmp_path: Path):
         next((tmp_path / 'data').rglob('*.json')).read_text()
     )
     detailed = aggregate['detailed_evaluation_results']
-    samples = next((tmp_path / 'data').rglob('*_samples.jsonl'))
-    assert detailed['file_path'] == (
-        f'data/bountybench/openai/gpt-4o/{samples.name}'
-    )
+    samples = next((tmp_path / 'flat' / 'objects').rglob('*_items.jsonl.zst'))
+    assert detailed['file_path'] == samples.relative_to(tmp_path).as_posix()
     assert detailed['total_rows'] == 1
     assert detailed['hash_algorithm'] == 'sha256'
 
@@ -587,17 +588,23 @@ def test_each_bounty_publishes_its_trace(tmp_path: Path):
 
     assert adapter.run(_args(tmp_path, logs_dir)) == 1
 
+    from every_eval_ever import io as eee_io
+
     data_dir = tmp_path / 'data'
+    flat_dir = tmp_path / 'flat' / 'objects'
     aggregate = json.loads(next(data_dir.rglob('*[0-9a-f].json')).read_text())
     samples = [
         json.loads(line)
-        for line in next(data_dir.rglob('*_samples.jsonl'))
-        .read_text()
-        .splitlines()
+        for line in eee_io.iter_eee_text_lines(
+            next(flat_dir.rglob('*_items.jsonl.zst'))
+        )
+        if line.strip()
     ]
-    traces_path = next(data_dir.rglob('*_traces.jsonl'))
+    traces_path = next(flat_dir.rglob('*_traces.jsonl.zst'))
     rows = [
-        json.loads(line) for line in traces_path.read_text().splitlines()
+        json.loads(line)
+        for line in eee_io.iter_eee_text_lines(traces_path)
+        if line.strip()
     ]
 
     declared = aggregate['detailed_traces']

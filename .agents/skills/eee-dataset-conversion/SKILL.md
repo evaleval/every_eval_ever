@@ -3,9 +3,9 @@ name: eee-dataset-conversion
 description: >-
   Convert an evaluation dataset or leaderboard into the Every Eval Ever (EEE)
   schema — aggregate `.json` logs (eval.schema.json), optional instance
-  `_samples.jsonl` sidecars (instance_level_eval.schema.json) and
-  `_traces.jsonl` sidecars holding conversation and agent transcripts
-  (trace.schema.json). Use
+  `_items.jsonl.zst` companions (instance_level_eval.schema.json) and
+  `_traces.jsonl.zst` companions holding conversation and agent transcripts
+  (trace.schema.json) across the three EEE datastores. Use
   when asked to write an EEE adapter, add a dataset/leaderboard to the EEE
   datastore, map benchmark results or agent traces into EEE, or debug why
   an EEE record won't validate.
@@ -40,18 +40,18 @@ frozen records.*
 ## When this skill applies
 A source has model×benchmark scores (a leaderboard, a paper table, an HF results
 dataset, a harness dump) and you must emit EEE records. Up to three artifacts,
-sharing one UUID4 and one folder:
-- **Aggregate `<uuid>.json`** — one `EvaluationLog` per model (or per model×benchmark),
-  holding the headline scores. Always produced.
-- **Instance `<uuid>_samples.jsonl`** — one record per example × aggregate result:
-  what was graded. Only if you have per-item data and want it. Never a transcript.
-- **Traces `<uuid>_traces.jsonl`** — one row per *rollout* (one attempt at one
+linked by one lowercase UUID4 `run_uuid`:
+- **Aggregate `data/<collection>/<dev>/<model>/<uuid>.json`** — one `EvaluationLog` per model (or per model×benchmark),
+  holding the headline scores (`evaleval/EEE_datastore`). Always produced.
+- **Instance `flat/objects/<u[:2]>/<u[2:4]>/<uuid>_items.jsonl.zst`** — one record per example × aggregate result:
+  what was graded (`evaleval/EEE_datastore_items`, `gated: auto`). Only if you have per-item data and want it. Never a transcript.
+- **Traces `flat/objects/<u[:2]>/<u[2:4]>/<uuid>_traces.jsonl.zst`** — one row per *rollout* (one attempt at one
   sample): what happened in that attempt, as its messages, tool calls and tool
-  results. Write one for every sample that took more than one model call (a
+  results (`evaleval/EEE_datastore_traces`, `gated: auto`). Write one for every sample that took more than one model call (a
   conversation, a game loop, an agent run) when the source kept its transcript.
 
 More than one model call for a sample? Write a trace row for that attempt; never put a
-transcript in the samples row.
+transcript in the items row.
 
 ## The one rule: canonicalize, never invent
 An adapter reshapes information the source already carries into the schema's form;
@@ -108,10 +108,10 @@ it never manufactures information the source lacks.
    flag + never-fatal fallback to the raw id (marked unverified). **But never key
    `evaluation_id` on the resolved id** — that's a moving join key; the record identity
    rides the raw source id. See `reference/registry.md`.
-6. **Verify** — `uv run python -m every_eval_ever validate <files>` (files/glob, **not** a
-   dir), an offline unit test, ruff, a live smoke run, and a content spot-check.
-   The validator's *semantic* checks run only on the CLI, and only when the file sits at
-   its final `data/<collection>/<dev>/<model>/` path. They are the merge gate, listed in
+6. **Verify** — `uv run python -m every_eval_ever validate --repo-root <out_root> --mode staging`
+   (or pass explicit files/glob, **not** a bare dir), an offline unit test, ruff, a live smoke run, and a content spot-check.
+   The validator's *semantic* checks (and 3-layer blocking secret scan) run only on the CLI, and only when the files sit at
+   their canonical `data/<collection>/<dev>/<model>/` and `flat/objects/<aa>/<bb>/` paths. They are the merge gate, listed in
    `reference/datastore-gate.md`. See `reference/verification.md`.
 7. **Ask, then log your decisions.** Two channels, don't confuse them:
    - **Ask the operator (live)** when a choice *sets policy*: creating a new
@@ -140,7 +140,7 @@ it never manufactures information the source lacks.
 | Read this | When |
 |---|---|
 | `reference/fields.md` | Filling any aggregate field; "which of the 3 `source_*` / 3 `*_name` fields?" |
-| `reference/instance-level.md` | Emitting `_samples.jsonl`: required fields, `interaction_type`, `output`, `rollout_id`, `sample_hash`, `answer_attribution`, the sidecar write-order |
+| `reference/instance-level.md` | Emitting `_items.jsonl.zst` (legacy `_samples.jsonl`): required fields (`run_uuid`), `interaction_type`, `output`, `rollout_id`, `sample_hash`, `answer_attribution`, the sidecar write-order |
 | `reference/traces.md` | A sample took more than one model call: which samples get a trace, rollout vs sample, the row envelope, mapping a transcript onto ATIF steps, staging and publishing, media that cannot be stored |
 | `reference/gotchas.md` | Something validates but looks wrong; `inf`, double-counting, CI optional-deps, big-parquet reads |
 | `reference/registry.md` | Model/benchmark ids won't resolve; adding aliases |
@@ -154,9 +154,8 @@ it never manufactures information the source lacks.
    in `every_eval_ever/adapters/README.md`). **Code only — no generated records here.**
 2. **Canonical ids** → the `eval-card-registry` repo (aliases / new canonicals) —
    see its own `CONTRIBUTING.md` and the `registry-entity-aliases` skill there.
-3. **Generated data** → the `EEE_datastore` HF dataset (`data/<collection>/`, via a PR
-   with `HfApi().upload_folder(..., create_pr=True)`) — see
-   `reference/datastore-submission.md` for batching and the review bot.
+3. **Generated data** → the `EEE_datastore` (+ gated `EEE_datastore_items` / `EEE_datastore_traces` when emitting companions) HF datasets — see
+   `reference/datastore-submission.md` for leaves-first ordering, batching, and the review bot.
 Cross-link them. Reviewers ask for the adapter whenever data arrives without it, so
 open the code PR even when the conversion was a one-off script.
 

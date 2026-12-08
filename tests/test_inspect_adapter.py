@@ -64,8 +64,8 @@ def _extract_file_uuid_from_detailed_results(
 ) -> str:
     assert converted_eval.detailed_evaluation_results is not None
     stem = Path(converted_eval.detailed_evaluation_results.file_path).stem
-    assert stem.endswith('_samples')
-    return stem[: -len('_samples')]
+    assert stem.endswith('_items')
+    return stem[: -len('_items')]
 
 
 def _make_metric(name: str, value: float):

@@ -54,11 +54,15 @@ def test_conversion_passes_the_merge_gate(case, tmp_path, capsys):
 
 def test_conversion_yields_the_expected_records(case, tmp_path):
     """Guard against a conversion that validates but quietly loses data."""
+    from every_eval_ever import io as eee_io
+
     paths = convert(case, tmp_path)
-    aggregates = [path for path in paths if path.suffix == '.json']
-    traces = [path for path in paths if path.name.endswith('_traces.jsonl')]
+    aggregates = [
+        path for path in paths if eee_io.is_eee_result(path) == 'aggregate'
+    ]
+    traces = [path for path in paths if eee_io.is_eee_result(path) == 'traces']
     sidecars = [
-        path for path in paths if path.suffix == '.jsonl' and path not in traces
+        path for path in paths if eee_io.is_eee_result(path) == 'samples'
     ]
 
     assert len(aggregates) == case.aggregates, (
@@ -159,9 +163,10 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
         detailed = log.get('detailed_evaluation_results')
         if detailed is None:
             continue
-        # The sidecar pointer must name the file that was written beside it, since
-        # the gate resolves it as a repository path.
-        assert detailed['file_path'].endswith(f'{path.stem}_samples.jsonl')
+        # The sidecar pointer must name the flat/objects file written for this run.
+        assert detailed['file_path'].startswith(
+            f'flat/objects/{path.stem[:2]}/{path.stem[2:4]}/{path.stem}_items.jsonl'
+        )
         assert detailed['total_rows'] > 0
 
     if case.sidecar_rows is not None:
@@ -174,7 +179,7 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
             len(
                 [
                     line
-                    for line in path.read_text(encoding='utf-8').splitlines()
+                    for line in eee_io.iter_eee_text_lines(path)
                     if line.strip()
                 ]
             )
@@ -199,7 +204,7 @@ def test_conversion_yields_the_expected_records(case, tmp_path):
         rows = [
             json.loads(line)
             for path in traces
-            for line in path.read_text(encoding='utf-8').split('\n')
+            for line in eee_io.iter_eee_text_lines(path)
             if line.strip()
         ]
         assert declared == len(rows) == case.trace_rows, (

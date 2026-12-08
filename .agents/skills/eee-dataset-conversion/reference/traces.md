@@ -1,7 +1,8 @@
-# Traces — the `_traces.jsonl` sidecar
+# Traces — the `_traces.jsonl.zst` companion
 
 *Scope: when producing a result took more than one model call, how to record what
-happened as a traces file and link it to the aggregate. Samples rows →
+happened as a traces file (`flat/objects/<u[:2]>/<u[2:4]>/<run_uuid>_traces.jsonl.zst`
+in `evaleval/EEE_datastore_traces`) and link it to the aggregate. Items rows →
 `instance-level.md`; what the gate rejects → `datastore-gate.md` §traces.*
 
 ## Vocabulary
@@ -23,13 +24,13 @@ happened as a traces file and link it to the aggregate. Samples rows →
 More than one model call for a sample? Write a trace row for that attempt; never put a
 transcript in the samples row.
 
-## Samples row vs traces row
-| | `<uuid>_samples.jsonl` | `<uuid>_traces.jsonl` |
+## Items row vs traces row
+| | `flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst` | `flat/objects/<aa>/<bb>/<uuid>_traces.jsonl.zst` |
 |---|---|---|
 | Schema / type | `instance_level_eval.schema.json` / `InstanceLevelEvaluationLog` | `trace.schema.json` / `trace_types.TraceLog` |
 | One row per | sample × aggregate result | rollout |
 | Records | what was graded: input, final output, score | what happened: every step |
-| Aggregate link | `detailed_evaluation_results` | `detailed_traces` |
+| Aggregate link | `run_uuid` + `detailed_evaluation_results` | `run_uuid` + `detailed_traces` |
 | Emit when | you have per-item data | an attempt took more than one model call |
 
 - The transcript lives **only** in the traces file. A samples row has no `messages`
@@ -67,6 +68,7 @@ provides (run-level metadata) or the envelope's `additional_details` (strings on
 | Envelope field | Traps |
 |---|---|
 | `schema_version` | The **EEE** version (`SCHEMA_VERSION`). `trace.schema_version` is the separate **ATIF** version (`ATIF-v1.8`) — don't swap them. |
+| `run_uuid` | Required lowercase UUIDv4 equal to the aggregate's `run_uuid` and the traces filename stem. Cross-repo join key. |
 | `evaluation_id`, `model_id` | Byte-identical to the aggregate's `evaluation_id` and `model_info.id`. `model_id` is the **evaluated** model — the root agent's. Other models in the rollout are named inside the trace (§Several models). |
 | `sample_id` | The same id the samples row uses — half of the join. |
 | `evaluation_name` | Optional when `sample_id` is unique across the run; required whenever a `sample_id` appears under multiple `evaluation_name` values in the samples file. When set, joins only samples rows with the same `evaluation_name`; do not mix null and explicit values for the same `sample_id`. |
@@ -240,28 +242,29 @@ did. The Inspect converter lists what it dropped under the step's
 `extra.omitted_content`. Never inline base64 into `message` text yourself.
 
 ## Stage, then publish
-Same shape as the samples file — the uuid is minted once and the publisher writes
-everything (`templates/trace_sidecar.py` is the runnable version):
+Same shape as the items file — the uuid is minted once (`log.run_uuid = file_uuid` and
+every row carries `run_uuid=file_uuid`) and the publisher writes everything
+(`templates/trace_sidecar.py` is the runnable version):
 
 ```python
 from every_eval_ever.helpers.traces import stage_traces
 
+log.run_uuid = file_uuid
 log.detailed_traces = stage_traces(
-    rows,                        # dicts or TraceLog objects; each is validated
-    staged_output_dir=staged_root, collection=collection,
-    model_id=log.model_info.id, developer=developer, file_uuid=file_uuid)
+    rows,                        # dicts or TraceLog objects (with run_uuid=file_uuid); each is validated
+    staged_output_dir=staged_root, file_uuid=file_uuid)
 publish_evaluation_logs([log], out_root, [file_uuid],
                         staged_output_dir=staged_root, collection_override=collection)
 ```
 
-- `stage_traces` writes `<file_uuid>_traces.jsonl` where the publisher looks
-  for it and returns the `DetailedTraces` block (path, checksum, row count). With
-  no rows it returns `None` and leaves no file, so the assignment is safe unconditionally.
-- With a samples file too, stage both under the **same** `file_uuid` and
+- `stage_traces` writes `flat/objects/<u[:2]>/<u[2:4]>/<file_uuid>_traces.jsonl` where
+  the publisher looks for it and returns the `DetailedTraces` block (path, checksum, row count).
+  With no rows it returns `None` and leaves no file, so the assignment is safe unconditionally.
+- With an items file too, stage both under the **same** `file_uuid` and
   `staged_output_dir` before the one publish call.
-- Traces are large. `publish_evaluation_logs(..., traces_compression="zst")`
-  compresses the published file and rewrites the aggregate's path and checksum to match;
-  stage plain JSONL and never compress by hand.
+- Traces are compressed with zstd by default (`traces_compression="zst"` on
+  `publish_evaluation_logs`), and the publisher rewrites the aggregate's `file_path`
+  and stored-bytes SHA-256 `checksum` to match; stage plain JSONL and never compress by hand.
 
 ## Content checks the validator cannot make
 - **Secrets and PII.** Tool outputs carry whatever the sandbox printed: environment

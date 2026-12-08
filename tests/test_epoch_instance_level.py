@@ -78,13 +78,34 @@ class _Response:
 
 
 def _validate(root: Path, path: Path):
+    import hashlib
+
+    from every_eval_ever import io as eee_io
+
+    available = frozenset(
+        p.relative_to(root).as_posix()
+        for subdir in (root / 'data', root / 'flat' / 'objects')
+        if subdir.is_dir()
+        for p in eee_io.iter_eee_results([subdir])
+    )
+    aggregates_by_run_uuid: dict[str, list[str]] = {}
+    if (root / 'data').is_dir():
+        for agg in eee_io.iter_eee_results([root / 'data']):
+            if eee_io.is_eee_result(agg) == 'aggregate':
+                data = json.loads(eee_io.read_eee_text(agg))
+                run_uuid = data.get('run_uuid')
+                if isinstance(run_uuid, str):
+                    aggregates_by_run_uuid.setdefault(run_uuid, []).append(
+                        agg.relative_to(root).as_posix()
+                    )
+
     return validate_file(
         path,
         repo_path=path.relative_to(root).as_posix(),
-        available_files=frozenset(
-            p.relative_to(root).as_posix()
-            for p in path.parent.iterdir() if p.is_file()),
-        read_repo_file=lambda f: (root / f).read_text(encoding='utf-8'),
+        available_files=available,
+        read_repo_file=lambda f: eee_io.read_eee_text(root / f),
+        hash_repo_file=lambda f: hashlib.sha256((root / f).read_bytes()).hexdigest(),
+        aggregates_by_run_uuid=aggregates_by_run_uuid,
         run_semantic_checks=True,
     )
 
@@ -112,18 +133,21 @@ def test_instance_level_attaches_every_usable_log(
     aggregates = {
         json.loads(p.read_text())['evaluation_id'].split('/')[3]: p
         for p in out.glob('*/*/*.json')}
+    from every_eval_ever import io as eee_io
+
     attached = aggregates['qwenrun']
     record = json.loads(attached.read_text())
     detailed = record['detailed_evaluation_results']
-    samples = attached.with_name(f'{attached.stem}_samples.jsonl')
+    samples = tmp_path / detailed['file_path']
     assert detailed['total_rows'] == 3
     assert detailed['item_score_type'] == 'binary'
-    rows = [json.loads(line) for line in samples.read_text().split('\n')
+    raw_samples_text = eee_io.read_eee_text(samples)
+    rows = [json.loads(line) for line in raw_samples_text.split('\n')
             if line]
     assert {r['evaluation_id'] for r in rows} == {record['evaluation_id']}
     assert {r['evaluation_result_id'] for r in rows} == {'gpqa-diamond'}
     # escaped on disk, identical once decoded
-    assert ' ' not in samples.read_text(encoding='utf-8')
+    assert ' ' not in raw_samples_text
     assert any(' ' in r['input']['raw'] for r in rows)
     details = dict(detailed['additional_details'])
     metrics = json.loads(details.pop('epoch_log_scorer_metrics'))
@@ -145,8 +169,7 @@ def test_instance_level_attaches_every_usable_log(
     assert detailed['additional_details']['epoch_log_scorer'] == 'choice'
     assert detailed['additional_details'][
         'epoch_log_score_matches_published'] == 'false'
-    for path in (unmatched,
-                 unmatched.with_name(f'{unmatched.stem}_samples.jsonl')):
+    for path in (unmatched, tmp_path / detailed['file_path']):
         report = _validate(tmp_path, path)
         assert report.valid, report.errors
         assert not report.warnings, report.warnings
@@ -454,8 +477,8 @@ def test_agentic_log_attaches_samples_and_traces(tmp_path, monkeypatch):
     assert record['detailed_traces']['trace_format'] == 'ATIF'
     assert record['detailed_traces']['total_rows'] > 0
 
-    samples = attached.with_name(f'{attached.stem}_samples.jsonl')
-    traces = attached.with_name(f'{attached.stem}_traces.jsonl')
+    samples = tmp_path / record['detailed_evaluation_results']['file_path']
+    traces = tmp_path / record['detailed_traces']['file_path']
     assert samples.is_file()
     assert traces.is_file()
     for path in (attached, samples, traces):
@@ -537,13 +560,19 @@ def test_multi_epoch_agentic_log_preserves_per_rollout_scores_across_chunks(
     assert record['detailed_evaluation_results']['total_rows'] == 3
     assert record['detailed_traces']['total_rows'] == 3
 
-    samples = attached.with_name(f'{attached.stem}_samples.jsonl')
-    traces = attached.with_name(f'{attached.stem}_traces.jsonl')
+    from every_eval_ever import io as eee_io
+
+    samples = tmp_path / record['detailed_evaluation_results']['file_path']
+    traces = tmp_path / record['detailed_traces']['file_path']
     sample_rows = [
-        json.loads(line) for line in samples.read_text().splitlines() if line
+        json.loads(line)
+        for line in eee_io.iter_eee_text_lines(samples)
+        if line.strip()
     ]
     trace_rows = [
-        json.loads(line) for line in traces.read_text().splitlines() if line
+        json.loads(line)
+        for line in eee_io.iter_eee_text_lines(traces)
+        if line.strip()
     ]
 
     sample_scores = sorted(

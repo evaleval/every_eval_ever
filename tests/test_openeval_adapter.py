@@ -553,30 +553,35 @@ def test_include_instances_writes_valid_jsonl_sidecar(tmp_path: Path):
 
     paths = adapter.export_logs([gemma_bundle], output_dir)
     aggregate_path = paths[0]
-    sample_path = aggregate_path.with_name(
-        f'{aggregate_path.stem}_samples.jsonl'
-    )
-    assert sample_path.exists()
-
     aggregate = EvaluationLog.model_validate(
         json.loads(aggregate_path.read_text(encoding='utf-8'))
     )
     assert aggregate.detailed_evaluation_results is not None
     assert aggregate.detailed_evaluation_results.total_rows == 2
     assert aggregate.detailed_evaluation_results.format.value == 'jsonl'
+    assert aggregate.run_uuid == aggregate_path.stem
     assert aggregate.detailed_evaluation_results.file_path == (
-        f'data/openeval/{gemma_bundle.developer}/{gemma_bundle.model}/'
-        f'{sample_path.name}'
+        f'flat/objects/{aggregate_path.stem[:2]}/{aggregate_path.stem[2:4]}/'
+        f'{aggregate_path.stem}_items.jsonl.zst'
     )
     assert aggregate.detailed_evaluation_results.checksum
+
+    sample_path = (
+        tmp_path / aggregate.detailed_evaluation_results.file_path
+    )
+    assert sample_path.exists()
+
+    from every_eval_ever import io as eee_io
 
     report = validate_file(sample_path)
     assert report.valid, report.errors
     rows = [
         InstanceLevelEvaluationLog.model_validate(json.loads(line))
-        for line in sample_path.read_text(encoding='utf-8').splitlines()
+        for line in eee_io.iter_eee_text_lines(sample_path)
+        if line.strip()
     ]
     assert {row.evaluation_id for row in rows} == {aggregate.evaluation_id}
+    assert {row.run_uuid for row in rows} == {aggregate.run_uuid}
 
 
 def test_include_instances_requires_item_records():

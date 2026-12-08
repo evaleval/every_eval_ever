@@ -30,19 +30,38 @@ SYNTHETIC_JOB = DATA / 'synthetic-job'
 
 
 def read_jsonl(path: Path) -> list[dict]:
+    from every_eval_ever import io as eee_io
+
     return [
         json.loads(line)
-        for line in path.read_text(encoding='utf-8').split('\n')
+        for line in eee_io.iter_eee_text_lines(path)
         if line.strip()
     ]
 
 
 def published(root: Path) -> dict[str, Path]:
-    files = sorted(path for path in root.rglob('*') if path.is_file())
+    from every_eval_ever import io as eee_io
+
+    repo_root = root.parent if root.name == 'data' else root
+    files = sorted(
+        eee_io.iter_eee_results(
+            [
+                subdir
+                for subdir in (repo_root / 'data', repo_root / 'flat' / 'objects')
+                if subdir.is_dir()
+            ]
+        )
+    )
     return {
-        'aggregate': next(p for p in files if p.suffix == '.json'),
-        'samples': next(p for p in files if p.name.endswith('_samples.jsonl')),
-        'traces': next(p for p in files if p.name.endswith('_traces.jsonl')),
+        'aggregate': next(
+            p for p in files if eee_io.is_eee_result(p) == 'aggregate'
+        ),
+        'samples': next(
+            p for p in files if eee_io.is_eee_result(p) == 'samples'
+        ),
+        'traces': next(
+            p for p in files if eee_io.is_eee_result(p) == 'traces'
+        ),
     }
 
 
@@ -167,7 +186,7 @@ def synthetic(tmp_path):
 
 def staged(tmp_path: Path) -> dict[str, list[dict]]:
     return {
-        'samples': read_jsonl(next(tmp_path.rglob('*_samples.jsonl'))),
+        'samples': read_jsonl(next(tmp_path.rglob('*_items.jsonl'))),
         'traces': read_jsonl(next(tmp_path.rglob('*_traces.jsonl'))),
     }
 

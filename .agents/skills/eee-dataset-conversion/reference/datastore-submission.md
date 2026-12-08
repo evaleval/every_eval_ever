@@ -1,9 +1,13 @@
-# Submitting to the `EEE_datastore` HF dataset
+# Submitting to the EEE HF datastores
 
 **The repo `CONTRIBUTING.md` § Submitting evaluation data is the source of truth for the mechanics** —
-the `data/<collection>/<developer>/<model>/{uuid}.json` layout, the uuid convention, the
-`HfApi().upload_folder(..., create_pr=True)` call, adding files to an existing
-`refs/pr/<n>`, and the `/eee validate changed` bot command. Read it; don't re-derive it.
+the three-datastore layout (`evaleval/EEE_datastore` for `data/<collection>/<developer>/<model>/{uuid}.json`,
+`evaleval/EEE_datastore_items` (`gated: auto`) for `flat/objects/<aa>/<bb>/{uuid}_items.jsonl.zst`,
+and `evaleval/EEE_datastore_traces` (`gated: auto`) for `flat/objects/<aa>/<bb>/{uuid}_traces.jsonl.zst`),
+leaves-first ordering (companions uploaded first, aggregates second),
+`HfApi().upload_folder(..., create_pr=True)` / `uv run python -m every_eval_ever.cron submit`,
+adding files to an existing `refs/pr/<n>`, and the `/eee validate changed` bot command.
+Read it; don't re-derive it.
 
 *This file adds only what that guide doesn't say — the things that cost real submissions
 real time. What makes a record valid is `datastore-gate.md`; what a field means is
@@ -45,8 +49,8 @@ real time. What makes a record valid is `datastore-gate.md`; what a field means 
 - **Decisions** — the non-obvious calls, the alternative you rejected, and your
   confidence (SKILL.md step 7). Low confidence is a request for maintainer attention, not
   an admission of failure.
-- **Instances** — if you shipped `_samples.jsonl`, say why (and if you deliberately did
+- **Items** — if you shipped `_items.jsonl.zst` to `EEE_datastore_items`, say why (and if you deliberately did
   not re-host public raw data, say that too).
-- **Traces** — if you shipped `_traces.jsonl`, say what was scrubbed,
+- **Traces** — if you shipped `_traces.jsonl.zst` to `EEE_datastore_traces`, say what was scrubbed,
   truncated or left out of the transcripts, and whether the per-rollout `scores` come
   from the source.

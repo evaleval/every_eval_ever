@@ -83,6 +83,7 @@ VALID_AGGREGATE: dict = {
 
 VALID_SINGLE_TURN: dict = {
     'schema_version': CURRENT_SCHEMA_VERSION,
+    'run_uuid': '550e8400-e29b-41d4-a716-446655440000',
     'evaluation_id': 'test/model/123',
     'model_id': 'org/test-model',
     'evaluation_name': 'test_eval',
@@ -103,6 +104,7 @@ VALID_SINGLE_TURN: dict = {
 
 VALID_MULTI_TURN: dict = {
     'schema_version': CURRENT_SCHEMA_VERSION,
+    'run_uuid': '550e8400-e29b-41d4-a716-446655440000',
     'evaluation_id': 'test/model/123',
     'model_id': 'org/test-model',
     'evaluation_name': 'test_eval',
@@ -327,6 +329,7 @@ class TestInstanceLevelValidation:
     def test_a_row_stored_as_030_keeps_its_messages(self, tmp_path: Path):
         data = json.loads(json.dumps(VALID_MULTI_TURN))
         data['schema_version'] = '0.3.0'
+        data.pop('run_uuid', None)
         del data['output'], data['rollout_id']
         data['messages'] = [
             {'turn_idx': 0, 'role': 'user', 'content': 'Solve this problem'},

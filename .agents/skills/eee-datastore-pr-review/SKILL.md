@@ -5,7 +5,8 @@ description: >-
   dataset. Use when given an EEE_datastore discussion or PR URL, asked to run
   or reproduce `/eee validate changed`, resolve EEE validator errors or
   warnings, research model deployment_type or model_availability, review
-  submitted `_samples.jsonl` or `_traces.jsonl` (conversation and agent transcript) files,
+  submitted `_items.jsonl.zst` (legacy `_samples.jsonl`) or `_traces.jsonl.zst`
+  (conversation and agent transcript) files across the three EEE datastores,
   migrate stored 0.3.0 records to 0.4.0, edit the changed datastore records,
   rerun the bot, or prepare canonical-registry follow-ups.
 ---
@@ -71,10 +72,12 @@ and old bot comments may use obsolete vocabularies.
 4. Check out `refs/pr/<number>` in a dedicated datastore worktree or temporary clone.
    Preserve the contributor's branch and unrelated changes.
 5. Diff the PR head from its merge base with `main`. Inventory added, modified,
-   renamed, and deleted paths. One evaluation run is up to three files sharing a UUID
-   and a folder — `<uuid>.json`, `<uuid>_samples.jsonl`, `<uuid>_traces.jsonl`,
-   each possibly with a compression suffix — so include every sibling even if only one
-   appears in the diff.
+   renamed, and deleted paths. In v0.4.0+, one evaluation run is up to three files
+   linked by `run_uuid`: `data/<collection>/<dev>/<model>/<uuid>.json` in
+   `EEE_datastore`, plus optional `flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst`
+   in `EEE_datastore_items` and `flat/objects/<aa>/<bb>/<uuid>_traces.jsonl.zst`
+   in `EEE_datastore_traces` (legacy pre-0.4.0 `_samples.jsonl` may sit beside the
+   aggregate or in `EEE_datastore_items`). Include every companion in the review.
 
 Record the PR head commit and bot schema/compatibility version in the review notes.
 If the bot and local schema differ, label their disagreement as version skew and
@@ -82,14 +85,15 @@ investigate it explicitly.
 
 ### 2. Reproduce the gate locally
 
-Run the current EEE CLI against changed aggregate, samples and traces files at
-their final `data/<collection>/<developer>/<model>/...` paths. Pass files or a quoted
-glob, never a directory. Include companion files required by semantic validation.
+Run the current EEE CLI against changed aggregate, items, and traces files using
+`--repo-root` and the matching `--mode` (`staging` for local combined trees,
+`companion` for standalone companion repos, or `aggregate-only` to verify remote
+Hub companion metadata).
 
 Use:
 
 ```text
-uv run python -m every_eval_ever validate <changed files>
+uv run python -m every_eval_ever validate --repo-root <checkout> --mode staging
 uv run python -m every_eval_ever.check_duplicate_entries <relevant files>
 ```
 
@@ -167,16 +171,17 @@ uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
 ```
 
-For each result it renames the fields in the table above, drops `evaluation.is_correct`
-from samples rows and recomputes the samples checksum and row count, adds a missing
-`item_score_type`, turns a relative `detailed_evaluation_results.file_path` into the
-repository path, and moves the `messages` of every `multi_turn` and `agentic` samples
-row into a `<uuid>_traces.jsonl`, restating each `answer_attribution[].turn_idx` as
-the `step_id` of the trace step that holds that message. Every rewritten result is
-validated with the semantic checks before any file is replaced; one that fails, or
-that could not be migrated without losing part of a transcript, is reported `FAILED`
-with the reasons and left untouched, and the command exits `1`.
-`every_eval_ever/tools/README.md` lists every change and every failure case.
+For each result it renames the fields in the table above, stamps `run_uuid` on the
+aggregate and companion rows, drops `evaluation.is_correct` from samples rows,
+rewrites legacy sibling `_samples.jsonl` to `flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst`
+with `hash_algorithm: "sha256"` and recomputed stored-bytes `checksum` and `total_rows`,
+adds a missing `item_score_type`, and moves the `messages` of every `multi_turn` and
+`agentic` samples row into `flat/objects/<aa>/<bb>/<uuid>_traces.jsonl.zst`, restating
+each `answer_attribution[].turn_idx` as the `step_id` of the trace step that holds that
+message. Every rewritten result is validated with the semantic checks before any file
+is replaced; one that fails, or that could not be migrated without losing part of a
+transcript, is reported `FAILED` with the reasons and left untouched, and the command
+exits `1`. `every_eval_ever/tools/README.md` lists every change and every failure case.
 
 Review a migration PR for what the tool had to decide, not for the renames:
 

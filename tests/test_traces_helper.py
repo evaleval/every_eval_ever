@@ -30,6 +30,7 @@ def _validate_trace_row(messages: list[Any]) -> dict[str, Any]:
     )
     row = {
         'schema_version': get_schema_version(),
+        'run_uuid': '550e8400-e29b-41d4-a716-446655440000',
         'evaluation_id': 'bench/dev_model/123',
         'model_id': 'dev/model',
         'sample_id': 'sample-1',
@@ -439,6 +440,7 @@ def test_multi_id_trace_round_trips_through_write_traces(tmp_path: Path):
     ]
     row = {
         'schema_version': get_schema_version(),
+        'run_uuid': '550e8400-e29b-41d4-a716-446655440000',
         'evaluation_id': 'bench/dev_model/123',
         'model_id': 'dev/model',
         'sample_id': 'sample-1',

@@ -44,13 +44,14 @@ def _out(base: Path, log) -> Path:
 
 def test_publisher_compresses_final_samples_and_updates_pointer(tmp_path: Path):
     log = _log()
+    log.run_uuid = FILE_UUID
     staging = tmp_path / 'staging'
     detailed = LMEvalInstanceLevelAdapter().transform_and_save(
         samples_path=SAMPLES_FILE,
         evaluation_id=log.evaluation_id,
         model_id=log.model_info.id,
         task_name='math_perturbed_full',
-        output_dir=str(_out(staging, log)),
+        output_dir=str(staging),
         file_uuid=FILE_UUID,
         collection=log.evaluation_results[0].source_data.dataset_name,
         developer=log.model_info.developer,
@@ -68,8 +69,11 @@ def test_publisher_compresses_final_samples_and_updates_pointer(tmp_path: Path):
     )
     aggregate = json.loads(aggregate_path.read_text(encoding='utf-8'))
     detail = aggregate['detailed_evaluation_results']
-    assert detail['file_path'].endswith(f'{FILE_UUID}_samples.jsonl.gz')
-    sample_path = aggregate_path.with_name(f'{FILE_UUID}_samples.jsonl.gz')
+    assert detail['file_path'] == (
+        f'flat/objects/{FILE_UUID[:2]}/{FILE_UUID[2:4]}/'
+        f'{FILE_UUID}_items.jsonl.gz'
+    )
+    sample_path = tmp_path / detail['file_path']
     assert (
         detail['checksum']
         == hashlib.sha256(sample_path.read_bytes()).hexdigest()

@@ -54,13 +54,13 @@ Each JSON file is named with a **UUID (Universally Unique Identifier)** in the f
 
 Note: each file can contain multiple individual results related to one model. See [examples in the datastore](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data).
 
-Companion files reuse the aggregate's UUID and sit in the same folder: `{uuid}_samples.jsonl` for per-sample results and `{uuid}_traces.jsonl` for the trace of every sample that took more than one model call. See [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files).
+Companion files reuse the aggregate's lowercase UUID4 `run_uuid` and live in dedicated gated Hugging Face datastores under a sharded `flat/objects/<u[:2]>/<u[2:4]>/` layout: `{uuid}_items.jsonl.zst` in [`evaleval/EEE_datastore_items`](https://huggingface.co/datasets/evaleval/EEE_datastore_items) (`gated: auto`) for per-item results and `{uuid}_traces.jsonl.zst` in [`evaleval/EEE_datastore_traces`](https://huggingface.co/datasets/evaleval/EEE_datastore_traces) (`gated: auto`) for traces of samples that took more than one model call. Always upload companions **before** submitting aggregates (leaves-first), or use `uv run python -m every_eval_ever.cron submit` for automated leaves-first uploads. See [One Evaluation Run, Up to Three Files](README.md#-one-evaluation-run-up-to-three-files).
 
 ### How to add a new eval
 
 1. Add a new folder under [`data/`](https://huggingface.co/datasets/evaleval/EEE_datastore/tree/main/data) on the Hugging Face datastore with a codename for your eval.
 2. For each model, use the Hugging Face (`developer_name/model_name`) naming convention to create a 2-tier folder structure.
-3. Add a JSON file with results for each model and name it `{uuid}.json`. If you have per-sample results or traces, add them beside it as `{uuid}_samples.jsonl` and `{uuid}_traces.jsonl`, and declare each in the aggregate (`detailed_evaluation_results`, `detailed_traces`).
+3. Add a JSON file with results for each model and name it `{uuid}.json`. If you have per-item results or traces, publish them via `publish_evaluation_logs` (which stamps `run_uuid`, compresses companions to `flat/objects/<aa>/<bb>/{uuid}_items.jsonl.zst` and `{uuid}_traces.jsonl.zst`, and sets `detailed_evaluation_results` / `detailed_traces` with stored-bytes SHA-256 checksums), then upload companions to `EEE_datastore_items` / `EEE_datastore_traces` before opening the aggregate PR on `EEE_datastore`.
 4. [Optional] Add scripts used to generate the data under [`every_eval_ever/adapters/`](every_eval_ever/adapters/) in this repository (see e.g. [`every_eval_ever/adapters/global_mmlu_lite/adapter.py`](every_eval_ever/adapters/global_mmlu_lite/adapter.py)).
 5. [Submit] Two ways to submit your evaluation data:
    - **Option A: Drag & drop via Hugging Face** — Go to [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore) → click "Files and versions" → "Contribute" → "Upload files" → drag and drop your data → select "Open as a pull request to the main branch". See [step-by-step screenshots](https://docs.google.com/document/d/1dxTQF8ncGCzaAOIj0RX7E9Hg4THmUBzezDOYUp_XdCY/edit?usp=sharing).
@@ -105,7 +105,7 @@ uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report
 uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
 ```
 
-For each result it applies the renames listed under [What changed in 0.4.0](README.md#what-changed-in-040), drops `evaluation.is_correct` from the samples rows (recomputing the declared checksum and row count), sets a missing `item_score_type`, turns a samples `file_path` given relative to the aggregate's folder into its full repository path, and moves the `messages` of every `multi_turn` or `agentic` samples row into a `{uuid}_traces.jsonl`, restating each `answer_attribution[].turn_idx` as the `step_id` of the trace step that holds that message. Every migrated result is validated before any file is replaced; a result that does not validate, or that could not be migrated without losing part of a transcript, is reported `FAILED` with the reasons and left as it was, and the command then exits non-zero. A result that needs no change is reported `unchanged`.
+For each result it applies the renames listed under [What changed in 0.4.0](README.md#what-changed-in-040), stamps `run_uuid`, drops `evaluation.is_correct` from the samples rows, moves legacy sibling `_samples.jsonl` companions to `flat/objects/<aa>/<bb>/{uuid}_items.jsonl.zst` (recomputing `hash_algorithm: "sha256"`, stored-bytes `checksum`, and `total_rows`), sets a missing `item_score_type`, and moves the `messages` of every `multi_turn` or `agentic` samples row into `flat/objects/<aa>/<bb>/{uuid}_traces.jsonl.zst`, restating each `answer_attribution[].turn_idx` as the `step_id` of the trace step that holds that message. Every migrated result is validated before any file is replaced; a result that does not validate, or that could not be migrated without losing part of a transcript, is reported `FAILED` with the reasons and left as it was, and the command then exits non-zero. A result that needs no change is reported `unchanged`.
 
 A record stored before 0.3.0 that lacks deployment metadata gets `deployment_type` and `model_availability` written as `unknown` (and noted in the report), rather than being left unmigrated.
 
@@ -114,9 +114,9 @@ Two things in the output deserve a look before you open the PR: the `item_score_
 ### Automated (cron) submissions
 
 Some data arrives without a person: a daily GitHub Actions run refreshes each
-supported adapter and opens **one pull request per adapter**, reused across days
-(`[Submission] cron: <adapter> (automated ingestion)`). Every record it publishes
-carries, in `source_metadata.additional_details`:
+supported adapter, validates and secret-scans the staged output, and commits
+leaves-first directly to `EEE_datastore_items`, `EEE_datastore_traces`, and
+`EEE_datastore`. Every record it publishes carries, in `source_metadata.additional_details`:
 
 | Key | Value |
 |---|---|

@@ -92,6 +92,7 @@ def transcript() -> list[dict]:
 def row(sample_id: str = 'sample-1') -> dict:
     return {
         'schema_version': get_schema_version(),
+        'run_uuid': UUID,
         'evaluation_id': 'bench/dev_model/123',
         'model_id': MODEL_ID,
         'sample_id': sample_id,
@@ -228,6 +229,7 @@ def test_staged_traces_publish_with_their_aggregate(
     tmp_path: Path, compression: str
 ):
     log = aggregate()
+    log.run_uuid = UUID
     staging = tmp_path / 'staging'
     log.detailed_traces = stage_traces(
         [row('sample-1'), row('sample-2')],
@@ -247,13 +249,12 @@ def test_staged_traces_publish_with_their_aggregate(
     )
 
     suffix = '' if compression == 'none' else f'.{compression}'
-    traces_path = aggregate_path.with_name(
-        f'{UUID}_traces.jsonl{suffix}'
+    expected_repo_path = (
+        f'flat/objects/{UUID[:2]}/{UUID[2:4]}/{UUID}_traces.jsonl{suffix}'
     )
+    traces_path = tmp_path / expected_repo_path
     declared = json.loads(aggregate_path.read_text())['detailed_traces']
-    assert declared['file_path'] == (
-        f'data/{COLLECTION}/dev/model/{traces_path.name}'
-    )
+    assert declared['file_path'] == expected_repo_path
     assert declared['total_rows'] == 2
     assert (
         declared['checksum']
@@ -269,6 +270,7 @@ def test_staged_traces_publish_with_their_aggregate(
 
 def test_publication_refuses_traces_that_were_not_staged(tmp_path: Path):
     log = aggregate()
+    log.run_uuid = UUID
     staging = tmp_path / 'staging'
     log.detailed_traces = stage_traces(
         [row()],

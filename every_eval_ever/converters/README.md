@@ -14,10 +14,12 @@ uv sync --extra all       # + all
 
 ### Output files and compression
 
-One converted evaluation is up to three files in one folder, sharing one UUID (see
-[One Evaluation Run, Up to Three Files](../../README.md#-one-evaluation-run-up-to-three-files)):
+One converted evaluation is up to three files linked by a lowercase UUIDv4 `run_uuid`:
+the aggregate under `data/<collection>/<dev>/<model>/<uuid>.json` and optional companions
+under `flat/objects/<u[:2]>/<u[2:4]>/<uuid>_{items,traces}.jsonl.zst` (see
+[One Evaluation Run, Up to Three Files](../../README.md#-one-evaluation-run-up-to-three-files-across-three-datastores)):
 
-| Converter | `<uuid>.json` (aggregate) | `<uuid>_samples.jsonl` (per sample) | `<uuid>_traces.jsonl` (per rollout) |
+| Converter | `<uuid>.json` (aggregate) | `<uuid>_items.jsonl.zst` (per item) | `<uuid>_traces.jsonl.zst` (per rollout) |
 |---|---|---|---|
 | Inspect | always | when the log has samples | when a sample took more than one model call or used a tool — see [Inspect traces](#inspect-traces) |
 | Harbor | always | when a trial has a valid ATIF trajectory | when a trial has a valid ATIF trajectory — see [Harbor](#harbor) |
@@ -27,22 +29,18 @@ One converted evaluation is up to three files in one folder, sharing one UUID (s
 | AlpacaEval | always | no | no |
 | sayf-eval | always | no | no |
 
-Only Inspect logs record a multi-step transcript, so only the Inspect converter writes
-traces.
-
 Every `convert` source takes the same compression options. Compression is applied when
-the files are published, and the aggregate's companion paths and checksums describe the
-compressed files:
+the files are published, and the aggregate's companion paths and stored-bytes SHA-256
+checksums describe the compressed files:
 
 | Option | Applies to |
 |---|---|
-| `--compress {none,gz,zst,bz2,xz,lz4}` | all output (default `none`) |
-| `--compress-aggregate` | the aggregate JSON, overriding `--compress` |
-| `--compress-samples` | the samples JSONL, overriding `--compress` |
-| `--compress-traces` | the traces JSONL, overriding `--compress` |
+| `--compress {none,gz,zst,bz2,xz,lz4}` | overrides all output kinds when set |
+| `--compress-aggregate` | the aggregate JSON (default `none`) |
+| `--compress-items` / `--compress-samples` | the items JSONL (default `zst`) |
+| `--compress-traces` | the traces JSONL (default `zst`) |
 
-Traces are usually the largest of the three, so compressing only them is a common
-choice:
+Companions default to zstd (`.jsonl.zst`); you can override any output kind explicitly:
 
 ```bash
 uv run --extra inspect every_eval_ever convert inspect \
@@ -51,13 +49,7 @@ uv run --extra inspect every_eval_ever convert inspect \
   --compress-traces gz
 ```
 
-To change the compression of results that already exist, use `transcode`, which
-re-encodes an aggregate and its companions together and keeps their paths and checksums
-consistent:
-
-```bash
-uv run every_eval_ever transcode --to zst '/tmp/eee-inspect-demo/data/*/*/*/*.json'
-```
+(`every_eval_ever transcode` only supports legacy pre-0.4.0 local records; v0.4.0+ companions are write-once and compressed at publication time.)
 
 ### Testing a converter
 

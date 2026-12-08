@@ -52,29 +52,31 @@ Contributing data, writing an adapter, or changing the schema? **[CONTRIBUTING.m
 
 The rest of this README is for *reading* EEE — what the schema says, how to validate a record, and what the converters do.
 
-## 📦 One Evaluation Run, Up to Three Files
+## 📦 One Evaluation Run, Up to Three Files (Across Three Datastores)
 
-An evaluation run is stored as one aggregate file and up to two optional companions, all in the same folder and sharing one UUID:
+An evaluation run is stored as one aggregate file and up to two optional companions, linked across three Hugging Face datasets by a shared lowercase UUIDv4 `run_uuid`:
 
-| File | Schema | One row / record per | Holds |
-|---|---|---|---|
-| `{uuid}.json` | [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json) | run | The headline scores and everything needed to interpret them |
-| `{uuid}_samples.jsonl` *(optional)* | [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) | sample × aggregate result | What was graded: the input, the final output, the score |
-| `{uuid}_traces.jsonl` *(optional)* | [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) | rollout | What happened in one attempt at one sample: every message, tool call and tool result, as an ATIF trajectory |
+| File | Datastore | Schema | One row / record per | Holds |
+|---|---|---|---|---|
+| `data/{collection}/{dev}/{model}/{uuid}.json` | [`evaleval/EEE_datastore`](https://huggingface.co/datasets/evaleval/EEE_datastore) (`gated: false`) | [`eval.schema.json`](every_eval_ever/schemas/eval.schema.json) | run | The headline scores and everything needed to interpret them |
+| `flat/objects/{u[:2]}/{u[2:4]}/{uuid}_items.jsonl.zst` *(optional)* | [`evaleval/EEE_datastore_items`](https://huggingface.co/datasets/evaleval/EEE_datastore_items) (`gated: auto`) | [`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json) | sample × aggregate result | What was graded: the input, the final output, the score |
+| `flat/objects/{u[:2]}/{u[2:4]}/{uuid}_traces.jsonl.zst` *(optional)* | [`evaleval/EEE_datastore_traces`](https://huggingface.co/datasets/evaleval/EEE_datastore_traces) (`gated: auto`) | [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) | rollout | What happened in one attempt at one sample: every message, tool call and tool result, as an ATIF trajectory |
 
-The aggregate points at its companions through `detailed_evaluation_results` (samples) and `detailed_traces` (traces). A samples row never holds a transcript: whenever producing a result took more than one model call, the transcript is that attempt's row in the traces file. A run may have a samples file without traces (every sample is one model call), traces without a samples file, both, or neither. Any of the three files may carry one compression suffix (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`).
+The aggregate points at its companions through `detailed_evaluation_results` (items) and `detailed_traces` (traces), with required `hash_algorithm: "sha256"` and stored-bytes `checksum`. A items/samples row never holds a transcript: whenever producing a result took more than one model call, the transcript is that attempt's row in the traces file. A run may have an items file without traces (every sample is one model call), traces without an items file, both, or neither. Companions default to zstd compression (`.jsonl.zst`), while aggregates default to plain `.json` (any supported compression suffix `.gz`, `.zst`, `.bz2`, `.xz`, `.lz4` is readable). Legacy pre-0.4.0 `_samples.jsonl` companions remain readable through `every_eval_ever.datastore` (`resolve_run`, `iter_items`, `iter_traces`).
 
 ### What changed in 0.4.0
 
-- **New: a traces file** (`{uuid}_traces.jsonl`, [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json)) holding one trace per rollout in ATIF, Harbor's [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md), carried unmodified in an EEE envelope and declared by the new aggregate field `detailed_traces`. See [Agentic Evaluations](#-agentic-evaluations).
-- **Transcripts live only in the traces file.** The samples row's `messages` is removed: a `multi_turn` or `agentic` row keeps the final `output` (optional for those rows) and joins its trace by the new optional `rollout_id`. `answer_attribution[].turn_idx` is removed; an attribution that cites a trace step carries `step_id`.
+- **Three-datastore split + `run_uuid`:** Aggregates live in open `evaleval/EEE_datastore` (`data/.../<uuid>.json`), while new per-item companions (`flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst`) and traces (`flat/objects/<aa>/<bb>/<uuid>_traces.jsonl.zst`) live in auto-gated `evaleval/EEE_datastore_items` and `evaleval/EEE_datastore_traces`, linked by a required lowercase UUIDv4 `run_uuid` on every row and on aggregates that declare companions.
+- **New: a traces file** (`{uuid}_traces.jsonl.zst`, [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json)) holding one trace per rollout in ATIF, Harbor's [Agent Trajectory Interchange Format](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md), carried unmodified in an EEE envelope and declared by the new aggregate field `detailed_traces`. See [Agentic Evaluations](#-agentic-evaluations).
+- **Transcripts live only in the traces file.** The items row's `messages` is removed: a `multi_turn` or `agentic` row keeps the final `output` (optional for those rows) and joins its trace by the new optional `rollout_id`. `answer_attribution[].turn_idx` is removed; an attribution that cites a trace step carries `step_id`.
+- **Blocking 3-layer secret scan + checksum enforcement:** `validate` scans aggregates, items, and traces for high-precision credentials (masked diagnostics, never truncated by `--max-errors`), enforces stored-bytes SHA-256 checksums, and adds `--repo-root` and `--mode {staging,companion,aggregate-only}`.
 - `score_details.details` is now `score_details.additional_details`.
 - `evaluation_results[].evaluation_timestamp` is now `evaluation_results[].evaluation_results_timestamp`. The top-level `evaluation_timestamp` is unchanged.
 - `metric_config.llm_scoring` is removed. An LLM judge's configuration is a JSON string under `metric_config.additional_details["llm_scoring"]`.
 - `generation_args.agentic_eval_config`, `.eval_plan` and `.eval_limits` are removed. They are JSON strings under the same three keys of `generation_config.additional_details`.
 - New optional `generation_args.reasoning_effort`, `.verbosity` and `.max_reasoning_tokens`, and a new optional `evaluation_results[].evaluation_run_location`.
-- `detailed_evaluation_results.item_score_type` (`binary` or `continuous`) is required whenever a samples file is declared, and the per-row `evaluation.is_correct` is removed.
-- A samples row's `evaluation.score` may be `null` for an attempt that produced no score (it crashed before grading), and then `error` must say why.
+- `detailed_evaluation_results.item_score_type` (`binary` or `continuous`), `hash_algorithm: "sha256"`, and `checksum` are required whenever an items file is declared, and the per-row `evaluation.is_correct` is removed.
+- An items row's `evaluation.score` may be `null` for an attempt that produced no score (it crashed before grading), and then `error` must say why.
 
 [`every_eval_ever.helpers.details`](every_eval_ever/helpers/details.py) builds the JSON-string entries (`llm_scoring_details`, `agentic_eval_details`), so every producer spells them the same way.
 
@@ -230,27 +232,25 @@ Validation rejects invalid JSON, applies the generated schema models, and runs t
 ### Validate files with the package CLI
 
 ```sh
+# Validate a whole staging tree (auto-discovers data/ and flat/objects/)
+uv run python -m every_eval_ever validate --repo-root /path/to/staging --mode staging
+
 # Single aggregate file
 uv run python -m every_eval_ever validate data/benchmark/dev/model/uuid.json
 
-# Instance-level JSONL
-uv run python -m every_eval_ever validate data/benchmark/dev/model/uuid_samples.jsonl
+# Standalone companion file (e.g. inside EEE_datastore_items or EEE_datastore_traces)
+uv run python -m every_eval_ever validate --mode companion flat/objects/55/0e/uuid_items.jsonl.zst
 
-# Traces JSONL
-uv run python -m every_eval_ever validate data/benchmark/dev/model/uuid_traces.jsonl
+# Aggregate-only mode (verifies remote companion existence + LFS SHA-256 on Hugging Face)
+uv run python -m every_eval_ever validate --mode aggregate-only data/benchmark/dev/model/uuid.json
 
 # A fixed-depth glob (quote it so the CLI expands it consistently)
 uv run python -m every_eval_ever validate 'data/*/*/*/*.json*'
-
-# Multiple paths
-uv run python -m every_eval_ever validate \
-  data/benchmark/dev/model/uuid.json \
-  data/benchmark/dev/model/uuid_samples.jsonl
 ```
 
-Run the command from the repository root and use `data/...` paths. File type is determined by file name: `<uuid>.json` validates against `EvaluationLog`, `<uuid>_samples.jsonl` validates each line against `InstanceLevelEvaluationLog`, and `<uuid>_traces.jsonl` validates each line against `TraceLog`. Paths must be exactly `data/<collection>/<developer>/<model>/<uuid>.json` or a matching `<uuid>_samples.jsonl` / `<uuid>_traces.jsonl`, each optionally followed by one compression suffix. Directory arguments are not accepted; use a fixed-depth or explicit recursive glob to select local files.
+Run the command from the repository root (or pass `--repo-root <dir>`). File type is determined by file name: `<uuid>.json` validates against `EvaluationLog`, `<uuid>_items.jsonl` (or legacy `<uuid>_samples.jsonl`) validates each line against `InstanceLevelEvaluationLog`, and `<uuid>_traces.jsonl` validates each line against `TraceLog`, each optionally followed by one compression suffix. Bare directory positional arguments are rejected; use `--repo-root` or a fixed-depth glob instead.
 
-When a companion exists, it must be in the same folder as its aggregate and use the same UUID. The aggregate must provide the companion's full repository-relative path (for example, `data/<collection>/<developer>/<model>/<uuid>_samples.jsonl`) in `detailed_evaluation_results.file_path` for samples or `detailed_traces.file_path` for traces, and the JSONL must have that aggregate beside it. Their evaluation IDs, model IDs, and declared row count must agree. A traces file does not require a samples file. When both exist they are joined on `sample_id` and `rollout_id`: every trace must join a samples row. A `multi_turn` or `agentic` samples row whose transcript the source did not keep needs no trace; its score is published on its own.
+In v0.4.0+, companions live at `flat/objects/<u[:2]>/<u[2:4]>/<run_uuid>_{items,traces}.jsonl.zst` and link to their aggregate via `run_uuid` plus required `hash_algorithm: "sha256"` and stored-bytes `checksum`. Validation also runs a non-truncated 3-layer blocking secret scan across aggregates, items, and traces (emitting masked hashes only). A traces file does not require an items file; when both exist they are joined on `(run_uuid, evaluation_name, sample_id, rollout_id)`. Legacy pre-0.4.0 records (`0.2.2`, `0.3.0`) remain validated against their archived schemas.
 
 Local validation checks only the files present in the local checkout and their expected siblings. The PR bot remains responsible for checking every changed datastore path against the complete PR branch.
 
@@ -281,8 +281,12 @@ uv run python -m every_eval_ever validate --format github 'data/*/*/*/*.json*'
 
 | Flag | Default | Description |
 |------|---------|-------------|
+| `--repo-root PATH` | *(auto)* | Datastore root directory (auto-discovers `data/` and `flat/objects/` when no paths are given) |
+| `--mode {staging,companion,aggregate-only}` | `staging` | Validation mode: local staging tree, standalone companion repo, or aggregate-only with remote Hub metadata checks |
+| `--items-repo-id REPO` | `evaleval/EEE_datastore_items` | Items dataset repo ID for `--mode aggregate-only` |
+| `--traces-repo-id REPO` | `evaleval/EEE_datastore_traces` | Traces dataset repo ID for `--mode aggregate-only` |
 | `--format {rich,json,github}` | `rich` | Output format |
-| `--max-errors N` | `50` | Maximum errors reported per JSONL file |
+| `--max-errors N` | `50` | Maximum schema errors reported per JSONL file (secret findings are never truncated) |
 
 Rich output distinguishes clean `PASS`, non-fatal `WARN`, and blocking `FAIL`
 results. Its summary reports clean-pass, warning-only, and failure counts.
@@ -334,16 +338,23 @@ notices are written to stderr so stdout remains parseable JSON.
 
 ## 🗂️ Data Structure
 
-Evaluation data is hosted on the [Hugging Face datastore](https://huggingface.co/datasets/evaleval/EEE_datastore). The folder structure is:
+Evaluation data is hosted across three Hugging Face datasets:
 
 ```
-data/
-└── {benchmark_name}/
-    └── {developer_name}/
-        └── {model_name}/
-            ├── {uuid}.json               # aggregate results
-            ├── {uuid}_samples.jsonl      # instance-level results (optional)
-            └── {uuid}_traces.jsonl       # traces of multi-turn and agent runs (optional)
+evaleval/EEE_datastore (open, gated: false)
+└── data/
+    └── {benchmark_name}/
+        └── {developer_name}/
+            └── {model_name}/
+                └── {uuid}.json                     # aggregate results
+
+evaleval/EEE_datastore_items (gated: auto)
+└── flat/objects/{u[:2]}/{u[2:4]}/
+    └── {uuid}_items.jsonl.zst                      # instance-level results (optional)
+
+evaleval/EEE_datastore_traces (gated: auto)
+└── flat/objects/{u[:2]}/{u[2:4]}/
+    └── {uuid}_traces.jsonl.zst                     # traces of multi-turn and agent runs (optional)
 ```
 
 Example evaluations included in the schema v0.2 release:
@@ -444,7 +455,7 @@ We have prepared converters to make adapting to our schema as easy as possible. 
 | [Harbor](every_eval_ever/converters/harbor/) | `every_eval_ever convert harbor --log_path <job or trial dir>` | One row per trial and reward, for trials with an ATIF trajectory | One row per trial: `agent/trajectory.json` as written, its other ATIF files in `linked_traces` |
 | [RAGAS](every_eval_ever/converters/ragas/) | `every_eval_ever convert ragas --log_path <path> --model_id <developer/model>` | Never | No |
 
-Every converter accepts `--compress {none,gz,zst,bz2,xz,lz4}` for all of its output, with `--compress-aggregate`, `--compress-samples` and `--compress-traces` to override it per file kind. `every_eval_ever transcode --to <codec> <paths>` changes the compression of results that already exist, keeping an aggregate and its companions consistent.
+Every converter accepts `--compress {none,gz,zst,bz2,xz,lz4}` to override all outputs, with `--compress-aggregate` (default `none`), `--compress-items` / `--compress-samples` (default `zst`), and `--compress-traces` (default `zst`) to override per file kind. (`every_eval_ever transcode --to <codec> <paths>` applies only to legacy pre-0.4.0 local records; v0.4.0+ companions are write-once and compressed at publication time.)
 
 For full CLI usage and required input files, see the [Eval Converters README](every_eval_ever/converters/README.md).
 
