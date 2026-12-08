@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -420,13 +420,19 @@ class TraceLog(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    schema_version: str = Field(
+    schema_version: Literal['0.4.0'] = Field(
         ...,
         description='Version of the Every Eval Ever schema used for this trace row',
     )
+    run_uuid: constr(
+        pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    ) = Field(
+        ...,
+        description='Stable lowercase UUIDv4 joining this trace row to its aggregate evaluation JSON (run_uuid) and items companion file.',
+    )
     evaluation_id: str = Field(
         ...,
-        description='Foreign key linking to the aggregate evaluation JSON. Must match the evaluation_id in the aggregate file.',
+        description='Provenance identifier for the evaluation run. In v0.4.0+, pairing between aggregates, items, and traces uses run_uuid and model_id rather than evaluation_id equality.',
     )
     model_id: str = Field(
         ...,
@@ -434,23 +440,23 @@ class TraceLog(BaseModel):
     )
     evaluation_name: str | None = Field(
         None,
-        description='The specific eval name the trace belongs to, as used in the samples file. Part of the trace primary key (evaluation_name, sample_id, rollout_id). Optional when sample_id appears under a single evaluation_name in the samples file; required whenever a sample_id appears under multiple evaluation_name values. When set, joins only samples rows with the same evaluation_name; do not mix omitted/null and explicit evaluation_name values for the same sample_id.',
+        description='The specific eval name the trace belongs to, as used in the items file. Part of the trace primary key (evaluation_name, sample_id, rollout_id). Optional when sample_id appears under a single evaluation_name in the items file; required whenever a sample_id appears under multiple evaluation_name values. When set, joins only items rows with the same evaluation_name; do not mix omitted/null and explicit evaluation_name values for the same sample_id.',
     )
     sample_id: str = Field(
         ...,
-        description='Identifier of the sample (task) that was attempted. Part of the trace primary key (evaluation_name, sample_id, rollout_id); several rollouts of one sample share it. Joins this trace to samples rows by evaluation_id, evaluation_name (when set), sample_id, and rollout_id (asymmetric on null: an explicit trace rollout_id joins samples with that rollout_id or null, while a null trace rollout_id joins only samples with null rollout_id).',
+        description='Identifier of the sample (task) that was attempted. Part of the trace primary key (evaluation_name, sample_id, rollout_id); several rollouts of one sample share it. Joins this trace to items rows by run_uuid, evaluation_name (when set), sample_id, and rollout_id (asymmetric on null: an explicit trace rollout_id joins items with that rollout_id or null, while a null trace rollout_id joins only items with null rollout_id).',
     )
     sample_hash: str | None = Field(
         None,
-        description='Hash of (input.raw + input.reference), as in the samples file, to match the same sample across evaluation runs',
+        description='Hash of (input.raw + input.reference), as in the items file, to match the same sample across evaluation runs',
     )
     rollout_id: str | None = Field(
         None,
-        description='Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). (evaluation_name, sample_id, rollout_id) is unique within a traces file, and a (evaluation_name, sample_id) must not mix null and non-null rollout_id values. May be null only for a single unlabelled attempt, in which case it joins only samples rows with null rollout_id; an explicit rollout_id joins samples rows with the same rollout_id or null rollout_id.',
+        description='Identifier of the rollout (one attempt at the sample) this trace records, as the source states it (e.g. an Inspect epoch or a Harbor trial name). (evaluation_name, sample_id, rollout_id) is unique within a traces file, and a (evaluation_name, sample_id) must not mix null and non-null rollout_id values. May be null only for a single unlabelled attempt, in which case it joins only items rows with null rollout_id; an explicit rollout_id joins items rows with the same rollout_id or null rollout_id.',
     )
     scores: list[RolloutScore] | None = Field(
         None,
-        description="This rollout's own score under each aggregate result, when the source scores rollouts individually. The samples file holds the per-sample score, which may reduce several rollouts to one value; per-rollout scores are what pass@k, pass^k and task-clustered uncertainty are computed from.",
+        description="This rollout's own score under each aggregate result, when the source scores rollouts individually. The items file holds the per-sample score, which may reduce several rollouts to one value; per-rollout scores are what pass@k, pass^k and task-clustered uncertainty are computed from.",
     )
     trace: AtifTrajectory
     linked_traces: dict[constr(min_length=1), AtifTrajectory] | None = Field(

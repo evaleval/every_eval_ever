@@ -43,7 +43,7 @@ class _CompanionKind:
 
 _SAMPLES = _CompanionKind(
     name='samples',
-    suffix=eee_io.SAMPLES_SUFFIX,
+    suffix=eee_io.LEGACY_SAMPLES_SUFFIX,
     detail_field='detailed_evaluation_results',
 )
 _TRACES = _CompanionKind(
@@ -167,6 +167,20 @@ class _RepositoryFiles(Container[str]):
             raise OSError(f'local file is not available: {repo_path}') from exc
         return eee_io.read_eee_text(path)
 
+    def iter_lines(self, repo_path: str):
+        try:
+            path = self.files[repo_path]
+        except KeyError as exc:
+            raise OSError(f'local file is not available: {repo_path}') from exc
+        return eee_io.iter_eee_text_lines(path)
+
+    def sha256_file(self, repo_path: str) -> str:
+        try:
+            path = self.files[repo_path]
+        except KeyError as exc:
+            raise OSError(f'local file is not available: {repo_path}') from exc
+        return _stored_digest(path, 'sha256')
+
 
 def _stored_digest(path: Path, algorithm: str) -> str:
     if algorithm not in {'sha256', 'md5'}:
@@ -208,6 +222,8 @@ def _require_valid(
         repo_path=repo_path,
         available_files=repository,
         read_repo_file=repository.read_text,
+        iter_repo_file_lines=repository.iter_lines,
+        hash_repo_file=repository.sha256_file,
         run_semantic_checks=True,
     )
     if not report.valid:
@@ -376,6 +392,58 @@ def _target_repo_path(repo_path: str, compression: eee_io.Compression) -> str:
     return eee_io.add_compression_suffix_text(logical, compression)
 
 
+def _is_flat_objects_path(path: Path) -> bool:
+    parts = path.parts
+    return any(
+        parts[idx] == 'flat' and parts[idx + 1] == 'objects'
+        for idx in range(len(parts) - 1)
+    )
+
+
+def _schema_version_tuple(value: Any) -> tuple[int, ...] | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return tuple(int(part) for part in value.strip().split('.'))
+    except ValueError:
+        return None
+
+
+def _require_transcodable_version(
+    aggregate_path: Path,
+    aggregate_data: dict[str, Any],
+    *,
+    compression: eee_io.Compression,
+    has_companions: bool,
+) -> None:
+    raw_version = aggregate_data.get('schema_version')
+    version = _schema_version_tuple(raw_version)
+    if version is None or version >= (0, 4, 0):
+        raise TranscodeError(
+            f'transcode does not support schema_version {raw_version!r} '
+            '(>= 0.4.0): v0.4.0+ companions live under flat/objects/ in '
+            'separate write-once datastores and are compressed at publication '
+            f'time ({aggregate_path})'
+        )
+    for kind in _COMPANION_KINDS:
+        declared = _declared_companion_repo_path(aggregate_data, kind)
+        if declared is not None and declared.startswith('flat/objects/'):
+            raise TranscodeError(
+                'transcode does not support flat/objects/ companion paths '
+                f'({declared!r} in {aggregate_path})'
+            )
+    if (
+        version >= (0, 3, 0)
+        and has_companions
+        and compression != eee_io.COMPRESSION_NONE
+    ):
+        raise TranscodeError(
+            f'transcode cannot compress companions for schema_version '
+            f'{raw_version!r}: archived 0.3.0 schema forbids compressed '
+            f'companion suffixes ({aggregate_path})'
+        )
+
+
 def prepare_transcode(
     aggregate_path: str | Path,
     compression: str,
@@ -383,6 +451,10 @@ def prepare_transcode(
     """Validate one logical result and return its transcode plan."""
     compression = eee_io.normalize_compression(compression)
     aggregate_path = Path(aggregate_path)
+    if _is_flat_objects_path(aggregate_path):
+        raise TranscodeError(
+            f'transcode does not support flat/objects/ paths: {aggregate_path}'
+        )
     if not aggregate_path.is_file():
         raise TranscodeError(f'aggregate file does not exist: {aggregate_path}')
     if eee_io.is_eee_result(aggregate_path) != 'aggregate':
@@ -406,6 +478,12 @@ def prepare_transcode(
             companion_logicals[kind] = logical
             companion_paths[kind] = existing
     aggregate_data = _load_aggregate(aggregate_path)
+    _require_transcodable_version(
+        aggregate_path,
+        aggregate_data,
+        compression=compression,
+        has_companions=bool(companion_paths),
+    )
     aggregate_repo_path, companion_repo_paths = _derive_repository_paths(
         aggregate_path, companion_paths, aggregate_data
     )
@@ -720,6 +798,10 @@ def _expand_input(value: str) -> list[Path]:
         raise TranscodeError(f'file pattern matched no files: {value!r}')
     result: list[Path] = []
     for path in matches:
+        if _is_flat_objects_path(path):
+            raise TranscodeError(
+                f'transcode does not support flat/objects/ paths: {path}'
+            )
         if path.is_dir():
             result.extend(eee_io.iter_eee_results([path]))
         elif path.is_file():
@@ -754,6 +836,10 @@ def expand_transcode_inputs(values: Iterable[str]) -> list[Path]:
     aggregates: dict[Path, Path] = {}
     companions: list[tuple[_CompanionKind, Path]] = []
     for path in physical:
+        if _is_flat_objects_path(path):
+            raise TranscodeError(
+                f'transcode does not support flat/objects/ paths: {path}'
+            )
         result_kind = eee_io.is_eee_result(path)
         if result_kind == 'aggregate':
             aggregates[eee_io.strip_compression_suffix(path)] = path

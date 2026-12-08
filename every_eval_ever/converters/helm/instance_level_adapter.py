@@ -1,4 +1,5 @@
 import json
+import uuid
 from pathlib import Path
 from typing import Any, List, Tuple, cast
 
@@ -103,9 +104,11 @@ class HELMInstanceLevelDataAdapter:
         format: str,
         hash_algorithm: str,
         evaluation_dir: str,
+        run_uuid: str | None = None,
     ):
         _require_helm_dependencies()
         self.evaluation_id = evaluation_id
+        self.run_uuid = run_uuid or str(uuid.uuid4())
         self.format = format
         self.hash_algorithm = hash_algorithm
         self.evaluation_dir = evaluation_dir
@@ -263,6 +266,7 @@ class HELMInstanceLevelDataAdapter:
                 instance_level_logs.append(
                     InstanceLevelEvaluationLog(
                         schema_version=SCHEMA_VERSION,
+                        run_uuid=self.run_uuid,
                         evaluation_id=self.evaluation_id,
                         model_id=model_id,
                         evaluation_name=evaluation_name,

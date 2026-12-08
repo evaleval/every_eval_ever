@@ -1,9 +1,10 @@
 {   "$schema": "http://json-schema.org/draft-07/schema#",
     "version": "0.4.0",
     "type": "object",
-    "description": "Schema for storing instance-level evaluation data for LLM evaluations: what was graded for one sample. The transcript of a multi-turn or agentic sample is stored in the traces file, not here.",
+    "description": "Schema for storing per-item (instance-level) evaluation data for LLM evaluations: what was graded for one sample in an items file. The transcript of a multi-turn or agentic sample is stored in the traces file, not here.",
     "required": [
         "schema_version",
+        "run_uuid",
         "evaluation_id",
         "model_id",
         "evaluation_name",
@@ -17,11 +18,17 @@
     "properties": {
         "schema_version": {
             "type": "string",
-            "description": "Version of the schema used for this instance data"
+            "const": "0.4.0",
+            "description": "Version of the schema used for this items data"
+        },
+        "run_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "description": "Stable lowercase UUIDv4 joining this items row to its aggregate evaluation JSON (run_uuid) and traces companion file."
         },
         "evaluation_id": {
             "type": "string",
-            "description": "Foreign key linking to the aggregate evaluation JSON. Must match the evaluation_id in the aggregate file."
+            "description": "Provenance identifier for the evaluation run. In v0.4.0+, pairing between aggregates, items, and traces uses run_uuid and model_id rather than evaluation_id equality."
         },
         "model_id": {
             "type": "string",

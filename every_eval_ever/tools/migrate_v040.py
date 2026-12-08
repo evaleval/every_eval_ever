@@ -65,7 +65,7 @@ import shutil
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -74,7 +74,6 @@ from typing import Any
 from pydantic import ValidationError
 
 from every_eval_ever import io as eee_io
-from every_eval_ever import transcode
 from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import ItemScoreType, TraceFormat
 from every_eval_ever.helpers.details import (
@@ -86,6 +85,7 @@ from every_eval_ever.helpers.details import (
     encode_detail,
     llm_scoring_details,
 )
+from every_eval_ever.helpers.io import flat_object_path
 from every_eval_ever.helpers.traces import (
     steps_from_messages,
     trace_from_messages,
@@ -608,14 +608,18 @@ def _migrate_attribution(
 
 
 def migrate_sample_row(
-    row: Mapping[str, Any], placement: TracePlacement | None = None
+    row: Mapping[str, Any],
+    placement: TracePlacement | None = None,
+    *,
+    run_uuid: str | None = None,
 ) -> dict[str, Any]:
     """Return the bundled-schema form of an older samples row.
 
     Sets ``schema_version`` to the bundled schema's version and drops
     ``evaluation.is_correct`` and ``messages``; every other value is carried
-    over as stored. The input is not modified, and a row already in the
-    bundled shape comes back equal.
+    over as stored. When ``run_uuid`` is supplied it is stamped onto the row.
+    The input is not modified, and a row already in the bundled shape comes
+    back equal.
 
     ``placement`` says where the row's ``messages`` are held in the traces
     file. With it, each ``answer_attribution[].turn_idx`` becomes the
@@ -640,6 +644,8 @@ def migrate_sample_row(
         )
     migrated = {key: value for key, value in row.items() if key != 'messages'}
     migrated['schema_version'] = TARGET_SCHEMA_VERSION
+    if run_uuid is not None and migrated.get('run_uuid') != run_uuid:
+        migrated = _insert_after(migrated, 'schema_version', 'run_uuid', run_uuid)
     evaluation = row.get('evaluation')
     if isinstance(evaluation, dict) and 'is_correct' in evaluation:
         migrated['evaluation'] = {
@@ -741,10 +747,23 @@ def _describe_rollout(rollout: _RolloutKey) -> str:
 class _TraceDeriver:
     """Turn multi_turn and agentic samples rows into traces rows, one per rollout."""
 
-    def __init__(self, aggregate: Mapping[str, Any]) -> None:
+    def __init__(
+        self,
+        aggregate: Mapping[str, Any],
+        *,
+        run_uuid: str | None = None,
+    ) -> None:
         model_info = aggregate.get('model_info')
         name = model_info.get('name') if isinstance(model_info, dict) else None
         self._model_name = name if isinstance(name, str) else None
+        resolved_run_uuid = (
+            run_uuid if run_uuid is not None else aggregate.get('run_uuid')
+        )
+        self._run_uuid = (
+            resolved_run_uuid
+            if isinstance(resolved_run_uuid, str) and resolved_run_uuid
+            else None
+        )
         self._message_digests: dict[_RolloutKey, bytes] = {}
         self._placements: dict[_RolloutKey, TracePlacement] = {}
         # Rollouts a row without messages belongs to, until a row brings them.
@@ -825,9 +844,11 @@ class _TraceDeriver:
         evaluation_id = row.get('evaluation_id')
         trace_row: dict[str, Any] = {
             'schema_version': TARGET_SCHEMA_VERSION,
-            'evaluation_id': evaluation_id,
-            'model_id': row.get('model_id'),
         }
+        if self._run_uuid is not None:
+            trace_row['run_uuid'] = self._run_uuid
+        trace_row['evaluation_id'] = evaluation_id
+        trace_row['model_id'] = row.get('model_id')
         if row.get('evaluation_name') is not None:
             trace_row['evaluation_name'] = row['evaluation_name']
         trace_row['sample_id'] = sample_id
@@ -866,7 +887,10 @@ class _TraceDeriver:
 
 
 def trace_rows_from_samples(
-    rows: Iterable[Mapping[str, Any]], aggregate: Mapping[str, Any]
+    rows: Iterable[Mapping[str, Any]],
+    aggregate: Mapping[str, Any],
+    *,
+    run_uuid: str | None = None,
 ) -> list[dict[str, Any]]:
     """Derive traces rows from the multi_turn and agentic rows of a samples file.
 
@@ -878,11 +902,11 @@ def trace_rows_from_samples(
     differ by ``evaluation_result_id``, add nothing. ``single_turn`` rows yield
     nothing.
 
-    A row carries ``schema_version``, the samples row's ``evaluation_id``,
-    ``model_id``, ``evaluation_name``, ``sample_id`` and ``sample_hash``,
-    ``rollout_id`` (the epoch), ``trace`` and an ``additional_details``
-    entry ``derived_from`` naming the messages, and the samples row's own
-    schema version, as its origin.
+    A row carries ``schema_version``, optional ``run_uuid``, the samples row's
+    ``evaluation_id``, ``model_id``, ``evaluation_name``, ``sample_id`` and
+    ``sample_hash``, ``rollout_id`` (the epoch), ``trace`` and an
+    ``additional_details`` entry ``derived_from`` naming the messages, and the
+    samples row's own schema version, as its origin.
     ``trace`` is the ATIF trajectory
     ``helpers.traces.trace_from_messages`` builds from the messages,
     with agent name and version ``unknown`` and the aggregate's
@@ -891,7 +915,7 @@ def trace_rows_from_samples(
     Raises ``MigrationError`` when rows of one rollout carry different
     messages, and when a rollout has no row with messages.
     """
-    deriver = _TraceDeriver(aggregate)
+    deriver = _TraceDeriver(aggregate, run_uuid=run_uuid)
     trace_rows = [
         trace_row
         for row in rows
@@ -955,6 +979,80 @@ def _legacy_samples_artifact_ids(
     return expected, frozenset(candidates)
 
 
+_UUID_LOWER_V4_RE = re.compile(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+)
+
+
+def _stored_digest(path: Path, algorithm: str = 'sha256') -> str:
+    if algorithm not in {'sha256', 'md5'}:
+        raise MigrationError(
+            f'unsupported stored-byte hash algorithm: {algorithm!r}'
+        )
+    digest = hashlib.new(algorithm)
+    with path.open('rb') as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _single_variant(logical_path: Path, *, kind: str) -> Path | None:
+    variants = eee_io.existing_local_variants(logical_path)
+    if len(variants) > 1:
+        rendered = ', '.join(str(path) for path in variants)
+        raise MigrationError(
+            f'multiple physical variants exist for one logical {kind}: '
+            f'{rendered}'
+        )
+    return variants[0] if variants else None
+
+
+def _compress_file(source: Path, target: Path) -> None:
+    with eee_io.open_eee_binary(target, 'wb') as output:
+        for chunk in eee_io.iter_eee_binary_chunks(source):
+            output.write(chunk)
+
+
+class _MigrationRepositoryFiles(Container[str]):
+    """Map logical repository paths used by validation to local files."""
+
+    def __init__(self, files: dict[str, Path]) -> None:
+        self.files = files
+
+    def __contains__(self, repo_path: object) -> bool:
+        return isinstance(repo_path, str) and repo_path in self.files
+
+    def _lookup(self, repo_path: str) -> Path:
+        try:
+            return self.files[repo_path]
+        except KeyError as exc:
+            raise OSError(f'local file is not available: {repo_path}') from exc
+
+    def read_text(self, repo_path: str) -> str:
+        return eee_io.read_eee_text(self._lookup(repo_path))
+
+    def iter_lines(self, repo_path: str) -> Iterator[str]:
+        return eee_io.iter_eee_text_lines(self._lookup(repo_path))
+
+    def sha256_file(self, repo_path: str) -> str:
+        return _stored_digest(self._lookup(repo_path), 'sha256')
+
+
+def _repo_root_and_aggregate_path(aggregate_path: Path) -> tuple[Path, str]:
+    absolute = aggregate_path.absolute()
+    data_dir = next(
+        (ancestor for ancestor in absolute.parents if ancestor.name == 'data'),
+        None,
+    )
+    if data_dir is not None:
+        root = data_dir.parent
+        return root, absolute.relative_to(root).as_posix()
+    return (
+        absolute.parent,
+        (PurePosixPath('data/local/local/local') / aggregate_path.name).as_posix(),
+    )
+
+
 def _rewrite_samples(
     source: Path,
     candidate: Path,
@@ -964,8 +1062,9 @@ def _rewrite_samples(
     *,
     aggregate: Mapping[str, Any],
     stored_aggregate_version: str,
+    run_uuid: str | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Write the migrated samples file, yielding traces rows as found."""
+    """Write the migrated samples/items file, yielding traces rows as found."""
     serializer = _RowSerializer()
     aggregate_pre_030 = _is_pre_030(stored_aggregate_version)
     artifact_info = _legacy_samples_artifact_ids(aggregate, source)
@@ -1011,9 +1110,22 @@ def _rewrite_samples(
                             for key, value in row.items()
                         }
                         repaired_eval_ids[row_eval_id] += 1
+                agg_eval_id = aggregate.get('evaluation_id')
+                if (
+                    stored_aggregate_version != TARGET_SCHEMA_VERSION
+                    and isinstance(agg_eval_id, str)
+                    and effective_row.get('evaluation_id') != agg_eval_id
+                ):
+                    raise MigrationError(
+                        'samples evaluation_id '
+                        f'{effective_row.get("evaluation_id")!r} does not match '
+                        f'aggregate evaluation_id {agg_eval_id!r}'
+                    )
                 if deriver is not None:
                     placement, trace_row = deriver.add(effective_row)
-                migrated = migrate_sample_row(effective_row, placement)
+                migrated = migrate_sample_row(
+                    effective_row, placement, run_uuid=run_uuid
+                )
             except MigrationError as exc:
                 raise MigrationError(
                     f'{source.name} line {line_number}: {exc}'
@@ -1063,17 +1175,43 @@ def _load_aggregate(path: Path) -> tuple[str, dict[str, Any]]:
     return text, data
 
 
-def _commit(replacements: list[tuple[Path, Path]], staging_dir: Path) -> None:
-    """Move each candidate onto its target, restoring every target on failure."""
+def _mkdir_tracking(directory: Path, created_dirs: list[Path]) -> None:
+    missing: list[Path] = []
+    cursor = directory
+    while not cursor.exists() and cursor != cursor.parent:
+        missing.append(cursor)
+        cursor = cursor.parent
+    for path in reversed(missing):
+        path.mkdir()
+        created_dirs.append(path)
+
+
+def _commit(
+    replacements: list[tuple[Path, Path]],
+    staging_dir: Path,
+    *,
+    removals: Sequence[Path] = (),
+) -> None:
+    """Move each candidate onto its target and remove legacy companions atomically."""
     backups: list[tuple[Path, Path]] = []
     installed: list[Path] = []
+    created_dirs: list[Path] = []
+    backed_up_paths: set[Path] = set()
     try:
         for index, (target, _candidate) in enumerate(replacements):
             if target.exists():
                 backup = staging_dir / f'backup-{index}-{target.name}'
                 os.replace(target, backup)
                 backups.append((target, backup))
+                backed_up_paths.add(target.resolve())
+        for index, old_path in enumerate(removals):
+            if old_path.exists() and old_path.resolve() not in backed_up_paths:
+                backup = staging_dir / f'removed-{index}-{old_path.name}'
+                os.replace(old_path, backup)
+                backups.append((old_path, backup))
+                backed_up_paths.add(old_path.resolve())
         for target, candidate in replacements:
+            _mkdir_tracking(target.parent, created_dirs)
             if target.exists():
                 raise FileExistsError(
                     f'refusing to overwrite file that appeared during '
@@ -1092,11 +1230,17 @@ def _commit(replacements: list[tuple[Path, Path]], staging_dir: Path) -> None:
                 )
         for target, backup in reversed(backups):
             try:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(backup, target)
             except OSError as rollback_exc:
                 rollback_errors.append(
                     f'could not restore {target} from {backup}: {rollback_exc}'
                 )
+        for directory in reversed(created_dirs):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
         if rollback_errors:
             raise MigrationRollbackError(
                 'migration commit failed and rollback was incomplete; '
@@ -1110,22 +1254,25 @@ def _stage_companions(
     report: MigrationReport,
     samples_path: Path,
     staging_dir: Path,
-    traces_name: str,
+    items_candidate_name: str,
+    traces_plain_name: str,
     aggregate: Mapping[str, Any],
     *,
     stored_aggregate_version: str,
     derive: bool,
+    run_uuid: str | None = None,
+    traces_compression: eee_io.Compression = eee_io.DEFAULT_COMPANION_COMPRESSION,
 ) -> tuple[Path, Path | None, str]:
-    """Build the migrated samples file and, with ``derive``, its traces.
+    """Build the migrated items file and, with ``derive``, its traces.
 
-    Returns the samples candidate, the traces candidate (None when no
+    Returns the items candidate, the traces candidate (None when no
     row yields a trace) and the item score type of the rows. Without
     ``derive`` a row that carries messages is an error.
     """
-    samples_candidate = staging_dir / samples_path.name
+    samples_candidate = staging_dir / items_candidate_name
     scan = _ItemScoreTypeScan(aggregate)
-    deriver = _TraceDeriver(aggregate) if derive else None
-    plain_traces = staging_dir / traces_name
+    deriver = _TraceDeriver(aggregate, run_uuid=run_uuid) if derive else None
+    plain_traces = staging_dir / traces_plain_name
     with closing(
         _rewrite_samples(
             samples_path,
@@ -1135,6 +1282,7 @@ def _stage_companions(
             deriver,
             aggregate=aggregate,
             stored_aggregate_version=stored_aggregate_version,
+            run_uuid=run_uuid,
         )
     ) as trace_rows:
         if deriver is None:
@@ -1158,14 +1306,88 @@ def _stage_companions(
     if not report.traces:
         return samples_candidate, None, scan.result()
     traces_candidate = eee_io.add_compression_suffix(
-        plain_traces, eee_io.detect_compression(samples_path)
+        plain_traces, traces_compression
     )
     if traces_candidate != plain_traces:
-        transcode._write_companion_candidate(
-            plain_traces, traces_candidate
-        )
+        _compress_file(plain_traces, traces_candidate)
         plain_traces.unlink()
     return samples_candidate, traces_candidate, scan.result()
+
+
+def _rewrite_existing_traces(
+    source: Path,
+    candidate: Path,
+    *,
+    run_uuid: str,
+) -> int:
+    """Rewrite a legacy traces file into v0.4.0 flat/objects form with ``run_uuid``."""
+    rows_count = 0
+    with eee_io.open_eee_binary(candidate, 'wb') as output:
+        for line_number, line in enumerate(
+            eee_io.iter_eee_text_lines(source), start=1
+        ):
+            text = line.strip()
+            if not text:
+                continue
+            try:
+                row = strict_json_loads(text)
+            except (json.JSONDecodeError, StrictJSONError) as exc:
+                raise MigrationError(
+                    f'{source.name} line {line_number} is invalid JSON: {exc}'
+                ) from exc
+            if not isinstance(row, dict):
+                raise MigrationError(
+                    f'{source.name} line {line_number} must be a JSON object'
+                )
+            row = {**row, 'schema_version': TARGET_SCHEMA_VERSION}
+            if row.get('run_uuid') != run_uuid:
+                row = _insert_after(row, 'schema_version', 'run_uuid', run_uuid)
+            output.write(
+                (json.dumps(row, ensure_ascii=False, allow_nan=False) + '\n').encode(
+                    'utf-8'
+                )
+            )
+            rows_count += 1
+    return rows_count
+
+
+def _verify_legacy_samples_reference(
+    detail: Mapping[str, Any],
+    aggregate_repo_path: str,
+    samples_path: Path,
+) -> bool:
+    """Verify a legacy aggregate's ``file_path`` names its sibling samples file.
+
+    Returns True if the declared path was non-canonical/relative and got
+    canonicalized, False if it was already the canonical sibling path.
+    Raises ``MigrationError`` if the declared path names a different file,
+    folder, or UUID (or is empty/absolute).
+    """
+    declared = detail.get('file_path')
+    if not isinstance(declared, str) or not declared.strip():
+        raise MigrationError(
+            'detailed_evaluation_results.file_path is missing or blank'
+        )
+    reference = declared.strip()
+    if reference.startswith('/'):
+        raise MigrationError(
+            f'detailed_evaluation_results.file_path {declared!r} must be a '
+            'repository-relative path, not an absolute path'
+        )
+    folder = PurePosixPath(aggregate_repo_path).parent
+    canonical = (folder / samples_path.name).as_posix()
+    canonical_logical = eee_io.strip_compression_suffix_text(canonical)
+    resolved_relative = posixpath.normpath((folder / reference).as_posix())
+    resolved_repo = posixpath.normpath(reference)
+    if canonical_logical not in {
+        eee_io.strip_compression_suffix_text(resolved_relative),
+        eee_io.strip_compression_suffix_text(resolved_repo),
+    }:
+        raise MigrationError(
+            f'detailed_evaluation_results.file_path {declared!r} does not '
+            f'name the sibling samples file {canonical!r}'
+        )
+    return reference != canonical
 
 
 def _migrated_samples_detail(
@@ -1174,76 +1396,76 @@ def _migrated_samples_detail(
     samples_path: Path,
     samples_candidate: Path,
     inferred_item_score_type: str,
+    *,
+    target_repo_path: str,
+    rewriting_target: bool,
+    was_relative_reference: bool = False,
 ) -> dict[str, Any]:
-    """Return ``detailed_evaluation_results`` describing the migrated samples."""
+    """Return ``detailed_evaluation_results`` describing the migrated items."""
     algorithm = detail.get('hash_algorithm')
     checksum = detail.get('checksum')
     if (
         algorithm is not None
         and checksum is not None
-        and transcode._stored_digest(samples_path, algorithm) != checksum
+        and _stored_digest(samples_path, algorithm) != checksum
     ):
         report.notes.append(
             'the declared checksum did not match the stored samples file '
             'before migration'
         )
+    if detail.get('file_path') != target_repo_path:
+        detail = {**detail, 'file_path': target_repo_path}
+        if was_relative_reference:
+            report.changes[
+                'detailed_evaluation_results.file_path made canonical'
+            ] += 1
     if detail.get('item_score_type') is None:
         detail = _insert_after(
             detail, 'file_path', 'item_score_type', inferred_item_score_type
         )
         report.changes['item_score_type'] += 1
     report.item_score_type = detail['item_score_type']
-    if not report.rows_rewritten:
+
+    needs_sha256 = (
+        rewriting_target
+        or report.rows_rewritten > 0
+        or detail.get('hash_algorithm') != 'sha256'
+        or not isinstance(detail.get('checksum'), str)
+        or not detail['checksum'].strip()
+    )
+    if not needs_sha256:
         return detail
-    if algorithm is not None:
-        detail = _insert_after(
-            detail,
-            'hash_algorithm',
-            'checksum',
-            transcode._stored_digest(samples_candidate, algorithm),
-        )
-    elif checksum is not None:
-        raise MigrationError(
-            'detailed_evaluation_results declares a checksum without '
-            'hash_algorithm, so it cannot be recomputed for the rewritten '
-            'samples file'
-        )
+
+    source_for_hash = (
+        samples_candidate
+        if (rewriting_target or report.rows_rewritten > 0)
+        else samples_path
+    )
+    detail = _insert_after(detail, 'item_score_type', 'hash_algorithm', 'sha256')
+    detail = _insert_after(
+        detail,
+        'hash_algorithm',
+        'checksum',
+        _stored_digest(source_for_hash, 'sha256'),
+    )
     return {**detail, 'total_rows': report.rows_total}
 
 
-def _canonical_samples_reference(
-    detail: Mapping[str, Any], aggregate_path: Path, samples_path: Path
-) -> str | None:
-    """Return the repository path for a relatively declared sibling samples file.
-
-    None when ``file_path`` is already that path, when the aggregate is not
-    stored under a ``data`` directory, or when ``file_path``, read relative to
-    the aggregate's folder or the repository root, does not name the samples
-    file stored beside it.
-    """
-    declared = detail.get('file_path')
-    aggregate_repo_path = transcode._repo_path_under_data(aggregate_path)
-    if not isinstance(declared, str) or aggregate_repo_path is None:
-        return None
-    folder = PurePosixPath(aggregate_repo_path).parent
-    canonical = (folder / samples_path.name).as_posix()
-    reference = declared.strip()
-    if not reference or reference == canonical or reference.startswith('/'):
-        return None
-    canonical_logical = eee_io.strip_compression_suffix_text(canonical)
-    resolved_relative = posixpath.normpath((folder / reference).as_posix())
-    resolved_repo = posixpath.normpath(reference)
-    if canonical_logical not in {
-        eee_io.strip_compression_suffix_text(resolved_relative),
-        eee_io.strip_compression_suffix_text(resolved_repo),
-    }:
-        return None
-    return canonical
-
-
-def _validate_files(report: MigrationReport, files: dict[str, Path]) -> None:
+def _validate_files(
+    report: MigrationReport,
+    files: dict[str, Path],
+    *,
+    run_uuid: str | None = None,
+    aggregate_repo_path: str | None = None,
+) -> None:
     """Run the datastore validator over the files a result will consist of."""
-    repository = transcode._RepositoryFiles(files)
+    repository = _MigrationRepositoryFiles(files)
+    aggregates_by_run_uuid = (
+        {run_uuid: [aggregate_repo_path]}
+        if run_uuid is not None and aggregate_repo_path is not None
+        else None
+    )
+    summary_cache: dict[str, Any] = {}
     problems: list[str] = []
     for repo_path, path in files.items():
         validation = validate_file(
@@ -1251,6 +1473,10 @@ def _validate_files(report: MigrationReport, files: dict[str, Path]) -> None:
             repo_path=repo_path,
             available_files=repository,
             read_repo_file=repository.read_text,
+            iter_repo_file_lines=repository.iter_lines,
+            hash_repo_file=repository.sha256_file,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
             run_semantic_checks=True,
         )
         report.validation_warnings += len(validation.warnings)
@@ -1262,36 +1488,32 @@ def _validate_files(report: MigrationReport, files: dict[str, Path]) -> None:
         raise _ValidationFailure(problems)
 
 
+def _is_at_flat_path(path: Path, expected_logical_path: Path) -> bool:
+    return (
+        path.resolve().parent == expected_logical_path.resolve().parent
+        and eee_io.strip_compression_suffix(path).name
+        == expected_logical_path.name
+    )
+
+
 def _migrate_result(report: MigrationReport, *, write: bool) -> None:
     aggregate_path = report.aggregate_path
     if not aggregate_path.is_file():
         raise MigrationError(f'aggregate file does not exist: {aggregate_path}')
     if eee_io.is_eee_result(aggregate_path) != 'aggregate':
         raise MigrationError(f'not an aggregate EEE result: {aggregate_path}')
-    samples_kind, traces_kind = transcode._SAMPLES, transcode._TRACES
+    logical_aggregate = eee_io.strip_compression_suffix(aggregate_path)
     if (
-        transcode._single_variant(
-            eee_io.strip_compression_suffix(aggregate_path),
-            kind='aggregate result',
-        )
+        _single_variant(logical_aggregate, kind='aggregate result')
         != aggregate_path
     ):
         raise MigrationError(
             f'{aggregate_path} is not the unique physical aggregate variant'
         )
-    logical_samples = transcode._logical_companion_path(
-        aggregate_path, samples_kind
-    )
-    logical_traces = transcode._logical_companion_path(
-        aggregate_path, traces_kind
-    )
-    samples_path = transcode._single_variant(
-        logical_samples, kind='samples result'
-    )
-    stored_traces = transcode._single_variant(
-        logical_traces, kind='traces result'
-    )
 
+    repo_root, aggregate_repo_path = _repo_root_and_aggregate_path(
+        aggregate_path
+    )
     source_text, source = _load_aggregate(aggregate_path)
     stated_version = source.get('schema_version')
     if isinstance(stated_version, str):
@@ -1302,89 +1524,233 @@ def _migrate_result(report: MigrationReport, *, write: bool) -> None:
     detail = candidate.get('detailed_evaluation_results')
     if detail is not None and not isinstance(detail, dict):
         raise MigrationError('detailed_evaluation_results must be an object')
+    traces_detail = candidate.get('detailed_traces')
+    if traces_detail is not None and not isinstance(traces_detail, dict):
+        raise MigrationError('detailed_traces must be an object')
+
+    raw_run_uuid = source.get('run_uuid')
+    stem_uuid = logical_aggregate.stem.lower()
+    if isinstance(raw_run_uuid, str) and _UUID_LOWER_V4_RE.fullmatch(
+        raw_run_uuid
+    ):
+        run_uuid: str | None = raw_run_uuid
+    elif _UUID_LOWER_V4_RE.fullmatch(stem_uuid):
+        run_uuid = stem_uuid
+    else:
+        run_uuid = None
+
+    legacy_samples_logical = logical_aggregate.with_name(
+        f'{logical_aggregate.stem}{eee_io.LEGACY_SAMPLES_SUFFIX}'
+    )
+    legacy_traces_logical = logical_aggregate.with_name(
+        f'{logical_aggregate.stem}{eee_io.TRACES_SUFFIX}'
+    )
+    legacy_samples = _single_variant(
+        legacy_samples_logical, kind='samples result'
+    )
+    legacy_traces = _single_variant(
+        legacy_traces_logical, kind='traces result'
+    )
+
+    flat_items_logical = (
+        repo_root / flat_object_path(run_uuid, suffix=eee_io.ITEMS_SUFFIX)
+        if run_uuid is not None
+        else None
+    )
+    flat_traces_logical = (
+        repo_root / flat_object_path(run_uuid, suffix=eee_io.TRACES_SUFFIX)
+        if run_uuid is not None
+        else None
+    )
+    flat_items = (
+        _single_variant(flat_items_logical, kind='items result')
+        if flat_items_logical is not None
+        else None
+    )
+    flat_traces = (
+        _single_variant(flat_traces_logical, kind='traces result')
+        if flat_traces_logical is not None
+        else None
+    )
+
+    if flat_items is not None and legacy_samples is not None:
+        raise MigrationError(
+            f'both flat items ({flat_items}) and legacy samples '
+            f'({legacy_samples}) exist for {aggregate_path}'
+        )
+    if flat_traces is not None and legacy_traces is not None:
+        raise MigrationError(
+            f'both flat traces ({flat_traces}) and legacy traces '
+            f'({legacy_traces}) exist for {aggregate_path}'
+        )
+    samples_path = flat_items or legacy_samples
+    stored_traces = flat_traces or legacy_traces
+
     if detail is not None and samples_path is None:
         raise MigrationError(
             'the aggregate declares a samples companion '
-            f'({detail.get("file_path")!r}) but no {logical_samples.name} '
-            'is stored beside it'
+            f'({detail.get("file_path")!r}) but no companion file '
+            'was found on disk'
         )
     if detail is None and samples_path is not None:
         raise MigrationError(
-            f'{samples_path.name} is stored beside the aggregate, which does '
+            f'{samples_path.name} is stored for the aggregate, which does '
             'not declare detailed_evaluation_results'
         )
     report.samples_path = samples_path
-    if samples_path is None and candidate == source:
+    report.traces_path = stored_traces
+    if samples_path is None and stored_traces is None and candidate == source:
         return
+
+    has_companion = (
+        detail is not None
+        or traces_detail is not None
+        or samples_path is not None
+        or stored_traces is not None
+    )
+    if has_companion:
+        if run_uuid is None:
+            raise MigrationError(
+                'cannot determine lowercase UUIDv4 run_uuid for companion '
+                f'migration of {aggregate_path}'
+            )
+        if candidate.get('run_uuid') != run_uuid:
+            candidate = _insert_after(
+                candidate, 'schema_version', 'run_uuid', run_uuid
+            )
 
     staging_dir = Path(
         tempfile.mkdtemp(prefix='.eee-migrate-', dir=aggregate_path.parent)
     )
     preserve_staging = False
     try:
-        # The file that will hold each companion once the result is migrated.
-        companions = {}
+        files: dict[str, Path] = {aggregate_repo_path: aggregate_path}
         replacements: list[tuple[Path, Path]] = []
+        removals: list[Path] = []
         traces_candidate: Path | None = None
-        if stored_traces is not None:
-            companions[traces_kind] = stored_traces
+
         if samples_path is not None and detail is not None:
-            canonical = _canonical_samples_reference(
-                detail, aggregate_path, samples_path
-            )
-            if canonical is not None:
-                detail = {**detail, 'file_path': canonical}
-                report.changes[
-                    'detailed_evaluation_results.file_path made canonical'
-                ] += 1
-            samples_candidate, traces_candidate, inferred = (
-                _stage_companions(
-                    report,
-                    samples_path,
-                    staging_dir,
-                    logical_traces.name,
-                    candidate,
-                    stored_aggregate_version=report.stored_schema_version or '',
-                    derive=source.get('schema_version') != TARGET_SCHEMA_VERSION
-                    and stored_traces is None
-                    and candidate.get('detailed_traces') is None,
+            assert run_uuid is not None and flat_items_logical is not None
+            samples_in_flat = _is_at_flat_path(samples_path, flat_items_logical)
+            if samples_in_flat:
+                target_items_compression = eee_io.detect_compression(
+                    samples_path
                 )
-            )
-            candidate['detailed_evaluation_results'] = _migrated_samples_detail(
-                detail, report, samples_path, samples_candidate, inferred
-            )
-            companions[samples_kind] = samples_path
-            if report.rows_rewritten:
-                companions[samples_kind] = samples_candidate
-                replacements.append((samples_path, samples_candidate))
-            if traces_candidate is not None:
-                companions[traces_kind] = traces_candidate
-                report.traces_path = (
-                    aggregate_path.parent / traces_candidate.name
+                target_items_path = samples_path
+            else:
+                target_items_compression = eee_io.DEFAULT_COMPANION_COMPRESSION
+                target_items_path = eee_io.add_compression_suffix(
+                    flat_items_logical, target_items_compression
                 )
-                replacements.append(
-                    (report.traces_path, traces_candidate)
+            target_items_repo_path = eee_io.add_compression_suffix_text(
+                flat_object_path(run_uuid, suffix=eee_io.ITEMS_SUFFIX),
+                target_items_compression,
+            )
+            moving_samples = not samples_in_flat
+            was_relative_reference = False
+            if moving_samples:
+                was_relative_reference = _verify_legacy_samples_reference(
+                    detail, aggregate_repo_path, samples_path
                 )
 
-        aggregate_repo_path, companion_repo_paths = (
-            transcode._derive_repository_paths(
-                aggregate_path, companions, candidate
+            traces_plain_name = f'{run_uuid}{eee_io.TRACES_SUFFIX}'
+            samples_candidate, traces_candidate, inferred = _stage_companions(
+                report,
+                samples_path,
+                staging_dir,
+                target_items_path.name,
+                traces_plain_name,
+                candidate,
+                stored_aggregate_version=report.stored_schema_version or '',
+                derive=source.get('schema_version') != TARGET_SCHEMA_VERSION
+                and stored_traces is None
+                and candidate.get('detailed_traces') is None,
+                run_uuid=run_uuid,
+                traces_compression=eee_io.DEFAULT_COMPANION_COMPRESSION,
             )
-        )
+            rewriting_samples = moving_samples or report.rows_rewritten > 0
+            candidate['detailed_evaluation_results'] = _migrated_samples_detail(
+                detail,
+                report,
+                samples_path,
+                samples_candidate,
+                inferred,
+                target_repo_path=target_items_repo_path,
+                rewriting_target=rewriting_samples,
+                was_relative_reference=was_relative_reference,
+            )
+            if rewriting_samples:
+                files[target_items_repo_path] = samples_candidate
+                replacements.append((target_items_path, samples_candidate))
+                if moving_samples:
+                    removals.append(samples_path)
+                report.samples_path = target_items_path
+            else:
+                files[target_items_repo_path] = samples_path
+
         if traces_candidate is not None:
+            assert run_uuid is not None and flat_traces_logical is not None
+            target_traces_compression = eee_io.detect_compression(
+                traces_candidate
+            )
+            target_traces_repo_path = eee_io.add_compression_suffix_text(
+                flat_object_path(run_uuid, suffix=eee_io.TRACES_SUFFIX),
+                target_traces_compression,
+            )
+            target_traces_path = repo_root / target_traces_repo_path
             candidate['detailed_traces'] = {
                 'format': 'jsonl',
-                'file_path': companion_repo_paths[traces_kind],
+                'file_path': target_traces_repo_path,
                 'trace_format': TraceFormat.ATIF.value,
                 'hash_algorithm': 'sha256',
-                'checksum': transcode._stored_digest(
-                    traces_candidate, 'sha256'
-                ),
+                'checksum': _stored_digest(traces_candidate, 'sha256'),
                 'total_rows': report.traces,
             }
-        files = {aggregate_repo_path: aggregate_path}
-        for kind, path in companions.items():
-            files[companion_repo_paths[kind]] = path
+            files[target_traces_repo_path] = traces_candidate
+            report.traces_path = target_traces_path
+            replacements.append((target_traces_path, traces_candidate))
+        elif stored_traces is not None:
+            assert run_uuid is not None and flat_traces_logical is not None
+            traces_in_flat = _is_at_flat_path(
+                stored_traces, flat_traces_logical
+            )
+            if traces_in_flat:
+                existing_traces_repo_path = eee_io.add_compression_suffix_text(
+                    flat_object_path(run_uuid, suffix=eee_io.TRACES_SUFFIX),
+                    eee_io.detect_compression(stored_traces),
+                )
+                files[existing_traces_repo_path] = stored_traces
+            else:
+                target_traces_compression = eee_io.DEFAULT_COMPANION_COMPRESSION
+                target_traces_repo_path = eee_io.add_compression_suffix_text(
+                    flat_object_path(run_uuid, suffix=eee_io.TRACES_SUFFIX),
+                    target_traces_compression,
+                )
+                target_traces_path = repo_root / target_traces_repo_path
+                migrated_traces = staging_dir / target_traces_path.name
+                traces_rows = _rewrite_existing_traces(
+                    stored_traces, migrated_traces, run_uuid=run_uuid
+                )
+                base_traces_detail = (
+                    dict(traces_detail)
+                    if isinstance(traces_detail, dict)
+                    else {
+                        'format': 'jsonl',
+                        'trace_format': TraceFormat.ATIF.value,
+                    }
+                )
+                base_traces_detail['file_path'] = target_traces_repo_path
+                base_traces_detail['hash_algorithm'] = 'sha256'
+                base_traces_detail['checksum'] = _stored_digest(
+                    migrated_traces, 'sha256'
+                )
+                base_traces_detail['total_rows'] = traces_rows
+                candidate['detailed_traces'] = base_traces_detail
+                files[target_traces_repo_path] = migrated_traces
+                report.traces_path = target_traces_path
+                replacements.append((target_traces_path, migrated_traces))
+                removals.append(stored_traces)
+
         if candidate != source:
             aggregate_candidate = staging_dir / aggregate_path.name
             aggregate_candidate.write_bytes(
@@ -1395,13 +1761,20 @@ def _migrate_result(report: MigrationReport, *, write: bool) -> None:
             )
             files[aggregate_repo_path] = aggregate_candidate
             replacements.append((aggregate_path, aggregate_candidate))
-        if not replacements:
+        if not replacements and not removals:
             return
 
-        _validate_files(report, files)
+        _validate_files(
+            report,
+            files,
+            run_uuid=candidate.get('run_uuid')
+            if isinstance(candidate.get('run_uuid'), str)
+            else None,
+            aggregate_repo_path=aggregate_repo_path,
+        )
         if write:
             try:
-                _commit(replacements, staging_dir)
+                _commit(replacements, staging_dir, removals=removals)
             except MigrationRollbackError:
                 preserve_staging = True
                 raise
@@ -1414,31 +1787,14 @@ def _migrate_result(report: MigrationReport, *, write: bool) -> None:
 def migrate_result(
     aggregate_path: str | Path, *, write: bool
 ) -> MigrationReport:
-    """Migrate one aggregate file and its samples companion to schema 0.4.0.
+    """Migrate one aggregate file and its companions to schema 0.4.0.
 
-    Applies ``migrate_aggregate`` and, row by row, ``migrate_sample_row``. A
-    ``detailed_evaluation_results.file_path`` that is relative to the
-    aggregate's folder or the repository root and names the samples file stored
-    beside the aggregate becomes that file's repository path. On pre-0.3.0
-    records, samples rows whose ``evaluation_id`` is ``<uuid>_samples`` (the
-    sibling samples filename stem) or ``<aggregate evaluation_id>_samples`` are
-    repaired to the aggregate's ``evaluation_id`` and noted in the report.
-    When the samples file is rewritten its declared ``checksum`` (under the
-    declared ``hash_algorithm``) and ``total_rows`` are recomputed for the new
-    stored bytes, which keep the file's compression. A missing
-    ``item_score_type`` is set from ``item_score_type_for``. A record stored
-    under an older version that has multi_turn or agentic rows and no traces
-    file gets one from ``trace_rows_from_samples``, in the samples file's
-    compression, declared under ``detailed_traces``; a record whose rows
-    carry messages that cannot be moved there fails.
-
-    The resulting files are built in a staging directory beside the aggregate
-    and validated with the datastore's semantic checks. With ``write`` they
-    then replace the originals together; otherwise nothing is kept. A result
-    that needs no change is reported ``unchanged`` and not rewritten. A result
-    that cannot be migrated or does not validate, or whose migration raises,
-    is reported ``failed`` with its files as they were. Raises
-    ``MigrationRollbackError`` when a failed replacement could not be undone.
+    Applies ``migrate_aggregate`` and, row by row, ``migrate_sample_row`` with
+    the run's ``run_uuid``. Legacy sibling ``_samples.jsonl`` companions are
+    rewritten to ``flat/objects/<aa>/<bb>/<run_uuid>_items.jsonl.zst`` (with
+    ``hash_algorithm: "sha256"`` and recomputed stored-byte ``checksum``) and
+    the legacy sibling is removed transactionally on commit. Derived ATIF
+    traces are written to ``flat/objects/<aa>/<bb>/<run_uuid>_traces.jsonl.zst``.
     """
     report = MigrationReport(aggregate_path=Path(aggregate_path))
     try:
@@ -1447,7 +1803,6 @@ def migrate_result(
         raise
     except (
         MigrationError,
-        transcode.TranscodeError,
         eee_io.CodecUnavailableError,
         OSError,
     ) as exc:

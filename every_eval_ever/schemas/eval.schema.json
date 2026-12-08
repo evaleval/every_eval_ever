@@ -16,7 +16,13 @@
     "properties": {
         "schema_version": {
             "type": "string",
+            "const": "0.4.0",
             "description": "Version of the schema used for this evaluation data"
+        },
+        "run_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "description": "Stable lowercase UUIDv4 identifying this logical evaluation run across aggregate, items, and traces companions. Required whenever detailed_evaluation_results or detailed_traces is present; preserved verbatim when an aggregate is reissued under a new filename UUID."
         },
         "evaluation_id": {
             "type": "string",
@@ -491,11 +497,13 @@
         },
         "detailed_evaluation_results": {
             "type": "object",
-            "description": "Reference to the evaluation results for all individual samples in the evaluation",
+            "description": "Reference to the per-item evaluation results companion file in the items datastore",
             "required": [
                 "format",
                 "file_path",
-                "item_score_type"
+                "item_score_type",
+                "hash_algorithm",
+                "checksum"
             ],
             "properties": {
                 "format": {
@@ -507,8 +515,8 @@
                 },
                 "file_path": {
                     "type": "string",
-                    "description": "Canonical repository-relative path to the detailed evaluation results file, rooted at data/",
-                    "pattern": "^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_samples\\.jsonl(?:\\.(?:gz|zst|bz2|xz|lz4))?$"
+                    "description": "Canonical object-store relative path to the items companion file, rooted at flat/objects/",
+                    "pattern": "^flat/objects/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}_items\\.jsonl(?:\\.(?:gz|zst|bz2|xz|lz4))?$"
                 },
                 "item_score_type": {
                     "type": "string",
@@ -520,15 +528,14 @@
                 },
                 "hash_algorithm": {
                     "type": "string",
-                    "description": "Hash algorithm used for checksum and sample_hash in instance-level data",
+                    "description": "Hash algorithm used for the stored-bytes checksum",
                     "enum": [
-                        "sha256",
-                        "md5"
+                        "sha256"
                     ]
                 },
                 "checksum": {
                     "type": "string",
-                    "description": "Checksum value of the file"
+                    "description": "Lowercase SHA-256 hex digest of the stored companion file bytes"
                 },
                 "total_rows": {
                     "type": "integer",
@@ -545,11 +552,13 @@
         },
         "detailed_traces": {
             "type": "object",
-            "description": "Reference to the companion file holding one trace per row (trace.schema.json): the full record of one rollout, i.e. one attempt at one sample. Required when the samples file has multi_turn or agentic rows, whose transcripts it holds; a row joins the samples file by sample_id and rollout_id.",
+            "description": "Reference to the companion file holding one trace per row (trace.schema.json): the full record of one rollout, i.e. one attempt at one sample. Required when the items file has multi_turn or agentic rows, whose transcripts it holds; a row joins the items file by run_uuid, sample_id, evaluation_name, and rollout_id.",
             "required": [
                 "format",
                 "file_path",
-                "trace_format"
+                "trace_format",
+                "hash_algorithm",
+                "checksum"
             ],
             "properties": {
                 "format": {
@@ -561,8 +570,8 @@
                 },
                 "file_path": {
                     "type": "string",
-                    "description": "Canonical repository-relative path to the traces file, rooted at data/",
-                    "pattern": "^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_traces\\.jsonl(?:\\.(?:gz|zst|bz2|xz|lz4))?$"
+                    "description": "Canonical object-store relative path to the traces companion file, rooted at flat/objects/",
+                    "pattern": "^flat/objects/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}_traces\\.jsonl(?:\\.(?:gz|zst|bz2|xz|lz4))?$"
                 },
                 "trace_format": {
                     "type": "string",
@@ -573,15 +582,14 @@
                 },
                 "hash_algorithm": {
                     "type": "string",
-                    "description": "Hash algorithm used for checksum",
+                    "description": "Hash algorithm used for the stored-bytes checksum",
                     "enum": [
-                        "sha256",
-                        "md5"
+                        "sha256"
                     ]
                 },
                 "checksum": {
                     "type": "string",
-                    "description": "Checksum value of the file"
+                    "description": "Lowercase SHA-256 hex digest of the stored companion file bytes"
                 },
                 "total_rows": {
                     "type": "integer",

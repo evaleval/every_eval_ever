@@ -1,4 +1,5 @@
 import json
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -134,22 +135,25 @@ class InspectInstanceLevelDataAdapter:
         format: str,
         hash_algorithm: str,
         evaluation_dir: str,
+        run_uuid: str | None = None,
     ):
         """Adapter for writing instance-level logs.
 
         Parameters
         ----------
         evaluation_id
-            The aggregate log's `evaluation_id`, used as the foreign-key
-            `evaluation_id` on every emitted `InstanceLevelEvaluationLog`
-            record. Must match the aggregate JSON's value.
+            The aggregate log's `evaluation_id`, recorded for provenance on
+            every emitted `InstanceLevelEvaluationLog` record.
         file_basename
             Filesystem-safe basename (without extension) for the output
             file. Separate from `evaluation_id` because the canonical
             aggregate id contains slashes and other path-unsafe chars.
+        run_uuid
+            Lowercase UUIDv4 joining items rows to the aggregate and traces.
         """
         _require_inspect_dependencies()
         self.evaluation_id = evaluation_id
+        self.run_uuid = run_uuid or str(uuid.uuid4())
         self.file_basename = file_basename
         self.format = format
         self.hash_algorithm = hash_algorithm
@@ -591,6 +595,7 @@ class InspectInstanceLevelDataAdapter:
 
                 instance_level_log = InstanceLevelEvaluationLog(
                     schema_version=SCHEMA_VERSION,
+                    run_uuid=self.run_uuid,
                     evaluation_id=self.evaluation_id,
                     model_id=model_id,
                     evaluation_name=evaluation_name,

@@ -49,10 +49,6 @@ from every_eval_ever.eval_types import (
     TraceFormat,
 )
 from every_eval_ever.helpers import SourceRecordExclusion, raw_capture
-from every_eval_ever.helpers.io import (
-    datastore_output_dir,
-    datastore_repo_file_path,
-)
 from every_eval_ever.trace_types import TraceLog
 
 # Samples converted per call to the Inspect instance-level converter, which
@@ -373,6 +369,7 @@ def _write_companions(
     *,
     traces_dest: Path | None = None,
     header=None,
+    run_uuid: str | None = None,
 ) -> tuple[int, str, int, str | None]:
     """Stream samples (and traces when multi-call/agentic) from *log_path*."""
     from inspect_ai.log import read_eval_log_samples
@@ -425,6 +422,7 @@ def _write_companions(
             format=Format.jsonl.value,
             hash_algorithm=HashAlgorithm.sha256.value,
             evaluation_dir=scratch,
+            run_uuid=run_uuid,
         )
 
         def flush(batch):
@@ -451,6 +449,7 @@ def _write_companions(
                         agent_name=agent_name,
                         agent_version='unknown',
                         default_model=default_model,
+                        run_uuid=converter.run_uuid,
                         agent_extra=agent_extra,
                         scorer_emissions=lambda _s: [
                             (result.evaluation_result_id, scorer)
@@ -556,15 +555,17 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
         scorer, matched = choose_scorer(
             header, result.score_details.score,
             result.metric_config.metric_unit == 'percent')
-        name = f'{file_uuid}_samples.jsonl'
-        traces_name = f'{file_uuid}_traces.jsonl'
-        model_id = record.model_info.id
-        developer = record.model_info.developer
-        out_dir = datastore_output_dir(
-            staged_root, collection, model_id, developer)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        dest = out_dir / name
-        traces_dest = out_dir / traces_name
+        from every_eval_ever.helpers.io import flat_object_path
+
+        items_repo_path = flat_object_path(
+            file_uuid, suffix=eee_io.ITEMS_SUFFIX
+        )
+        traces_repo_path = flat_object_path(
+            file_uuid, suffix=eee_io.TRACES_SUFFIX
+        )
+        dest = staged_root / items_repo_path
+        traces_dest = staged_root / traces_repo_path
+        dest.parent.mkdir(parents=True, exist_ok=True)
         try:
             rows, samples_sha, trace_rows, traces_sha = _write_companions(
                 log_path,
@@ -573,6 +574,7 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
                 dest,
                 traces_dest=traces_dest,
                 header=header,
+                run_uuid=file_uuid,
             )
         except Exception as exc:  # a malformed sample in Epoch's log
             dest.unlink(missing_ok=True)
@@ -586,8 +588,7 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
             raise LogUnavailable('log has no samples')
         detailed = DetailedEvaluationResults(
             format=Format.jsonl,
-            file_path=datastore_repo_file_path(
-                collection, model_id, developer, name),
+            file_path=items_repo_path,
             item_score_type=infer_item_score_type(_companion_scores(dest)),
             hash_algorithm=HashAlgorithm.sha256,
             checksum=samples_sha,
@@ -599,13 +600,14 @@ def attach_one(record: EvaluationLog, file_uuid: str, staged_root: Path,
                     _headline_metrics(header, scorer), sort_keys=True),
             },
         )
-        updates: dict[str, object] = {'detailed_evaluation_results': detailed}
+        updates: dict[str, object] = {
+            'run_uuid': file_uuid,
+            'detailed_evaluation_results': detailed,
+        }
         if trace_rows > 0 and traces_sha is not None:
             updates['detailed_traces'] = DetailedTraces(
                 format=Format.jsonl,
-                file_path=datastore_repo_file_path(
-                    collection, model_id, developer, traces_name
-                ),
+                file_path=traces_repo_path,
                 trace_format=TraceFormat.ATIF,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=traces_sha,

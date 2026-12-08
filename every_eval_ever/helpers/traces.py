@@ -19,10 +19,7 @@ from every_eval_ever.eval_types import (
     HashAlgorithm,
     TraceFormat,
 )
-from every_eval_ever.helpers.io import (
-    datastore_output_dir,
-    datastore_repo_file_path,
-)
+from every_eval_ever.helpers.io import flat_object_path
 from every_eval_ever.trace_types import TraceLog
 
 ATIF_VERSION = 'ATIF-v1.8'
@@ -268,34 +265,28 @@ def stage_traces(
     rows: Iterable[TraceLog | Mapping[str, Any]],
     *,
     staged_output_dir: str | Path,
-    collection: str,
-    model_id: str,
-    developer: str | None,
     file_uuid: str,
+    collection: str | None = None,
+    model_id: str | None = None,
+    developer: str | None = None,
 ) -> DetailedTraces | None:
     """Stage a traces file for ``publish_evaluation_logs``.
 
-    Writes ``<file_uuid>_traces.jsonl`` where the publisher looks for
-    it under ``staged_output_dir`` and returns the ``detailed_traces``
-    block to set on the aggregate. Returns None, leaving no file, when there
-    are no rows.
+    Writes ``flat/objects/<u[:2]>/<u[2:4]>/<file_uuid>_traces.jsonl`` where
+    the publisher looks for it under ``staged_output_dir`` and returns the
+    ``detailed_traces`` block to set on the aggregate. Returns None, leaving
+    no file, when there are no rows.
     """
-    filename = f'{file_uuid}{eee_io.TRACES_SUFFIX}'
-    path = (
-        datastore_output_dir(
-            Path(staged_output_dir), collection, model_id, developer
-        )
-        / filename
-    )
+    del collection, model_id, developer
+    repo_path = flat_object_path(file_uuid, suffix=eee_io.TRACES_SUFFIX)
+    path = Path(staged_output_dir) / repo_path
     checksum, total_rows = write_traces(rows, path)
     if total_rows == 0:
         path.unlink()
         return None
     return DetailedTraces(
         format=Format.jsonl,
-        file_path=datastore_repo_file_path(
-            collection, model_id, developer, filename
-        ),
+        file_path=repo_path,
         trace_format=TraceFormat.ATIF,
         hash_algorithm=HashAlgorithm.sha256,
         checksum=checksum,

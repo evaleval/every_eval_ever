@@ -29,34 +29,41 @@ def _resolved_compression(
     """Resolve one output kind, including hand-built legacy Namespaces."""
     if kind == 'aggregate':
         override = getattr(args, 'compress_aggregate', None)
+        kind_default = eee_io.COMPRESSION_NONE
     elif kind == 'samples':
-        override = getattr(args, 'compress_samples', None)
+        override = getattr(args, 'compress_items', None)
+        if override is None:
+            override = getattr(args, 'compress_samples', None)
+        kind_default = eee_io.DEFAULT_COMPANION_COMPRESSION
     elif kind == 'traces':
         override = getattr(args, 'compress_traces', None)
+        kind_default = eee_io.DEFAULT_COMPANION_COMPRESSION
     else:
         raise ValueError(f'unsupported result kind: {kind!r}')
 
-    compression = (
-        override
-        if override is not None
-        else getattr(args, 'compress', eee_io.COMPRESSION_NONE)
-    )
+    if override is not None:
+        compression = override
+    else:
+        global_compress = getattr(args, 'compress', None)
+        compression = (
+            global_compress if global_compress is not None else kind_default
+        )
     return eee_io.normalize_compression(compression)
 
 
 def _publication_compression_kwargs(
     args: argparse.Namespace,
 ) -> dict[str, eee_io.Compression]:
-    """Return only non-default publisher compression overrides."""
+    """Return publisher compression overrides differing from publisher defaults."""
     kwargs: dict[str, eee_io.Compression] = {}
     aggregate = _resolved_compression(args, 'aggregate')
     samples = _resolved_compression(args, 'samples')
     traces = _resolved_compression(args, 'traces')
     if aggregate != eee_io.COMPRESSION_NONE:
         kwargs['aggregate_compression'] = aggregate
-    if samples != eee_io.COMPRESSION_NONE:
+    if samples != eee_io.DEFAULT_COMPANION_COMPRESSION:
         kwargs['samples_compression'] = samples
-    if traces != eee_io.COMPRESSION_NONE:
+    if traces != eee_io.DEFAULT_COMPANION_COMPRESSION:
         kwargs['traces_compression'] = traces
     return kwargs
 
@@ -184,7 +191,7 @@ def _cmd_convert_lm_eval(args: argparse.Namespace) -> int:
                     evaluation_id=log.evaluation_id,
                     model_id=log.model_info.id,
                     task_name=task_name,
-                    output_dir=str(_output_dir_for_log(staging_dir, log)),
+                    output_dir=str(staging_dir),
                     file_uuid=eval_uuid,
                     collection=log.evaluation_results[
                         0
@@ -197,6 +204,7 @@ def _cmd_convert_lm_eval(args: argparse.Namespace) -> int:
                         f'samples file for task {task_name!r} contained no '
                         'usable rows'
                     )
+                log.run_uuid = eval_uuid
                 log.detailed_evaluation_results = detailed
                 publish_logs.append(log)
                 publish_uuids.append(eval_uuid)
@@ -298,12 +306,13 @@ def _cmd_convert_deepeval(args: argparse.Namespace) -> int:
                 evaluation_id=log.evaluation_id,
                 model_id=log.model_info.id,
                 evaluation_name=log.evaluation_results[0].evaluation_name,
-                output_dir=str(_output_dir_for_log(staging_dir, log)),
+                output_dir=str(staging_dir),
                 file_uuid=eval_uuid,
                 collection=log.evaluation_results[0].source_data.dataset_name,
                 developer=log.model_info.developer,
             )
             if detailed is not None:
+                log.run_uuid = eval_uuid
                 log.detailed_evaluation_results = detailed
         paths = (
             publish_evaluation_logs(
@@ -823,11 +832,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate_parser.add_argument(
         'paths',
-        nargs='+',
+        nargs='*',
         help=(
-            'Files or glob patterns to validate. Directory arguments are not '
-            'supported; use a glob to select files.'
+            'Files or glob patterns to validate. May be omitted when '
+            '--repo-root is supplied.'
         ),
+    )
+    validate_parser.add_argument(
+        '--repo-root',
+        default=None,
+        help=(
+            'Repository/staging root containing data/ and flat/objects/ '
+            '(e.g. parent of --output-dir <root>/data).'
+        ),
+    )
+    validate_parser.add_argument(
+        '--mode',
+        choices=['staging', 'companion', 'aggregate-only'],
+        default='staging',
+        help='Validation mode (default: staging).',
+    )
+    validate_parser.add_argument(
+        '--items-repo-id',
+        default=None,
+        help='Items companion HF repo ID (used with --mode aggregate-only).',
+    )
+    validate_parser.add_argument(
+        '--traces-repo-id',
+        default=None,
+        help='Traces companion HF repo ID (used with --mode aggregate-only).',
     )
     validate_parser.add_argument(
         '--max-errors',
@@ -847,7 +880,7 @@ def build_parser() -> argparse.ArgumentParser:
         help='Detect duplicate evaluation JSON entries',
         description=(
             'Detect duplicate evaluation entries while ignoring scrape-specific '
-            'keys (evaluation_id and retrieved_timestamp).'
+            'keys (evaluation_id, retrieved_timestamp, and run_uuid).'
         ),
     )
     check_duplicates_parser.add_argument(
@@ -963,10 +996,11 @@ def build_parser() -> argparse.ArgumentParser:
         source_parser.add_argument(
             '--compress',
             choices=eee_io.COMPRESSION_CHOICES,
-            default=eee_io.COMPRESSION_NONE,
+            default=None,
             help=(
-                'Compression for aggregate, sample and trace output '
-                'unless a per-kind override is supplied (default: none).'
+                'Compression for aggregate, item and trace output unless a '
+                'per-kind override is supplied (default: none for aggregates, '
+                'zst for items and traces).'
             ),
         )
         source_parser.add_argument(
@@ -1194,7 +1228,15 @@ def main(argv: list[str] | None = None) -> int:
             str(args.max_errors),
             '--format',
             args.output_format,
+            '--mode',
+            args.mode,
         ]
+        if args.repo_root:
+            validate_args.extend(['--repo-root', args.repo_root])
+        if args.items_repo_id:
+            validate_args.extend(['--items-repo-id', args.items_repo_id])
+        if args.traces_repo_id:
+            validate_args.extend(['--traces-repo-id', args.traces_repo_id])
         validate_args.extend(args.paths)
         return validate_main(validate_args)
 

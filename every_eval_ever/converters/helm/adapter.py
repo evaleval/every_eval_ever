@@ -84,8 +84,6 @@ from every_eval_ever.eval_types import (
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
-    datastore_output_dir,
-    datastore_repo_file_path,
     require_identity,
     require_uuid4,
 )
@@ -725,18 +723,20 @@ class HELMAdapter(BaseEvaluationAdapter):
             parent_eval_output_dir = metadata_args.get('parent_eval_output_dir')
         else:
             parent_eval_output_dir = None
+        run_uuid: str | None = None
         if request_states and parent_eval_output_dir:
             file_uuid = require_uuid4(
                 metadata_args.get('file_uuid'),
                 "metadata_args['file_uuid']",
             )
-            detailed_results_id = f'{file_uuid}_samples'
-            evaluation_dir = datastore_output_dir(
-                parent_eval_output_dir,
-                source_data.dataset_name,
-                model_info.id,
-                model_info.developer,
-            ).as_posix()
+            run_uuid = file_uuid
+            from every_eval_ever import io as eee_io
+            from every_eval_ever.helpers.io import flat_object_path
+
+            repo_path = flat_object_path(file_uuid, suffix=eee_io.ITEMS_SUFFIX)
+            staged_target = Path(parent_eval_output_dir) / repo_path
+            detailed_results_id = f'{file_uuid}_items'
+            evaluation_dir = staged_target.parent.as_posix()
 
             instance_adapter = HELMInstanceLevelDataAdapter(
                 evaluation_id,
@@ -744,6 +744,7 @@ class HELMAdapter(BaseEvaluationAdapter):
                 Format.jsonl.value,
                 HashAlgorithm.sha256.value,
                 evaluation_dir,
+                run_uuid=file_uuid,
             )
             instance_level_log_path, instance_level_rows_number = (
                 instance_adapter.convert_instance_level_logs(
@@ -756,12 +757,7 @@ class HELMAdapter(BaseEvaluationAdapter):
 
             detailed_evaluation_results = DetailedEvaluationResults(
                 format=Format.jsonl,
-                file_path=datastore_repo_file_path(
-                    source_data.dataset_name,
-                    model_info.id,
-                    model_info.developer,
-                    Path(instance_level_log_path).name,
-                ),
+                file_path=repo_path,
                 item_score_type=instance_adapter.item_score_type,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=sha256_file(instance_level_log_path),
@@ -775,6 +771,7 @@ class HELMAdapter(BaseEvaluationAdapter):
         )
         eval_log = EvaluationLog(
             schema_version=SCHEMA_VERSION,
+            run_uuid=run_uuid,
             evaluation_id=evaluation_id,
             evaluation_timestamp=evaluation_timestamp,
             retrieved_timestamp=retrieved_timestamp,

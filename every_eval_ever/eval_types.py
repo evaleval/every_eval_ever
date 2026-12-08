@@ -309,7 +309,6 @@ class ItemScoreType(Enum):
 
 class HashAlgorithm(Enum):
     sha256 = 'sha256'
-    md5 = 'md5'
 
 
 class DetailedEvaluationResults(BaseModel):
@@ -317,20 +316,22 @@ class DetailedEvaluationResults(BaseModel):
         ..., description='Format of the detailed evaluation results'
     )
     file_path: constr(
-        pattern=r'^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_samples\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
+        pattern=r'^flat/objects/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}_items\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
     ) = Field(
         ...,
-        description='Canonical repository-relative path to the detailed evaluation results file, rooted at data/',
+        description='Canonical object-store relative path to the items companion file, rooted at flat/objects/',
     )
     item_score_type: ItemScoreType = Field(
         ...,
         description="Whether every per-item evaluation.score in the companion JSONL is strictly binary {0, 1} ('binary', ready for binary IRT) or continuous/graded/multi-epoch averaged ('continuous', filter out of binary IRT).",
     )
-    hash_algorithm: HashAlgorithm | None = Field(
-        None,
-        description='Hash algorithm used for checksum and sample_hash in instance-level data',
+    hash_algorithm: HashAlgorithm = Field(
+        ..., description='Hash algorithm used for the stored-bytes checksum'
     )
-    checksum: str | None = Field(None, description='Checksum value of the file')
+    checksum: str = Field(
+        ...,
+        description='Lowercase SHA-256 hex digest of the stored companion file bytes',
+    )
     total_rows: int | None = Field(
         None,
         description='Total number of rows in the detailed evaluation results file',
@@ -350,19 +351,22 @@ class DetailedTraces(BaseModel):
         ..., description='Container format of the traces file'
     )
     file_path: constr(
-        pattern=r'^data/[^/]+/[^/]+/[^/]+/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}_traces\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
+        pattern=r'^flat/objects/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}_traces\.jsonl(?:\.(?:gz|zst|bz2|xz|lz4))?$'
     ) = Field(
         ...,
-        description='Canonical repository-relative path to the traces file, rooted at data/',
+        description='Canonical object-store relative path to the traces companion file, rooted at flat/objects/',
     )
     trace_format: TraceFormat = Field(
         ...,
         description="Format of the object under each row's `trace` key. 'ATIF' is Harbor's Agent Trajectory Interchange Format; the ATIF version is the trace's own schema_version.",
     )
-    hash_algorithm: HashAlgorithm | None = Field(
-        None, description='Hash algorithm used for checksum'
+    hash_algorithm: HashAlgorithm = Field(
+        ..., description='Hash algorithm used for the stored-bytes checksum'
     )
-    checksum: str | None = Field(None, description='Checksum value of the file')
+    checksum: str = Field(
+        ...,
+        description='Lowercase SHA-256 hex digest of the stored companion file bytes',
+    )
     total_rows: int | None = Field(
         None, description='Total number of rows (traces) in the traces file'
     )
@@ -534,8 +538,17 @@ class EvaluationLog(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    schema_version: str = Field(
+    schema_version: Literal['0.4.0'] = Field(
         ..., description='Version of the schema used for this evaluation data'
+    )
+    run_uuid: (
+        constr(
+            pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+        )
+        | None
+    ) = Field(
+        None,
+        description='Stable lowercase UUIDv4 identifying this logical evaluation run across aggregate, items, and traces companions. Required whenever detailed_evaluation_results or detailed_traces is present; preserved verbatim when an aggregate is reissued under a new filename UUID.',
     )
     evaluation_id: str = Field(
         ...,
@@ -561,9 +574,9 @@ class EvaluationLog(BaseModel):
     )
     detailed_evaluation_results: DetailedEvaluationResults | None = Field(
         None,
-        description='Reference to the evaluation results for all individual samples in the evaluation',
+        description='Reference to the per-item evaluation results companion file in the items datastore',
     )
     detailed_traces: DetailedTraces | None = Field(
         None,
-        description='Reference to the companion file holding one trace per row (trace.schema.json): the full record of one rollout, i.e. one attempt at one sample. Required when the samples file has multi_turn or agentic rows, whose transcripts it holds; a row joins the samples file by sample_id and rollout_id.',
+        description='Reference to the companion file holding one trace per row (trace.schema.json): the full record of one rollout, i.e. one attempt at one sample. Required when the items file has multi_turn or agentic rows, whose transcripts it holds; a row joins the items file by run_uuid, sample_id, evaluation_name, and rollout_id.',
     )

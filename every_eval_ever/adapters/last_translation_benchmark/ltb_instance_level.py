@@ -137,7 +137,10 @@ def build_instance_record(
     evaluation_id: str,
     evaluation_name: str,
     evaluation_result_id: str,
+    run_uuid: str | None = None,
 ) -> InstanceLevelEvaluationLog:
+    import uuid as _uuid
+
     example = outcome.example
     mtype = media_type(example.get("source_media"))
 
@@ -162,6 +165,7 @@ def build_instance_record(
 
     return InstanceLevelEvaluationLog(
         schema_version=SCHEMA_VERSION,
+        run_uuid=run_uuid or str(_uuid.uuid4()),
         evaluation_id=evaluation_id,
         evaluation_result_id=evaluation_result_id,
         model_id=model.model_id,

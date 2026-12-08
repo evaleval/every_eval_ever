@@ -777,11 +777,14 @@ def trace_row(
     agent_name: str,
     agent_version: str,
     default_model: str | None,
+    run_uuid: str | None = None,
     agent_extra: dict[str, Any] | None = None,
     scorer_emissions: ScorerEmissions | None = None,
     parse_score: ScoreParser | None = None,
 ) -> dict[str, Any] | None:
     """Build one traces row for an Inspect sample, or None if it has no steps."""
+    import uuid as _uuid
+
     trace = build_trace(
         sample,
         agent_name=agent_name,
@@ -803,6 +806,7 @@ def trace_row(
     epoch = getattr(sample, 'epoch', None)
     return {
         'schema_version': SCHEMA_VERSION,
+        'run_uuid': run_uuid or str(_uuid.uuid4()),
         'evaluation_id': evaluation_id,
         'model_id': model_id,
         'evaluation_name': evaluation_name,
@@ -852,6 +856,7 @@ def trace_rows(
     agent_name: str,
     agent_version: str,
     default_model: str | None,
+    run_uuid: str | None = None,
     agent_extra: dict[str, Any] | None = None,
     scorer_emissions: ScorerEmissions | None = None,
     parse_score: ScoreParser | None = None,
@@ -864,8 +869,11 @@ def trace_rows(
     agentic run, every rollout with messages is emitted so 0-tool-call
     rollouts are not silently dropped.
     """
+    import uuid as _uuid
+
     if not is_multi_call_run(samples):
         return []
+    resolved_run_uuid = run_uuid or str(_uuid.uuid4())
     rows: list[dict[str, Any]] = []
     for sample in samples:
         row = trace_row(
@@ -876,6 +884,7 @@ def trace_rows(
             agent_name=agent_name,
             agent_version=agent_version,
             default_model=default_model,
+            run_uuid=resolved_run_uuid,
             agent_extra=agent_extra,
             scorer_emissions=scorer_emissions,
             parse_score=parse_score,

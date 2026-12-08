@@ -84,8 +84,6 @@ from every_eval_ever.helpers.io import (
     SourceRecordExclusion,
     SourceRecordFailure,
     SourceRecordsError,
-    datastore_output_dir,
-    datastore_repo_file_path,
     default_failure_report_path,
     save_failure_report,
 )
@@ -767,6 +765,7 @@ def convert_examples(
                             evaluation_id=log.evaluation_id,
                             evaluation_name=primary,
                             evaluation_result_id=primary_result_id,
+                            run_uuid=file_uuid,
                         )
                     )
                 stats.instance_rows += len(instance_rows)
@@ -798,18 +797,17 @@ def publish_bundles(
         file_uuids: list[str] = []
         has_instances = False
 
+        from every_eval_ever import io as eee_io
+        from every_eval_ever.helpers.io import flat_object_path
+
         for log, file_uuid, instance_rows in bundles:
             if instance_rows:
                 has_instances = True
-                sample_name = f"{file_uuid}_samples.jsonl"
-                staged_dir = datastore_output_dir(
-                    staging_root,
-                    BENCHMARK_NAME,
-                    log.model_info.id,
-                    log.model_info.developer,
+                items_repo_path = flat_object_path(
+                    file_uuid, suffix=eee_io.ITEMS_SUFFIX
                 )
-                staged_dir.mkdir(parents=True, exist_ok=True)
-                staged_file = staged_dir / sample_name
+                staged_file = staging_root / items_repo_path
+                staged_file.parent.mkdir(parents=True, exist_ok=True)
 
                 hasher = hashlib.sha256()
                 with staged_file.open("wb") as handle:
@@ -826,14 +824,10 @@ def publish_bundles(
                         handle.write(line_bytes)
 
                 primary_result_id = instance_rows[0].evaluation_result_id or ""
+                log.run_uuid = file_uuid
                 log.detailed_evaluation_results = DetailedEvaluationResults(
                     format=Format.jsonl,
-                    file_path=datastore_repo_file_path(
-                        BENCHMARK_NAME,
-                        log.model_info.id,
-                        log.model_info.developer,
-                        sample_name,
-                    ),
+                    file_path=items_repo_path,
                     # Each row's score is the example's pass/fail verdict.
                     item_score_type=infer_item_score_type(
                         row.evaluation.score for row in instance_rows

@@ -63,7 +63,6 @@ from every_eval_ever.eval_types import (
 )
 from every_eval_ever.helpers import (
     SCHEMA_VERSION,
-    datastore_repo_file_path,
     get_developer,
     get_model_id,
     raw_capture,
@@ -76,7 +75,6 @@ from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
     SourceRecordFailure,
-    datastore_output_dir,
     default_failure_report_path,
     save_failure_report,
 )
@@ -1190,6 +1188,7 @@ def make_instance_log(
     instance: PendingInstance,
     evaluation_id: str,
     model_id: str,
+    run_uuid: str | None = None,
 ) -> InstanceLevelEvaluationLog:
     bench_slug = normalize_slug(benchmark_name(instance.benchmark))
     metric_slug = normalize_slug(instance.metric_name)
@@ -1198,6 +1197,7 @@ def make_instance_log(
 
     return InstanceLevelEvaluationLog(
         schema_version=SCHEMA_VERSION,
+        run_uuid=run_uuid or str(uuid.uuid4()),
         evaluation_id=evaluation_id,
         model_id=model_id,
         evaluation_name=f'openeval.{bench_slug}.{metric_slug}',
@@ -1521,6 +1521,7 @@ def export_logs(bundles: list[LogBundle], output_dir: Path) -> list[Path]:
                                 instance,
                                 log.evaluation_id,
                                 log.model_info.id,
+                                run_uuid=file_uuid,
                             )
                         )
                     if len(sample_rows) != bundle.instance_count:
@@ -1539,15 +1540,15 @@ def export_logs(bundles: list[LogBundle], output_dir: Path) -> list[Path]:
                         + '\n'
                         for row in sample_rows
                     ).encode('utf-8')
-                    sample_name = f'{file_uuid}_samples.jsonl'
-                    staged_dir = datastore_output_dir(
-                        staging_root,
-                        collection,
-                        log.model_info.id,
-                        log.model_info.developer,
+                    from every_eval_ever import io as eee_io
+                    from every_eval_ever.helpers.io import flat_object_path
+
+                    items_repo_path = flat_object_path(
+                        file_uuid, suffix=eee_io.ITEMS_SUFFIX
                     )
-                    staged_dir.mkdir(parents=True, exist_ok=True)
-                    (staged_dir / sample_name).write_bytes(sample_content)
+                    staged_file = staging_root / items_repo_path
+                    staged_file.parent.mkdir(parents=True, exist_ok=True)
+                    staged_file.write_bytes(sample_content)
                     metric_by_result_id = {
                         r.evaluation_result_id: r.metric_config.metric_name
                         for r in log.evaluation_results
@@ -1560,14 +1561,10 @@ def export_logs(bundles: list[LogBundle], output_dir: Path) -> list[Path]:
                             for row in sample_rows
                         ),
                     )
+                    log.run_uuid = file_uuid
                     log.detailed_evaluation_results = DetailedEvaluationResults(
                         format=Format.jsonl,
-                        file_path=datastore_repo_file_path(
-                            collection,
-                            log.model_info.id,
-                            log.model_info.developer,
-                            sample_name,
-                        ),
+                        file_path=items_repo_path,
                         item_score_type=item_score_type,
                         hash_algorithm=HashAlgorithm.sha256,
                         checksum=hashlib.sha256(sample_content).hexdigest(),

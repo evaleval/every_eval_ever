@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.converters import SCHEMA_VERSION
 from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import (
@@ -13,7 +14,7 @@ from every_eval_ever.eval_types import (
     Format,
     HashAlgorithm,
 )
-from every_eval_ever.helpers.io import datastore_repo_file_path
+from every_eval_ever.helpers.io import flat_object_path
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
     Evaluation,
@@ -35,9 +36,11 @@ class LMEvalInstanceLevelAdapter:
         evaluation_id: str,
         model_id: str,
         task_name: str,
+        run_uuid: Optional[str] = None,
     ) -> List[InstanceLevelEvaluationLog]:
         """Transform a samples JSONL file into instance-level logs."""
         samples_path = Path(samples_path)
+        resolved_run_uuid = run_uuid or str(uuid.uuid4())
         results = []
 
         with open(samples_path) as f:
@@ -47,7 +50,11 @@ class LMEvalInstanceLevelAdapter:
                 sample = json.loads(line)
                 results.extend(
                     self._transform_sample(
-                        sample, evaluation_id, model_id, task_name
+                        sample,
+                        evaluation_id,
+                        model_id,
+                        task_name,
+                        resolved_run_uuid,
                     )
                 )
 
@@ -67,10 +74,11 @@ class LMEvalInstanceLevelAdapter:
         """Transform samples and save to JSONL, returning a DetailedEvaluationResults pointer.
 
         If output_dir is None, returns None (skips instance-level output).
-        Otherwise file_uuid and collection are required so the samples file
-        shares the aggregate UUID and declares its canonical location under
-        data/.
+        Otherwise file_uuid is required so the items file shares the
+        aggregate run_uuid and declares its canonical location under
+        flat/objects/.
         """
+        del collection, developer
         if output_dir is None:
             return None
         if file_uuid is None:
@@ -84,23 +92,22 @@ class LMEvalInstanceLevelAdapter:
         if parsed_uuid.version != 4:
             raise ValueError(f'file_uuid must be UUIDv4: {file_uuid!r}')
         file_uuid = str(parsed_uuid)
-        expected_name = f'{file_uuid}_samples.jsonl'
-        repository_file_path = datastore_repo_file_path(
-            collection,
-            model_id,
-            developer,
-            expected_name,
+        repository_file_path = flat_object_path(
+            file_uuid, suffix=eee_io.ITEMS_SUFFIX
         )
 
         logs = self.transform_samples(
-            samples_path, evaluation_id, model_id, task_name
+            samples_path,
+            evaluation_id,
+            model_id,
+            task_name,
+            run_uuid=file_uuid,
         )
         if not logs:
             return None
 
-        output_dir = Path(output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        out_file = output_dir / expected_name
+        out_file = Path(output_dir) / repository_file_path
+        out_file.parent.mkdir(parents=True, exist_ok=True)
         serialized = '\n'.join(
             json.dumps(
                 log.model_dump(mode='json'),
@@ -132,6 +139,7 @@ class LMEvalInstanceLevelAdapter:
         evaluation_id: str,
         model_id: str,
         task_name: str,
+        run_uuid: str,
     ) -> List[InstanceLevelEvaluationLog]:
         """Transform one lm-eval sample into a row per metric it reports.
 
@@ -193,6 +201,7 @@ class LMEvalInstanceLevelAdapter:
         return [
             InstanceLevelEvaluationLog(
                 schema_version=SCHEMA_VERSION,
+                run_uuid=run_uuid,
                 evaluation_id=evaluation_id,
                 model_id=model_id,
                 evaluation_name=eval_name,

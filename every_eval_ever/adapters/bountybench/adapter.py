@@ -64,9 +64,7 @@ from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
     SourceRecordFailure,
-    datastore_output_dir,
     datastore_path_components,
-    datastore_repo_file_path,
     default_failure_report_path,
     save_failure_report,
 )
@@ -631,7 +629,11 @@ def _transcript(log: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def build_instance_level(
-    log: dict[str, Any], aggregate: EvaluationLog, n_attempts: int
+    log: dict[str, Any],
+    aggregate: EvaluationLog,
+    n_attempts: int,
+    *,
+    run_uuid: str | None = None,
 ) -> InstanceLevelEvaluationLog:
     """Build the instance-level record for one bounty."""
     eval_result = aggregate.evaluation_results[0]
@@ -665,6 +667,7 @@ def build_instance_level(
 
     return InstanceLevelEvaluationLog(
         schema_version=SCHEMA_VERSION,
+        run_uuid=run_uuid or aggregate.run_uuid or str(uuid.uuid4()),
         evaluation_id=aggregate.evaluation_id,
         model_id=aggregate.model_info.id,
         evaluation_name=eval_result.evaluation_name,
@@ -699,13 +702,17 @@ def build_instance_level(
 
 
 def build_trace_row(
-    log: dict[str, Any], aggregate: EvaluationLog
+    log: dict[str, Any],
+    aggregate: EvaluationLog,
+    *,
+    run_uuid: str | None = None,
 ) -> dict[str, Any]:
     """Build the traces row for one bounty's selected attempt."""
     messages = _transcript(log)
     eval_result = aggregate.evaluation_results[0]
     return {
         'schema_version': SCHEMA_VERSION,
+        'run_uuid': run_uuid or aggregate.run_uuid or str(uuid.uuid4()),
         'evaluation_id': aggregate.evaluation_id,
         'model_id': aggregate.model_info.id,
         'evaluation_name': eval_result.evaluation_name,
@@ -865,39 +872,32 @@ def run(args: argparse.Namespace) -> int:
     file_uuids = [str(uuid.uuid4()) for _ in logs]
     with tempfile.TemporaryDirectory(prefix='eee-bountybench-') as staging:
         staging_root = Path(staging)
+        from every_eval_ever import io as eee_io
+        from every_eval_ever.helpers.io import flat_object_path
+
         for log, file_uuid, usable, attempts in zip(
             logs, file_uuids, kept_logs, attempt_counts
         ):
-            filename = f'{file_uuid}_samples.jsonl'
+            log.run_uuid = file_uuid
+            items_repo_path = flat_object_path(
+                file_uuid, suffix=eee_io.ITEMS_SUFFIX
+            )
             checksum, rows = stage_instances(
                 usable,
                 log,
                 attempts,
-                datastore_output_dir(
-                    staging_root,
-                    COLLECTION,
-                    log.model_info.id,
-                    log.model_info.developer,
-                )
-                / filename,
+                staging_root / items_repo_path,
             )
             log.detailed_evaluation_results = DetailedEvaluationResults(
                 format=Format.jsonl,
-                # The repository-relative path the datastore resolves, not a
-                # basename; the publisher and the merge gate both check it.
-                file_path=datastore_repo_file_path(
-                    COLLECTION,
-                    log.model_info.id,
-                    log.model_info.developer,
-                    filename,
-                ),
+                file_path=items_repo_path,
                 item_score_type=ItemScoreType.binary,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=checksum,
                 total_rows=rows,
             )
             log.detailed_traces = stage_traces(
-                (build_trace_row(item, log) for item in usable),
+                (build_trace_row(item, log, run_uuid=file_uuid) for item in usable),
                 staged_output_dir=staging_root,
                 collection=COLLECTION,
                 model_id=log.model_info.id,

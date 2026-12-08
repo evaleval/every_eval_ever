@@ -100,8 +100,6 @@ from every_eval_ever.helpers.details import (
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
-    datastore_output_dir,
-    datastore_repo_file_path,
     require_uuid4,
 )
 from every_eval_ever.helpers.traces import stage_traces
@@ -804,24 +802,23 @@ class InspectAIAdapter(BaseEvaluationAdapter):
         evaluation_id = f'{source_data.dataset_name}/{model_path.replace("/", "_")}/{evaluation_unix_timestamp}'
 
         detailed_traces = None
+        run_uuid: str | None = None
         parent_eval_output_dir = metadata_args.get('parent_eval_output_dir')
         if raw_eval_log.samples and parent_eval_output_dir:
+            from every_eval_ever import io as eee_io
+            from every_eval_ever.helpers.io import flat_object_path
+
             file_uuid = require_uuid4(
                 metadata_args.get('file_uuid'),
                 "metadata_args['file_uuid']",
             )
-            evaluation_dir = datastore_output_dir(
-                parent_eval_output_dir,
-                source_data.dataset_name,
-                model_info.id,
-                model_info.developer,
-            ).as_posix()
-            # The aggregate `evaluation_id` is the foreign key consumers
-            # use to join instance-level records back to the aggregate,
-            # so pass it through verbatim. The file basename is a
-            # separate, filesystem-safe identifier since the aggregate
-            # id contains slashes and other path-unsafe characters.
-            file_basename = f'{file_uuid}_samples'
+            run_uuid = file_uuid
+            items_repo_path = flat_object_path(
+                file_uuid, suffix=eee_io.ITEMS_SUFFIX
+            )
+            staged_items = Path(parent_eval_output_dir) / items_repo_path
+            evaluation_dir = staged_items.parent.as_posix()
+            file_basename = f'{file_uuid}_items'
 
             metric_names_by_result_id = {
                 result.evaluation_result_id: result.metric_config.metric_name
@@ -835,6 +832,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                 format=Format.jsonl.value,
                 hash_algorithm=HashAlgorithm.sha256.value,
                 evaluation_dir=evaluation_dir,
+                run_uuid=file_uuid,
             )
             instance_level_log_path, instance_level_rows_number = (
                 instance_adapter.convert_instance_level_logs(
@@ -849,12 +847,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
 
             detailed_evaluation_results = DetailedEvaluationResults(
                 format=Format.jsonl,
-                file_path=datastore_repo_file_path(
-                    source_data.dataset_name,
-                    model_info.id,
-                    model_info.developer,
-                    Path(instance_level_log_path).name,
-                ),
+                file_path=items_repo_path,
                 item_score_type=instance_adapter.item_score_type,
                 hash_algorithm=HashAlgorithm.sha256.value,
                 checksum=sha256_file(instance_level_log_path),
@@ -871,6 +864,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                     agent_name=eval_spec.solver or raw_eval_log.plan.name,
                     agent_version='unknown',
                     default_model=eval_spec.model,
+                    run_uuid=file_uuid,
                     agent_extra={
                         'eval_library': eval_library.name,
                         'eval_library_version': eval_library.version,
@@ -895,6 +889,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
 
         return EvaluationLog(
             schema_version=SCHEMA_VERSION,
+            run_uuid=run_uuid,
             evaluation_id=evaluation_id,
             evaluation_timestamp=evaluation_unix_timestamp,
             retrieved_timestamp=retrieved_unix_timestamp,

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -13,6 +13,7 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     confloat,
     conint,
+    constr,
     model_serializer,
     model_validator,
 )
@@ -136,12 +137,18 @@ class InstanceLevelEvaluationLog(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    schema_version: str = Field(
-        ..., description='Version of the schema used for this instance data'
+    schema_version: Literal['0.4.0'] = Field(
+        ..., description='Version of the schema used for this items data'
+    )
+    run_uuid: constr(
+        pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    ) = Field(
+        ...,
+        description='Stable lowercase UUIDv4 joining this items row to its aggregate evaluation JSON (run_uuid) and traces companion file.',
     )
     evaluation_id: str = Field(
         ...,
-        description='Foreign key linking to the aggregate evaluation JSON. Must match the evaluation_id in the aggregate file.',
+        description='Provenance identifier for the evaluation run. In v0.4.0+, pairing between aggregates, items, and traces uses run_uuid and model_id rather than evaluation_id equality.',
     )
     model_id: str = Field(
         ...,

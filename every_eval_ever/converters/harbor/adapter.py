@@ -70,8 +70,6 @@ from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
     SourceRecordFailure,
-    datastore_output_dir,
-    datastore_repo_file_path,
 )
 from every_eval_ever.helpers.traces import stage_traces, trace_provenance
 from every_eval_ever.instance_level_types import (
@@ -694,6 +692,7 @@ def _string_metadata(values: Mapping[str, Any]) -> dict[str, str]:
 def _sample_rows(
     trial: HarborTrial,
     *,
+    run_uuid: str,
     evaluation_id: str,
     evaluation_name: str,
     model_id: str,
@@ -846,6 +845,7 @@ def _sample_rows(
         rows.append(
             InstanceLevelEvaluationLog(
                 schema_version=SCHEMA_VERSION,
+                run_uuid=run_uuid,
                 evaluation_id=evaluation_id,
                 model_id=model_id,
                 evaluation_name=evaluation_name,
@@ -876,6 +876,7 @@ def _sample_rows(
 def _trace_row(
     trial: HarborTrial,
     *,
+    run_uuid: str,
     evaluation_id: str,
     evaluation_name: str,
     model_id: str,
@@ -915,6 +916,7 @@ def _trace_row(
             )
     row: dict[str, Any] = {
         'schema_version': SCHEMA_VERSION,
+        'run_uuid': run_uuid,
         'evaluation_id': evaluation_id,
         'model_id': model_id,
         'evaluation_name': evaluation_name,
@@ -1184,6 +1186,7 @@ def _convert_group(
         try:
             rows = _sample_rows(
                 trial,
+                run_uuid=file_uuid,
                 evaluation_id=evaluation_id,
                 evaluation_name=dataset_name,
                 model_id=model_info.id,
@@ -1196,6 +1199,7 @@ def _convert_group(
             trace = (
                 _trace_row(
                     trial,
+                    run_uuid=file_uuid,
                     evaluation_id=evaluation_id,
                     evaluation_name=dataset_name,
                     model_id=model_info.id,
@@ -1216,6 +1220,7 @@ def _convert_group(
 
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
+        run_uuid=file_uuid,
         evaluation_id=evaluation_id,
         evaluation_timestamp=timestamp,
         retrieved_timestamp=get_current_unix_timestamp(),
@@ -1247,22 +1252,19 @@ def _convert_group(
     )
 
     if sample_rows and staged_output_dir is not None:
-        filename = f'{file_uuid}_samples.jsonl'
+        from every_eval_ever import io as eee_io
+        from every_eval_ever.helpers.io import flat_object_path
+
+        items_repo_path = flat_object_path(
+            file_uuid, suffix=eee_io.ITEMS_SUFFIX
+        )
         checksum, total = _write_samples(
             sample_rows,
-            datastore_output_dir(
-                staged_output_dir,
-                dataset_name,
-                model_info.id,
-                model_info.developer,
-            )
-            / filename,
+            Path(staged_output_dir) / items_repo_path,
         )
         log.detailed_evaluation_results = DetailedEvaluationResults(
             format=Format.jsonl,
-            file_path=datastore_repo_file_path(
-                dataset_name, model_info.id, model_info.developer, filename
-            ),
+            file_path=items_repo_path,
             item_score_type=infer_item_score_type(
                 row.evaluation.score for row in sample_rows
             ),
