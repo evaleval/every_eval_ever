@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
-from collections.abc import Callable, Container
+from collections.abc import Callable, Container, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
@@ -14,7 +15,10 @@ from pydantic import ValidationError
 
 from every_eval_ever import io as eee_io
 from every_eval_ever.eval_types import EvaluationLog
-from every_eval_ever.helpers.io import datastore_path_components
+from every_eval_ever.helpers.io import (
+    datastore_path_components,
+    flat_object_path,
+)
 from every_eval_ever.instance_level_types import InstanceLevelEvaluationLog
 from every_eval_ever.schema import (
     get_schema_fingerprint as get_schema_fingerprint,
@@ -31,6 +35,10 @@ from every_eval_ever.validator.legacy_schemas import (
     validate_legacy_aggregate,
     validate_legacy_instance_row,
 )
+from every_eval_ever.validator.secret_scan import (
+    scan_json_value,
+    scan_string,
+)
 
 DEFAULT_MAX_ERRORS = 50
 
@@ -38,8 +46,12 @@ _EXPECTED_PATH_PARTS = 5  # data / benchmark / developer / model / filename
 _UUID_RE = (
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
 )
+_UUID_LOWER_FULL_RE = re.compile(rf'{_UUID_RE}$')
+_HEX2_RE = re.compile(r'^[0-9a-f]{2}$')
 _AGGREGATE_FILE_RE = re.compile(rf'{_UUID_RE}\.json$')
-_INSTANCE_FILE_RE = re.compile(rf'{_UUID_RE}_samples\.jsonl$')
+_ITEMS_FILE_RE = re.compile(rf'{_UUID_RE}_items\.jsonl$')
+_LEGACY_SAMPLES_FILE_RE = re.compile(rf'{_UUID_RE}_samples\.jsonl$')
+_INSTANCE_FILE_RE = _ITEMS_FILE_RE
 _TRACE_FILE_RE = re.compile(rf'{_UUID_RE}_traces\.jsonl$')
 _URL_RE = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*://')
 # Placeholder a secret or PII scrubber writes in place of what it matched,
@@ -75,6 +87,18 @@ class ValidationReport:
     line_count: int = 0
 
 
+ValidationMode = Literal['staging', 'companion', 'aggregate-only']
+
+
+@dataclass(frozen=True)
+class CompanionMetadata:
+    """Remote metadata for a cross-repo companion checked in aggregate-only mode."""
+
+    exists: bool
+    size: int | None = None
+    lfs_sha256: str | None = None
+
+
 @dataclass(frozen=True)
 class ValidationContext:
     """Repository information needed by path and companion checks."""
@@ -82,6 +106,17 @@ class ValidationContext:
     repo_path: str
     available_files: Container[str] = field(default_factory=frozenset)
     read_repo_file: Callable[[str], str] | None = None
+    mode: ValidationMode = 'staging'
+    iter_repo_file_lines: Callable[[str], Iterator[str]] | None = None
+    hash_repo_file: Callable[[str], str] | None = None
+    aggregates_by_run_uuid: Mapping[str, Sequence[str]] | None = None
+    summary_cache: (
+        dict[str, 'InstanceFileSummary | TraceFileSummary'] | None
+    ) = None
+    companion_metadata: (
+        Callable[[Literal['items', 'traces'], str], CompanionMetadata | None]
+        | None
+    ) = None
 
 
 # One attempt at one sample: (evaluation_name or None, sample_id, rollout_id or None).
@@ -113,6 +148,8 @@ class InstanceFileSummary:
     ] = ()
     rollouts: frozenset[Rollout] = frozenset()
     step_citations: frozenset[tuple[Rollout, int]] = frozenset()
+    run_uuids: frozenset[str] = frozenset()
+    schema_versions: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -130,6 +167,8 @@ class TraceFileSummary:
     local_media_paths: tuple[str, ...] = ()
     score_result_ids: frozenset[str] = frozenset()
     step_counts: tuple[tuple[Rollout, int], ...] = ()
+    run_uuids: frozenset[str] = frozenset()
+    schema_versions: frozenset[str] = frozenset()
 
 
 CheckScope = Literal['aggregate', 'instance', 'trace', 'file']
@@ -178,14 +217,15 @@ def pydantic_errors_to_dicts(exc: ValidationError) -> list[dict[str, Any]]:
     """Convert Pydantic errors to the report format used by the CLI and Space."""
     errors: list[dict[str, Any]] = []
     for err in exc.errors():
-        errors.append(
-            {
-                'loc': _format_loc(err['loc']),
-                'msg': err['msg'],
-                'type': err['type'],
-                'input': err.get('input'),
-            }
-        )
+        raw_input = err.get('input')
+        entry: dict[str, Any] = {
+            'loc': _format_loc(err['loc']),
+            'msg': err['msg'],
+            'type': err['type'],
+        }
+        if not scan_json_value(raw_input):
+            entry['input'] = raw_input
+        errors.append(entry)
     return errors
 
 
@@ -230,16 +270,35 @@ def _json_error_details(
     return location, str(exc)
 
 
+def _is_legacy_version(version: Any) -> bool:
+    return isinstance(version, str) and (
+        is_legacy_aggregate_version(version)
+        or is_legacy_instance_version(version)
+    )
+
+
+def _companion_uuid_from_filename(logical_filename: str) -> str | None:
+    for suffix in (
+        eee_io.ITEMS_SUFFIX,
+        eee_io.LEGACY_SAMPLES_SUFFIX,
+        eee_io.TRACES_SUFFIX,
+    ):
+        if logical_filename.endswith(suffix):
+            stem = logical_filename[: -len(suffix)]
+            if _UUID_LOWER_FULL_RE.fullmatch(stem):
+                return stem
+    return None
+
+
 def check_path_structure(repo_path: str) -> list[str]:
-    """Enforce aggregate and instance datastore paths."""
+    """Enforce aggregate (``data/``) and companion (``flat/objects/``) paths."""
     parts = repo_path.split('/')
 
     if len(parts) != _EXPECTED_PATH_PARTS:
         return [
             'Unexpected path depth: expected '
-            "'data/benchmark/developer/model/uuid.json', "
-            "'data/benchmark/developer/model/uuid_samples.jsonl' or "
-            "'data/benchmark/developer/model/uuid_traces.jsonl', "
+            "'data/benchmark/developer/model/uuid.json' or "
+            "'flat/objects/aa/bb/uuid_{items|traces}.jsonl[.zst]', "
             f"got {len(parts)} components in '{repo_path}'"
         ]
 
@@ -253,8 +312,54 @@ def check_path_structure(repo_path: str) -> list[str]:
             f"current, or parent components: '{repo_path}'"
         ]
 
+    filename = parts[4]
+    logical_filename = eee_io.strip_compression_suffix(filename).name
+
+    if parts[0] == 'flat':
+        if parts[1] != 'objects':
+            return [
+                f"Companion object path must start with 'flat/objects/': '{repo_path}'"
+            ]
+        if _AGGREGATE_FILE_RE.fullmatch(logical_filename):
+            return [
+                'Aggregate .json files must be stored under '
+                "'data/benchmark/developer/model/<uuid>.json', not under "
+                f"'flat/objects/': '{repo_path}'"
+            ]
+        if not (
+            _ITEMS_FILE_RE.fullmatch(logical_filename)
+            or _TRACE_FILE_RE.fullmatch(logical_filename)
+            or _LEGACY_SAMPLES_FILE_RE.fullmatch(logical_filename)
+        ):
+            return [
+                f"Filename '{filename}' under 'flat/objects/' does not match "
+                "'{uuid4}_items.jsonl', '{uuid4}_traces.jsonl', or legacy "
+                "'{uuid4}_samples.jsonl', optionally followed by a supported "
+                f"compression suffix, in '{repo_path}'"
+            ]
+        file_uuid = _companion_uuid_from_filename(logical_filename)
+        if (
+            file_uuid is None
+            or not _HEX2_RE.fullmatch(parts[2])
+            or not _HEX2_RE.fullmatch(parts[3])
+            or parts[2] != file_uuid[:2]
+            or parts[3] != file_uuid[2:4]
+        ):
+            expected_prefix = (
+                f'flat/objects/{file_uuid[:2]}/{file_uuid[2:4]}/'
+                if file_uuid
+                else 'flat/objects/<uuid[:2]>/<uuid[2:4]>/'
+            )
+            return [
+                f"Companion object shard prefix mismatch: expected '{expected_prefix}' "
+                f"for '{filename}', got '{repo_path}'"
+            ]
+        return []
+
     if parts[0] != 'data':
-        return [f"Path does not start with 'data/': '{repo_path}'"]
+        return [
+            f"Path does not start with 'data/' or 'flat/objects/': '{repo_path}'"
+        ]
 
     reserved_components = [
         component for component in parts[1:4] if component == 'data'
@@ -277,18 +382,23 @@ def check_path_structure(repo_path: str) -> list[str]:
                 f'{component!r} in {repo_path!r}'
             ]
 
-    filename = parts[4]
-    logical_filename = eee_io.strip_compression_suffix(filename).name
-    if not (
-        _AGGREGATE_FILE_RE.fullmatch(logical_filename)
-        or _INSTANCE_FILE_RE.fullmatch(logical_filename)
-        or _TRACE_FILE_RE.fullmatch(logical_filename)
+    if _ITEMS_FILE_RE.fullmatch(logical_filename) or _TRACE_FILE_RE.fullmatch(
+        logical_filename
     ):
         return [
-            f"Filename '{filename}' does not match '{{UUID4}}.json', "
-            f"'{{UUID4}}_samples.jsonl' or '{{UUID4}}_traces.jsonl', "
-            f'optionally followed by a supported compression suffix, in '
+            f"v0.4.0+ companion '{filename}' must be stored under "
+            "'flat/objects/<uuid[:2]>/<uuid[2:4]>/', not under 'data/': "
             f"'{repo_path}'"
+        ]
+
+    if not (
+        _AGGREGATE_FILE_RE.fullmatch(logical_filename)
+        or _LEGACY_SAMPLES_FILE_RE.fullmatch(logical_filename)
+    ):
+        return [
+            f"Filename '{filename}' does not match '{{UUID4}}.json' or "
+            f"legacy '{{UUID4}}_samples.jsonl', optionally followed by a "
+            f"supported compression suffix, in '{repo_path}'"
         ]
 
     return []
@@ -309,25 +419,48 @@ def resolve_companion_repo_path(
         raise ValueError(
             'detailed_evaluation_results.file_path: missing or blank companion path'
         )
-
-    aggregate_path = PurePosixPath(
-        eee_io.strip_compression_suffix_text(repo_path)
-    )
-    expected_path = (
-        aggregate_path.parent / f'{aggregate_path.stem}_samples.jsonl'
-    ).as_posix()
     normalized_reference = reference.strip()
     logical_reference = eee_io.strip_compression_suffix_text(
         normalized_reference
     )
+
+    if _is_legacy_version(aggregate_data.get('schema_version')):
+        aggregate_path = PurePosixPath(
+            eee_io.strip_compression_suffix_text(repo_path)
+        )
+        expected_path = (
+            aggregate_path.parent / f'{aggregate_path.stem}_samples.jsonl'
+        ).as_posix()
+        if logical_reference != expected_path:
+            raise ValueError(
+                'detailed_evaluation_results.file_path: expected exactly '
+                f'{expected_path!r} plus at most one supported compression suffix '
+                'so the aggregate and samples share one UUID and folder, got '
+                f'{reference!r}'
+            )
+        return normalized_reference
+
+    if logical_reference.endswith(eee_io.LEGACY_SAMPLES_SUFFIX):
+        raise ValueError(
+            "detailed_evaluation_results.file_path: '_samples.jsonl' is "
+            'rejected on schema_version >= 0.4.0; use '
+            "'flat/objects/<u[:2]>/<u[2:4]>/<run_uuid>_items.jsonl[.zst]'"
+        )
+    run_uuid = aggregate_data.get('run_uuid')
+    if not isinstance(run_uuid, str) or not _UUID_LOWER_FULL_RE.fullmatch(
+        run_uuid
+    ):
+        raise ValueError(
+            'run_uuid: lowercase UUIDv4 is required on v0.4.0+ aggregates '
+            'whenever detailed_evaluation_results is present'
+        )
+    expected_path = flat_object_path(run_uuid, suffix=eee_io.ITEMS_SUFFIX)
     if logical_reference != expected_path:
         raise ValueError(
             'detailed_evaluation_results.file_path: expected exactly '
             f'{expected_path!r} plus at most one supported compression suffix '
-            'so the aggregate and samples share one UUID and folder, got '
-            f'{reference!r}'
+            f'matching run_uuid {run_uuid!r}, got {reference!r}'
         )
-
     return normalized_reference
 
 
@@ -401,14 +534,29 @@ def _record_non_binary_score(
     non_binary_scores.setdefault(key, score_val)
 
 
-def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
+def _iter_repo_lines(
+    path: str,
+    read_repo_file: Callable[[str], str] | None,
+    iter_repo_file_lines: Callable[[str], Iterator[str]] | None = None,
+) -> Iterator[str]:
+    if iter_repo_file_lines is not None:
+        return iter_repo_file_lines(path)
+    assert read_repo_file is not None
+    # Split strictly on '\n' (never .splitlines(), which splits on legal JSON
+    # U+2028/U+2029 line separators).
+    return iter(read_repo_file(path).split('\n'))
+
+
+def _summarize_jsonl_lines(lines: Iterator[str]) -> InstanceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
+    run_uuids: set[str] = set()
+    schema_versions: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     rollouts: set[Rollout] = set()
     step_citations: set[tuple[Rollout, int]] = set()
     line_count = 0
-    for source_line, line in enumerate(content.split('\n'), start=1):
+    for source_line, line in enumerate(lines, start=1):
         stripped = line.strip()
         if not stripped:
             continue
@@ -418,14 +566,18 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
         except (json.JSONDecodeError, StrictJSONError) as exc:
             _, message = _json_error_details(exc, line_num=source_line)
             raise ValueError(
-                f'samples line {source_line} is invalid JSON: {message}'
+                f'items line {source_line} is invalid JSON: {message}'
             ) from exc
         if not isinstance(row, dict):
             raise ValueError(
-                f'samples line {source_line} must contain a JSON object'
+                f'items line {source_line} must contain a JSON object'
             )
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
+        if 'run_uuid' in row and row.get('run_uuid') is not None:
+            run_uuids.add(_summary_identifier(row.get('run_uuid')))
+        if isinstance(row.get('schema_version'), str):
+            schema_versions.add(row['schema_version'])
         _record_non_binary_score(row, non_binary_scores)
         rollout = _row_rollout(row)
         rollouts.add(rollout)
@@ -444,7 +596,136 @@ def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
                 key=lambda item: (item[0][0] or '', item[0][1] or ''),
             )
         ),
+        run_uuids=frozenset(run_uuids),
+        schema_versions=frozenset(schema_versions),
     )
+
+
+def _summarize_jsonl_text(content: str) -> InstanceFileSummary:
+    return _summarize_jsonl_lines(iter(content.split('\n')))
+
+
+def _get_or_summarize_instance(
+    path: str,
+    read_repo_file: Callable[[str], str] | None,
+    context: ValidationContext | None = None,
+) -> InstanceFileSummary:
+    cache = context.summary_cache if context is not None else None
+    if cache is not None and isinstance(cache.get(path), InstanceFileSummary):
+        cached = cache[path]
+        assert isinstance(cached, InstanceFileSummary)
+        return cached
+    iter_lines = context.iter_repo_file_lines if context is not None else None
+    summary = _summarize_jsonl_lines(
+        _iter_repo_lines(path, read_repo_file, iter_lines)
+    )
+    if cache is not None:
+        cache[path] = summary
+    return summary
+
+
+def _verify_companion_checksum(
+    resolved_path: str,
+    detail: dict[str, Any],
+    *,
+    field_name: str,
+    read_repo_file: Callable[[str], str] | None,
+    context: ValidationContext | None,
+) -> list[str]:
+    hash_alg = detail.get('hash_algorithm')
+    checksum = detail.get('checksum')
+    if hash_alg != 'sha256':
+        return [
+            f"{field_name}.hash_algorithm must be 'sha256' on v0.4.0+, got "
+            f'{hash_alg!r}'
+        ]
+    if not isinstance(checksum, str) or not checksum.strip():
+        return [f'{field_name}.checksum is required on v0.4.0+']
+    hash_fn = context.hash_repo_file if context is not None else None
+    if hash_fn is not None:
+        try:
+            actual_sha = hash_fn(resolved_path)
+        except OSError as exc:
+            return [
+                f'{field_name}.checksum: could not hash companion '
+                f'{resolved_path!r}: {exc}'
+            ]
+    elif (
+        eee_io.detect_compression(resolved_path) == eee_io.COMPRESSION_NONE
+        and read_repo_file is not None
+    ):
+        try:
+            actual_sha = hashlib.sha256(
+                read_repo_file(resolved_path).encode('utf-8')
+            ).hexdigest()
+        except OSError as exc:
+            return [
+                f'{field_name}.checksum: could not read companion '
+                f'{resolved_path!r}: {exc}'
+            ]
+    else:
+        return [
+            f'{field_name}.checksum: cannot verify stored-bytes SHA-256 for '
+            f'compressed companion {resolved_path!r} without hash_repo_file'
+        ]
+    if actual_sha.lower() != checksum.strip().lower():
+        return [
+            f'{field_name}.checksum mismatch for {resolved_path!r}: '
+            f'declared {checksum.strip()!r}, computed {actual_sha!r}'
+        ]
+    return []
+
+
+def _check_remote_companion_metadata(
+    kind: Literal['items', 'traces'],
+    lookup_path: str,
+    detail: dict[str, Any],
+    *,
+    field_name: str,
+    context: ValidationContext,
+) -> list[str]:
+    if context.companion_metadata is None:
+        return [
+            f'{field_name}.file_path: cannot verify cross-repo companion '
+            f'{lookup_path!r} in aggregate-only mode without companion_metadata'
+        ]
+    try:
+        meta = context.companion_metadata(kind, lookup_path)
+    except Exception as exc:  # noqa: BLE001
+        return [
+            f'{field_name}.file_path: failed to query remote companion '
+            f'{lookup_path!r}: {exc}'
+        ]
+    if meta is None or not meta.exists:
+        return [
+            f'{field_name}.file_path: referenced companion {lookup_path!r} '
+            f'was not found in the {kind} datastore'
+        ]
+    errors: list[str] = []
+    if meta.size is None or meta.size <= 0:
+        errors.append(
+            f'{field_name}.file_path: remote companion {lookup_path!r} is empty'
+        )
+    if not meta.lfs_sha256:
+        errors.append(
+            f'{field_name}.file_path: remote companion {lookup_path!r} is '
+            'missing LFS sha256 metadata'
+        )
+    else:
+        hash_alg = detail.get('hash_algorithm')
+        checksum = detail.get('checksum')
+        if (
+            hash_alg == 'sha256'
+            and isinstance(checksum, str)
+            and checksum.strip()
+            and meta.lfs_sha256.lower() != checksum.strip().lower()
+        ):
+            errors.append(
+                f'{field_name}.checksum mismatch for remote companion '
+                f'{lookup_path!r}: declared {checksum.strip()!r}, remote LFS '
+                f'has {meta.lfs_sha256!r}'
+            )
+    return errors
 
 
 def _compare_aggregate_and_samples(
@@ -456,17 +737,49 @@ def _compare_aggregate_and_samples(
 
     errors: list[str] = []
     if samples.line_count == 0:
-        errors.append('samples companion must contain at least one JSONL row')
-    expected_evaluation_id = aggregate_data.get('evaluation_id')
-    unexpected_evaluation_ids = samples.evaluation_ids - {
-        _summary_identifier(expected_evaluation_id)
-    }
-    if unexpected_evaluation_ids:
-        errors.append(
-            'samples evaluation_id values must match the aggregate '
-            f'evaluation_id {expected_evaluation_id!r}; got '
-            f'{sorted(unexpected_evaluation_ids)!r}'
+        errors.append('items companion must contain at least one JSONL row')
+
+    agg_is_legacy = _is_legacy_version(aggregate_data.get('schema_version'))
+    if samples.schema_versions:
+        has_legacy_rows = any(
+            _is_legacy_version(ver) for ver in samples.schema_versions
         )
+        has_modern_rows = any(
+            not _is_legacy_version(ver) for ver in samples.schema_versions
+        )
+        if agg_is_legacy and has_modern_rows:
+            errors.append(
+                'mixed-version pairing is not allowed: legacy aggregate '
+                f'({aggregate_data.get("schema_version")!r}) cannot pair with '
+                f'v0.4.0+ items rows ({sorted(samples.schema_versions)!r})'
+            )
+        elif not agg_is_legacy and has_legacy_rows:
+            errors.append(
+                'mixed-version pairing is not allowed: v0.4.0+ aggregate '
+                f'({aggregate_data.get("schema_version")!r}) cannot pair with '
+                f'legacy samples rows ({sorted(samples.schema_versions)!r})'
+            )
+
+    if agg_is_legacy:
+        expected_evaluation_id = aggregate_data.get('evaluation_id')
+        unexpected_evaluation_ids = samples.evaluation_ids - {
+            _summary_identifier(expected_evaluation_id)
+        }
+        if unexpected_evaluation_ids:
+            errors.append(
+                'samples evaluation_id values must match the aggregate '
+                f'evaluation_id {expected_evaluation_id!r}; got '
+                f'{sorted(unexpected_evaluation_ids)!r}'
+            )
+    else:
+        expected_run_uuid = aggregate_data.get('run_uuid')
+        if not samples.run_uuids or samples.run_uuids != {
+            _summary_identifier(expected_run_uuid)
+        }:
+            errors.append(
+                'items run_uuid values must match the aggregate run_uuid '
+                f'{expected_run_uuid!r}; got {sorted(samples.run_uuids)!r}'
+            )
 
     model_info = aggregate_data.get('model_info')
     expected_model_id = (
@@ -520,24 +833,46 @@ def check_companion_exists(
     aggregate_data: dict[str, Any],
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None = None,
+    *,
+    context: ValidationContext | None = None,
 ) -> list[str]:
-    """Enforce an aggregate's forward and reverse samples relationship."""
-    aggregate_path = PurePosixPath(
-        eee_io.strip_compression_suffix_text(repo_path)
-    )
-    expected_path = (
-        aggregate_path.parent / f'{aggregate_path.stem}_samples.jsonl'
-    ).as_posix()
-    physical_variants = eee_io.present_repo_variants(
-        expected_path, available_files
-    )
+    """Enforce an aggregate's forward and reverse items/samples relationship."""
+    is_legacy = _is_legacy_version(aggregate_data.get('schema_version'))
+    mode = context.mode if context is not None else 'staging'
     detail = aggregate_data.get('detailed_evaluation_results')
+
     if detail is None:
-        if physical_variants:
-            return [
-                'detailed_evaluation_results is required because sibling '
-                f'samples file {physical_variants[0]!r} exists'
-            ]
+        if is_legacy:
+            aggregate_path = PurePosixPath(
+                eee_io.strip_compression_suffix_text(repo_path)
+            )
+            expected_path = (
+                aggregate_path.parent / f'{aggregate_path.stem}_samples.jsonl'
+            ).as_posix()
+            physical_variants = eee_io.present_repo_variants(
+                expected_path, available_files
+            )
+            if physical_variants:
+                return [
+                    'detailed_evaluation_results is required because sibling '
+                    f'samples file {physical_variants[0]!r} exists'
+                ]
+        else:
+            run_uuid = aggregate_data.get('run_uuid')
+            if isinstance(run_uuid, str) and _UUID_LOWER_FULL_RE.fullmatch(
+                run_uuid
+            ):
+                expected_flat = flat_object_path(
+                    run_uuid, suffix=eee_io.ITEMS_SUFFIX
+                )
+                physical_variants = eee_io.present_repo_variants(
+                    expected_flat, available_files
+                )
+                if physical_variants:
+                    return [
+                        'detailed_evaluation_results is required because items '
+                        f'companion {physical_variants[0]!r} exists'
+                    ]
         return []
 
     try:
@@ -560,20 +895,60 @@ def check_companion_exists(
             f"'jsonl', got {declared_format!r}"
         )
 
+    if mode == 'aggregate-only':
+        if is_legacy and resolved_text in available_files:
+            return errors
+        lookup_path = resolved_text
+        if is_legacy:
+            stem = eee_io.eee_uuid_stem(resolved_text)
+            if stem:
+                comp = eee_io.detect_compression(resolved_text)
+                lookup_path = flat_object_path(
+                    stem.lower(),
+                    suffix=eee_io.LEGACY_SAMPLES_SUFFIX,
+                    compression=comp,
+                )
+        assert context is not None
+        errors.extend(
+            _check_remote_companion_metadata(
+                'items',
+                lookup_path,
+                detail,
+                field_name='detailed_evaluation_results',
+                context=context,
+            )
+        )
+        return errors
+
     if resolved_text not in available_files:
         errors.append(
             'detailed_evaluation_results.file_path: referenced companion '
             f'{resolved_text!r} was not found in the dataset or this batch'
         )
         return errors
-    if read_repo_file is None:
+
+    if not is_legacy:
+        errors.extend(
+            _verify_companion_checksum(
+                resolved_text,
+                detail,
+                field_name='detailed_evaluation_results',
+                read_repo_file=read_repo_file,
+                context=context,
+            )
+        )
+
+    iter_lines = context.iter_repo_file_lines if context is not None else None
+    if read_repo_file is None and iter_lines is None:
         errors.append(
             'detailed_evaluation_results.file_path: companion contents could '
             'not be checked because no repository file reader was provided'
         )
         return errors
     try:
-        samples = _summarize_jsonl_text(read_repo_file(resolved_text))
+        samples = _get_or_summarize_instance(
+            resolved_text, read_repo_file, context
+        )
     except (OSError, ValueError) as exc:
         errors.append(
             'detailed_evaluation_results.file_path: could not inspect '
@@ -584,66 +959,220 @@ def check_companion_exists(
     return errors
 
 
+def _check_standalone_companion_run_uuid(
+    repo_path: str,
+    *,
+    run_uuids: frozenset[str],
+    schema_versions: frozenset[str],
+    kind_label: str,
+) -> list[str]:
+    logical = eee_io.strip_compression_suffix_text(repo_path)
+    errors: list[str] = []
+    has_modern = any(not _is_legacy_version(v) for v in schema_versions)
+    if logical.endswith(eee_io.LEGACY_SAMPLES_SUFFIX) and has_modern:
+        errors.append(
+            "v0.4.0+ items companions must use the '_items.jsonl' suffix under "
+            f"'flat/objects/', not '_samples.jsonl': {repo_path!r}"
+        )
+    if has_modern or (
+        repo_path.startswith('flat/objects/')
+        and not logical.endswith(eee_io.LEGACY_SAMPLES_SUFFIX)
+    ):
+        file_uuid = eee_io.eee_uuid_stem(repo_path)
+        if not run_uuids:
+            errors.append(
+                f'{kind_label} file {repo_path!r} is missing required run_uuid '
+                'on v0.4.0+ rows'
+            )
+        elif len(run_uuids) != 1:
+            errors.append(
+                f'{kind_label} file {repo_path!r} must carry a single '
+                f'run_uuid across all rows; got {sorted(run_uuids)!r}'
+            )
+        else:
+            only_uuid = next(iter(run_uuids))
+            if not _UUID_LOWER_FULL_RE.fullmatch(only_uuid):
+                errors.append(
+                    f'{kind_label} file {repo_path!r} run_uuid must be a '
+                    f'lowercase UUIDv4; got {only_uuid!r}'
+                )
+            elif file_uuid and only_uuid != file_uuid:
+                errors.append(
+                    f'{kind_label} file {repo_path!r} row run_uuid '
+                    f'{only_uuid!r} does not match filename UUID {file_uuid!r}'
+                )
+    return errors
+
+
 def check_instance_companion(
     repo_path: str,
     samples: InstanceFileSummary,
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None = None,
+    *,
+    context: ValidationContext | None = None,
 ) -> list[str]:
-    """Require a samples file's aggregate to exist and point back to it."""
+    """Require an items/samples file's aggregate to exist and point back to it."""
+    mode = context.mode if context is not None else 'staging'
+    errors = _check_standalone_companion_run_uuid(
+        repo_path,
+        run_uuids=samples.run_uuids,
+        schema_versions=samples.schema_versions,
+        kind_label='items',
+    )
+    if mode == 'companion':
+        return errors
+
+    if repo_path.startswith('flat/objects/'):
+        file_uuid = eee_io.eee_uuid_stem(repo_path)
+        agg_index = (
+            context.aggregates_by_run_uuid if context is not None else None
+        )
+        candidates = (
+            list(agg_index.get(file_uuid, ()))
+            if agg_index is not None and file_uuid
+            else []
+        )
+        if not candidates:
+            errors.append(
+                f'items companion {repo_path!r} requires a referencing '
+                f'aggregate with run_uuid {file_uuid!r} (pass --repo-root '
+                '<dir> when validating a staging tree, or --mode companion '
+                'for standalone companion files)'
+            )
+            return errors
+        if read_repo_file is None:
+            errors.append(
+                f'referencing aggregate {candidates[0]!r} could not be checked '
+                'because no repository file reader was provided'
+            )
+            return errors
+        for aggregate_path in candidates:
+            try:
+                aggregate_data = strict_json_loads(
+                    read_repo_file(aggregate_path)
+                )
+            except (OSError, json.JSONDecodeError, StrictJSONError) as exc:
+                errors.append(
+                    f'could not inspect aggregate {aggregate_path!r}: {exc}'
+                )
+                continue
+            if not isinstance(aggregate_data, dict):
+                errors.append(
+                    f'aggregate {aggregate_path!r} must contain a JSON object'
+                )
+                continue
+            detail = aggregate_data.get('detailed_evaluation_results')
+            if detail is None:
+                errors.append(
+                    f'aggregate {aggregate_path!r} must declare '
+                    'detailed_evaluation_results for this items file'
+                )
+                continue
+            try:
+                declared_samples = resolve_companion_repo_path(
+                    aggregate_path, aggregate_data
+                )
+            except ValueError as exc:
+                errors.append(str(exc))
+                continue
+            if declared_samples != repo_path:
+                errors.append(
+                    f'aggregate {aggregate_path!r} does not point to this '
+                    f'items file {repo_path!r}'
+                )
+                continue
+            if isinstance(detail, dict) and detail.get('format') != 'jsonl':
+                errors.append(
+                    'detailed_evaluation_results.format must be exactly '
+                    f"'jsonl', got {detail.get('format')!r}"
+                )
+            errors.extend(_compare_aggregate_and_samples(aggregate_data, samples))
+            if (
+                samples.content_valid
+                and aggregate_data.get('detailed_traces') is not None
+            ):
+                try:
+                    traces_path = resolve_traces_repo_path(
+                        aggregate_path, aggregate_data
+                    )
+                except ValueError:
+                    traces_path = None
+                if traces_path is not None and traces_path in available_files:
+                    try:
+                        traces = _get_or_summarize_traces(
+                            traces_path, read_repo_file, context
+                        )
+                    except (OSError, ValueError):
+                        traces = None
+                    if traces is not None:
+                        errors.extend(
+                            _compare_samples_and_traces(
+                                repo_path, samples, traces
+                            )
+                        )
+        return errors
+
     aggregate_logical_path = _aggregate_repo_path_for_samples(repo_path)
     if aggregate_logical_path is None:
-        return []
+        return errors
     aggregate_variants = eee_io.present_repo_variants(
         aggregate_logical_path, available_files
     )
     if not aggregate_variants:
-        return [
+        errors.append(
             f'samples file requires sibling aggregate '
             f'{aggregate_logical_path!r}'
-        ]
+        )
+        return errors
     if len(aggregate_variants) > 1:
-        return [
+        errors.append(
             'samples file has multiple physical variants of sibling aggregate: '
             + ', '.join(repr(path) for path in aggregate_variants)
-        ]
+        )
+        return errors
     aggregate_path = aggregate_variants[0]
     if read_repo_file is None:
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} could not be checked '
             'because no repository file reader was provided'
-        ]
+        )
+        return errors
 
     try:
         aggregate_data = strict_json_loads(read_repo_file(aggregate_path))
     except (OSError, json.JSONDecodeError, StrictJSONError) as exc:
-        return [
+        errors.append(
             f'could not inspect sibling aggregate {aggregate_path!r}: {exc}'
-        ]
+        )
+        return errors
     if not isinstance(aggregate_data, dict):
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} must contain a JSON object'
-        ]
+        )
+        return errors
 
     detail = aggregate_data.get('detailed_evaluation_results')
     if detail is None:
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} must declare '
             'detailed_evaluation_results for this samples file'
-        ]
+        )
+        return errors
     try:
         declared_samples = resolve_companion_repo_path(
             aggregate_path, aggregate_data
         )
     except ValueError as exc:
-        return [str(exc)]
+        errors.append(str(exc))
+        return errors
     if declared_samples != repo_path:
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} does not point to '
             f'this samples file {repo_path!r}'
-        ]
+        )
+        return errors
 
-    errors: list[str] = []
     if isinstance(detail, dict) and detail.get('format') != 'jsonl':
         errors.append(
             'detailed_evaluation_results.format must be exactly '
@@ -662,7 +1191,9 @@ def check_instance_companion(
             traces_path = None  # reported by the traces companion check
         if traces_path is not None and traces_path in available_files:
             try:
-                traces = _summarize_traces_text(read_repo_file(traces_path))
+                traces = _get_or_summarize_traces(
+                    traces_path, read_repo_file, context
+                )
             except (OSError, ValueError):
                 traces = None  # reported by the traces companion check
             if traces is not None:
@@ -687,23 +1218,41 @@ def resolve_traces_repo_path(
         raise ValueError(
             'detailed_traces.file_path: missing or blank companion path'
         )
-
-    aggregate_path = PurePosixPath(
-        eee_io.strip_compression_suffix_text(repo_path)
-    )
-    expected_path = (
-        aggregate_path.parent / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
-    ).as_posix()
     normalized_reference = reference.strip()
-    if (
-        eee_io.strip_compression_suffix_text(normalized_reference)
-        != expected_path
+    logical_reference = eee_io.strip_compression_suffix_text(
+        normalized_reference
+    )
+
+    if _is_legacy_version(aggregate_data.get('schema_version')):
+        aggregate_path = PurePosixPath(
+            eee_io.strip_compression_suffix_text(repo_path)
+        )
+        expected_path = (
+            aggregate_path.parent / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
+        ).as_posix()
+        if logical_reference != expected_path:
+            raise ValueError(
+                'detailed_traces.file_path: expected exactly '
+                f'{expected_path!r} plus at most one supported compression suffix '
+                'so the aggregate and traces share one UUID and folder, got '
+                f'{reference!r}'
+            )
+        return normalized_reference
+
+    run_uuid = aggregate_data.get('run_uuid')
+    if not isinstance(run_uuid, str) or not _UUID_LOWER_FULL_RE.fullmatch(
+        run_uuid
     ):
+        raise ValueError(
+            'run_uuid: lowercase UUIDv4 is required on v0.4.0+ aggregates '
+            'whenever detailed_traces is present'
+        )
+    expected_path = flat_object_path(run_uuid, suffix=eee_io.TRACES_SUFFIX)
+    if logical_reference != expected_path:
         raise ValueError(
             'detailed_traces.file_path: expected exactly '
             f'{expected_path!r} plus at most one supported compression suffix '
-            'so the aggregate and traces share one UUID and folder, got '
-            f'{reference!r}'
+            f'matching run_uuid {run_uuid!r}, got {reference!r}'
         )
     return normalized_reference
 
@@ -715,8 +1264,8 @@ def _aggregate_repo_path_for_traces(repo_path: str) -> str | None:
     return f'{logical_path[: -len(eee_io.TRACES_SUFFIX)]}.json'
 
 
-def _iter_jsonl_objects(content: str, label: str):
-    for source_line, line in enumerate(content.split('\n'), start=1):
+def _iter_jsonl_objects_from_lines(lines: Iterator[str], label: str):
+    for source_line, line in enumerate(lines, start=1):
         stripped = line.strip()
         if not stripped:
             continue
@@ -732,6 +1281,10 @@ def _iter_jsonl_objects(content: str, label: str):
                 f'{label} line {source_line} must contain a JSON object'
             )
         yield row
+
+
+def _iter_jsonl_objects(content: str, label: str):
+    return _iter_jsonl_objects_from_lines(iter(content.split('\n')), label)
 
 
 def _row_score_result_ids(row: dict[str, Any]) -> set[str]:
@@ -754,18 +1307,24 @@ def _row_step_count(row: dict[str, Any]) -> int:
     return len(steps) if isinstance(steps, list) else 0
 
 
-def _summarize_traces_text(content: str) -> TraceFileSummary:
+def _summarize_traces_lines(lines: Iterator[str]) -> TraceFileSummary:
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
+    run_uuids: set[str] = set()
+    schema_versions: set[str] = set()
     seen_rollouts: set[Rollout] = set()
     duplicate_rollouts: set[Rollout] = set()
     score_result_ids: set[str] = set()
     step_counts: dict[Rollout, int] = {}
     line_count = 0
-    for row in _iter_jsonl_objects(content, 'traces'):
+    for row in _iter_jsonl_objects_from_lines(lines, 'traces'):
         line_count += 1
         evaluation_ids.add(_summary_identifier(row.get('evaluation_id')))
         model_ids.add(_summary_identifier(row.get('model_id')))
+        if 'run_uuid' in row and row.get('run_uuid') is not None:
+            run_uuids.add(_summary_identifier(row.get('run_uuid')))
+        if isinstance(row.get('schema_version'), str):
+            schema_versions.add(row['schema_version'])
         rollout = _row_rollout(row)
         if rollout in seen_rollouts:
             duplicate_rollouts.add(rollout)
@@ -788,7 +1347,32 @@ def _summarize_traces_text(content: str) -> TraceFileSummary:
                 key=lambda item: _rollout_sort_key(item[0]),
             )
         ),
+        run_uuids=frozenset(run_uuids),
+        schema_versions=frozenset(schema_versions),
     )
+
+
+def _summarize_traces_text(content: str) -> TraceFileSummary:
+    return _summarize_traces_lines(iter(content.split('\n')))
+
+
+def _get_or_summarize_traces(
+    path: str,
+    read_repo_file: Callable[[str], str] | None,
+    context: ValidationContext | None = None,
+) -> TraceFileSummary:
+    cache = context.summary_cache if context is not None else None
+    if cache is not None and isinstance(cache.get(path), TraceFileSummary):
+        cached = cache[path]
+        assert isinstance(cached, TraceFileSummary)
+        return cached
+    iter_lines = context.iter_repo_file_lines if context is not None else None
+    summary = _summarize_traces_lines(
+        _iter_repo_lines(path, read_repo_file, iter_lines)
+    )
+    if cache is not None:
+        cache[path] = summary
+    return summary
 
 
 def _colliding_sample_eval_names(
@@ -987,6 +1571,8 @@ def _compare_aggregate_and_traces(
     traces: TraceFileSummary,
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None,
+    *,
+    context: ValidationContext | None = None,
 ) -> list[str]:
     if not traces.content_valid:
         return []
@@ -994,16 +1580,48 @@ def _compare_aggregate_and_traces(
     errors: list[str] = []
     if traces.line_count == 0:
         errors.append('traces companion must contain at least one JSONL row')
-    expected_evaluation_id = aggregate_data.get('evaluation_id')
-    unexpected_evaluation_ids = traces.evaluation_ids - {
-        _summary_identifier(expected_evaluation_id)
-    }
-    if unexpected_evaluation_ids:
-        errors.append(
-            'traces evaluation_id values must match the aggregate '
-            f'evaluation_id {expected_evaluation_id!r}; got '
-            f'{sorted(unexpected_evaluation_ids)!r}'
+
+    agg_is_legacy = _is_legacy_version(aggregate_data.get('schema_version'))
+    if traces.schema_versions:
+        has_legacy_rows = any(
+            _is_legacy_version(ver) for ver in traces.schema_versions
         )
+        has_modern_rows = any(
+            not _is_legacy_version(ver) for ver in traces.schema_versions
+        )
+        if agg_is_legacy and has_modern_rows:
+            errors.append(
+                'mixed-version pairing is not allowed: legacy aggregate '
+                f'({aggregate_data.get("schema_version")!r}) cannot pair with '
+                f'v0.4.0+ traces rows ({sorted(traces.schema_versions)!r})'
+            )
+        elif not agg_is_legacy and has_legacy_rows:
+            errors.append(
+                'mixed-version pairing is not allowed: v0.4.0+ aggregate '
+                f'({aggregate_data.get("schema_version")!r}) cannot pair with '
+                f'legacy traces rows ({sorted(traces.schema_versions)!r})'
+            )
+
+    if agg_is_legacy:
+        expected_evaluation_id = aggregate_data.get('evaluation_id')
+        unexpected_evaluation_ids = traces.evaluation_ids - {
+            _summary_identifier(expected_evaluation_id)
+        }
+        if unexpected_evaluation_ids:
+            errors.append(
+                'traces evaluation_id values must match the aggregate '
+                f'evaluation_id {expected_evaluation_id!r}; got '
+                f'{sorted(unexpected_evaluation_ids)!r}'
+            )
+    else:
+        expected_run_uuid = aggregate_data.get('run_uuid')
+        if not traces.run_uuids or traces.run_uuids != {
+            _summary_identifier(expected_run_uuid)
+        }:
+            errors.append(
+                'traces run_uuid values must match the aggregate run_uuid '
+                f'{expected_run_uuid!r}; got {sorted(traces.run_uuids)!r}'
+            )
 
     model_info = aggregate_data.get('model_info')
     expected_model_id = (
@@ -1041,21 +1659,24 @@ def _compare_aggregate_and_traces(
                 f'aggregate evaluation_results: {unknown_result_ids!r}'
             )
 
-    # Where the run publishes a samples file, every trace must join a
-    # samples row and every multi_turn or agentic samples row a trace.
+    # Where the run publishes an items/samples file, every trace must join an
+    # items row and every multi_turn or agentic items row a trace.
     try:
         samples_path = resolve_companion_repo_path(
             aggregate_repo_path, aggregate_data
         )
     except ValueError:
         samples_path = None  # reported by the samples companion check
+    iter_lines = context.iter_repo_file_lines if context is not None else None
     if (
         samples_path is not None
         and samples_path in available_files
-        and read_repo_file is not None
+        and (read_repo_file is not None or iter_lines is not None)
     ):
         try:
-            samples = _summarize_jsonl_text(read_repo_file(samples_path))
+            samples = _get_or_summarize_instance(
+                samples_path, read_repo_file, context
+            )
         except (OSError, ValueError):
             samples = None  # reported by the samples companion check
         if samples is not None:
@@ -1070,24 +1691,46 @@ def check_traces_companion_exists(
     aggregate_data: dict[str, Any],
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None = None,
+    *,
+    context: ValidationContext | None = None,
 ) -> list[str]:
     """Enforce an aggregate's forward and reverse traces relationship."""
-    aggregate_path = PurePosixPath(
-        eee_io.strip_compression_suffix_text(repo_path)
-    )
-    expected_path = (
-        aggregate_path.parent / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
-    ).as_posix()
-    physical_variants = eee_io.present_repo_variants(
-        expected_path, available_files
-    )
+    is_legacy = _is_legacy_version(aggregate_data.get('schema_version'))
+    mode = context.mode if context is not None else 'staging'
     detail = aggregate_data.get('detailed_traces')
     if detail is None:
-        if physical_variants:
-            return [
-                'detailed_traces is required because sibling '
-                f'traces file {physical_variants[0]!r} exists'
-            ]
+        if is_legacy:
+            aggregate_path = PurePosixPath(
+                eee_io.strip_compression_suffix_text(repo_path)
+            )
+            expected_path = (
+                aggregate_path.parent
+                / f'{aggregate_path.stem}{eee_io.TRACES_SUFFIX}'
+            ).as_posix()
+            physical_variants = eee_io.present_repo_variants(
+                expected_path, available_files
+            )
+            if physical_variants:
+                return [
+                    'detailed_traces is required because sibling '
+                    f'traces file {physical_variants[0]!r} exists'
+                ]
+        else:
+            run_uuid = aggregate_data.get('run_uuid')
+            if isinstance(run_uuid, str) and _UUID_LOWER_FULL_RE.fullmatch(
+                run_uuid
+            ):
+                expected_flat = flat_object_path(
+                    run_uuid, suffix=eee_io.TRACES_SUFFIX
+                )
+                physical_variants = eee_io.present_repo_variants(
+                    expected_flat, available_files
+                )
+                if physical_variants:
+                    return [
+                        'detailed_traces is required because traces '
+                        f'companion {physical_variants[0]!r} exists'
+                    ]
         return []
 
     try:
@@ -1103,20 +1746,49 @@ def check_traces_companion_exists(
             'detailed_traces.file_path: declared companion has '
             f'invalid datastore path: {path_error}'
         )
+
+    if mode == 'aggregate-only':
+        assert context is not None
+        errors.extend(
+            _check_remote_companion_metadata(
+                'traces',
+                resolved_text,
+                detail,
+                field_name='detailed_traces',
+                context=context,
+            )
+        )
+        return errors
+
     if resolved_text not in available_files:
         errors.append(
             'detailed_traces.file_path: referenced companion '
             f'{resolved_text!r} was not found in the dataset or this batch'
         )
         return errors
-    if read_repo_file is None:
+
+    if not is_legacy:
+        errors.extend(
+            _verify_companion_checksum(
+                resolved_text,
+                detail,
+                field_name='detailed_traces',
+                read_repo_file=read_repo_file,
+                context=context,
+            )
+        )
+
+    iter_lines = context.iter_repo_file_lines if context is not None else None
+    if read_repo_file is None and iter_lines is None:
         errors.append(
             'detailed_traces.file_path: companion contents could not '
             'be checked because no repository file reader was provided'
         )
         return errors
     try:
-        traces = _summarize_traces_text(read_repo_file(resolved_text))
+        traces = _get_or_summarize_traces(
+            resolved_text, read_repo_file, context
+        )
     except (OSError, ValueError) as exc:
         errors.append(
             'detailed_traces.file_path: could not inspect companion '
@@ -1131,6 +1803,7 @@ def check_traces_companion_exists(
             traces,
             available_files,
             read_repo_file,
+            context=context,
         )
     )
     return errors
@@ -1141,60 +1814,154 @@ def check_traces_aggregate(
     traces: TraceFileSummary,
     available_files: Container[str],
     read_repo_file: Callable[[str], str] | None = None,
+    *,
+    context: ValidationContext | None = None,
 ) -> list[str]:
     """Require a traces file's aggregate to exist and point back to it."""
+    mode = context.mode if context is not None else 'staging'
+    errors = _check_standalone_companion_run_uuid(
+        repo_path,
+        run_uuids=traces.run_uuids,
+        schema_versions=traces.schema_versions,
+        kind_label='traces',
+    )
+    if mode == 'companion':
+        return errors
+
+    if repo_path.startswith('flat/objects/'):
+        file_uuid = eee_io.eee_uuid_stem(repo_path)
+        agg_index = (
+            context.aggregates_by_run_uuid if context is not None else None
+        )
+        candidates = (
+            list(agg_index.get(file_uuid, ()))
+            if agg_index is not None and file_uuid
+            else []
+        )
+        if not candidates:
+            errors.append(
+                f'traces companion {repo_path!r} requires a referencing '
+                f'aggregate with run_uuid {file_uuid!r} (pass --repo-root '
+                '<dir> when validating a staging tree, or --mode companion '
+                'for standalone companion files)'
+            )
+            return errors
+        if read_repo_file is None:
+            errors.append(
+                f'referencing aggregate {candidates[0]!r} could not be checked '
+                'because no repository file reader was provided'
+            )
+            return errors
+        for aggregate_path in candidates:
+            try:
+                aggregate_data = strict_json_loads(
+                    read_repo_file(aggregate_path)
+                )
+            except (OSError, json.JSONDecodeError, StrictJSONError) as exc:
+                errors.append(
+                    f'could not inspect aggregate {aggregate_path!r}: {exc}'
+                )
+                continue
+            if not isinstance(aggregate_data, dict):
+                errors.append(
+                    f'aggregate {aggregate_path!r} must contain a JSON object'
+                )
+                continue
+            if aggregate_data.get('detailed_traces') is None:
+                errors.append(
+                    f'aggregate {aggregate_path!r} must declare '
+                    'detailed_traces for this traces file'
+                )
+                continue
+            try:
+                declared = resolve_traces_repo_path(
+                    aggregate_path, aggregate_data
+                )
+            except ValueError as exc:
+                errors.append(str(exc))
+                continue
+            if declared != repo_path:
+                errors.append(
+                    f'aggregate {aggregate_path!r} does not point to this '
+                    f'traces file {repo_path!r}'
+                )
+                continue
+            errors.extend(
+                _compare_aggregate_and_traces(
+                    aggregate_path,
+                    aggregate_data,
+                    traces,
+                    available_files,
+                    read_repo_file,
+                    context=context,
+                )
+            )
+        return errors
+
     aggregate_logical_path = _aggregate_repo_path_for_traces(repo_path)
     if aggregate_logical_path is None:
-        return []
+        return errors
     aggregate_variants = eee_io.present_repo_variants(
         aggregate_logical_path, available_files
     )
     if not aggregate_variants:
-        return [
+        errors.append(
             f'traces file requires sibling aggregate {aggregate_logical_path!r}'
-        ]
+        )
+        return errors
     if len(aggregate_variants) > 1:
-        return [
+        errors.append(
             'traces file has multiple physical variants of sibling '
             'aggregate: ' + ', '.join(repr(path) for path in aggregate_variants)
-        ]
+        )
+        return errors
     aggregate_path = aggregate_variants[0]
     if read_repo_file is None:
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} could not be checked '
             'because no repository file reader was provided'
-        ]
+        )
+        return errors
     try:
         aggregate_data = strict_json_loads(read_repo_file(aggregate_path))
     except (OSError, json.JSONDecodeError, StrictJSONError) as exc:
-        return [
+        errors.append(
             f'could not inspect sibling aggregate {aggregate_path!r}: {exc}'
-        ]
+        )
+        return errors
     if not isinstance(aggregate_data, dict):
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} must contain a JSON object'
-        ]
+        )
+        return errors
     if aggregate_data.get('detailed_traces') is None:
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} must declare '
             'detailed_traces for this traces file'
-        ]
+        )
+        return errors
     try:
         declared = resolve_traces_repo_path(aggregate_path, aggregate_data)
     except ValueError as exc:
-        return [str(exc)]
+        errors.append(str(exc))
+        return errors
     if declared != repo_path:
-        return [
+        errors.append(
             f'sibling aggregate {aggregate_path!r} does not point to '
             f'this traces file {repo_path!r}'
-        ]
-    return _compare_aggregate_and_traces(
-        aggregate_path,
-        aggregate_data,
-        traces,
-        available_files,
-        read_repo_file,
+        )
+        return errors
+    errors.extend(
+        _compare_aggregate_and_traces(
+            aggregate_path,
+            aggregate_data,
+            traces,
+            available_files,
+            read_repo_file,
+            context=context,
+        )
     )
+    return errors
 
 
 def check_rollout_identity(traces: TraceFileSummary) -> list[str]:
@@ -1704,6 +2471,7 @@ def _aggregate_check_companion(
         data,
         context.available_files,
         context.read_repo_file,
+        context=context,
     )
 
 
@@ -1717,6 +2485,7 @@ def _instance_check_companion(
         data,
         context.available_files,
         context.read_repo_file,
+        context=context,
     )
 
 
@@ -1738,6 +2507,7 @@ def _aggregate_check_traces_companion(
         data,
         context.available_files,
         context.read_repo_file,
+        context=context,
     )
 
 
@@ -1751,6 +2521,7 @@ def _trace_check_aggregate(
         data,
         context.available_files,
         context.read_repo_file,
+        context=context,
     )
 
 
@@ -1936,6 +2707,33 @@ def _append_duplicate_variant_error(
     )
 
 
+def _scan_jsonl_line_for_secrets(
+    stripped: str,
+    parsed: Any,
+    *,
+    line_num: int,
+) -> list[dict[str, Any]]:
+    """Run non-truncated secret scanning on one JSONL line."""
+    if parsed is not None:
+        return scan_json_value(parsed, line_num=line_num)
+    try:
+        fallback = json.loads(stripped)
+    except json.JSONDecodeError:
+        return [
+            {
+                'loc': f'line {line_num}',
+                'msg': (
+                    f'potential secret detected (rule={rule_name}, '
+                    f'hash={digest}); redact or add hash to '
+                    'secret_scan_allowlist.json if vetted false positive'
+                ),
+                'type': 'secret_detected',
+            }
+            for rule_name, digest in scan_string(stripped)
+        ]
+    return scan_json_value(fallback, line_num=line_num)
+
+
 def validate_aggregate(
     file_path: Path,
     *,
@@ -1943,6 +2741,17 @@ def validate_aggregate(
     available_files: Container[str] | None = None,
     read_repo_file: Callable[[str], str] | None = None,
     run_semantic_checks: bool = False,
+    mode: ValidationMode = 'staging',
+    iter_repo_file_lines: Callable[[str], Iterator[str]] | None = None,
+    hash_repo_file: Callable[[str], str] | None = None,
+    aggregates_by_run_uuid: Mapping[str, Sequence[str]] | None = None,
+    summary_cache: (
+        dict[str, InstanceFileSummary | TraceFileSummary] | None
+    ) = None,
+    companion_metadata: (
+        Callable[[Literal['items', 'traces'], str], CompanionMetadata | None]
+        | None
+    ) = None,
 ) -> ValidationReport:
     """Validate one aggregate file and its repository relationship."""
     report = ValidationReport(
@@ -1988,6 +2797,11 @@ def validate_aggregate(
             report.valid = False
             report.errors = pydantic_errors_to_dicts(exc)
 
+    secret_findings = scan_json_value(loaded)
+    if secret_findings:
+        report.valid = False
+        report.errors.extend(secret_findings)
+
     if run_semantic_checks:
         if repo_path is None:
             report.valid = False
@@ -2006,6 +2820,12 @@ def validate_aggregate(
             repo_path=repo_path,
             available_files=available_files,
             read_repo_file=read_repo_file,
+            mode=mode,
+            iter_repo_file_lines=iter_repo_file_lines,
+            hash_repo_file=hash_repo_file,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
+            companion_metadata=companion_metadata,
         )
         try:
             semantic_report = run_registered_checks(
@@ -2068,6 +2888,17 @@ def validate_instance_file(
     available_files: Container[str] | None = None,
     read_repo_file: Callable[[str], str] | None = None,
     run_semantic_checks: bool = False,
+    mode: ValidationMode = 'staging',
+    iter_repo_file_lines: Callable[[str], Iterator[str]] | None = None,
+    hash_repo_file: Callable[[str], str] | None = None,
+    aggregates_by_run_uuid: Mapping[str, Sequence[str]] | None = None,
+    summary_cache: (
+        dict[str, InstanceFileSummary | TraceFileSummary] | None
+    ) = None,
+    companion_metadata: (
+        Callable[[Literal['items', 'traces'], str], CompanionMetadata | None]
+        | None
+    ) = None,
 ) -> ValidationReport:
     """Validate one JSONL file and its repository relationship."""
     report = ValidationReport(
@@ -2076,11 +2907,15 @@ def validate_instance_file(
 
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
+    run_uuids: set[str] = set()
+    schema_versions: set[str] = set()
     redacted_sample_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     rollouts: set[Rollout] = set()
     step_citations: set[tuple[Rollout, int]] = set()
+    secret_findings: list[dict[str, Any]] = []
     content_valid = True
+    schema_truncated = False
     try:
         for line_num, line in enumerate(
             eee_io.iter_eee_text_lines(file_path), start=1
@@ -2089,13 +2924,28 @@ def validate_instance_file(
             if not stripped:
                 continue
 
+            if schema_truncated:
+                secret_findings.extend(
+                    _scan_jsonl_line_for_secrets(
+                        stripped, None, line_num=line_num
+                    )
+                )
+                continue
+
             report.line_count += 1
             line_errors, data = _validate_instance_line(stripped, line_num)
+            secret_findings.extend(
+                _scan_jsonl_line_for_secrets(stripped, data, line_num=line_num)
+            )
             if data is not None:
                 evaluation_ids.add(
                     _summary_identifier(data.get('evaluation_id'))
                 )
                 model_ids.add(_summary_identifier(data.get('model_id')))
+                if 'run_uuid' in data and data.get('run_uuid') is not None:
+                    run_uuids.add(_summary_identifier(data.get('run_uuid')))
+                if isinstance(data.get('schema_version'), str):
+                    schema_versions.add(data['schema_version'])
                 sample_id = data.get('sample_id')
                 if isinstance(
                     sample_id, str
@@ -2123,7 +2973,8 @@ def validate_instance_file(
                         'type': 'truncated',
                     }
                 )
-                break
+                schema_truncated = True
+                continue
             report.errors.extend(line_errors[:remaining])
             if len(report.errors) >= max_errors:
                 report.errors.append(
@@ -2136,7 +2987,7 @@ def validate_instance_file(
                         'type': 'truncated',
                     }
                 )
-                break
+                schema_truncated = True
     except (
         eee_io.CodecUnavailableError,
         eee_io.CompressedReadError,
@@ -2145,6 +2996,10 @@ def validate_instance_file(
     ) as exc:
         content_valid = False
         _append_file_read_error(report, exc)
+
+    if secret_findings:
+        report.valid = False
+        report.errors.extend(secret_findings)
 
     summary = InstanceFileSummary(
         line_count=report.line_count,
@@ -2161,7 +3016,16 @@ def validate_instance_file(
                 key=lambda item: (item[0][0] or '', item[0][1] or ''),
             )
         ),
+        run_uuids=frozenset(run_uuids),
+        schema_versions=frozenset(schema_versions),
     )
+    if (
+        summary_cache is not None
+        and repo_path is not None
+        and content_valid
+        and not schema_truncated
+    ):
+        summary_cache[repo_path] = summary
 
     if run_semantic_checks:
         if repo_path is None:
@@ -2181,6 +3045,12 @@ def validate_instance_file(
             repo_path=repo_path,
             available_files=available_files,
             read_repo_file=read_repo_file,
+            mode=mode,
+            iter_repo_file_lines=iter_repo_file_lines,
+            hash_repo_file=hash_repo_file,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
+            companion_metadata=companion_metadata,
         )
         try:
             semantic_report = run_registered_checks(
@@ -2232,6 +3102,17 @@ def validate_trace_file(
     available_files: Container[str] | None = None,
     read_repo_file: Callable[[str], str] | None = None,
     run_semantic_checks: bool = False,
+    mode: ValidationMode = 'staging',
+    iter_repo_file_lines: Callable[[str], Iterator[str]] | None = None,
+    hash_repo_file: Callable[[str], str] | None = None,
+    aggregates_by_run_uuid: Mapping[str, Sequence[str]] | None = None,
+    summary_cache: (
+        dict[str, InstanceFileSummary | TraceFileSummary] | None
+    ) = None,
+    companion_metadata: (
+        Callable[[Literal['items', 'traces'], str], CompanionMetadata | None]
+        | None
+    ) = None,
 ) -> ValidationReport:
     """Validate one traces JSONL file and its repository relationship."""
     report = ValidationReport(
@@ -2240,6 +3121,8 @@ def validate_trace_file(
 
     evaluation_ids: set[str] = set()
     model_ids: set[str] = set()
+    run_uuids: set[str] = set()
+    schema_versions: set[str] = set()
     sample_ids: set[str] = set()
     redacted_sample_ids: set[str] = set()
     seen_rollouts: set[Rollout] = set()
@@ -2247,7 +3130,9 @@ def validate_trace_file(
     local_media_paths: set[str] = set()
     score_result_ids: set[str] = set()
     step_counts: dict[Rollout, int] = {}
+    secret_findings: list[dict[str, Any]] = []
     content_valid = True
+    schema_truncated = False
     truncated = {
         'loc': '(truncated)',
         'msg': (
@@ -2263,13 +3148,28 @@ def validate_trace_file(
             if not stripped:
                 continue
 
+            if schema_truncated:
+                secret_findings.extend(
+                    _scan_jsonl_line_for_secrets(
+                        stripped, None, line_num=line_num
+                    )
+                )
+                continue
+
             report.line_count += 1
             line_errors, data = _validate_trace_line(stripped, line_num)
+            secret_findings.extend(
+                _scan_jsonl_line_for_secrets(stripped, data, line_num=line_num)
+            )
             if data is not None:
                 evaluation_ids.add(
                     _summary_identifier(data.get('evaluation_id'))
                 )
                 model_ids.add(_summary_identifier(data.get('model_id')))
+                if 'run_uuid' in data and data.get('run_uuid') is not None:
+                    run_uuids.add(_summary_identifier(data.get('run_uuid')))
+                if isinstance(data.get('schema_version'), str):
+                    schema_versions.add(data['schema_version'])
                 sample_id = _summary_identifier(data.get('sample_id'))
                 sample_ids.add(sample_id)
                 if _REDACTION_PLACEHOLDER_RE.search(sample_id):
@@ -2289,11 +3189,12 @@ def validate_trace_file(
             remaining = max_errors - len(report.errors)
             if remaining <= 0:
                 report.errors.append(truncated)
-                break
+                schema_truncated = True
+                continue
             report.errors.extend(line_errors[:remaining])
             if len(report.errors) >= max_errors:
                 report.errors.append(truncated)
-                break
+                schema_truncated = True
     except (
         eee_io.CodecUnavailableError,
         eee_io.CompressedReadError,
@@ -2302,6 +3203,10 @@ def validate_trace_file(
     ) as exc:
         content_valid = False
         _append_file_read_error(report, exc)
+
+    if secret_findings:
+        report.valid = False
+        report.errors.extend(secret_findings)
 
     summary = TraceFileSummary(
         line_count=report.line_count,
@@ -2322,7 +3227,16 @@ def validate_trace_file(
                 key=lambda item: _rollout_sort_key(item[0]),
             )
         ),
+        run_uuids=frozenset(run_uuids),
+        schema_versions=frozenset(schema_versions),
     )
+    if (
+        summary_cache is not None
+        and repo_path is not None
+        and content_valid
+        and not schema_truncated
+    ):
+        summary_cache[repo_path] = summary
 
     if run_semantic_checks:
         if repo_path is None:
@@ -2342,6 +3256,12 @@ def validate_trace_file(
             repo_path=repo_path,
             available_files=available_files,
             read_repo_file=read_repo_file,
+            mode=mode,
+            iter_repo_file_lines=iter_repo_file_lines,
+            hash_repo_file=hash_repo_file,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
+            companion_metadata=companion_metadata,
         )
         try:
             semantic_report = run_registered_checks(
@@ -2372,6 +3292,17 @@ def validate_file(
     available_files: Container[str] | None = None,
     read_repo_file: Callable[[str], str] | None = None,
     run_semantic_checks: bool = False,
+    mode: ValidationMode = 'staging',
+    iter_repo_file_lines: Callable[[str], Iterator[str]] | None = None,
+    hash_repo_file: Callable[[str], str] | None = None,
+    aggregates_by_run_uuid: Mapping[str, Sequence[str]] | None = None,
+    summary_cache: (
+        dict[str, InstanceFileSummary | TraceFileSummary] | None
+    ) = None,
+    companion_metadata: (
+        Callable[[Literal['items', 'traces'], str], CompanionMetadata | None]
+        | None
+    ) = None,
 ) -> ValidationReport:
     """Dispatch validation by logical EEE result type."""
     kind = eee_io.is_eee_result(file_path)
@@ -2382,6 +3313,12 @@ def validate_file(
             available_files=available_files,
             read_repo_file=read_repo_file,
             run_semantic_checks=run_semantic_checks,
+            mode=mode,
+            iter_repo_file_lines=iter_repo_file_lines,
+            hash_repo_file=hash_repo_file,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
+            companion_metadata=companion_metadata,
         )
     if kind == 'samples':
         return validate_instance_file(
@@ -2391,6 +3328,12 @@ def validate_file(
             available_files=available_files,
             read_repo_file=read_repo_file,
             run_semantic_checks=run_semantic_checks,
+            mode=mode,
+            iter_repo_file_lines=iter_repo_file_lines,
+            hash_repo_file=hash_repo_file,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
+            companion_metadata=companion_metadata,
         )
     if kind == 'traces':
         return validate_trace_file(
@@ -2400,6 +3343,12 @@ def validate_file(
             available_files=available_files,
             read_repo_file=read_repo_file,
             run_semantic_checks=run_semantic_checks,
+            mode=mode,
+            iter_repo_file_lines=iter_repo_file_lines,
+            hash_repo_file=hash_repo_file,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
+            companion_metadata=companion_metadata,
         )
 
     report = ValidationReport(

@@ -80,6 +80,7 @@ every_eval_ever = [
     "adapters/**/task_metadata.json",
     "cron/*.md",
     "cron/flat_acknowledged_conflicts.txt",
+    "validator/secret_scan_allowlist.json",
     "tools/*.md",
     # Vendored eval-card-registry vocabulary, resolved against offline.
     "helpers/data/*.json",

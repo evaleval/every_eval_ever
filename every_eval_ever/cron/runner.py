@@ -27,7 +27,8 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
@@ -36,10 +37,13 @@ from every_eval_ever import io as eee_io
 from every_eval_ever.adapters.catalog import ADAPTERS as _ALL_ADAPTERS
 from every_eval_ever.adapters.catalog import AdapterSpec
 from every_eval_ever.converters import SCHEMA_VERSION
-from every_eval_ever.cron.provenance import stamp_cron_provenance
+from every_eval_ever.cron.provenance import (
+    CRON_PROVENANCE_KEYS,
+    stamp_cron_provenance,
+)
 from every_eval_ever.helpers.raw_capture import CAPTURE_DIR_ENV
 from every_eval_ever.helpers.raw_capture import MANIFEST_NAME as RAW_MANIFEST
-from every_eval_ever.io import SAMPLES_SUFFIX, TRACES_SUFFIX
+from every_eval_ever.io import ITEMS_SUFFIX, TRACES_SUFFIX
 from every_eval_ever.validator.check_duplicate_entries import normalized_hash
 from every_eval_ever.validator.json_utils import strict_json_loads
 
@@ -93,11 +97,11 @@ PUBLICATION_ENV = frozenset(
 )
 
 _UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+_HEX2 = re.compile(r'^[0-9a-f]{2}$')
 _AGGREGATE_NAME = re.compile(rf'^{_UUID}\.json$')
-#: The companion files a record may carry beside its aggregate, by the suffix
-#: that names each one after that aggregate.
+#: The companion files a record may carry under ``flat/objects/<aa>/<bb>/``.
 _COMPANION_SUFFIXES = {
-    'samples': SAMPLES_SUFFIX,
+    'samples': ITEMS_SUFFIX,
     'traces': TRACES_SUFFIX,
 }
 _COMPANION_NAMES = {
@@ -107,12 +111,32 @@ _COMPANION_NAMES = {
 #: The aggregate fields that declare a companion. Each one's ``file_path``
 #: embeds the per-run UUID.
 _COMPANION_REFERENCES = ('detailed_evaluation_results', 'detailed_traces')
+_COMPANION_FINGERPRINT_IGNORED_KEYS = frozenset(
+    {'run_uuid', 'evaluation_id', 'retrieved_timestamp', 'schema_version'}
+)
 
 #: Directories an adapter is allowed to create in its staging tree.
-#: ``adapter_reports/`` is where ``default_failure_report_path`` puts
-#: provenance, deliberately outside ``data/`` so no validator mistakes it for
-#: a record.
-ALLOWED_STAGING_DIRS = frozenset({'data', 'adapter_reports'})
+#: ``flat/`` holds v0.4.0+ companion objects; ``adapter_reports/`` is where
+#: ``default_failure_report_path`` puts provenance, deliberately outside
+#: ``data/`` so no validator mistakes it for a record.
+ALLOWED_STAGING_DIRS = frozenset({'data', 'flat', 'adapter_reports'})
+
+#: Root-level repository/cache metadata ignored when ``discover_records`` is
+#: called with ``spec=None`` (thin maintainer ``submit``).
+_IGNORED_REPO_ROOT_ENTRIES = frozenset(
+    {
+        '.git',
+        '.gitattributes',
+        '.gitignore',
+        '.cache',
+        '.huggingface',
+        'README.md',
+        '.DS_Store',
+    }
+)
+
+#: Minimum value length for exact-match environment secret leak checks.
+_MIN_ENV_SECRET_LEN = 8
 
 
 class StagingError(RuntimeError):
@@ -511,89 +535,133 @@ def freshness_token(
 
 
 def discover_records(
-    staging_dir: Path, spec: AdapterSpec
+    staging_dir: Path, spec: AdapterSpec | None = None
 ) -> list[StagedRecord]:
-    """Return the records an adapter staged, refusing anything misplaced.
+    """Return the records staged under ``staging_dir``, refusing anything misplaced.
 
-    This is what makes the per-adapter ``--output-dir`` contract enforceable
-    instead of merely documented: whatever the adapter *meant* to do, only
-    files at a canonical datastore path inside this run's own staging tree,
-    in a collection the catalog declared, are eligible to be published.
+    Walks both ``data/`` (aggregates) and ``flat/`` (v0.4.0+ ``flat/objects/``
+    companions, checked even when ``data/`` is empty) and pairs companions via
+    each aggregate's declared ``detailed_evaluation_results.file_path`` /
+    ``detailed_traces.file_path`` without hashing companion JSONL yet.
+
+    When ``spec`` is ``None`` (maintainer ``submit``), arbitrary collection
+    names are accepted and standard HF/git repo-root metadata entries are
+    ignored.
     """
     staging_dir = Path(staging_dir)
+    label = spec.key if spec is not None else 'staging'
+    allowed_entries = (
+        ALLOWED_STAGING_DIRS
+        if spec is not None
+        else ALLOWED_STAGING_DIRS | _IGNORED_REPO_ROOT_ENTRIES
+    )
     stray = sorted(
         entry.name
         for entry in staging_dir.iterdir()
-        if entry.name not in ALLOWED_STAGING_DIRS
+        if entry.name not in allowed_entries
     )
     if stray:
         raise StagingError(
-            f'{spec.key}: adapter wrote outside its staging layout: '
+            f'{label}: adapter wrote outside its staging layout: '
             f'{", ".join(stray)}'
         )
-
-    data_root = staging_dir / 'data'
-    if not data_root.is_dir():
-        return []
 
     aggregates: dict[str, tuple[Path, str]] = {}
     companions: dict[str, dict[str, tuple[Path, str]]] = {
         kind: {} for kind in _COMPANION_NAMES
     }
+    seen_logical_companions: dict[str, set[str]] = {
+        kind: set() for kind in _COMPANION_NAMES
+    }
     problems: list[str] = []
-    for path in sorted(data_root.rglob('*')):
-        if path.is_dir():
-            continue
-        relative = path.relative_to(staging_dir)
-        parts = relative.parts
-        if len(parts) != 5:
-            problems.append(
-                f'{relative.as_posix()}: expected '
-                'data/<collection>/<developer>/<model>/<file>'
-            )
-            continue
-        collection, filename = parts[1], parts[4]
-        if collection not in spec.collections:
-            problems.append(
-                f'{relative.as_posix()}: collection {collection!r} is not '
-                f'declared by {spec.key} '
-                f'(declared: {", ".join(spec.collections)})'
-            )
-            continue
-        repo_path = PurePosixPath(*parts).as_posix()
-        logical_filename = eee_io.strip_compression_suffix_text(filename)
-        logical_repo_path = eee_io.strip_compression_suffix_text(repo_path)
-        if _AGGREGATE_NAME.fullmatch(logical_filename):
-            if logical_repo_path in aggregates:
+
+    data_root = staging_dir / 'data'
+    if data_root.is_dir():
+        for path in sorted(data_root.rglob('*')):
+            if path.is_dir():
+                continue
+            relative = path.relative_to(staging_dir)
+            parts = relative.parts
+            if len(parts) != 5:
+                problems.append(
+                    f'{relative.as_posix()}: expected '
+                    'data/<collection>/<developer>/<model>/<file>'
+                )
+                continue
+            collection, filename = parts[1], parts[4]
+            if spec is not None and collection not in spec.collections:
+                problems.append(
+                    f'{relative.as_posix()}: collection {collection!r} is not '
+                    f'declared by {spec.key} '
+                    f'(declared: {", ".join(spec.collections)})'
+                )
+                continue
+            repo_path = PurePosixPath(*parts).as_posix()
+            logical_filename = eee_io.strip_compression_suffix_text(filename)
+            logical_repo_path = eee_io.strip_compression_suffix_text(repo_path)
+            if _AGGREGATE_NAME.fullmatch(logical_filename):
+                if logical_repo_path in aggregates:
+                    problems.append(
+                        f'{relative.as_posix()}: duplicate physical variant of '
+                        f'{logical_repo_path}'
+                    )
+                else:
+                    aggregates[logical_repo_path] = (path, repo_path)
+            else:
+                problems.append(
+                    f'{relative.as_posix()}: filename under data/ must be '
+                    '{uuid4}.json (optionally compressed); companions belong '
+                    'under flat/objects/<aa>/<bb>/'
+                )
+
+    flat_root = staging_dir / 'flat'
+    if flat_root.is_dir():
+        for path in sorted(flat_root.rglob('*')):
+            if path.is_dir():
+                continue
+            relative = path.relative_to(staging_dir)
+            parts = relative.parts
+            if len(parts) != 5 or parts[1] != 'objects':
+                problems.append(
+                    f'{relative.as_posix()}: expected '
+                    'flat/objects/<aa>/<bb>/<uuid>_{items,traces}.jsonl[.ext]'
+                )
+                continue
+            shard_a, shard_b, filename = parts[2], parts[3], parts[4]
+            repo_path = PurePosixPath(*parts).as_posix()
+            logical_filename = eee_io.strip_compression_suffix_text(filename)
+            logical_repo_path = eee_io.strip_compression_suffix_text(repo_path)
+            kind = _companion_kind(logical_filename)
+            if (
+                kind is None
+                or not _HEX2.fullmatch(shard_a)
+                or not _HEX2.fullmatch(shard_b)
+                or logical_filename[:2] != shard_a
+                or logical_filename[2:4] != shard_b
+            ):
+                problems.append(
+                    f'{relative.as_posix()}: expected '
+                    'flat/objects/<aa>/<bb>/<uuid>_{items,traces}.jsonl '
+                    '(optionally compressed) matching the UUID prefix'
+                )
+                continue
+            if logical_repo_path in seen_logical_companions[kind]:
                 problems.append(
                     f'{relative.as_posix()}: duplicate physical variant of '
                     f'{logical_repo_path}'
                 )
             else:
-                aggregates[logical_repo_path] = (path, repo_path)
-        elif (kind := _companion_kind(logical_filename)) is not None:
-            if logical_repo_path in companions[kind]:
-                problems.append(
-                    f'{relative.as_posix()}: duplicate physical variant of '
-                    f'{logical_repo_path}'
-                )
-            else:
-                companions[kind][logical_repo_path] = (path, repo_path)
-        else:
-            problems.append(
-                f'{relative.as_posix()}: filename is not one of '
-                '{uuid4}.json, {uuid4}_samples.jsonl or '
-                '{uuid4}_traces.jsonl (optionally compressed)'
-            )
+                seen_logical_companions[kind].add(logical_repo_path)
+                companions[kind][repo_path] = (path, repo_path)
 
     if problems:
         raise StagingError(
-            f'{spec.key}: staged output is not publishable:\n  '
+            f'{label}: staged output is not publishable:\n  '
             + '\n  '.join(problems)
         )
 
     records = []
-    for logical_repo_path, (path, repo_path) in sorted(aggregates.items()):
+    for _logical_repo_path, (path, repo_path) in sorted(aggregates.items()):
         try:
             payload = strict_json_loads(eee_io.read_eee_text(path))
         except (
@@ -603,17 +671,17 @@ def discover_records(
             UnicodeError,
         ) as exc:
             raise StagingError(
-                f'{spec.key}: could not read {repo_path}: {exc}'
+                f'{label}: could not read {repo_path}: {exc}'
             ) from exc
         if not isinstance(payload, dict):
             raise StagingError(
-                f'{spec.key}: {repo_path} does not contain a JSON object'
+                f'{label}: {repo_path} does not contain a JSON object'
             )
-        samples, samples_repo_path = _claim_companion(
-            companions, 'samples', logical_repo_path
+        samples, samples_repo_path = _claim_declared_companion(
+            companions, 'samples', payload, 'detailed_evaluation_results'
         )
-        traces, traces_repo_path = _claim_companion(
-            companions, 'traces', logical_repo_path
+        traces, traces_repo_path = _claim_declared_companion(
+            companions, 'traces', payload, 'detailed_traces'
         )
         model_info = payload.get('model_info')
         records.append(
@@ -626,8 +694,8 @@ def discover_records(
                     if isinstance(model_info, dict)
                     else ''
                 ),
-                # Fingerprint the record as the adapter produced it. Stamping
-                # adds the run date, which would make every record look new.
+                # Aggregate-only fingerprint during discovery; companion hashes
+                # are folded in after validate_staging succeeds.
                 fingerprint=record_fingerprint(payload),
                 samples=samples,
                 samples_repo_path=samples_repo_path,
@@ -637,13 +705,13 @@ def discover_records(
         )
 
     orphans = [
-        f'{kind} files with no sibling aggregate: '
+        f'{kind} files with no matching aggregate: '
         f'{", ".join(sorted(rp for _, rp in left.values()))}'
         for kind, left in companions.items()
         if left
     ]
     if orphans:
-        raise StagingError(f'{spec.key}: ' + '; '.join(orphans))
+        raise StagingError(f'{label}: ' + '; '.join(orphans))
     return records
 
 
@@ -655,55 +723,196 @@ def _companion_kind(filename: str) -> str | None:
     return None
 
 
-def _claim_companion(
+def _claim_declared_companion(
     staged: dict[str, dict[str, tuple[Path, str]]],
     kind: str,
-    logical_aggregate_repo_path: str,
+    payload: Mapping[str, Any],
+    detail_field: str,
 ) -> tuple[Path | None, str | None]:
-    """Remove and return an aggregate's staged companion of one kind.
-
-    Returns the staged file and its datastore path, or ``(None, None)`` when
-    the aggregate has no companion of that kind.
-    """
-    logical_repo_path = (
-        logical_aggregate_repo_path.removesuffix('.json')
-        + _COMPANION_SUFFIXES[kind]
-    )
-    claimed = staged[kind].pop(logical_repo_path, None)
+    """Claim an aggregate's staged companion via its declared ``file_path``."""
+    detail = payload.get(detail_field)
+    if not isinstance(detail, dict):
+        return None, None
+    declared = detail.get('file_path')
+    if not isinstance(declared, str) or not declared.strip():
+        return None, None
+    claimed = staged[kind].pop(declared.strip(), None)
     if claimed is None:
         return None, None
     return claimed
 
 
-def record_fingerprint(payload: dict[str, Any]) -> str:
+def _canonical_companion_sha256(path: Path) -> str:
+    """Stream canonical JSONL content SHA-256 stripping top-level per-run keys.
+
+    Only top-level ``run_uuid``, ``evaluation_id``, ``retrieved_timestamp``,
+    and ``schema_version`` are stripped so nested ATIF ``trace.schema_version``
+    and all item/trace payload fields remain intact.
+    """
+    digest = hashlib.sha256()
+    for line in eee_io.iter_eee_text_lines(path):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        row = strict_json_loads(stripped)
+        if isinstance(row, dict):
+            row = {
+                key: value
+                for key, value in row.items()
+                if key not in _COMPANION_FINGERPRINT_IGNORED_KEYS
+            }
+        canonical = json.dumps(
+            row,
+            sort_keys=True,
+            separators=(',', ':'),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        digest.update(canonical.encode('utf-8'))
+        digest.update(b'\n')
+    return digest.hexdigest()
+
+
+def record_fingerprint(
+    payload: dict[str, Any],
+    *,
+    companion_paths: Sequence[Path] = (),
+) -> str:
     """Return the identity the de-duplication ledger keys one record on.
 
-    ``normalized_hash`` already ignores ``evaluation_id`` and
-    ``retrieved_timestamp``, which is what lets a re-scrape of an unchanged
-    leaderboard fingerprint identically. It cannot ignore a companion's
-    ``file_path`` (``detailed_evaluation_results.file_path`` for samples,
-    ``detailed_traces.file_path`` for traces), and should not:
-    inside one batch, two records naming different companion files are two
-    records, and ``check-duplicates`` has to keep seeing that.
+    Strips ``detailed_*.file_path``, ``detailed_*.checksum``, cron provenance
+    keys from ``source_metadata.additional_details`` (popping an empty dict),
+    and top-level ``schema_version`` (in addition to ``normalized_hash``'s
+    ``evaluation_id``, ``retrieved_timestamp``, and ``run_uuid``).
 
-    Across runs it is the opposite. Those paths are written fresh with a new
-    UUID4 on every conversion, so the same unchanged record fingerprints
-    differently every day, the ledger never matches, and anything with a
-    companion republishes daily, which is the flood the ledger exists to
-    stop. So both paths are left out here. Each companion's ``checksum``
-    stays in the hash, so a companion whose contents actually changed still
-    reads as a new record.
+    When ``companion_paths`` is provided (in canonical order: items, traces),
+    folds each companion's streaming canonical content SHA-256 into the digest
+    so a fresh per-run ``run_uuid`` inside companion rows does not cause daily
+    republication while genuine companion content changes still register as new.
+    Omitting ``companion_paths`` is tolerated for offline seeding tools.
     """
     stripped = dict(payload)
+    stripped.pop('schema_version', None)
     for reference in _COMPANION_REFERENCES:
         detailed = payload.get(reference)
-        if isinstance(detailed, dict) and 'file_path' in detailed:
+        if isinstance(detailed, dict):
             stripped[reference] = {
                 key: value
                 for key, value in detailed.items()
-                if key != 'file_path'
+                if key not in {'file_path', 'checksum'}
             }
-    return normalized_hash(stripped)
+    source_meta = payload.get('source_metadata')
+    if isinstance(source_meta, dict):
+        details = source_meta.get('additional_details')
+        if isinstance(details, dict):
+            cleaned_details = {
+                key: value
+                for key, value in details.items()
+                if key not in CRON_PROVENANCE_KEYS
+            }
+            new_meta = dict(source_meta)
+            if cleaned_details:
+                new_meta['additional_details'] = cleaned_details
+            else:
+                new_meta.pop('additional_details', None)
+            stripped['source_metadata'] = new_meta
+
+    base_hash = normalized_hash(stripped)
+    if not companion_paths:
+        return base_hash
+    digest = hashlib.sha256(base_hash.encode('ascii'))
+    for companion_path in companion_paths:
+        digest.update(b'\0')
+        digest.update(_canonical_companion_sha256(companion_path).encode('ascii'))
+    return digest.hexdigest()
+
+
+def _configured_env_secrets(env: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Return ``(env_var_name, value)`` pairs for configured secret env vars."""
+    secrets: list[tuple[str, str]] = []
+    for name in sorted(ALL_CREDENTIAL_ENV | PUBLICATION_ENV):
+        value = env.get(name)
+        if isinstance(value, str) and len(value) >= _MIN_ENV_SECRET_LEN:
+            secrets.append((name, value))
+    return secrets
+
+
+def scan_text_for_env_secrets(
+    text: str, env: Mapping[str, str]
+) -> list[str]:
+    """Return names of configured env secrets found verbatim in ``text``."""
+    if not text:
+        return []
+    return [
+        name
+        for name, value in _configured_env_secrets(env)
+        if value in text
+    ]
+
+
+def scan_staged_files_for_env_secrets(
+    records: Sequence[StagedRecord],
+    env: Mapping[str, str],
+) -> list[str]:
+    """Stream decompressed staged bytes checking for verbatim env-secret leaks.
+
+    Uses a ``max_secret_len - 1`` sliding tail overlap across chunk boundaries
+    so secrets split across chunks inside compressed ``.jsonl.zst`` companions
+    are still caught. Returns masked diagnostic messages naming only the file
+    and env var name (never the secret value).
+    """
+    secrets = [
+        (name, value.encode('utf-8'))
+        for name, value in _configured_env_secrets(env)
+    ]
+    if not secrets:
+        return []
+    max_len = max(len(secret_bytes) for _, secret_bytes in secrets)
+    overlap = max_len - 1
+    findings: list[str] = []
+
+    for record in records:
+        targets: list[tuple[Path, str]] = [
+            (record.aggregate, record.repo_path),
+            *record.companions,
+        ]
+        for file_path, repo_path in targets:
+            found_names: set[str] = set()
+            tail = b''
+            for chunk in eee_io.iter_eee_binary_chunks(file_path):
+                window = tail + chunk
+                for name, secret_bytes in secrets:
+                    if name not in found_names and secret_bytes in window:
+                        found_names.add(name)
+                if overlap > 0:
+                    tail = window[-overlap:]
+            for name in sorted(found_names):
+                findings.append(
+                    f'{repo_path}: leaked configured environment secret {name}'
+                )
+    return findings
+
+
+def _finalize_record_fingerprints(
+    records: Sequence[StagedRecord],
+) -> list[StagedRecord]:
+    """Fold canonical companion content hashes into each staged record's fingerprint."""
+    finalized: list[StagedRecord] = []
+    for record in records:
+        companion_paths = [path for path, _ in record.companions]
+        if not companion_paths:
+            finalized.append(record)
+            continue
+        payload = strict_json_loads(eee_io.read_eee_text(record.aggregate))
+        finalized.append(
+            replace(
+                record,
+                fingerprint=record_fingerprint(
+                    payload, companion_paths=companion_paths
+                ),
+            )
+        )
+    return finalized
 
 
 def _run_cli(argv: list[str]) -> tuple[int, str, str]:
@@ -728,16 +937,19 @@ def _run_cli(argv: list[str]) -> tuple[int, str, str]:
 
 
 def validate_staging(staging_dir: Path) -> ValidationSummary:
-    """Run the packaged validator over a staged tree, as a contributor would.
-
-    The command is exactly ``every_eval_ever validate --format json
-    '<staging>/data/*/*/*/*.json*'``. Passing the absolute staged path lets
-    the validator map it back to its canonical ``data/...`` repository path,
-    so the semantic merge-gate checks run and not only the schema.
-    """
-    data_root = Path(staging_dir).resolve() / 'data'
-    pattern = str(data_root / '*' / '*' / '*' / '*.json*')
-    code, stdout, stderr = _run_cli(['validate', '--format', 'json', pattern])
+    """Run the packaged validator over a staged tree (``data/`` + ``flat/objects/``)."""
+    resolved = Path(staging_dir).resolve()
+    code, stdout, stderr = _run_cli(
+        [
+            'validate',
+            '--repo-root',
+            str(resolved),
+            '--mode',
+            'staging',
+            '--format',
+            'json',
+        ]
+    )
     try:
         reports = json.loads(stdout)
     except json.JSONDecodeError:
@@ -778,9 +990,9 @@ def validate_staging(staging_dir: Path) -> ValidationSummary:
 def check_duplicates(staging_dir: Path) -> str | None:
     """Return a description of duplicate records in the batch, if any.
 
-    Two records that differ only in ``evaluation_id`` and
-    ``retrieved_timestamp`` are the same result published twice: a conversion
-    bug, not something to open a pull request with.
+    Two records that differ only in ``evaluation_id``, ``retrieved_timestamp``,
+    and ``run_uuid`` are the same result published twice: a conversion bug, not
+    something to open a pull request with.
     """
     data_root = Path(staging_dir).resolve() / 'data'
     if not data_root.is_dir():
@@ -893,10 +1105,17 @@ def build_upload_tree(
             handle.write(encoded)
         written.append(target)
         for companion, companion_repo_path in record.companions:
-            # Copied byte for byte: the aggregate's declared checksum is over
-            # these bytes.
+            # Hardlink (falling back to copy) byte for byte: the aggregate's
+            # declared checksum is over these stored bytes, and hardlinking
+            # keeps multi-GB companions within Actions runner disk budgets.
             companion_target = upload_dir / companion_repo_path
-            shutil.copyfile(companion, companion_target)
+            companion_target.parent.mkdir(parents=True, exist_ok=True)
+            if companion_target.exists():
+                companion_target.unlink()
+            try:
+                os.link(companion, companion_target)
+            except OSError:
+                shutil.copy2(companion, companion_target)
             written.append(companion_target)
     return written
 
@@ -995,6 +1214,17 @@ def run(
         cwd=cwd,
         executable=executable,
     )
+
+    leaked_in_output = scan_text_for_env_secrets(
+        f'{outcome.process.stdout}\n{outcome.process.stderr}', env
+    )
+    if leaked_in_output:
+        outcome.status = 'failed'
+        outcome.messages.append(
+            'adapter stdout/stderr leaked configured environment secret(s): '
+            f'{", ".join(leaked_in_output)} (output suppressed)'
+        )
+        return outcome
 
     try:
         outcome.records = discover_records(staging_dir, spec)
@@ -1099,6 +1329,15 @@ def run(
             outcome.messages.append(outcome.validation.stderr)
         return outcome
 
+    leaked_in_files = scan_staged_files_for_env_secrets(outcome.records, env)
+    if leaked_in_files:
+        outcome.status = 'failed'
+        outcome.messages.append(
+            'exact-match secret scan blocked publication of staged output:'
+        )
+        outcome.messages.extend(leaked_in_files[:20])
+        return outcome
+
     duplicates = check_duplicates(staging_dir)
     if duplicates:
         outcome.status = 'failed'
@@ -1107,6 +1346,8 @@ def run(
             f'{duplicates}'
         )
         return outcome
+
+    outcome.records = _finalize_record_fingerprints(outcome.records)
 
     known: set[str] = set() if force_full else set(known_fingerprints or ())
     for record in outcome.records:
@@ -1151,5 +1392,7 @@ __all__ = [
     'record_fingerprint',
     'run',
     'run_adapter',
+    'scan_staged_files_for_env_secrets',
+    'scan_text_for_env_secrets',
     'validate_staging',
 ]

@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 
 from every_eval_ever import io as eee_io
 
-IGNORE_KEYS = {'retrieved_timestamp', 'evaluation_id'}
+IGNORE_KEYS = {'retrieved_timestamp', 'evaluation_id', 'run_uuid'}
 
 
 def expand_paths(paths: List[str]) -> List[str]:
@@ -177,7 +177,7 @@ def main(argv: List[str] | None = None) -> int:
             )
             annotate_error(
                 entry['path'],
-                'Duplicate entry detected (ignoring `evaluation_id` and `retrieved_timestamp`).',
+                f'Duplicate entry detected (ignoring {ignore_label}).',
                 title='DuplicateEntry',
             )
         print()
