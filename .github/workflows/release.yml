@@ -98,7 +98,7 @@ jobs:
       # Use uv directly and require the lockfile to match the project metadata.
       # If dependencies changed without updating the lockfile, this fails early.
       - name: Run tests
-        run: uv run --locked pytest tests -v
+        run: uv run --locked pytest tests -n auto -v
 
       # Build both wheel and sdist into dist/ using the project's configured backend.
       - name: Build package
