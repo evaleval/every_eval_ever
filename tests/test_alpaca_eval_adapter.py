@@ -370,35 +370,34 @@ def test_win_rate_takes_the_registrys_canonical_metric_id():
 
 
 def test_metrics_without_a_canonical_keep_a_namespaced_local_id():
-    """Three of the four columns have no registry canonical yet.
+    """Columns without a registry canonical keep a local ``alpaca_eval.*`` id.
 
-    They are still published — dropping the length-controlled win rate would
-    lose the metric AlpacaEval 2.0 is known for — but under an
-    ``alpaca_eval.*`` id that cannot be mistaken for a registry slug, and
-    labelled ``no_canonical`` so the gap is visible in the data.
+    ``win-rate``, ``length-controlled-win-rate``, and ``discrete-win-rate`` now
+    resolve in the registry snapshot; ``avg_length`` has no canonical yet and
+    remains published under ``alpaca_eval.avg_length`` marked ``no_canonical``.
     """
     log = _adapter(v2_rows=[_V2_ROW]).fetch_leaderboard('v2')[0]
     by_metric = _by_metric(log)
 
     for name, expected_id in (
-        ('length_controlled_win_rate', 'alpaca_eval.length_controlled_win_rate'),
-        ('discrete_win_rate', 'alpaca_eval.discrete_win_rate'),
-        ('avg_length', 'alpaca_eval.avg_length'),
+        ('win_rate', 'win-rate'),
+        ('length_controlled_win_rate', 'length-controlled-win-rate'),
+        ('discrete_win_rate', 'discrete-win-rate'),
     ):
         config = by_metric[name].metric_config
         assert config.metric_id == expected_id
-        assert 'metric_registry_id' not in config.additional_details
-        assert config.additional_details['metric_registry_strategy'] == (
-            'no_canonical'
-        )
+        assert config.additional_details['metric_registry_id'] == expected_id
+
+    avg_cfg = by_metric['avg_length'].metric_config
+    assert avg_cfg.metric_id == 'alpaca_eval.avg_length'
+    assert 'metric_registry_id' not in avg_cfg.additional_details
+    assert avg_cfg.additional_details['metric_registry_strategy'] == (
+        'no_canonical'
+    )
 
 
 def test_evaluation_name_prefers_the_registrys_benchmark_id():
-    """A canonical benchmark id is what makes these records joinable.
-
-    AlpacaEval 2.0 has one, AlpacaEval 1.0 does not, so v1 keeps the local name
-    and records why.
-    """
+    """A canonical benchmark id is what makes these records joinable."""
     v1 = _adapter(v1_rows=[_V1_ROW]).fetch_leaderboard('v1')[0]
     v2 = _adapter(v2_rows=[_V2_ROW]).fetch_leaderboard('v2')[0]
 
@@ -406,33 +405,32 @@ def test_evaluation_name_prefers_the_registrys_benchmark_id():
         'alpacaeval-2-0'
     }
     assert {r.evaluation_name for r in v1.evaluation_results} == {
-        'alpaca_eval.v1'
+        'alpacaeval-1-0'
     }
-    assert v1.evaluation_results[0].metric_config.additional_details[
-        'benchmark_registry_strategy'
-    ] == 'no_canonical'
 
 
 def test_win_rates_are_published_on_the_registrys_scale():
-    """The registry declares ``win-rate`` on [0, 100], which is the CSV's scale.
+    """The registry declares ``win-rate`` and ``length-controlled-win-rate`` on [0, 1].
 
-    So the score is the source value verbatim, and nothing is rescaled — see
-    ``score_scale_divisor``.
+    Scores and standard errors are rescaled by 100.0 from the CSV's percent
+    scale and published with ``metric_unit='proportion'``, while keeping the
+    raw CSV value in ``score_details.details`` and ``source_scale='percent'``.
     """
     log = _adapter(v2_rows=[_V2_ROW]).fetch_leaderboard('v2')[0]
     win_rate = _by_metric(log)['win_rate']
     lc = _by_metric(log)['length_controlled_win_rate']
+    discrete = _by_metric(log)['discrete_win_rate']
 
-    assert win_rate.metric_config.max_score == 100.0
+    assert win_rate.metric_config.max_score == 1.0
+    assert win_rate.metric_config.metric_unit == 'proportion'
     assert win_rate.metric_config.additional_details['score_scale_divisor'] == (
-        '1.0'
+        '100.0'
     )
-    assert lc.score_details.score == 55.12
-    assert lc.metric_config.metric_unit == 'percent'
+    assert lc.score_details.score == pytest.approx(0.5512)
+    assert lc.metric_config.metric_unit == 'proportion'
+    assert lc.metric_config.additional_details['source_scale'] == 'percent'
     assert lc.metric_config.min_score == 0.0
-    # No canonical for the length-controlled variant, so its bounds are this
-    # adapter's, chosen to match the canonical win rate it is a variant of.
-    assert lc.metric_config.max_score == 100.0
+    assert lc.metric_config.max_score == 1.0
     assert (
         lc.metric_config.min_score
         <= lc.score_details.score
@@ -441,6 +439,9 @@ def test_win_rates_are_published_on_the_registrys_scale():
     assert lc.score_details.details['source_length_controlled_winrate'] == (
         '55.12'
     )
+    # discrete-win-rate is declared on [0, 100], so it stays in percent.
+    assert discrete.metric_config.max_score == 100.0
+    assert discrete.metric_config.metric_unit == 'percent'
 
 
 def test_standard_error_is_analytic_and_on_the_score_scale():
@@ -454,7 +455,7 @@ def test_standard_error_is_analytic_and_on_the_score_scale():
     assert uncertainty.standard_error.method == 'analytic'
 
     lc = _by_metric(log)['length_controlled_win_rate'].score_details.uncertainty
-    assert lc.standard_error.value == 0.72
+    assert lc.standard_error.value == pytest.approx(0.0072)
     assert lc.standard_error.method == 'analytic'
 
 
@@ -744,7 +745,7 @@ def test_a_score_outside_the_registrys_bounds_is_a_failure():
     ).fetch_leaderboard_result('v1')
 
     assert result.records == []
-    assert 'outside the [0.0, 100.0]' in result.failures[0].reason
+    assert 'outside the [0.0, 1.0]' in result.failures[0].reason
 
 
 def test_an_absent_secondary_column_is_not_a_failure():
