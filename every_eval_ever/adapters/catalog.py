@@ -723,6 +723,20 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras.'
         ),
     ),
+    AdapterSpec(
+        key='api_bank',
+        module='every_eval_ever.adapters.api_bank.adapter',
+        collections=('api-bank',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static EMNLP 2023 paper Table 3 from arXiv:2304.08244v2; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2304.08244v2) and emits Correctness (%) '
+            'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
