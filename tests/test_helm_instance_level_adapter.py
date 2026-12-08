@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.converters.helm import adapter as helm_adapter_module
 from every_eval_ever.converters.helm.adapter import HELMAdapter
 from every_eval_ever.converters.helm.instance_level_adapter import (
@@ -45,22 +46,17 @@ def _load_instance_level_data(adapter, filepath, metadata_args):
 
     converted_eval = converted_eval_list[0]
 
-    model_dev, model_name = converted_eval.model_info.id.split('/', 1)
+    # The samples file is staged at the repository path the aggregate declares.
     instance_level_path = (
         Path(metadata_args['parent_eval_output_dir'])
-        / converted_eval.evaluation_results[0].source_data.dataset_name
-        / model_dev
-        / model_name
-        / Path(converted_eval.detailed_evaluation_results.file_path).name
+        / converted_eval.detailed_evaluation_results.file_path
     )
     instance_logs = []
-    with instance_level_path.open('r', encoding='utf-8') as f:
-        for line in f:
-            if line.strip():
-                data = json.loads(line)
-                instance_logs.append(
-                    InstanceLevelEvaluationLog.model_validate(data)
-                )
+    for line in eee_io.iter_eee_text_lines(instance_level_path):
+        if line.strip():
+            instance_logs.append(
+                InstanceLevelEvaluationLog.model_validate(json.loads(line))
+            )
 
     return converted_eval, instance_logs
 

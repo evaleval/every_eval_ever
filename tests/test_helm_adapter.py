@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.converters.helm import adapter as helm_adapter_module
 from every_eval_ever.converters.helm.adapter import HELMAdapter
 from every_eval_ever.eval_types import (
@@ -503,12 +504,12 @@ def test_instance_rows_join_the_aggregate_results_they_belong_to():
                 'parent_eval_output_dir': tmpdir,
             },
         )[0]
-        sidecars = list(Path(tmpdir).rglob('*_samples.jsonl'))
+        sidecars = list(Path(tmpdir).rglob('*_items.jsonl*'))
         assert len(sidecars) == 1
         rows = [
             json.loads(line)
-            for line in sidecars[0].read_text(encoding='utf-8').splitlines()
-            if line
+            for line in eee_io.iter_eee_text_lines(sidecars[0])
+            if line.strip()
         ]
 
     assert rows
