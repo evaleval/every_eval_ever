@@ -108,6 +108,7 @@ re-hosting bytes that are already durably stored.
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
 | `last_translation_benchmark` | Local release snapshot (`zouhar/last-translation-benchmark`, `data/v1.json`) | Converts the Last Translation Benchmark (LTBv1) into `data/last-translation-benchmark/`: overall (`LTBv1`), subset (`LTBv1-eval`), rule-level, and per-language-pair pass rates plus companion `*_samples.jsonl` sidecars with per-rule verdicts. Local snapshot only — not scheduled. |
+| `toolsandbox` | ToolSandbox paper (`arXiv:2408.04682v2`) | Converts Apple ML Research's ToolSandbox Tables 5, 9, and 11 (Average Milestone Similarity Score and Average Turn Count across 13 models and 16 slices, plus 4 ReAct prompting runs) into `data/toolsandbox/`. Static paper tables — not scheduled. |
 
 ### Artificial Analysis
 

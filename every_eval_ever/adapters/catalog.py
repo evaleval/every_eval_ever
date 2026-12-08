@@ -723,6 +723,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras.'
         ),
     ),
+    AdapterSpec(
+        key='toolsandbox',
+        module='every_eval_ever.adapters.toolsandbox.adapter',
+        collections=('toolsandbox',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static paper Tables 5, 9, and 11 from arXiv:2408.04682v2; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2408.04682v2) and emits Average Milestone '
+            'Similarity Score and Average Turn Count across 13 models (plus 4 '
+            'ReAct prompting runs).'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
