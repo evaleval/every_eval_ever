@@ -15,21 +15,41 @@ uv run python -m every_eval_ever.cron run --adapter hle --dry-run
 catalog  which adapters exist, their collections, argv, cadence and timeout
    ↓
 runner    run the adapter into a private staging tree, with a timeout
-          → only files at data/<collection>/<dev>/<model>/<uuid>.json count
-          → the packaged validator must pass, with no warnings
-          → fingerprint each record BEFORE stamping it
+          → aggregates at data/<collection>/<dev>/<model>/<uuid>.json
+            and v0.4.0+ companions at flat/objects/<aa>/<bb>/<uuid>_{items,traces}.jsonl.zst
+          → the packaged validator (`--repo-root <staging> --mode staging`) must pass
+            with no warnings, plus 3-layer secret scan and exact-match env-secret guard
+          → fingerprint each record post-validate, BEFORE stamping it
    ↓
 provenance  mark survivors: type_of_addition=cron, run date, adapter, run URL,
             and which inferred model fields came out unknown
    ↓
 store     snapshot the raw source and update this adapter's ledger
    ↓
-submit    commit to the datastore, one commit series per run
+submit    leaves-first three-repo commit: EEE_datastore_items & EEE_datastore_traces
+          first, then EEE_datastore last
 ```
 
 Nothing is shared between adapters. Each run stages into its own temporary
 directory and uploads only what it validated, so one adapter's failure cannot
 reach another adapter's records.
+
+A staged record is up to three files linked by lowercase UUIDv4 `run_uuid` (each
+optionally carrying one supported compression suffix; companions default to `.zst`):
+
+| File | Target repo | Declared in the aggregate by |
+|---|---|---|
+| `data/<collection>/<dev>/<model>/<uuid>.json` | `evaleval/EEE_datastore` | — |
+| `flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst` | `evaleval/EEE_datastore_items` | `detailed_evaluation_results.file_path` |
+| `flat/objects/<aa>/<bb>/<uuid>_traces.jsonl.zst` | `evaleval/EEE_datastore_traces` | `detailed_traces.file_path` |
+
+A companion with no matching aggregate (even when `data/` is empty) fails the run.
+The validator checks each companion, stored-bytes SHA-256 checksums, and 3-layer
+secrets; the runner also streams decompressed staged bytes and adapter stdout/stderr
+for verbatim configured environment secrets; then `submit` uploads companions first
+to `EEE_datastore_items` / `EEE_datastore_traces` and aggregates last to
+`EEE_datastore`. Maintainers can invoke the same leaves-first upload path for local
+staging trees via `uv run python -m every_eval_ever.cron submit <staging_dir>`.
 
 The scheduled workflow also removes the retired `data/benchpress/` collection
 from the datastore, if present, before ingestion. A successful ingestion triggers
@@ -80,16 +100,15 @@ record that omits one is saying the same thing as one that spells it out.
 
 ## De-duplication
 
-Each record is fingerprinted with `normalized_hash`, which ignores
-`evaluation_id` and `retrieved_timestamp`, so a re-scrape of an unchanged
-leaderboard fingerprints identically. The cron drops one more field first:
-`detailed_evaluation_results.file_path` names the record's sample sidecar and
-is written with a fresh UUID4 every conversion, so a record with instance data
-would otherwise look new every day. Its `checksum` stays in the hash, so a
-sidecar whose contents really changed still counts as a new record.
-`normalized_hash` itself is untouched: inside a single batch, two records
-naming different sample files are two records, and `check-duplicates` has to
-keep seeing that.
+Each record is fingerprinted with `normalized_hash` (stripping `evaluation_id`,
+`retrieved_timestamp`, `run_uuid`, top-level `schema_version`, cron provenance keys,
+and `detailed_*.{file_path,checksum}`), and for records with companions folds in
+each companion's streaming canonical JSONL SHA-256 (stripping only top-level
+per-run keys `run_uuid`, `evaluation_id`, `retrieved_timestamp`, `schema_version`).
+That way a fresh per-run UUID4 or schema-version bump does not trigger daily
+republication, while any genuine change to aggregate scores or companion rows still
+registers as new. Before the first 0.4.0 cron run, re-seed existing ledgers with
+`uv run python -m every_eval_ever.tools.reseed_cron_ledger`.
 
 Fingerprints are kept in two files with different meanings, and both are
 skipped on later runs. `state/<adapter>.fingerprints` holds records that are

@@ -29,6 +29,27 @@ V2 = """\
 ¹ We use average accuracy over 5 runs × 70 test challenges as our primary performance metric.
 """
 
+REAL_RESOLUTION = adapter.model_resolution
+
+#: What the live registry answers for the fixture's model names.
+RESOLVED = {
+    'GPT-5': 'openai/gpt-5',
+    'gpt-5': 'openai/gpt-5',
+    'gpt-6-astra': 'openai/gpt-6-astra',
+    'Gemini-3 Pro': 'google/gemini-3-pro',
+    'Qwen3-235B': 'Qwen/Qwen3-235B-A22B',
+}
+
+
+@pytest.fixture(autouse=True)
+def registry(monkeypatch):
+    def resolve(name, enabled):
+        if name in RESOLVED:
+            return RESOLVED[name], {'model_registry_strategy': 'exact'}
+        return name, {'model_registry_strategy': 'no_canonical'}
+
+    monkeypatch.setattr(adapter, 'model_resolution', resolve)
+
 
 def test_v1_variants_attribution_and_stable_identity(tmp_path: Path, monkeypatch):
     rows = adapter.parse_rows(V1, 'v1')
@@ -36,7 +57,8 @@ def test_v1_variants_attribution_and_stable_identity(tmp_path: Path, monkeypatch
     assert result.total_records == len(result.records) == 3
     assert not result.failures
     first, second, independent = [output.eval_log for output in result.records]
-    assert first.model_info.id == second.model_info.id == 'GPT-5'
+    assert first.model_info.id == second.model_info.id == 'openai/gpt-5'
+    assert first.model_info.developer == 'openai'
     assert first.evaluation_id != second.evaluation_id
     assert first.evaluation_results[0].generation_config.additional_details == {
         'source_variant': 'high, code & web'
@@ -45,7 +67,9 @@ def test_v1_variants_attribution_and_stable_identity(tmp_path: Path, monkeypatch
     assert independent.source_metadata.additional_details['evaluator'] == 'Artificial Analysis'
     assert independent.source_metadata.additional_details['tools'] == 'without tools'
     assert independent.evaluation_results[0].score_details.score == 9.1
-    monkeypatch.setattr(adapter, 'model_resolution', lambda *_: ('openai/gpt-5', {}))
+    monkeypatch.setattr(
+        adapter, 'model_resolution', lambda *_: ('openai/gpt-5-renamed', {})
+    )
     changed = adapter.convert_rows(rows, 'v1', tmp_path, '2')
     assert [o.eval_log.evaluation_id for o in changed.records] == [
         o.eval_log.evaluation_id for o in result.records
@@ -66,6 +90,31 @@ def test_v2_no_invented_metadata(tmp_path: Path):
         'CritPt maintainers (GitHub README)'
     )
     assert log.model_info.additional_details['deployment_type'] == 'unknown'
+
+
+def test_the_benchmark_is_canonical_and_the_version_is_a_detail(tmp_path: Path):
+    log = adapter.convert_rows(
+        adapter.parse_rows(V2, 'v2'), 'v2', tmp_path, '1', resolve=False
+    ).records[0].eval_log
+    result = log.evaluation_results[0]
+    assert result.evaluation_name == 'critpt'
+    assert result.source_data.additional_details['benchmark_version'] == 'v2'
+    assert log.source_metadata.additional_details['benchmark_version'] == 'v2'
+
+
+def test_the_developer_is_the_registry_org_and_unresolved_models_fail(
+    tmp_path: Path,
+):
+    text = V2.replace('| gpt-6-astra | 83.1 |', '| Qwen3-235B | 40.0 |\n| mystery-model | 1.0 |')
+    result = adapter.convert_rows(
+        adapter.parse_rows(text, 'v2'), 'v2', tmp_path, '1', resolve=False
+    )
+    qwen = result.records[1]
+    assert qwen.eval_log.model_info.id == 'Qwen/Qwen3-235B-A22B'
+    assert qwen.eval_log.model_info.developer == 'alibaba'
+    assert qwen.developer == 'Qwen'
+    assert len(result.failures) == 1
+    assert 'mystery-model' in result.failures[0].reason
 
 
 def test_drift_fails_closed():
@@ -129,7 +178,7 @@ def test_resolver_never_creates_entries(monkeypatch):
 
     calls = []
     monkeypatch.setattr(adapter.requests, 'post', lambda *a, **kw: calls.append(kw) or Response())
-    model, provenance = adapter.model_resolution('GPT-5', True)
+    model, provenance = REAL_RESOLUTION('GPT-5', True)
     assert calls[0]['json']['mode'] == 'exact'
     assert model == 'GPT-5'
     assert provenance['model_registry_strategy'] == 'no_canonical'

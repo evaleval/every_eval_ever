@@ -9,12 +9,29 @@ convert external eval sources into it.
 ## Skills (agent-invoked, loaded on demand)
 | Skill | Use when |
 |---|---|
-| [`eee-dataset-conversion`](.agents/skills/eee-dataset-conversion/SKILL.md) | Converting a dataset/leaderboard into EEE; writing/fixing an adapter under `every_eval_ever/adapters/`; debugging why an EEE record won't validate |
-| [`eee-datastore-pr-review`](.agents/skills/eee-datastore-pr-review/SKILL.md) | Reviewing or repairing an `EEE_datastore` Hugging Face PR; reproducing `/eee validate changed`; researching validator warnings and model deployment metadata |
+| [`eee-dataset-conversion`](.agents/skills/eee-dataset-conversion/SKILL.md) | Converting a dataset/leaderboard (scores, per-sample results, conversation and agent traces) into EEE; writing/fixing an adapter under `every_eval_ever/adapters/`; debugging why an EEE record won't validate |
+| [`eee-datastore-pr-review`](.agents/skills/eee-datastore-pr-review/SKILL.md) | Reviewing or repairing an `EEE_datastore` Hugging Face PR, including its samples and traces files; reproducing `/eee validate changed`; researching validator warnings and model deployment metadata |
 
 ## Layout
-- `every_eval_ever/eval_types.py` + `eval.schema.json` — aggregate `EvaluationLog`.
-- `every_eval_ever/instance_level_types.py` + `instance_level_eval.schema.json` — instance log.
+- One evaluation run is up to three files linked by a lowercase UUID4 `run_uuid` across
+  three HF datastores. Schemas live in `every_eval_ever/schemas/`; the
+  `every_eval_ever/*_types.py` models are generated from them (workflow
+  `Regenerate Pydantic types`) — never hand-edit those:
+  - `data/<collection>/<dev>/<model>/<uuid>.json` (`evaleval/EEE_datastore`, `gated: false`) —
+    `eval_types.py` + `eval.schema.json` — aggregate `EvaluationLog`.
+  - `flat/objects/<u[:2]>/<u[2:4]>/<uuid>_items.jsonl.zst` (`evaleval/EEE_datastore_items`,
+    `gated: auto`; legacy pre-0.4.0 files keep `_samples.jsonl`) —
+    `instance_level_types.py` + `instance_level_eval.schema.json` —
+    one `InstanceLevelEvaluationLog` per sample × result (what was graded; never a
+    transcript).
+  - `flat/objects/<u[:2]>/<u[2:4]>/<uuid>_traces.jsonl.zst` (`evaleval/EEE_datastore_traces`,
+    `gated: auto`) — `trace_types.py` + `trace.schema.json` — one
+    `TraceLog` per rollout (one attempt at one sample), for samples that took more than
+    one model call when the source kept the transcript: an EEE envelope around an
+    unmodified ATIF trajectory (Harbor's Agent Trajectory Interchange Format). Joined to
+    items rows by `(run_uuid, evaluation_name, sample_id, rollout_id)`.
+- `every_eval_ever/datastore.py` — public reader/resolver (`resolve_run`, `iter_items`,
+  `iter_traces`) across all three datastores with friendly `GatedRepoError` guidance.
 - `every_eval_ever/adapters/<name>/adapter.py` — one-off source adapters (run via `uv run python -m every_eval_ever.adapters.<name>.adapter`).
 - `every_eval_ever/adapters/catalog.py` lists which adapters automation may run, their
   collections, argv, cadence and timeout. Every adapter package must be listed here
@@ -22,20 +39,39 @@ convert external eval sources into it.
   checks each entry against the adapter's own `parse_args`. Not "registry": that
   name belongs to `eval-card-registry`.
 - `every_eval_ever/cron/` is the daily ingestion run (`uv run python -m
-  every_eval_ever.cron`): stage → validate → fingerprint → stamp → snapshot raw →
-  commit straight to the datastore's default branch. See its `README.md`.
-- `every_eval_ever/cron/flat_rebuild.py` refreshes the datastore's `flat/`
-  view against the Hub after ingestion (workflow `Flat rebuild`): retires stale
-  collection indexes into `flat/indexes/retired/`, trims old snapshots past the
-  retention window while pinning the last manifest that indexes each object,
-  and never modifies `data/` or overwrites/deletes existing `flat/objects/`.
+  every_eval_ever.cron`): stage → validate (with `--mode staging` + 3-layer secret scan +
+  env-secret guard) → fingerprint (post-validate) → stamp → snapshot raw →
+  leaves-first three-repo commit (`EEE_datastore_items` & `EEE_datastore_traces` first,
+  `EEE_datastore` last). Also provides `uv run python -m every_eval_ever.cron submit`
+  for leaves-first maintainer/contributor uploads. See its `README.md`.
+- `every_eval_ever/cron/flat_rebuild.py` refreshes `EEE_datastore`'s `flat/`
+  view against the Hub after ingestion (workflow `Flat rebuild`): copies aggregates
+  into `flat/objects/` and indexes companions across `EEE_datastore_items` /
+  `EEE_datastore_traces` (via `instance_level_repo` / `traces_repo` columns) without
+  copying companion bytes into `EEE_datastore`.
 - `every_eval_ever/helpers/raw_capture.py` snapshots what an adapter fetched. Inert
   unless a sink is active, so a manual run behaves exactly as before.
-- `every_eval_ever/converters/` — in-tree converters (`inspect`/`helm`/`lm_eval`, plus `alpaca_eval`; shared code in `common`), run via `uv run python -m every_eval_ever convert <inspect|helm|lm_eval> ...`. Cover one by adding a `ConverterCase` to `tests/converter_cases.py`; see "Testing a converter" in `converters/README.md`.
-- `every_eval_ever/validator/` — the schema + **semantic** merge gate (path shape, UUID4 names,
-  companion pairing, score bounds, deployment axes). `REGISTERED_CHECKS` is the list.
-- Validate: `uv run python -m every_eval_ever validate <files-or-glob>` (`.json`→aggregate,
-  `.jsonl`→instance; directories are rejected).
+- `every_eval_ever/helpers/traces.py` builds an ATIF trajectory from a source's chat
+  messages (`trace_from_messages`; `steps_from_messages` also maps each message to its
+  step) and stages a traces file under `flat/objects/` for the publisher (`stage_traces`).
+- `every_eval_ever/tools/migrate_v040.py` rewrites results stored at an older schema
+  version (usually 0.3.0) to 0.4.0 (`flat/objects/..._{items,traces}.jsonl.zst` + `run_uuid`)
+  (`uv run python -m every_eval_ever.tools.migrate_v040 '<glob of aggregates>' [--write]`;
+  a dry run without `--write`).
+- `every_eval_ever/tools/reseed_cron_ledger.py` and `move_legacy_companions.py` handle
+  v0.4.0 operational release tasks (cron ledger re-seeding and Operation B byte-for-byte
+  legacy `_samples.jsonl` migration).
+- `every_eval_ever/helpers/details.py` encodes the judge and agentic configuration that
+  the schema carries as JSON strings in `additional_details` (`llm_scoring_details`,
+  `agentic_eval_details`, `merge_details`).
+- `every_eval_ever/converters/` — in-tree converters (`inspect`/`helm`/`lm_eval`/`harbor`, plus `alpaca_eval`; shared code in `common`), run via `uv run python -m every_eval_ever convert <inspect|helm|lm_eval|harbor> ...`. Cover one by adding a `ConverterCase` to `tests/converter_cases.py`; see "Testing a converter" in `converters/README.md`.
+- `every_eval_ever/validator/` — the schema + 3-layer blocking secret scanner + **semantic**
+  merge gate (path shape, UUID4 names, `run_uuid` & stored-bytes checksum verification,
+  companion pairing, rollout identity, score bounds, deployment axes). `REGISTERED_CHECKS`
+  is the list.
+- Validate: `uv run python -m every_eval_ever validate --repo-root <dir> --mode staging`
+  (or explicit files/glob; `--mode {staging,companion,aggregate-only}`; bare directories
+  as positional args are rejected).
 
 ## Principles (tie-breakers, for when the conventions below don't decide)
 - **Report, don't interpret.** The job is the most correct data in a unified form. Record
@@ -81,8 +117,9 @@ part of the change — not a follow-up.
   and one frozen reference conversion through the real CLI (semantic checks on). Run it.
 - When it fails, fix the **skill**, not the test: the rule lives in
   `.agents/skills/eee-dataset-conversion/reference/` (gate rules in `datastore-gate.md`,
-  field semantics in `fields.md`), the emitting code in `templates/`. Then regenerate the
-  frozen conversion with the command in the failure message.
+  field semantics in `fields.md` / `instance-level.md` / `traces.md`), the emitting
+  code in `templates/`. Then regenerate the frozen conversion with the command in the
+  failure message.
 - Don't restate the new rule anywhere else. The test is the enforcement; prose that
   duplicates it is what went stale last time.
 

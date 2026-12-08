@@ -1,0 +1,2520 @@
+{
+  "version": 2,
+  "status": "success",
+  "eval": {
+    "eval_id": "oDb6eBf8U23mGcn6SmnoXY",
+    "run_id": "kLnUwa69uhBUJKGNJaAYpn",
+    "created": "2026-12-01T15:36:29+00:00",
+    "task": "task",
+    "task_id": "cz8dKnzy2Y3tC9r3vaWxTE",
+    "task_version": 0,
+    "task_display_name": "task",
+    "task_attribs": {},
+    "task_args": {},
+    "task_args_passed": {},
+    "dataset": {
+      "samples": 1,
+      "sample_ids": [
+        "q1"
+      ],
+      "shuffled": false
+    },
+    "model": "mockllm/model",
+    "model_generate_config": {},
+    "model_args": {
+      "custom_outputs": [
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "fC5SAwbDevKWzHMEzRNwaA",
+                "content": "tool call for tool submit\n\nLook it up, then write.",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_f110292d-21b1-47b9-8c10-333be843c40b",
+                    "function": "submit",
+                    "arguments": {
+                      "answer": "Look it up, then write."
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool submit\n\nLook it up, then write.",
+          "usage": {
+            "input_tokens": 586,
+            "output_tokens": 25,
+            "total_tokens": 611
+          },
+          "time": 0.00004324700000779558
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "28xNmBXRuX76fMuz4uYSCh",
+                "content": "tool call for tool researcher",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+                    "function": "researcher",
+                    "arguments": {
+                      "input": "find the capital of France"
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool researcher",
+          "usage": {
+            "input_tokens": 1099,
+            "output_tokens": 29,
+            "total_tokens": 1128
+          },
+          "time": 0.00008729500001436463
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "VuKqPUg7Nycng2EHkf9WZc",
+                "content": "tool call for tool lookup",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_17068a9c-dba0-45c5-8a13-0a9acfb1390a",
+                    "function": "lookup",
+                    "arguments": {
+                      "query": "capital of France"
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool lookup",
+          "usage": {
+            "input_tokens": 569,
+            "output_tokens": 25,
+            "total_tokens": 594
+          },
+          "time": 0.00002732000001515189
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "cUrYUNucEkacBqkbJBaoQe",
+                "content": "tool call for tool fact_checker",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_9cc46b3d-d8c9-4c3a-b2df-8b7c5dfb40f0",
+                    "function": "fact_checker",
+                    "arguments": {
+                      "input": "Is Paris the capital of France?"
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool fact_checker",
+          "usage": {
+            "input_tokens": 622,
+            "output_tokens": 31,
+            "total_tokens": 653
+          },
+          "time": 0.0000713559999780955
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "PmJNW4FGjtVPA4qsPfissn",
+                "content": "tool call for tool submit\n\nYes.",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_06639daf-95ea-40d3-a81a-7862198bbd3b",
+                    "function": "submit",
+                    "arguments": {
+                      "answer": "Yes."
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool submit\n\nYes.",
+          "usage": {
+            "input_tokens": 577,
+            "output_tokens": 25,
+            "total_tokens": 602
+          },
+          "time": 0.000026361999971413752
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "cLuwykBoF5DZhki6QVgGCH",
+                "content": "tool call for tool submit\n\nParis",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_e10e30ec-5c35-4fc7-990d-162e83ad4253",
+                    "function": "submit",
+                    "arguments": {
+                      "answer": "Paris"
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool submit\n\nParis",
+          "usage": {
+            "input_tokens": 684,
+            "output_tokens": 25,
+            "total_tokens": 709
+          },
+          "time": 0.000027695999960997142
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "6TsHV93cc3imLkgvkW8W8u",
+                "content": "tool call for tool transfer_to_writer",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+                    "function": "transfer_to_writer",
+                    "arguments": {},
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool transfer_to_writer",
+          "usage": {
+            "input_tokens": 1160,
+            "output_tokens": 37,
+            "total_tokens": 1197
+          },
+          "time": 0.000025823999976637424
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "WP82Luq7D5iLDm6TZAyvyy",
+                "content": "tool call for tool submit\n\nThe capital is Paris.",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_56d4e497-e21c-4f98-b6b6-8d776a8035ac",
+                    "function": "submit",
+                    "arguments": {
+                      "answer": "The capital is Paris."
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool submit\n\nThe capital is Paris.",
+          "usage": {
+            "input_tokens": 711,
+            "output_tokens": 25,
+            "total_tokens": 736
+          },
+          "time": 0.000024919999987105257
+        },
+        {
+          "model": "mockllm/model",
+          "choices": [
+            {
+              "message": {
+                "id": "dqzT79KUyNB34VYsgAzzj7",
+                "content": "tool call for tool submit\n\nParis",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_1d876e06-9328-45a0-86e9-d780607817cb",
+                    "function": "submit",
+                    "arguments": {
+                      "answer": "Paris"
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              },
+              "stop_reason": "tool_calls"
+            }
+          ],
+          "completion": "tool call for tool submit\n\nParis",
+          "usage": {
+            "input_tokens": 1273,
+            "output_tokens": 25,
+            "total_tokens": 1298
+          },
+          "time": 0.000025743999970018194
+        }
+      ]
+    },
+    "config": {
+      "epochs": 1,
+      "epochs_reducer": [
+        "mean"
+      ],
+      "fail_on_error": true,
+      "continue_on_fail": false,
+      "sandbox_cleanup": true,
+      "log_samples": true,
+      "log_realtime": true,
+      "log_images": true,
+      "score_display": true
+    },
+    "packages": {
+      "inspect_ai": "0.3.160"
+    },
+    "scorers": [
+      {
+        "name": "includes",
+        "options": {},
+        "metrics": [
+          {
+            "name": "inspect_ai/accuracy",
+            "options": {}
+          },
+          {
+            "name": "inspect_ai/stderr",
+            "options": {}
+          }
+        ],
+        "metadata": {}
+      }
+    ]
+  },
+  "plan": {
+    "name": "plan",
+    "steps": [
+      {
+        "solver": "plan_first",
+        "params": {},
+        "params_passed": {}
+      },
+      {
+        "solver": "supervisor",
+        "params": {
+          "name": null,
+          "description": null,
+          "prompt": "You coordinate.",
+          "tools": [
+            {
+              "type": "tool",
+              "name": "as_tool",
+              "params": {
+                "agent": {
+                  "type": "agent",
+                  "name": "researcher",
+                  "params": {
+                    "prompt": "You research.",
+                    "tools": [
+                      {
+                        "type": "tool",
+                        "name": "lookup",
+                        "params": {}
+                      },
+                      {
+                        "type": "tool",
+                        "name": "as_tool",
+                        "params": {
+                          "agent": {
+                            "type": "agent",
+                            "name": "fact_checker",
+                            "params": {
+                              "prompt": "You check facts."
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "writer"
+          ],
+          "model": null,
+          "attempts": 1,
+          "submit": null,
+          "on_continue": null,
+          "retry_refusals": null,
+          "compaction": null,
+          "truncation": "disabled"
+        },
+        "params_passed": {
+          "prompt": "You coordinate.",
+          "tools": [
+            {
+              "type": "tool",
+              "name": "as_tool",
+              "params": {
+                "agent": {
+                  "type": "agent",
+                  "name": "researcher",
+                  "params": {
+                    "prompt": "You research.",
+                    "tools": [
+                      {
+                        "type": "tool",
+                        "name": "lookup",
+                        "params": {}
+                      },
+                      {
+                        "type": "tool",
+                        "name": "as_tool",
+                        "params": {
+                          "agent": {
+                            "type": "agent",
+                            "name": "fact_checker",
+                            "params": {
+                              "prompt": "You check facts."
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "writer"
+          ]
+        }
+      }
+    ],
+    "config": {}
+  },
+  "results": {
+    "total_samples": 1,
+    "completed_samples": 1,
+    "scores": [
+      {
+        "name": "includes",
+        "scorer": "includes",
+        "scored_samples": 1,
+        "unscored_samples": 0,
+        "params": {},
+        "metrics": {
+          "accuracy": {
+            "name": "accuracy",
+            "value": 1.0,
+            "params": {}
+          },
+          "stderr": {
+            "name": "stderr",
+            "value": 0.0,
+            "params": {}
+          }
+        }
+      }
+    ]
+  },
+  "stats": {
+    "started_at": "2026-12-01T15:36:29+00:00",
+    "completed_at": "2026-12-01T15:36:29+00:00",
+    "model_usage": {
+      "mockllm/model": {
+        "input_tokens": 7281,
+        "output_tokens": 247,
+        "total_tokens": 7528
+      }
+    }
+  },
+  "invalidated": false,
+  "samples": [
+    {
+      "id": "q1",
+      "epoch": 1,
+      "input": "What is the capital of France?",
+      "target": "Paris",
+      "messages": [
+        {
+          "id": "XdXGBUfybWQUUUNWkXdAau",
+          "content": "You coordinate.\n\n\nYou are part of a multi-agent system designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function,generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+          "role": "system"
+        },
+        {
+          "id": "fNa2FC7XLeXGaq89vvTGLE",
+          "content": "What is the capital of France?",
+          "source": "input",
+          "role": "user"
+        },
+        {
+          "id": "28xNmBXRuX76fMuz4uYSCh",
+          "content": "tool call for tool researcher",
+          "source": "generate",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+              "function": "researcher",
+              "arguments": {
+                "input": "find the capital of France"
+              },
+              "type": "function"
+            }
+          ],
+          "model": "mockllm/model"
+        },
+        {
+          "id": "emDy7ZrhgLFjj2fVL5iTSk",
+          "content": "tool call for tool submit\n\nParis",
+          "role": "tool",
+          "tool_call_id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+          "function": "researcher"
+        },
+        {
+          "id": "6TsHV93cc3imLkgvkW8W8u",
+          "content": "tool call for tool transfer_to_writer",
+          "source": "generate",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+              "function": "transfer_to_writer",
+              "arguments": {},
+              "type": "function"
+            }
+          ],
+          "model": "mockllm/model"
+        },
+        {
+          "id": "TST5uPuYuRj24T5yJtxQRS",
+          "content": "Successfully transferred to writer.",
+          "role": "tool",
+          "tool_call_id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+          "function": "transfer_to_writer"
+        },
+        {
+          "id": "WP82Luq7D5iLDm6TZAyvyy",
+          "content": [
+            {
+              "type": "text",
+              "text": "[writer] tool call for tool submit\n\nThe capital is Paris."
+            }
+          ],
+          "source": "generate",
+          "role": "assistant",
+          "model": "mockllm/model"
+        },
+        {
+          "id": "BCtFYNWsYUWDpqNifRCN24",
+          "content": "The writer agent has completed its work.",
+          "role": "user"
+        },
+        {
+          "id": "dqzT79KUyNB34VYsgAzzj7",
+          "content": "tool call for tool submit\n\nParis",
+          "source": "generate",
+          "role": "assistant",
+          "tool_calls": [],
+          "model": "mockllm/model"
+        }
+      ],
+      "output": {
+        "model": "mockllm/model",
+        "choices": [
+          {
+            "message": {
+              "id": "dqzT79KUyNB34VYsgAzzj7",
+              "content": "tool call for tool submit\n\nParis",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_1d876e06-9328-45a0-86e9-d780607817cb",
+                  "function": "submit",
+                  "arguments": {
+                    "answer": "Paris"
+                  },
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            "stop_reason": "tool_calls"
+          }
+        ],
+        "completion": "tool call for tool submit\n\nParis",
+        "usage": {
+          "input_tokens": 1273,
+          "output_tokens": 25,
+          "total_tokens": 1298
+        },
+        "time": 0.000025743999970018194
+      },
+      "scores": {
+        "includes": {
+          "value": "C",
+          "answer": "tool call for tool submit\n\nparis",
+          "explanation": "tool call for tool submit\n\nParis",
+          "history": []
+        }
+      },
+      "metadata": {},
+      "store": {},
+      "events": [
+        {
+          "uuid": "NTLfp2GS4rwGZTvKAuTvZz",
+          "span_id": "adca60a7db6746238edaadf28b712366",
+          "timestamp": "2026-12-01T15:36:29.619246+00:00",
+          "working_start": 321.410099426,
+          "event": "span_begin",
+          "id": "adca60a7db6746238edaadf28b712366",
+          "type": "init",
+          "name": "init"
+        },
+        {
+          "uuid": "YZXWKeDUTaUeND5oAvg7YH",
+          "span_id": "adca60a7db6746238edaadf28b712366",
+          "timestamp": "2026-12-01T15:36:29.620067+00:00",
+          "working_start": 321.410920275,
+          "event": "sample_init",
+          "sample": {
+            "input": "What is the capital of France?",
+            "target": "Paris",
+            "id": "q1"
+          },
+          "state": {
+            "messages": [
+              {
+                "id": "fNa2FC7XLeXGaq89vvTGLE",
+                "content": "What is the capital of France?",
+                "source": "input",
+                "role": "user"
+              }
+            ],
+            "tools": [],
+            "tool_choice": null,
+            "store": {},
+            "output": {
+              "model": "mockllm/model",
+              "choices": [],
+              "completion": ""
+            },
+            "completed": false,
+            "metadata": {}
+          }
+        },
+        {
+          "uuid": "o2JMHaMYVFsmtjo8z7tm7j",
+          "span_id": "adca60a7db6746238edaadf28b712366",
+          "timestamp": "2026-12-01T15:36:29.621232+00:00",
+          "working_start": 321.412086539,
+          "event": "span_end",
+          "id": "adca60a7db6746238edaadf28b712366"
+        },
+        {
+          "uuid": "oAUXGLNiwZsMmAUMAEuPAA",
+          "span_id": "9d681ce6bd3f4f1a8ea1b48c6c2b505e",
+          "timestamp": "2026-12-01T15:36:29.622522+00:00",
+          "working_start": 0.0006705929999952787,
+          "event": "span_begin",
+          "id": "9d681ce6bd3f4f1a8ea1b48c6c2b505e",
+          "type": "solvers",
+          "name": "solvers"
+        },
+        {
+          "uuid": "DPywHLKuQoSQ78k8xKRB9u",
+          "span_id": "023cc085e3db4bf7b745f8958b8dc623",
+          "timestamp": "2026-12-01T15:36:29.623248+00:00",
+          "working_start": 0.0013974479999774303,
+          "event": "span_begin",
+          "id": "023cc085e3db4bf7b745f8958b8dc623",
+          "parent_id": "9d681ce6bd3f4f1a8ea1b48c6c2b505e",
+          "type": "solver",
+          "name": "plan_first"
+        },
+        {
+          "uuid": "dX6HdwG5ZkxwLmMnsjbnUH",
+          "span_id": "e166823a0cc0455d9c4f9a35ded738f9",
+          "timestamp": "2026-12-01T15:36:29.623782+00:00",
+          "working_start": 0.0019310490000066238,
+          "event": "span_begin",
+          "id": "e166823a0cc0455d9c4f9a35ded738f9",
+          "parent_id": "023cc085e3db4bf7b745f8958b8dc623",
+          "type": "agent",
+          "name": "planner"
+        },
+        {
+          "uuid": "SZrQjZsMdCBJ4RqFXYXXdw",
+          "span_id": "e166823a0cc0455d9c4f9a35ded738f9",
+          "timestamp": "2026-12-01T15:36:29.624525+00:00",
+          "working_start": 0.0026750970000080088,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "iM4nNkxK2fuyiF84v379JJ",
+              "content": "attachment://bc927ed5b5c834fac93e87e1903151e0",
+              "role": "system"
+            },
+            {
+              "id": "hzqXcdP8qGmGGhxuJ5EtYn",
+              "content": "Make a plan for: What is the capital of France?",
+              "source": "input",
+              "role": "user"
+            }
+          ],
+          "tools": [
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {},
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "fC5SAwbDevKWzHMEzRNwaA",
+                  "content": "tool call for tool submit\n\nLook it up, then write.",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_f110292d-21b1-47b9-8c10-333be843c40b",
+                      "function": "submit",
+                      "arguments": {
+                        "answer": "Look it up, then write."
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool submit\n\nLook it up, then write.",
+            "usage": {
+              "input_tokens": 586,
+              "output_tokens": 25,
+              "total_tokens": 611
+            },
+            "time": 0.00004324700000779558
+          },
+          "completed": "2026-12-01T15:36:29.627343+00:00",
+          "working_time": 0.00004324700000779558
+        },
+        {
+          "uuid": "YFGAkbcawtnTbADmuQgReT",
+          "span_id": "577743c520174b0b8ab59cea307d6432",
+          "timestamp": "2026-12-01T15:36:29.628404+00:00",
+          "working_start": 0.004144480999968891,
+          "event": "span_begin",
+          "id": "577743c520174b0b8ab59cea307d6432",
+          "parent_id": "e166823a0cc0455d9c4f9a35ded738f9",
+          "type": "tool",
+          "name": "submit"
+        },
+        {
+          "uuid": "9x3Ga9xWo5TjeU3MUdBTdF",
+          "span_id": "e166823a0cc0455d9c4f9a35ded738f9",
+          "timestamp": "2026-12-01T15:36:29.627490+00:00",
+          "working_start": 0.0032308419999935722,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_f110292d-21b1-47b9-8c10-333be843c40b",
+          "function": "submit",
+          "arguments": {
+            "answer": "Look it up, then write."
+          },
+          "result": "Look it up, then write.",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.630444+00:00",
+          "working_time": 0.002954,
+          "message_id": "hF95pE7oy6HfJTnr47gFSE"
+        },
+        {
+          "uuid": "PF8raHZkAHfgqK5HjwMicQ",
+          "span_id": "577743c520174b0b8ab59cea307d6432",
+          "timestamp": "2026-12-01T15:36:29.629600+00:00",
+          "working_start": 0.005342956999982107,
+          "event": "span_end",
+          "id": "577743c520174b0b8ab59cea307d6432"
+        },
+        {
+          "uuid": "c6NsRKR2u42XcqSqngyjRQ",
+          "span_id": "e166823a0cc0455d9c4f9a35ded738f9",
+          "timestamp": "2026-12-01T15:36:29.631101+00:00",
+          "working_start": 0.006843423000020721,
+          "event": "span_end",
+          "id": "e166823a0cc0455d9c4f9a35ded738f9"
+        },
+        {
+          "uuid": "kdK8F86knCdHaZtjMjAj7t",
+          "span_id": "023cc085e3db4bf7b745f8958b8dc623",
+          "timestamp": "2026-12-01T15:36:29.631843+00:00",
+          "working_start": 0.007584705999988728,
+          "event": "span_end",
+          "id": "023cc085e3db4bf7b745f8958b8dc623"
+        },
+        {
+          "uuid": "mEu6PgVmZkr3uyc4fB8jeP",
+          "span_id": "ea224f2034574e779060ae37b7b38c10",
+          "timestamp": "2026-12-01T15:36:29.632323+00:00",
+          "working_start": 0.00806556399999181,
+          "event": "span_begin",
+          "id": "ea224f2034574e779060ae37b7b38c10",
+          "parent_id": "9d681ce6bd3f4f1a8ea1b48c6c2b505e",
+          "type": "solver",
+          "name": "supervisor"
+        },
+        {
+          "uuid": "3KRfV9x9fDbGN7Co9qmfuK",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.632695+00:00",
+          "working_start": 0.008436799999969935,
+          "event": "span_begin",
+          "id": "d9b556532f204405b0c17511f44bcd0f",
+          "parent_id": "ea224f2034574e779060ae37b7b38c10",
+          "type": "agent",
+          "name": "supervisor"
+        },
+        {
+          "uuid": "JeMkWBqmqwaGjmos584yyt",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.633646+00:00",
+          "working_start": 0.009388506999982837,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "XdXGBUfybWQUUUNWkXdAau",
+              "content": "You coordinate.\n\n\nYou are part of a multi-agent system designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function,generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+              "role": "system"
+            },
+            {
+              "id": "fNa2FC7XLeXGaq89vvTGLE",
+              "content": "What is the capital of France?",
+              "source": "input",
+              "role": "user"
+            }
+          ],
+          "tools": [
+            {
+              "name": "researcher",
+              "description": "Researches a question.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Input message."
+                  }
+                },
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "transfer_to_writer",
+              "description": "Writes the final answer.",
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {
+            "parallel_tool_calls": false
+          },
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "28xNmBXRuX76fMuz4uYSCh",
+                  "content": "tool call for tool researcher",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+                      "function": "researcher",
+                      "arguments": {
+                        "input": "find the capital of France"
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool researcher",
+            "usage": {
+              "input_tokens": 1099,
+              "output_tokens": 29,
+              "total_tokens": 1128
+            },
+            "time": 0.00008729500001436463
+          },
+          "completed": "2026-12-01T15:36:29.635797+00:00",
+          "working_time": 0.00008729500001436463
+        },
+        {
+          "uuid": "FjVDMJxpGYHrgsXTocR6me",
+          "span_id": "4d736da17eb34fd889306f250168b339",
+          "timestamp": "2026-12-01T15:36:29.636515+00:00",
+          "working_start": 0.010442846999978883,
+          "event": "span_begin",
+          "id": "4d736da17eb34fd889306f250168b339",
+          "parent_id": "d9b556532f204405b0c17511f44bcd0f",
+          "type": "tool",
+          "name": "researcher"
+        },
+        {
+          "uuid": "RkgFRretVuk3LNYQ6qeBSK",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.635994+00:00",
+          "working_start": 0.009922610999979042,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+          "function": "researcher",
+          "arguments": {
+            "input": "find the capital of France"
+          },
+          "result": "tool call for tool submit\n\nParis",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.664094+00:00",
+          "working_time": 0.020258788999972785,
+          "message_id": "emDy7ZrhgLFjj2fVL5iTSk"
+        },
+        {
+          "uuid": "UiyZ3CiF2wcqdA5zaFayBh",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.637469+00:00",
+          "working_start": 0.01139998899998318,
+          "event": "span_begin",
+          "id": "e8ae928adbb945258bcd67213387c807",
+          "parent_id": "4d736da17eb34fd889306f250168b339",
+          "type": "agent",
+          "name": "researcher"
+        },
+        {
+          "uuid": "LMw7FHsYwhba3U2ryqNcSJ",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.638697+00:00",
+          "working_start": 0.012626867999983915,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "jtt8QrkrGEoZdfjzyJJBMK",
+              "content": "attachment://9aea908fe2f04f2e64bf37d9b9c536b4",
+              "role": "system"
+            },
+            {
+              "id": "Cbgm6WM88DPantiqiiCTQE",
+              "content": "find the capital of France",
+              "source": "input",
+              "role": "user"
+            }
+          ],
+          "tools": [
+            {
+              "name": "lookup",
+              "description": "Look something up.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "What to look up."
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "fact_checker",
+              "description": "Checks a fact.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Input message."
+                  }
+                },
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {},
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "VuKqPUg7Nycng2EHkf9WZc",
+                  "content": "tool call for tool lookup",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_17068a9c-dba0-45c5-8a13-0a9acfb1390a",
+                      "function": "lookup",
+                      "arguments": {
+                        "query": "capital of France"
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool lookup",
+            "usage": {
+              "input_tokens": 569,
+              "output_tokens": 25,
+              "total_tokens": 594
+            },
+            "time": 0.00002732000001515189
+          },
+          "completed": "2026-12-01T15:36:29.641277+00:00",
+          "working_time": 0.00002732000001515189
+        },
+        {
+          "uuid": "ZjwBXJpX8dbYqe7zdMjeC8",
+          "span_id": "4aa031cc4cbe4072b1adc1c8ec9e104e",
+          "timestamp": "2026-12-01T15:36:29.642266+00:00",
+          "working_start": 0.01420417100001714,
+          "event": "span_begin",
+          "id": "4aa031cc4cbe4072b1adc1c8ec9e104e",
+          "parent_id": "e8ae928adbb945258bcd67213387c807",
+          "type": "tool",
+          "name": "lookup"
+        },
+        {
+          "uuid": "2MJTWwQhztMQqGQuz2cbxj",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.641707+00:00",
+          "working_start": 0.013646024000024681,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_17068a9c-dba0-45c5-8a13-0a9acfb1390a",
+          "function": "lookup",
+          "arguments": {
+            "query": "capital of France"
+          },
+          "result": "result for capital of France",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.644022+00:00",
+          "working_time": 0.002315,
+          "message_id": "7PePkghbTNv69j35JzvANe"
+        },
+        {
+          "uuid": "HFJELuUmWg6nxpENtQN4cD",
+          "span_id": "4aa031cc4cbe4072b1adc1c8ec9e104e",
+          "timestamp": "2026-12-01T15:36:29.643211+00:00",
+          "working_start": 0.015152589000024363,
+          "event": "span_end",
+          "id": "4aa031cc4cbe4072b1adc1c8ec9e104e"
+        },
+        {
+          "uuid": "UaYC8WvgRTjM4vbK2ZWdcz",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.645529+00:00",
+          "working_start": 0.017470120000041334,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "jtt8QrkrGEoZdfjzyJJBMK",
+              "content": "attachment://9aea908fe2f04f2e64bf37d9b9c536b4",
+              "role": "system"
+            },
+            {
+              "id": "Cbgm6WM88DPantiqiiCTQE",
+              "content": "find the capital of France",
+              "source": "input",
+              "role": "user"
+            },
+            {
+              "id": "VuKqPUg7Nycng2EHkf9WZc",
+              "content": "tool call for tool lookup",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_17068a9c-dba0-45c5-8a13-0a9acfb1390a",
+                  "function": "lookup",
+                  "arguments": {
+                    "query": "capital of France"
+                  },
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "7PePkghbTNv69j35JzvANe",
+              "content": "result for capital of France",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_17068a9c-dba0-45c5-8a13-0a9acfb1390a",
+              "function": "lookup"
+            }
+          ],
+          "tools": [
+            {
+              "name": "lookup",
+              "description": "Look something up.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "What to look up."
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "fact_checker",
+              "description": "Checks a fact.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Input message."
+                  }
+                },
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {},
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "cUrYUNucEkacBqkbJBaoQe",
+                  "content": "tool call for tool fact_checker",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_9cc46b3d-d8c9-4c3a-b2df-8b7c5dfb40f0",
+                      "function": "fact_checker",
+                      "arguments": {
+                        "input": "Is Paris the capital of France?"
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool fact_checker",
+            "usage": {
+              "input_tokens": 622,
+              "output_tokens": 31,
+              "total_tokens": 653
+            },
+            "time": 0.0000713559999780955
+          },
+          "completed": "2026-12-01T15:36:29.648717+00:00",
+          "working_time": 0.0000713559999780955
+        },
+        {
+          "uuid": "SRVbrrbAUwFD43zhUgkGZ7",
+          "span_id": "895e321c4ef44121ab5ac1aeeeaa0975",
+          "timestamp": "2026-12-01T15:36:29.649745+00:00",
+          "working_start": 0.019196480999994492,
+          "event": "span_begin",
+          "id": "895e321c4ef44121ab5ac1aeeeaa0975",
+          "parent_id": "e8ae928adbb945258bcd67213387c807",
+          "type": "tool",
+          "name": "fact_checker"
+        },
+        {
+          "uuid": "5SqTWeeNoUMN7sPreFPESe",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.649246+00:00",
+          "working_start": 0.018697886000040853,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_9cc46b3d-d8c9-4c3a-b2df-8b7c5dfb40f0",
+          "function": "fact_checker",
+          "arguments": {
+            "input": "Is Paris the capital of France?"
+          },
+          "result": "tool call for tool submit\n\nYes.",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.656683+00:00",
+          "working_time": 0.005786342999972578,
+          "message_id": "d7Mow8T6CXnCPenEzeUGCn"
+        },
+        {
+          "uuid": "JQzJk6dhueH9mrELbwS7fg",
+          "span_id": "64e2227466af4382b484d993946802c2",
+          "timestamp": "2026-12-01T15:36:29.650611+00:00",
+          "working_start": 0.02006409800003439,
+          "event": "span_begin",
+          "id": "64e2227466af4382b484d993946802c2",
+          "parent_id": "895e321c4ef44121ab5ac1aeeeaa0975",
+          "type": "agent",
+          "name": "fact_checker"
+        },
+        {
+          "uuid": "eaJt32XyN5CwYcJGpuCzyA",
+          "span_id": "64e2227466af4382b484d993946802c2",
+          "timestamp": "2026-12-01T15:36:29.651222+00:00",
+          "working_start": 0.020674803000019892,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "Ecef4bBUrwsRKHohE7kxZD",
+              "content": "attachment://f0c92a4fa2d8062ac8130ac8e13f29c1",
+              "role": "system"
+            },
+            {
+              "id": "WRbzyo2vBXpwnQWeqSaFSx",
+              "content": "Is Paris the capital of France?",
+              "source": "input",
+              "role": "user"
+            }
+          ],
+          "tools": [
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {},
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "PmJNW4FGjtVPA4qsPfissn",
+                  "content": "tool call for tool submit\n\nYes.",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_06639daf-95ea-40d3-a81a-7862198bbd3b",
+                      "function": "submit",
+                      "arguments": {
+                        "answer": "Yes."
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool submit\n\nYes.",
+            "usage": {
+              "input_tokens": 577,
+              "output_tokens": 25,
+              "total_tokens": 602
+            },
+            "time": 0.000026361999971413752
+          },
+          "completed": "2026-12-01T15:36:29.653034+00:00",
+          "working_time": 0.000026361999971413752
+        },
+        {
+          "uuid": "giiNycxjYqkJBnVXs2NXzL",
+          "span_id": "d74fe1e86449430ea97e553412be1fbc",
+          "timestamp": "2026-12-01T15:36:29.653762+00:00",
+          "working_start": 0.02156215100001191,
+          "event": "span_begin",
+          "id": "d74fe1e86449430ea97e553412be1fbc",
+          "parent_id": "64e2227466af4382b484d993946802c2",
+          "type": "tool",
+          "name": "submit"
+        },
+        {
+          "uuid": "CNPs3dPLJcbqXcNawPLija",
+          "span_id": "64e2227466af4382b484d993946802c2",
+          "timestamp": "2026-12-01T15:36:29.653103+00:00",
+          "working_start": 0.020902608999961103,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_06639daf-95ea-40d3-a81a-7862198bbd3b",
+          "function": "submit",
+          "arguments": {
+            "answer": "Yes."
+          },
+          "result": "Yes.",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.655243+00:00",
+          "working_time": 0.00214,
+          "message_id": "E5mUG2iaQq6YfPyKqF5RWY"
+        },
+        {
+          "uuid": "QF45Mqq9TSgp8L6UkALsv7",
+          "span_id": "d74fe1e86449430ea97e553412be1fbc",
+          "timestamp": "2026-12-01T15:36:29.654576+00:00",
+          "working_start": 0.02237813199997163,
+          "event": "span_end",
+          "id": "d74fe1e86449430ea97e553412be1fbc"
+        },
+        {
+          "uuid": "GLjzyw3XJNZV9sVxA4xa6L",
+          "span_id": "64e2227466af4382b484d993946802c2",
+          "timestamp": "2026-12-01T15:36:29.655693+00:00",
+          "working_start": 0.023494487999982994,
+          "event": "span_end",
+          "id": "64e2227466af4382b484d993946802c2"
+        },
+        {
+          "uuid": "n7eS97PTfkdR25ghmcJDzn",
+          "span_id": "895e321c4ef44121ab5ac1aeeeaa0975",
+          "timestamp": "2026-12-01T15:36:29.656135+00:00",
+          "working_start": 0.023937700999965728,
+          "event": "span_end",
+          "id": "895e321c4ef44121ab5ac1aeeeaa0975"
+        },
+        {
+          "uuid": "DjomcCiPSMuDLUhJEH8CHm",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.657742+00:00",
+          "working_start": 0.025543836999986524,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "jtt8QrkrGEoZdfjzyJJBMK",
+              "content": "attachment://9aea908fe2f04f2e64bf37d9b9c536b4",
+              "role": "system"
+            },
+            {
+              "id": "Cbgm6WM88DPantiqiiCTQE",
+              "content": "find the capital of France",
+              "source": "input",
+              "role": "user"
+            },
+            {
+              "id": "VuKqPUg7Nycng2EHkf9WZc",
+              "content": "tool call for tool lookup",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_17068a9c-dba0-45c5-8a13-0a9acfb1390a",
+                  "function": "lookup",
+                  "arguments": {
+                    "query": "capital of France"
+                  },
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "7PePkghbTNv69j35JzvANe",
+              "content": "result for capital of France",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_17068a9c-dba0-45c5-8a13-0a9acfb1390a",
+              "function": "lookup"
+            },
+            {
+              "id": "cUrYUNucEkacBqkbJBaoQe",
+              "content": "tool call for tool fact_checker",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_9cc46b3d-d8c9-4c3a-b2df-8b7c5dfb40f0",
+                  "function": "fact_checker",
+                  "arguments": {
+                    "input": "Is Paris the capital of France?"
+                  },
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "d7Mow8T6CXnCPenEzeUGCn",
+              "content": "tool call for tool submit\n\nYes.",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_9cc46b3d-d8c9-4c3a-b2df-8b7c5dfb40f0",
+              "function": "fact_checker"
+            }
+          ],
+          "tools": [
+            {
+              "name": "lookup",
+              "description": "Look something up.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "What to look up."
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "fact_checker",
+              "description": "Checks a fact.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Input message."
+                  }
+                },
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {},
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "cLuwykBoF5DZhki6QVgGCH",
+                  "content": "tool call for tool submit\n\nParis",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_e10e30ec-5c35-4fc7-990d-162e83ad4253",
+                      "function": "submit",
+                      "arguments": {
+                        "answer": "Paris"
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool submit\n\nParis",
+            "usage": {
+              "input_tokens": 684,
+              "output_tokens": 25,
+              "total_tokens": 709
+            },
+            "time": 0.000027695999960997142
+          },
+          "completed": "2026-12-01T15:36:29.659999+00:00",
+          "working_time": 0.000027695999960997142
+        },
+        {
+          "uuid": "gJwLDDC5SL7AhDzgb3w5fh",
+          "span_id": "5f6f653752a845199a2229f378f7577f",
+          "timestamp": "2026-12-01T15:36:29.661096+00:00",
+          "working_start": 0.027183417999935955,
+          "event": "span_begin",
+          "id": "5f6f653752a845199a2229f378f7577f",
+          "parent_id": "e8ae928adbb945258bcd67213387c807",
+          "type": "tool",
+          "name": "submit"
+        },
+        {
+          "uuid": "kJSyWqy2ria8mhY3vRdEAK",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.660355+00:00",
+          "working_start": 0.026442774999907215,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_e10e30ec-5c35-4fc7-990d-162e83ad4253",
+          "function": "submit",
+          "arguments": {
+            "answer": "Paris"
+          },
+          "result": "Paris",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.662596+00:00",
+          "working_time": 0.002241,
+          "message_id": "VbEESFTTMWNZsGzwNWnGLr"
+        },
+        {
+          "uuid": "BJeqUrRpb48uify3QhwG4c",
+          "span_id": "5f6f653752a845199a2229f378f7577f",
+          "timestamp": "2026-12-01T15:36:29.661986+00:00",
+          "working_start": 0.028076011999928596,
+          "event": "span_end",
+          "id": "5f6f653752a845199a2229f378f7577f"
+        },
+        {
+          "uuid": "TxDZ5SLMpHZ8XCk53iCRP6",
+          "span_id": "e8ae928adbb945258bcd67213387c807",
+          "timestamp": "2026-12-01T15:36:29.663121+00:00",
+          "working_start": 0.029209161999915523,
+          "event": "span_end",
+          "id": "e8ae928adbb945258bcd67213387c807"
+        },
+        {
+          "uuid": "iY2pcFZsA5oEesbZT65Hso",
+          "span_id": "4d736da17eb34fd889306f250168b339",
+          "timestamp": "2026-12-01T15:36:29.663465+00:00",
+          "working_start": 0.02955272499991679,
+          "event": "span_end",
+          "id": "4d736da17eb34fd889306f250168b339"
+        },
+        {
+          "uuid": "ioJjHd5X5dTSU4j3KZUK8y",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.664740+00:00",
+          "working_start": 0.030828034999956344,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "XdXGBUfybWQUUUNWkXdAau",
+              "content": "You coordinate.\n\n\nYou are part of a multi-agent system designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function,generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+              "role": "system"
+            },
+            {
+              "id": "fNa2FC7XLeXGaq89vvTGLE",
+              "content": "What is the capital of France?",
+              "source": "input",
+              "role": "user"
+            },
+            {
+              "id": "28xNmBXRuX76fMuz4uYSCh",
+              "content": "tool call for tool researcher",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+                  "function": "researcher",
+                  "arguments": {
+                    "input": "find the capital of France"
+                  },
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "emDy7ZrhgLFjj2fVL5iTSk",
+              "content": "tool call for tool submit\n\nParis",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+              "function": "researcher"
+            }
+          ],
+          "tools": [
+            {
+              "name": "researcher",
+              "description": "Researches a question.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Input message."
+                  }
+                },
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "transfer_to_writer",
+              "description": "Writes the final answer.",
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {
+            "parallel_tool_calls": false
+          },
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "6TsHV93cc3imLkgvkW8W8u",
+                  "content": "tool call for tool transfer_to_writer",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+                      "function": "transfer_to_writer",
+                      "arguments": {},
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool transfer_to_writer",
+            "usage": {
+              "input_tokens": 1160,
+              "output_tokens": 37,
+              "total_tokens": 1197
+            },
+            "time": 0.000025823999976637424
+          },
+          "completed": "2026-12-01T15:36:29.666686+00:00",
+          "working_time": 0.000025823999976637424
+        },
+        {
+          "uuid": "WM2oUYKxc8L8UivTAJ8zTx",
+          "span_id": "8a0a3b20d3c0401486a4e25b440a536a",
+          "timestamp": "2026-12-01T15:36:29.667368+00:00",
+          "working_start": 0.031778738999946654,
+          "event": "span_begin",
+          "id": "8a0a3b20d3c0401486a4e25b440a536a",
+          "parent_id": "d9b556532f204405b0c17511f44bcd0f",
+          "type": "handoff",
+          "name": "writer"
+        },
+        {
+          "uuid": "oH44ZorFxdVgvWtSmcrqEm",
+          "span_id": "e487bcae63e34c2b82e62ade15f31921",
+          "timestamp": "2026-12-01T15:36:29.667796+00:00",
+          "working_start": 0.03220732099993029,
+          "event": "span_begin",
+          "id": "e487bcae63e34c2b82e62ade15f31921",
+          "parent_id": "8a0a3b20d3c0401486a4e25b440a536a",
+          "type": "tool",
+          "name": "transfer_to_writer"
+        },
+        {
+          "uuid": "QE384mTAegqtiSm4A7QUjq",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.666810+00:00",
+          "working_start": 0.03122080899993307,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+          "function": "transfer_to_writer",
+          "arguments": {},
+          "result": "Successfully transferred to writer.",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.675677+00:00",
+          "working_time": 0.007022683999982557,
+          "agent": "writer",
+          "message_id": "TST5uPuYuRj24T5yJtxQRS"
+        },
+        {
+          "uuid": "55KW4EHrdJiEgvBHiAD8Zm",
+          "span_id": "5809b4f9897d4fd98bb9b02990508e6b",
+          "timestamp": "2026-12-01T15:36:29.668713+00:00",
+          "working_start": 0.033124864999933834,
+          "event": "span_begin",
+          "id": "5809b4f9897d4fd98bb9b02990508e6b",
+          "parent_id": "e487bcae63e34c2b82e62ade15f31921",
+          "type": "agent",
+          "name": "writer"
+        },
+        {
+          "uuid": "GxkDFQGL8F88jcZUg4rzLY",
+          "span_id": "5809b4f9897d4fd98bb9b02990508e6b",
+          "timestamp": "2026-12-01T15:36:29.669489+00:00",
+          "working_start": 0.033900924999954896,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "PAmYYWm9Ews8KZDqHJPWJJ",
+              "content": "attachment://09772e035fb8b954d59799ae5868640b",
+              "role": "system"
+            },
+            {
+              "id": "fNa2FC7XLeXGaq89vvTGLE",
+              "content": "What is the capital of France?",
+              "source": "input",
+              "role": "user"
+            },
+            {
+              "id": "28xNmBXRuX76fMuz4uYSCh",
+              "content": "tool call for tool researcher",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+                  "function": "researcher",
+                  "arguments": {
+                    "input": "find the capital of France"
+                  },
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "emDy7ZrhgLFjj2fVL5iTSk",
+              "content": "tool call for tool submit\n\nParis",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+              "function": "researcher"
+            },
+            {
+              "id": "6TsHV93cc3imLkgvkW8W8u",
+              "content": "tool call for tool transfer_to_writer",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+                  "function": "transfer_to_writer",
+                  "arguments": {},
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "X6w7nUE5yZprxzwWefjbrZ",
+              "content": "Successfully transferred to writer.",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+              "function": "transfer_to_writer"
+            }
+          ],
+          "tools": [
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {},
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "WP82Luq7D5iLDm6TZAyvyy",
+                  "content": "tool call for tool submit\n\nThe capital is Paris.",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_56d4e497-e21c-4f98-b6b6-8d776a8035ac",
+                      "function": "submit",
+                      "arguments": {
+                        "answer": "The capital is Paris."
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool submit\n\nThe capital is Paris.",
+            "usage": {
+              "input_tokens": 711,
+              "output_tokens": 25,
+              "total_tokens": 736
+            },
+            "time": 0.000024919999987105257
+          },
+          "completed": "2026-12-01T15:36:29.671503+00:00",
+          "working_time": 0.000024919999987105257
+        },
+        {
+          "uuid": "nHbk8RNBkB3xqUMoReqdtF",
+          "span_id": "90ae50ff7bfe481e8c96d0640be0e798",
+          "timestamp": "2026-12-01T15:36:29.672258+00:00",
+          "working_start": 0.0348242189999155,
+          "event": "span_begin",
+          "id": "90ae50ff7bfe481e8c96d0640be0e798",
+          "parent_id": "5809b4f9897d4fd98bb9b02990508e6b",
+          "type": "tool",
+          "name": "submit"
+        },
+        {
+          "uuid": "nWA37WXHNuCqq8sZ5SyYyb",
+          "span_id": "5809b4f9897d4fd98bb9b02990508e6b",
+          "timestamp": "2026-12-01T15:36:29.671570+00:00",
+          "working_start": 0.034135724999941885,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_56d4e497-e21c-4f98-b6b6-8d776a8035ac",
+          "function": "submit",
+          "arguments": {
+            "answer": "The capital is Paris."
+          },
+          "result": "The capital is Paris.",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.673731+00:00",
+          "working_time": 0.002161,
+          "message_id": "XJzWR2Fq9D5mCSjdNeoFFs"
+        },
+        {
+          "uuid": "AKnjhrhuXZHShegmdZYuqN",
+          "span_id": "90ae50ff7bfe481e8c96d0640be0e798",
+          "timestamp": "2026-12-01T15:36:29.673011+00:00",
+          "working_start": 0.03557920699989836,
+          "event": "span_end",
+          "id": "90ae50ff7bfe481e8c96d0640be0e798"
+        },
+        {
+          "uuid": "49UpQ2gnCKNeSbUTdZXFtK",
+          "span_id": "5809b4f9897d4fd98bb9b02990508e6b",
+          "timestamp": "2026-12-01T15:36:29.674252+00:00",
+          "working_start": 0.0368198659999166,
+          "event": "span_end",
+          "id": "5809b4f9897d4fd98bb9b02990508e6b"
+        },
+        {
+          "uuid": "NniQxF9msMo8dBHFha3cq6",
+          "span_id": "e487bcae63e34c2b82e62ade15f31921",
+          "timestamp": "2026-12-01T15:36:29.674687+00:00",
+          "working_start": 0.03725359799989292,
+          "event": "span_end",
+          "id": "e487bcae63e34c2b82e62ade15f31921"
+        },
+        {
+          "uuid": "E3FfqSRCCpeFQHicxdoE7o",
+          "span_id": "8a0a3b20d3c0401486a4e25b440a536a",
+          "timestamp": "2026-12-01T15:36:29.675114+00:00",
+          "working_start": 0.0376818099999241,
+          "event": "span_end",
+          "id": "8a0a3b20d3c0401486a4e25b440a536a"
+        },
+        {
+          "uuid": "BRkgmpaLZnakva4iWgBPG6",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.676340+00:00",
+          "working_start": 0.038907831999893006,
+          "event": "model",
+          "model": "mockllm/model",
+          "input": [
+            {
+              "id": "XdXGBUfybWQUUUNWkXdAau",
+              "content": "You coordinate.\n\n\nYou are part of a multi-agent system designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function,generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+              "role": "system"
+            },
+            {
+              "id": "fNa2FC7XLeXGaq89vvTGLE",
+              "content": "What is the capital of France?",
+              "source": "input",
+              "role": "user"
+            },
+            {
+              "id": "28xNmBXRuX76fMuz4uYSCh",
+              "content": "tool call for tool researcher",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+                  "function": "researcher",
+                  "arguments": {
+                    "input": "find the capital of France"
+                  },
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "emDy7ZrhgLFjj2fVL5iTSk",
+              "content": "tool call for tool submit\n\nParis",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+              "function": "researcher"
+            },
+            {
+              "id": "6TsHV93cc3imLkgvkW8W8u",
+              "content": "tool call for tool transfer_to_writer",
+              "source": "generate",
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+                  "function": "transfer_to_writer",
+                  "arguments": {},
+                  "type": "function"
+                }
+              ],
+              "model": "mockllm/model"
+            },
+            {
+              "id": "TST5uPuYuRj24T5yJtxQRS",
+              "content": "Successfully transferred to writer.",
+              "role": "tool",
+              "tool_call_id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+              "function": "transfer_to_writer"
+            },
+            {
+              "id": "WP82Luq7D5iLDm6TZAyvyy",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "[writer] tool call for tool submit\n\nThe capital is Paris."
+                }
+              ],
+              "source": "generate",
+              "role": "assistant",
+              "model": "mockllm/model"
+            },
+            {
+              "id": "BCtFYNWsYUWDpqNifRCN24",
+              "content": "The writer agent has completed its work.",
+              "role": "user"
+            }
+          ],
+          "tools": [
+            {
+              "name": "researcher",
+              "description": "Researches a question.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "Input message."
+                  }
+                },
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "transfer_to_writer",
+              "description": "Writes the final answer.",
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "submit",
+              "description": "Submit an answer for evaluation.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "description": "Submitted answer"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "tool_choice": "auto",
+          "config": {
+            "parallel_tool_calls": false
+          },
+          "output": {
+            "model": "mockllm/model",
+            "choices": [
+              {
+                "message": {
+                  "id": "dqzT79KUyNB34VYsgAzzj7",
+                  "content": "tool call for tool submit\n\nParis",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_1d876e06-9328-45a0-86e9-d780607817cb",
+                      "function": "submit",
+                      "arguments": {
+                        "answer": "Paris"
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            ],
+            "completion": "tool call for tool submit\n\nParis",
+            "usage": {
+              "input_tokens": 1273,
+              "output_tokens": 25,
+              "total_tokens": 1298
+            },
+            "time": 0.000025743999970018194
+          },
+          "completed": "2026-12-01T15:36:29.678370+00:00",
+          "working_time": 0.000025743999970018194
+        },
+        {
+          "uuid": "KskDuDMxzxApcfGdoRskBf",
+          "span_id": "1967241afc954f239457ce51062dfc57",
+          "timestamp": "2026-12-01T15:36:29.679152+00:00",
+          "working_start": 0.03990881099991839,
+          "event": "span_begin",
+          "id": "1967241afc954f239457ce51062dfc57",
+          "parent_id": "d9b556532f204405b0c17511f44bcd0f",
+          "type": "tool",
+          "name": "submit"
+        },
+        {
+          "uuid": "kpjosjPFPZ9f5aJLzjzJZQ",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.678483+00:00",
+          "working_start": 0.039239425999937794,
+          "event": "tool",
+          "type": "function",
+          "id": "for_tool_call_1d876e06-9328-45a0-86e9-d780607817cb",
+          "function": "submit",
+          "arguments": {
+            "answer": "Paris"
+          },
+          "result": "Paris",
+          "events": [],
+          "completed": "2026-12-01T15:36:29.680526+00:00",
+          "working_time": 0.002043,
+          "message_id": "hUfZK28ECnNf8TUwvjfGRr"
+        },
+        {
+          "uuid": "7BJDGfMHpvz4YZBA4TA7TT",
+          "span_id": "1967241afc954f239457ce51062dfc57",
+          "timestamp": "2026-12-01T15:36:29.679924+00:00",
+          "working_start": 0.040682482999898184,
+          "event": "span_end",
+          "id": "1967241afc954f239457ce51062dfc57"
+        },
+        {
+          "uuid": "GVM6aqtZusBhfQFe69QaAJ",
+          "span_id": "d9b556532f204405b0c17511f44bcd0f",
+          "timestamp": "2026-12-01T15:36:29.681030+00:00",
+          "working_start": 0.04178813999993736,
+          "event": "span_end",
+          "id": "d9b556532f204405b0c17511f44bcd0f"
+        },
+        {
+          "uuid": "hopeXGvu4mXNAKPHhYPPfk",
+          "span_id": "ea224f2034574e779060ae37b7b38c10",
+          "timestamp": "2026-12-01T15:36:29.682054+00:00",
+          "working_start": 0.042813000999899486,
+          "event": "state",
+          "changes": [
+            {
+              "op": "add",
+              "path": "/output/time",
+              "value": 0.000025743999970018194
+            },
+            {
+              "op": "add",
+              "path": "/output/usage",
+              "value": {
+                "input_tokens": 1273,
+                "output_tokens": 25,
+                "total_tokens": 1298
+              }
+            },
+            {
+              "op": "add",
+              "path": "/output/choices/0",
+              "value": {
+                "message": {
+                  "id": "dqzT79KUyNB34VYsgAzzj7",
+                  "content": "tool call for tool submit\n\nParis",
+                  "source": "generate",
+                  "role": "assistant",
+                  "tool_calls": [
+                    {
+                      "id": "for_tool_call_1d876e06-9328-45a0-86e9-d780607817cb",
+                      "function": "submit",
+                      "arguments": {
+                        "answer": "Paris"
+                      },
+                      "type": "function"
+                    }
+                  ],
+                  "model": "mockllm/model"
+                },
+                "stop_reason": "tool_calls"
+              }
+            },
+            {
+              "op": "replace",
+              "path": "/output/completion",
+              "value": "tool call for tool submit\n\nParis",
+              "replaced": ""
+            },
+            {
+              "op": "remove",
+              "path": "/messages/0/source"
+            },
+            {
+              "op": "replace",
+              "path": "/messages/0/role",
+              "value": "system",
+              "replaced": "user"
+            },
+            {
+              "op": "replace",
+              "path": "/messages/0/id",
+              "value": "XdXGBUfybWQUUUNWkXdAau",
+              "replaced": "fNa2FC7XLeXGaq89vvTGLE"
+            },
+            {
+              "op": "replace",
+              "path": "/messages/0/content",
+              "value": "attachment://d3089ef9e4b5a2c20fa2fa7737b3b7ac",
+              "replaced": "What is the capital of France?"
+            },
+            {
+              "op": "add",
+              "path": "/messages/1",
+              "value": {
+                "id": "fNa2FC7XLeXGaq89vvTGLE",
+                "content": "What is the capital of France?",
+                "source": "input",
+                "role": "user"
+              }
+            },
+            {
+              "op": "add",
+              "path": "/messages/2",
+              "value": {
+                "id": "28xNmBXRuX76fMuz4uYSCh",
+                "content": "tool call for tool researcher",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+                    "function": "researcher",
+                    "arguments": {
+                      "input": "find the capital of France"
+                    },
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              }
+            },
+            {
+              "op": "add",
+              "path": "/messages/3",
+              "value": {
+                "id": "emDy7ZrhgLFjj2fVL5iTSk",
+                "content": "tool call for tool submit\n\nParis",
+                "role": "tool",
+                "tool_call_id": "for_tool_call_4f4610b6-2289-42c9-be1d-45e2b95ab571",
+                "function": "researcher"
+              }
+            },
+            {
+              "op": "add",
+              "path": "/messages/4",
+              "value": {
+                "id": "6TsHV93cc3imLkgvkW8W8u",
+                "content": "tool call for tool transfer_to_writer",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+                    "function": "transfer_to_writer",
+                    "arguments": {},
+                    "type": "function"
+                  }
+                ],
+                "model": "mockllm/model"
+              }
+            },
+            {
+              "op": "add",
+              "path": "/messages/5",
+              "value": {
+                "id": "TST5uPuYuRj24T5yJtxQRS",
+                "content": "Successfully transferred to writer.",
+                "role": "tool",
+                "tool_call_id": "for_tool_call_346dea17-cdd9-4826-8e2c-749f56512bcd",
+                "function": "transfer_to_writer"
+              }
+            },
+            {
+              "op": "add",
+              "path": "/messages/6",
+              "value": {
+                "id": "WP82Luq7D5iLDm6TZAyvyy",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[writer] tool call for tool submit\n\nThe capital is Paris."
+                  }
+                ],
+                "source": "generate",
+                "role": "assistant",
+                "model": "mockllm/model"
+              }
+            },
+            {
+              "op": "add",
+              "path": "/messages/7",
+              "value": {
+                "id": "BCtFYNWsYUWDpqNifRCN24",
+                "content": "The writer agent has completed its work.",
+                "role": "user"
+              }
+            },
+            {
+              "op": "add",
+              "path": "/messages/8",
+              "value": {
+                "id": "dqzT79KUyNB34VYsgAzzj7",
+                "content": "tool call for tool submit\n\nParis",
+                "source": "generate",
+                "role": "assistant",
+                "tool_calls": [],
+                "model": "mockllm/model"
+              }
+            }
+          ]
+        },
+        {
+          "uuid": "2uAHGY5yaiDmNTjHMFQLUm",
+          "span_id": "ea224f2034574e779060ae37b7b38c10",
+          "timestamp": "2026-12-01T15:36:29.683245+00:00",
+          "working_start": 0.04400419899991448,
+          "event": "span_end",
+          "id": "ea224f2034574e779060ae37b7b38c10"
+        },
+        {
+          "uuid": "MSKf8JojkgHMLtJW4yWGAR",
+          "span_id": "9d681ce6bd3f4f1a8ea1b48c6c2b505e",
+          "timestamp": "2026-12-01T15:36:29.683651+00:00",
+          "working_start": 0.04440890999990188,
+          "event": "span_end",
+          "id": "9d681ce6bd3f4f1a8ea1b48c6c2b505e"
+        },
+        {
+          "uuid": "gS2vr6CpdEUbj2WqeajwNw",
+          "span_id": "2e3f16c193e3441bbb84b213beb10c4b",
+          "timestamp": "2026-12-01T15:36:29.684380+00:00",
+          "working_start": 0.04513847599992005,
+          "event": "span_begin",
+          "id": "2e3f16c193e3441bbb84b213beb10c4b",
+          "type": "scorers",
+          "name": "scorers"
+        },
+        {
+          "uuid": "fmSfZBGdTCCf7yjFhwKACP",
+          "span_id": "233b45bb59ac40cf8e0d1aeb5b8c5879",
+          "timestamp": "2026-12-01T15:36:29.684811+00:00",
+          "working_start": 0.04556998499992915,
+          "event": "span_begin",
+          "id": "233b45bb59ac40cf8e0d1aeb5b8c5879",
+          "parent_id": "2e3f16c193e3441bbb84b213beb10c4b",
+          "type": "scorer",
+          "name": "includes"
+        },
+        {
+          "uuid": "hHK5bL95HqkNSbs7mFtGSk",
+          "span_id": "233b45bb59ac40cf8e0d1aeb5b8c5879",
+          "timestamp": "2026-12-01T15:36:29.685439+00:00",
+          "working_start": 0.04619807599993919,
+          "event": "score",
+          "score": {
+            "value": "C",
+            "answer": "tool call for tool submit\n\nparis",
+            "explanation": "tool call for tool submit\n\nParis",
+            "history": []
+          },
+          "target": "Paris",
+          "intermediate": false
+        },
+        {
+          "uuid": "8t8kGc2tK5ees5qzog9V36",
+          "span_id": "233b45bb59ac40cf8e0d1aeb5b8c5879",
+          "timestamp": "2026-12-01T15:36:29.686580+00:00",
+          "working_start": 0.04733885299992835,
+          "event": "span_end",
+          "id": "233b45bb59ac40cf8e0d1aeb5b8c5879"
+        },
+        {
+          "uuid": "ZJtYT3J4MKfjxD8KA4i5Fq",
+          "span_id": "2e3f16c193e3441bbb84b213beb10c4b",
+          "timestamp": "2026-12-01T15:36:29.687030+00:00",
+          "working_start": 0.0477885479999145,
+          "event": "span_end",
+          "id": "2e3f16c193e3441bbb84b213beb10c4b"
+        }
+      ],
+      "model_usage": {
+        "mockllm/model": {
+          "input_tokens": 7281,
+          "output_tokens": 247,
+          "total_tokens": 7528
+        }
+      },
+      "started_at": "2026-12-01T15:36:29.621896+00:00",
+      "completed_at": "2026-12-01T15:36:29.687748+00:00",
+      "total_time": 0.066,
+      "working_time": 0.048,
+      "uuid": "g9fYKF47rMocvEZ5Vy2Cxf",
+      "error_retries": [],
+      "attachments": {
+        "bc927ed5b5c834fac93e87e1903151e0": "You plan.\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+        "9aea908fe2f04f2e64bf37d9b9c536b4": "You research.\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+        "f0c92a4fa2d8062ac8130ac8e13f29c1": "You check facts.\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+        "09772e035fb8b954d59799ae5868640b": "You write answers.\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n",
+        "d3089ef9e4b5a2c20fa2fa7737b3b7ac": "You coordinate.\n\n\nYou are part of a multi-agent system designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function,generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n\n\n\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\n\n\nWhen you have completed the task and have an answer, call the submit() tool to report it.\n"
+      }
+    }
+  ],
+  "reductions": [
+    {
+      "scorer": "includes",
+      "samples": [
+        {
+          "value": 1.0,
+          "answer": "tool call for tool submit\n\nparis",
+          "explanation": "tool call for tool submit\n\nParis",
+          "history": [],
+          "sample_id": "q1"
+        }
+      ]
+    }
+  ]
+}

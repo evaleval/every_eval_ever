@@ -6,7 +6,7 @@ canonical ``data/<collection>/<developer>/<model>/`` path):
 * ``.agents/skills/eee-dataset-conversion/templates/`` — the code the skill tells a
   contributor to copy. The tests below execute it.
 * ``tests/data/skill_reference_conversion/`` — one committed conversion produced by
-  those templates.
+  those templates: an aggregate with its samples and traces files.
 
 Scope: this catches drift in what the templates emit. A new validator rule that the
 reference conversion already satisfies leaves it green, so re-derive
@@ -26,7 +26,6 @@ import shutil
 import types
 import uuid
 from pathlib import Path
-from unittest import mock
 
 import pytest
 
@@ -124,10 +123,58 @@ def _sample_item() -> types.SimpleNamespace:
         parsed='4',
         scorer='match',
         score=1.0,
-        is_correct=True,
         in_tok=12,
         out_tok=5,
         subject='arithmetic',
+        interaction_type='single_turn',
+        rollout_id=None,
+        answer_step_id=None,
+    )
+
+
+def _agentic_item() -> types.SimpleNamespace:
+    """The same item graded on an agent run: its transcript is `_rollout()`."""
+    return types.SimpleNamespace(
+        **{
+            **vars(_sample_item()),
+            'interaction_type': 'agentic',
+            'rollout_id': '1',
+            # The final answer is the last step of the rollout's trace.
+            'answer_step_id': 3,
+        }
+    )
+
+
+def _rollout() -> types.SimpleNamespace:
+    """One rollout of the sample above, shaped as the traces template consumes it."""
+    return types.SimpleNamespace(
+        benchmark='demo_bench',
+        sample_id='demo_0001',
+        rollout_id='1',
+        score=1.0,
+        agent_name='demo-agent',
+        agent_version='1.0',
+        notes=None,
+        messages=[
+            {'role': 'user', 'content': 'What is 2 + 2?'},
+            {
+                'role': 'assistant',
+                'content': 'I will use the calculator.',
+                'tool_calls': [
+                    {
+                        'id': 'call_1',
+                        'name': 'calculator',
+                        'arguments': {'expression': '2 + 2'},
+                    }
+                ],
+            },
+            {
+                'role': 'tool',
+                'content': '4',
+                'tool_call_id': ['call_1'],
+            },
+            {'role': 'assistant', 'content': 'The answer is 4.'},
+        ],
     )
 
 
@@ -223,25 +270,41 @@ def test_aggregate_template_accounts_for_unconvertible_rows(tmp_path):
         result.raise_if_incomplete()
 
 
+def _published_tree_files(root: Path) -> list[Path]:
+    from every_eval_ever import io as eee_io
+
+    roots = [
+        subdir
+        for subdir in (root / 'data', root / 'flat' / 'objects')
+        if subdir.is_dir()
+    ]
+    return sorted(eee_io.iter_eee_results(roots))
+
+
 def test_instance_template_publishes_gate_clean_pair(tmp_path, capsys):
-    """Aggregate + sidecar publish together, sharing one uuid and folder."""
+    """Aggregate + items companion publish together, sharing one run_uuid."""
+    from every_eval_ever import io as eee_io
+
     aggregate = _load_template('aggregate_adapter.py')
     sidecar = _load_template('instance_sidecar.py')
 
     log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
-    paths = sidecar.export_with_instances(
+    sidecar.export_with_instances(
         log,
         'demo-org',
         'demo-model',
         [_sample_item()],
         tmp_path / 'data',
-        tmp_path / 'staged' / 'data',
+        tmp_path / 'staged',
         collection=SRC_SLUG,
     )
 
-    published = sorted(paths[0].parent.iterdir())
-    assert [path.suffix for path in published] == ['.json', '.jsonl'], _remedy(
-        f'Expected one aggregate + one sidecar, got {[p.name for p in published]}.',
+    published = _published_tree_files(tmp_path)
+    assert sorted(eee_io.is_eee_result(path) for path in published) == [
+        'aggregate',
+        'samples',
+    ], _remedy(
+        f'Expected one aggregate + one items sidecar, got {[p.name for p in published]}.',
         where='the staging/publish sequence in templates/instance_sidecar.py',
     )
     _assert_gate_clean(published, capsys)
@@ -260,9 +323,100 @@ def test_instance_template_refuses_an_orphan_sample(tmp_path):
             'demo-model',
             [_sample_item(), types.SimpleNamespace(**{**vars(_sample_item()), 'benchmark': 'absent_bench'})],
             tmp_path / 'data',
-            tmp_path / 'staged' / 'data',
+            tmp_path / 'staged',
             collection=SRC_SLUG,
         )
+
+
+def test_trace_template_publishes_gate_clean_pair(tmp_path, capsys):
+    """Aggregate + traces publish together; no items file is needed."""
+    from every_eval_ever import io as eee_io
+
+    aggregate = _load_template('aggregate_adapter.py')
+    traces = _load_template('trace_sidecar.py')
+
+    log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
+    traces.export_with_traces(
+        log,
+        'demo-org',
+        [_rollout()],
+        tmp_path / 'data',
+        tmp_path / 'staged',
+        collection=SRC_SLUG,
+    )
+
+    published = _published_tree_files(tmp_path)
+    assert sorted(eee_io.is_eee_result(path) for path in published) == [
+        'aggregate',
+        'traces',
+    ], _remedy(
+        f'Expected one aggregate + one traces file, got {[p.name for p in published]}.',
+        where='the staging/publish sequence in templates/trace_sidecar.py',
+    )
+    _assert_gate_clean(published, capsys)
+
+
+def test_templates_publish_gate_clean_aggregate_samples_and_traces(
+    tmp_path, capsys
+):
+    """All three files publish in one call, sharing one run_uuid."""
+    aggregate = _load_template('aggregate_adapter.py')
+    sidecar = _load_template('instance_sidecar.py')
+    traces = _load_template('trace_sidecar.py')
+
+    file_uuid = str(uuid.uuid4())
+    staged = tmp_path / 'staged'
+    log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
+    sidecar.stage_instances(
+        log, 'demo-org', [_agentic_item()], staged, file_uuid, SRC_SLUG
+    )
+    traces.export_with_traces(
+        log,
+        'demo-org',
+        [_rollout()],
+        tmp_path / 'data',
+        staged,
+        collection=SRC_SLUG,
+        file_uuid=file_uuid,
+    )
+
+    published = _published_tree_files(tmp_path)
+    assert sorted(path.name for path in published) == sorted(
+        [
+            f'{file_uuid}.json',
+            f'{file_uuid}_items.jsonl.zst',
+            f'{file_uuid}_traces.jsonl.zst',
+        ]
+    ), _remedy(
+        f'Expected aggregate + items + traces, got {[p.name for p in published]}.',
+        where=(
+            'stage_instances in templates/instance_sidecar.py and the publish '
+            'sequence in templates/trace_sidecar.py'
+        ),
+    )
+    _assert_gate_clean(published, capsys)
+
+
+def test_trace_template_refuses_an_orphan_rollout(tmp_path):
+    """A rollout naming no aggregate result must fail, not emit a dangling FK."""
+    aggregate = _load_template('aggregate_adapter.py')
+    traces = _load_template('trace_sidecar.py')
+
+    log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
+    with pytest.raises(ValueError, match='not one of'):
+        traces.export_with_traces(
+            log,
+            'demo-org',
+            [types.SimpleNamespace(**{**vars(_rollout()), 'benchmark': 'absent_bench'})],
+            tmp_path / 'data',
+            tmp_path / 'staged',
+            collection=SRC_SLUG,
+        )
+    assert not (tmp_path / 'data').exists(), _remedy(
+        'A rejected rollout still left published files behind.',
+        where='the staging/publish sequence in templates/trace_sidecar.py',
+        regenerate=False,
+    )
 
 
 def test_frozen_reference_conversion_still_passes_the_gate(capsys):
@@ -273,20 +427,44 @@ def test_frozen_reference_conversion_still_passes_the_gate(capsys):
     _assert_gate_clean(files, capsys)
 
 
+def _logical_snapshot(root: Path) -> dict[Path, bytes]:
+    """Compare decompressed companion bytes and verify actual stored checksums."""
+    import hashlib
+
+    from every_eval_ever import io as eee_io
+
+    snapshot: dict[Path, bytes] = {}
+    for path in _frozen_record_files(root):
+        rel = path.relative_to(root)
+        kind = eee_io.is_eee_result(path)
+        if kind == 'aggregate':
+            data = json.loads(eee_io.read_eee_text(path))
+            for field in ('detailed_evaluation_results', 'detailed_traces'):
+                detail = data.get(field)
+                if isinstance(detail, dict) and detail.get('file_path'):
+                    companion = root / detail['file_path']
+                    actual_sha = hashlib.sha256(
+                        companion.read_bytes()
+                    ).hexdigest()
+                    assert detail.get('checksum') == actual_sha, (
+                        f'{rel}: {field}.checksum does not match stored bytes'
+                    )
+                    detail = {**detail, 'checksum': '<verified>'}
+                    data[field] = detail
+            snapshot[rel] = json.dumps(data, sort_keys=True).encode('utf-8')
+        else:
+            snapshot[rel] = eee_io.read_eee_bytes(path)
+    return snapshot
+
+
 def test_frozen_reference_conversion_matches_the_templates(tmp_path):
-    """The frozen conversion must still be byte-identical to the templates' output."""
+    """The frozen conversion must match the templates' logical output & checksums."""
     if not _frozen_record_files():
         pytest.skip(f'no frozen reference conversion under {FROZEN_DIR}')
     regenerate_frozen_reference(tmp_path / 'regenerated')
 
-    committed = {
-        path.relative_to(FROZEN_DIR): path.read_bytes()
-        for path in _frozen_record_files()
-    }
-    rebuilt = {
-        path.relative_to(tmp_path / 'regenerated'): path.read_bytes()
-        for path in _frozen_record_files(tmp_path / 'regenerated')
-    }
+    committed = _logical_snapshot(FROZEN_DIR)
+    rebuilt = _logical_snapshot(tmp_path / 'regenerated')
     assert committed == rebuilt, _remedy(
         'The templates no longer produce the committed frozen conversion.',
         where=(
@@ -302,7 +480,8 @@ FROZEN_README = f"""Frozen output of the `eee-dataset-conversion` skill template
 artifact a contributor following the skill would submit to the EEE_datastore.
 
 Re-validated as-is by tests/test_skill_conversion.py using the CLI semantic checks,
-and compared byte-for-byte against what the templates produce today.
+and compared logically (decompressed bytes + verified stored SHA-256 checksums)
+against what the templates produce today.
 
 Do not hand-edit. Regenerate with:
 
@@ -312,12 +491,17 @@ Do not hand-edit. Regenerate with:
 
 def _frozen_record_files(root: Path | None = None) -> list[Path]:
     """Every record file in a frozen conversion tree, in a stable order."""
+    from every_eval_ever import io as eee_io
+
     root = FROZEN_DIR if root is None else root
-    return sorted(
-        path
-        for path in root.rglob('*')
-        if path.suffix in {'.json', '.jsonl'} and path.is_file()
-    )
+    roots = [
+        subdir
+        for subdir in (root / 'data', root / 'flat' / 'objects')
+        if subdir.is_dir()
+    ]
+    if not roots:
+        return []
+    return sorted(eee_io.iter_eee_results(roots))
 
 
 def regenerate_frozen_reference(dest: Path | None = None) -> list[Path]:
@@ -325,22 +509,25 @@ def regenerate_frozen_reference(dest: Path | None = None) -> list[Path]:
     dest = FROZEN_DIR if dest is None else Path(dest)
     aggregate = _load_template('aggregate_adapter.py')
     sidecar = _load_template('instance_sidecar.py')
+    traces = _load_template('trace_sidecar.py')
 
     if dest.exists():
         shutil.rmtree(dest)
-    staged = dest / '_staged' / 'data'
+    staged = dest / '_staged'
 
     log = aggregate.make_log(_valid_row(), FROZEN_RETRIEVED_TS)
-    with mock.patch.object(uuid, 'uuid4', return_value=uuid.UUID(FROZEN_UUID)):
-        paths = sidecar.export_with_instances(
-            log,
-            'demo-org',
-            'demo-model',
-            [_sample_item()],
-            dest / 'data',
-            staged,
-            collection=SRC_SLUG,
-        )
+    sidecar.stage_instances(
+        log, 'demo-org', [_agentic_item()], staged, FROZEN_UUID, SRC_SLUG
+    )
+    paths = traces.export_with_traces(
+        log,
+        'demo-org',
+        [_rollout()],
+        dest / 'data',
+        staged,
+        collection=SRC_SLUG,
+        file_uuid=FROZEN_UUID,
+    )
     shutil.rmtree(dest / '_staged')
     (dest / 'README.md').write_text(FROZEN_README, encoding='utf-8')
     return paths

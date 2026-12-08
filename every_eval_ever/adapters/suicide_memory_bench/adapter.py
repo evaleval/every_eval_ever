@@ -396,7 +396,7 @@ def _result(
                 'benchmark_page': RESULTS_URL,
             },
         ),
-        evaluation_timestamp=release_date,
+        evaluation_results_timestamp=release_date,
         metric_config=MetricConfig(
             evaluation_description=summary,
             metric_id=METRIC_ID,

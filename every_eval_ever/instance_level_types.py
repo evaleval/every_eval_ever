@@ -4,14 +4,17 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     confloat,
     conint,
+    constr,
+    model_serializer,
     model_validator,
 )
 
@@ -46,49 +49,17 @@ class Output(BaseModel):
     )
 
 
-class ToolCall(BaseModel):
-    id: str = Field(..., description='Unique identifier for the tool call')
-    name: str = Field(..., description='Name of tool/function')
-    arguments: dict[str, Any] | None = Field(
-        None,
-        description='Arguments used to call the tool (all values must be strings)',
-    )
-
-
-class Message(BaseModel):
-    turn_idx: conint(ge=0) = Field(
-        ...,
-        description='Index starting from 0 indicating the position in the conversation',
-    )
-    role: str = Field(
-        ...,
-        description='Role of the speaker (e.g. user, assistant, system, tool)',
-    )
-    content: str | None = Field(
-        None,
-        description='The actual raw text for that particular turn (can be null if empty)',
-    )
-    reasoning_trace: str | None = Field(
-        None,
-        description='Reasoning trace for that particular turn if applicable',
-    )
-    tool_calls: list[ToolCall] | None = Field(
-        None,
-        description='List of tool invocations for this turn, if applicable',
-    )
-    tool_call_id: list[str] | None = Field(
-        None,
-        description='Reference to the tool call ID(s) this message has the content payload for.',
-    )
-
-
 class AnswerAttributionItem(BaseModel):
-    turn_idx: conint(ge=0) = Field(
-        ..., description='Turn index in messages. 0 for single_turn'
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: conint(ge=1) | None = Field(
+        None,
+        description="1-based step_id of the step in this rollout's trace (trace.steps[].step_id in the traces file) the value was extracted from. Null when the value comes from output. When set (including on single_turn rows), requires detailed_traces on the aggregate and must resolve to exactly one trace row with 1 <= step_id <= len(trace.steps); set rollout_id whenever the sample has multiple trace rollouts.",
     )
     source: str = Field(
         ...,
-        description="Source of the extracted value (e.g. 'output.raw' or 'messages[turn_idx].content')",
+        description="Source of the extracted value (e.g. 'output.raw' or 'trace.steps[step_id].message')",
     )
     extracted_value: str = Field(..., description='Value that was extracted')
     extraction_method: str = Field(
@@ -102,16 +73,29 @@ class AnswerAttributionItem(BaseModel):
 
 
 class Evaluation(BaseModel):
-    score: float = Field(..., description='Instance-level score')
-    is_correct: bool = Field(
-        ..., description='Whether the final answer is correct'
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    score: float | None = Field(
+        ...,
+        description="Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config). Null only when the attempt produced no score (e.g. the run crashed before grading); `error` then says why.",
     )
     num_turns: conint(ge=1) | None = Field(
         None, description='Number of turns in the interaction'
     )
     tool_calls_count: conint(ge=0) | None = Field(
-        None, description='Count of tool calls across all turns in messages'
+        None, description='Count of tool calls across the whole interaction'
     )
+
+    # --- serializer (added by every_eval_ever.post_codegen) ---
+
+    @model_serializer(mode='wrap')
+    def keep_null_score(self, handler: SerializerFunctionWrapHandler):
+        # score is required even when null, so exclude_none must not drop it.
+        data = handler(self)
+        if isinstance(data, dict):
+            data.setdefault('score', self.score)
+        return data
 
 
 class TokenUsage(BaseModel):
@@ -153,16 +137,22 @@ class InstanceLevelEvaluationLog(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    schema_version: str = Field(
-        ..., description='Version of the schema used for this instance data'
+    schema_version: Literal['0.4.0'] = Field(
+        ..., description='Version of the schema used for this items data'
+    )
+    run_uuid: constr(
+        pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    ) = Field(
+        ...,
+        description='Stable lowercase UUIDv4 joining this items row to its aggregate evaluation JSON (run_uuid) and traces companion file.',
     )
     evaluation_id: str = Field(
         ...,
-        description='Foreign key linking to the aggregate evaluation JSON. Must match the evaluation_id in the aggregate file.',
+        description='Provenance identifier for the evaluation run. In v0.4.0+, pairing between aggregates, items, and traces uses run_uuid and model_id rather than evaluation_id equality.',
     )
     model_id: str = Field(
         ...,
-        description='Identifier of the model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct)',
+        description="Identifier of the evaluated model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct): the model the run is filed under, i.e. the root agent's model when the sample was attempted by an agent. Other models that took part are named in the rollout's trace.",
     )
     evaluation_name: str = Field(
         ...,
@@ -180,27 +170,28 @@ class InstanceLevelEvaluationLog(BaseModel):
         None,
         description='Hash of (input.raw + input.reference) to ensure comparison is between the same sample across models, in case sample_id is not consistent',
     )
+    rollout_id: str | None = Field(
+        None,
+        description='Identifier of the rollout (one attempt at the sample) this row grades, as the source states it (e.g. an Inspect epoch or a Harbor trial name). When set, joins only a traces row with the same (evaluation_name, sample_id, rollout_id) (never a trace with null rollout_id). Null when the row is a single unlabelled attempt (joining a trace with null rollout_id) or a score reduced over several rollouts (joining any trace of that sample, though step_id citations then require rollout_id whenever multiple trace rollouts exist).',
+    )
     interaction_type: InteractionType = Field(
         ...,
-        description='Type of interaction: single_turn for simple Q&A, multi_turn for conversations, agentic for tool-using agents',
+        description='Type of interaction: single_turn for one model call, multi_turn for a conversation of several model calls without tools, agentic for a tool-using agent. The transcript of a multi_turn or agentic sample is its row in the traces file.',
     )
     input: Input = Field(
         ..., description='Input data for the evaluation sample'
     )
     output: Output | None = Field(
         None,
-        description='Output data - only used for single_turn interactions, null for multi_turn/agentic',
-    )
-    messages: list[Message] | None = Field(
-        None,
-        description='Full message transcript - used for multi_turn and agentic, null for single_turn. Contains all system, user, assistant, and tool messages in order.',
+        description='The final model output that was graded. Required for single_turn. For multi_turn and agentic, set when the source records a final answer and null otherwise (e.g. when the grade comes from the end state of the environment).',
     )
     answer_attribution: list[AnswerAttributionItem] = Field(
         ...,
         description='Information about how the answer was extracted from the model output',
     )
     evaluation: Evaluation = Field(
-        ..., description='Evaluation results and scoring data'
+        ...,
+        description="Evaluation results and scoring data for v0.4.0+ records (evaluation.is_correct was removed in v0.4.0). Binary vs. continuous per-item semantics live in the parent aggregate's `detailed_evaluation_results.item_score_type`, and metric bounds live in `metric_config`.",
     )
     token_usage: TokenUsage | None = Field(
         None, description='Token usage for the model completion'
@@ -219,22 +210,39 @@ class InstanceLevelEvaluationLog(BaseModel):
 
     # --- validators (added by every_eval_ever.post_codegen) ---
 
+    @model_validator(mode='before')
+    @classmethod
+    def reject_removed_transcript_fields(cls, data):
+        if isinstance(data, dict):
+            if 'messages' in data:
+                raise ValueError(
+                    'messages was removed in 0.4.0: the transcript of a '
+                    'multi_turn or agentic sample is its row in the traces '
+                    'file (<uuid>_traces.jsonl)'
+                )
+            for item in data.get('answer_attribution') or []:
+                if isinstance(item, dict) and 'turn_idx' in item:
+                    raise ValueError(
+                        'answer_attribution[].turn_idx was removed in 0.4.0: '
+                        'use step_id, the trace step the value was extracted '
+                        'from, or omit it when the value comes from output'
+                    )
+        return data
+
     @model_validator(mode='after')
     def validate_interaction_type_consistency(self):
-        if self.interaction_type == InteractionType.single_turn:
-            if self.output is None:
-                raise ValueError('single_turn interaction_type requires output')
-            if self.messages is not None:
-                raise ValueError(
-                    'single_turn interaction_type must not have messages'
-                )
-        else:
-            if self.messages is None:
-                raise ValueError(
-                    f'{self.interaction_type.value} interaction_type requires messages'
-                )
-            if self.output is not None:
-                raise ValueError(
-                    f'{self.interaction_type.value} interaction_type must not have output'
-                )
+        if (
+            self.interaction_type == InteractionType.single_turn
+            and self.output is None
+        ):
+            raise ValueError('single_turn interaction_type requires output')
+        return self
+
+    @model_validator(mode='after')
+    def validate_unscored_attempt_has_error(self):
+        if self.evaluation.score is None and not self.error:
+            raise ValueError(
+                'evaluation.score is null, so error must say why the attempt '
+                'produced no score'
+            )
         return self

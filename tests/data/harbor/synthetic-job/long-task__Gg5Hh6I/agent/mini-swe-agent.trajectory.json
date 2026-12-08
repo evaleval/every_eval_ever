@@ -1,0 +1,11 @@
+{
+  "info": {
+    "exit_status": "Submitted"
+  },
+  "messages": [
+    {
+      "role": "user",
+      "content": "Task: long-task"
+    }
+  ]
+}

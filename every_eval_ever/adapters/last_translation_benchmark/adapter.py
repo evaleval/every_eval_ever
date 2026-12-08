@@ -52,6 +52,7 @@ from typing import Any
 
 import requests
 
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
 )
@@ -66,8 +67,6 @@ from every_eval_ever.eval_types import (
     GenerationConfig,
     HashAlgorithm,
     InferenceEngine,
-    JudgeConfig,
-    LlmScoring,
     MetricConfig,
     ScoreDetails,
     ScoreType,
@@ -79,13 +78,12 @@ from every_eval_ever.eval_types import (
 )
 from every_eval_ever.eval_types import ModelInfo as EeeModelInfo
 from every_eval_ever.helpers import SCHEMA_VERSION
+from every_eval_ever.helpers.details import llm_scoring_details
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordExclusion,
     SourceRecordFailure,
     SourceRecordsError,
-    datastore_output_dir,
-    datastore_repo_file_path,
     default_failure_report_path,
     save_failure_report,
 )
@@ -365,18 +363,17 @@ def _source_data(
     )
 
 
-def _llm_scoring() -> LlmScoring:
-    judges = [
-        JudgeConfig(
-            model_info=EeeModelInfo(**judge["model_info"]),
-            weight=judge.get("weight"),
-        )
-        for judge in LLM_SCORING["judges"]
-    ]
-    return LlmScoring(
-        judges=judges,
-        input_prompt=LLM_SCORING["input_prompt"],
-        aggregation_method=None,
+def _llm_scoring() -> dict[str, str]:
+    """The judge configuration, as ``metric_config.additional_details`` carries it."""
+    return llm_scoring_details(
+        [
+            {
+                "model_info": EeeModelInfo(**judge["model_info"]),
+                "weight": judge.get("weight"),
+            }
+            for judge in LLM_SCORING["judges"]
+        ],
+        LLM_SCORING["input_prompt"],
         additional_details=dict(LLM_SCORING["additional_details"]),
     )
 
@@ -465,7 +462,7 @@ def _result(
         score_type=ScoreType(metric["score_type"]),
         min_score=metric["min_score"],
         max_score=metric["max_score"],
-        llm_scoring=_llm_scoring(),
+        additional_details=_llm_scoring(),
     )
 
     return EvaluationResult(
@@ -476,7 +473,7 @@ def _result(
         score_details=ScoreDetails(
             score=score,
             uncertainty=_uncertainty(score, n),
-            details={
+            additional_details={
                 "aggregation_level": aggregation_level,
                 "examples_scored": str(len(outcomes)),
                 "examples_passed": str(sum(1 for o in outcomes if o.passed)),
@@ -768,6 +765,7 @@ def convert_examples(
                             evaluation_id=log.evaluation_id,
                             evaluation_name=primary,
                             evaluation_result_id=primary_result_id,
+                            run_uuid=file_uuid,
                         )
                     )
                 stats.instance_rows += len(instance_rows)
@@ -799,18 +797,17 @@ def publish_bundles(
         file_uuids: list[str] = []
         has_instances = False
 
+        from every_eval_ever import io as eee_io
+        from every_eval_ever.helpers.io import flat_object_path
+
         for log, file_uuid, instance_rows in bundles:
             if instance_rows:
                 has_instances = True
-                sample_name = f"{file_uuid}_samples.jsonl"
-                staged_dir = datastore_output_dir(
-                    staging_root,
-                    BENCHMARK_NAME,
-                    log.model_info.id,
-                    log.model_info.developer,
+                items_repo_path = flat_object_path(
+                    file_uuid, suffix=eee_io.ITEMS_SUFFIX
                 )
-                staged_dir.mkdir(parents=True, exist_ok=True)
-                staged_file = staged_dir / sample_name
+                staged_file = staging_root / items_repo_path
+                staged_file.parent.mkdir(parents=True, exist_ok=True)
 
                 hasher = hashlib.sha256()
                 with staged_file.open("wb") as handle:
@@ -827,13 +824,13 @@ def publish_bundles(
                         handle.write(line_bytes)
 
                 primary_result_id = instance_rows[0].evaluation_result_id or ""
+                log.run_uuid = file_uuid
                 log.detailed_evaluation_results = DetailedEvaluationResults(
                     format=Format.jsonl,
-                    file_path=datastore_repo_file_path(
-                        BENCHMARK_NAME,
-                        log.model_info.id,
-                        log.model_info.developer,
-                        sample_name,
+                    file_path=items_repo_path,
+                    # Each row's score is the example's pass/fail verdict.
+                    item_score_type=infer_item_score_type(
+                        row.evaluation.score for row in instance_rows
                     ),
                     hash_algorithm=HashAlgorithm.sha256,
                     checksum=hasher.hexdigest(),

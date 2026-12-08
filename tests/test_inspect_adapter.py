@@ -6,6 +6,7 @@ pytest.importorskip(
 )
 
 import contextlib
+import json
 import logging
 import tempfile
 from pathlib import Path
@@ -63,8 +64,8 @@ def _extract_file_uuid_from_detailed_results(
 ) -> str:
     assert converted_eval.detailed_evaluation_results is not None
     stem = Path(converted_eval.detailed_evaluation_results.file_path).stem
-    assert stem.endswith('_samples')
-    return stem[: -len('_samples')]
+    assert stem.endswith('_items')
+    return stem[: -len('_items')]
 
 
 def _make_metric(name: str, value: float):
@@ -284,8 +285,9 @@ def test_arc_qwen_eval():
     assert len(converted_eval.evaluation_results[0].source_data.sample_ids) == 3
 
     assert converted_eval.model_info.name == 'ollama/qwen2.5:0.5b'
-    assert converted_eval.model_info.id == 'ollama/qwen2.5-0.5b'
-    assert converted_eval.model_info.developer == 'ollama'
+    # Ollama is the engine, not the developer.
+    assert converted_eval.model_info.id == 'Qwen/qwen2.5-0.5b'
+    assert converted_eval.model_info.developer == 'alibaba'
     assert converted_eval.model_info.inference_platform is None
     assert converted_eval.model_info.inference_engine.name == 'ollama'
 
@@ -622,7 +624,7 @@ def test_both_stderrs_prefer_analytic_and_keep_the_bootstrap_value():
     standard_error = result.score_details.uncertainty.standard_error
     assert (standard_error.value, standard_error.method) == (0.05, 'analytic')
     # The bootstrap value is preserved, not silently dropped.
-    assert result.score_details.details['bootstrap_stderr'] == '0.06'
+    assert result.score_details.additional_details['bootstrap_stderr'] == '0.06'
 
 
 def test_a_scorer_reporting_only_dispersion_does_not_repeat_it():
@@ -711,7 +713,7 @@ def test_convert_model_path_to_standarized_model_ids():
         'mistral/azure/Mistral-Large-2411': 'mistral/Mistral-Large-2411',
         'openai-api/deepseek/deepseek-reasoner': 'deepseek/deepseek-reasoner',
         'bedrock/meta.llama2-70b-chat-v1': 'meta/llama2-70b-chat',
-        'azureai/Llama-3.3-70B-Instruct': 'azureai/Llama-3.3-70B-Instruct',
+        'azureai/Llama-3.3-70B-Instruct': 'meta-llama/Llama-3.3-70B-Instruct',
         'together/meta-llama/Meta-Llama-3.1-70B-Instruct': 'meta-llama/Meta-Llama-3.1-70B-Instruct',
         'groq/llama-3.1-70b-versatile': 'meta-llama/llama-3.1-70b-versatile',
         'fireworks/accounts/fireworks/models/deepseek-r1-0528': 'deepseek-ai/deepseek-r1-0528',
@@ -722,16 +724,98 @@ def test_convert_model_path_to_standarized_model_ids():
         'vllm/openai-community/gpt2': 'openai-community/gpt2',
         'vllm/meta-llama/Meta-Llama-3-8B-Instruct': 'meta-llama/Meta-Llama-3-8B-Instruct',
         'sglang/meta-llama/Meta-Llama-3-8B-Instruct': 'meta-llama/Meta-Llama-3-8B-Instruct',
-        'ollama/llama3.1': 'ollama/llama3.1',
-        'llama-cpp-python/llama3': 'llama-cpp-python/llama3',
+        'ollama/llama3.1': 'meta-llama/llama3.1',
+        'llama-cpp-python/llama3': 'meta-llama/llama3',
         'openrouter/gryphe/mythomax-l2-13b': 'gryphe/mythomax-l2-13b',
         'hf-inference-providers/openai/gpt-oss-120b': 'openai/gpt-oss-120b',
-        'hf-inference-providers/openai/gpt-oss-120b:cerebras': 'openai/gpt-oss-120b:cerebras',
+        'hf-inference-providers/openai/gpt-oss-120b:cerebras': 'openai/gpt-oss-120b',
     }
 
     for model_path, model_id in model_path_to_standarized_id_map.items():
         model_info = extract_model_info_from_model_path(model_path)
         assert model_info.id == model_id
+
+
+@pytest.mark.parametrize(
+    'model_path,model_id,developer,platform',
+    [
+        # Cross-region prefix and version suffix are not part of the model.
+        (
+            'bedrock/us.anthropic.claude-3-5-sonnet-20241022-v2:0',
+            'anthropic/claude-3-5-sonnet-20241022',
+            'anthropic',
+            'bedrock',
+        ),
+        (
+            'anthropic/bedrock/us.anthropic.claude-sonnet-4-20250514-v1:0',
+            'anthropic/claude-sonnet-4-20250514',
+            'anthropic',
+            'bedrock',
+        ),
+        # The serving platform is not the developer.
+        ('groq/qwen-qwq-32b', 'Qwen/qwen-qwq-32b', 'alibaba', 'groq'),
+        (
+            'groq/deepseek-r1-distill-llama-70b',
+            'deepseek-ai/deepseek-r1-distill-llama-70b',
+            'deepseek',
+            'groq',
+        ),
+        (
+            'sambanova/DeepSeek-R1-Distill-Llama-70B',
+            'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
+            'deepseek',
+            'sambanova',
+        ),
+        ('azureai/Phi-4', 'microsoft/Phi-4', 'microsoft', 'azureai'),
+        ('vllm/Qwen3-8B', 'Qwen/Qwen3-8B', 'alibaba', None),
+        # A routing tag is a setting.
+        (
+            'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+            'meta-llama/llama-3.3-70b-instruct',
+            'meta',
+            'openrouter',
+        ),
+    ],
+)
+def test_model_path_identity_follows_the_model_not_the_platform(
+    model_path, model_id, developer, platform
+):
+    model_info = extract_model_info_from_model_path(model_path)
+
+    assert model_info.id == model_id
+    assert model_info.developer == developer
+    assert model_info.inference_platform == platform
+    assert model_info.name == model_path
+
+
+def test_routing_tag_is_kept_as_a_setting():
+    model_info = extract_model_info_from_model_path(
+        'openrouter/meta-llama/llama-3.3-70b-instruct:free'
+    )
+    assert model_info.additional_details['routing'] == 'free'
+
+
+@pytest.mark.parametrize(
+    'model_path',
+    [
+        'anthropic/vertex/claude-3-5-sonnet-v2',
+        'anthropic/vertex/claude-3-5-haiku',
+    ],
+)
+def test_a_claude_name_without_a_date_is_not_given_one(model_path):
+    model_info = extract_model_info_from_model_path(model_path)
+    assert '@' not in model_info.id
+    assert model_info.id == f'anthropic/{model_path.rsplit("/", 1)[1]}'
+
+
+@pytest.mark.parametrize(
+    'model_path', ['ollama/mystery-model', 'vllm/mystery-model', 'groq/mystery']
+)
+def test_an_unattributable_bare_name_fails_instead_of_naming_the_platform(
+    model_path,
+):
+    with pytest.raises(ValueError, match='developer'):
+        extract_model_info_from_model_path(model_path)
 
 
 def test_supplemental_eval_details_fill_only_top_level_fields():
@@ -802,17 +886,14 @@ def test_supplemental_eval_details_fill_only_top_level_fields():
     assert result.source_data.additional_details['subset'] == '{"name": "full"}'
 
     assert result.generation_config is not None
-    assert result.generation_config.additional_details == {'runner': 'inspect'}
-    assert result.generation_config.generation_args is not None
-    assert (
-        result.generation_config.generation_args.agentic_eval_config is not None
-    )
-    assert (
-        result.generation_config.generation_args.agentic_eval_config.additional_details
-        == {'agent_mode': 'tool_use'}
-    )
+    generation_details = result.generation_config.additional_details
+    assert generation_details['runner'] == 'inspect'
+    assert json.loads(generation_details['agentic_eval_config']) == {
+        'additional_details': {'agent_mode': 'tool_use'}
+    }
+    assert json.loads(generation_details['eval_plan'])['name'] == 'plan'
 
-    assert result.score_details.details == {'notes': '["a", "b"]'}
+    assert result.score_details.additional_details == {'notes': '["a", "b"]'}
 
     # Converter-synthetic defaults are override-eligible.
     assert result.metric_config.lower_is_better is True
@@ -883,7 +964,7 @@ def test_supplemental_eval_details_applies_top_level_score_details():
                 {
                     'evaluation_result_id': 'choice:accuracy',
                     'score_details': {
-                        'details': {
+                        'additional_details': {
                             'matched': 1,
                         },
                     },
@@ -899,7 +980,7 @@ def test_supplemental_eval_details_applies_top_level_score_details():
     )
     result = converted_eval.evaluation_results[0]
 
-    assert result.score_details.details == {'matched': '1'}
+    assert result.score_details.additional_details == {'matched': '1'}
 
 
 def test_supplemental_eval_details_does_not_overwrite_existing_generation_details():
@@ -942,7 +1023,7 @@ def test_supplemental_eval_details_does_not_apply_when_evaluation_name_does_not_
             'evaluation_results': [
                 {
                     'evaluation_name': 'some_other_eval - choice',
-                    'score_details': {'details': {'matched': 1}},
+                    'score_details': {'additional_details': {'matched': 1}},
                 }
             ],
         },
@@ -955,7 +1036,7 @@ def test_supplemental_eval_details_does_not_apply_when_evaluation_name_does_not_
             metadata_args,
         )
     result = converted_eval.evaluation_results[0]
-    assert result.score_details.details is None
+    assert result.score_details.additional_details is None
     # A supplemental file is hand-written, so a key that selects nothing is a
     # typo the contributor needs to hear about, not a silent no-op.
     assert 'matched no evaluation result' in caplog.text
@@ -972,11 +1053,11 @@ def test_supplemental_eval_details_matches_all_results_of_an_evaluation():
             'evaluation_results': [
                 {
                     'evaluation_name': 'inspect_evals/cyse2_vulnerability_exploit',
-                    'score_details': {'details': {'reviewed': 'yes'}},
+                    'score_details': {'additional_details': {'reviewed': 'yes'}},
                 },
                 {
                     'evaluation_result_id': 'vul_exploit_scorer:mean',
-                    'score_details': {'details': {'reviewed': 'separately'}},
+                    'score_details': {'additional_details': {'reviewed': 'separately'}},
                 },
             ],
         },
@@ -989,7 +1070,7 @@ def test_supplemental_eval_details_matches_all_results_of_an_evaluation():
     )
 
     details_by_result_id = {
-        result.evaluation_result_id: result.score_details.details
+        result.evaluation_result_id: result.score_details.additional_details
         for result in converted_eval.evaluation_results
     }
     assert details_by_result_id['vul_exploit_scorer:accuracy'] == {
@@ -1012,7 +1093,7 @@ def test_supplemental_eval_details_fails_on_deprecated_per_result_schema():
                     'match': {
                         'evaluation_result_id': 'choice:accuracy',
                     },
-                    'score_details': {'details': {'matched': 1}},
+                    'score_details': {'additional_details': {'matched': 1}},
                 },
             ]
         },
@@ -1043,8 +1124,8 @@ def test_supplemental_eval_details_fails_on_duplicate_key(key_field, key):
         'evaluator_relationship': EvaluatorRelationship.first_party,
         'supplemental_eval_details': {
             'evaluation_results': [
-                {key_field: key, 'score_details': {'details': {'a': 1}}},
-                {key_field: key, 'score_details': {'details': {'b': 2}}},
+                {key_field: key, 'score_details': {'additional_details': {'a': 1}}},
+                {key_field: key, 'score_details': {'additional_details': {'b': 2}}},
             ]
         },
     }
@@ -1077,7 +1158,7 @@ def test_supplemental_eval_details_fails_when_one_entry_sets_both_selectors():
                 {
                     'evaluation_result_id': 'choice:accuracy',
                     'evaluation_name': 'inspect_evals/pubmedqa',
-                    'score_details': {'details': {'a': 1}},
+                    'score_details': {'additional_details': {'a': 1}},
                 },
             ]
         },

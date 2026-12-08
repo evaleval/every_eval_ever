@@ -20,11 +20,16 @@ Each evaluation row has shape:
       "display": true
     }
 
-Rows are grouped by canonical (developer, model): several raw model ids
-can alias one canonical model, and the merged aliases are preserved in
-the record details. For every canonical model the adapter emits one
-``EvaluationLog`` with a ``score`` result per dataset, plus a
-``cost_per_task`` (or ``cost``) result when the source reports one.
+Rows are grouped by leaderboard entry (developer plus the model id with its
+run settings): several raw model ids can alias one entry, and the merged
+aliases are preserved in the record details. ``model_info.id`` names the
+model without its run settings (reasoning effort, thinking budget, the
+``-provider-adapter`` harness), which go in ``model_info.additional_details``;
+a trailing serving tag (``-bedrock``, ``-openrouter``, ``-together``) becomes
+``model_info.inference_platform``. The developer is the registry org of the
+provider. For every entry the adapter emits one ``EvaluationLog`` with an
+``arc-agi.score`` result per dataset, plus a ``cost_per_task`` (or ``cost``)
+result, unbounded above, when the source reports one.
 
 Usage:
     uv run python -m every_eval_ever.adapters.arc_agi.adapter \\
@@ -66,7 +71,9 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for, get_developer
 from every_eval_ever.helpers.fetch import fetch_json
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 SOURCE_NAME = 'ARC Prize leaderboard'
 SOURCE_ORGANIZATION = 'ARC Prize Foundation'
@@ -75,27 +82,20 @@ LEADERBOARD_URL = 'https://arcprize.org/leaderboard'
 DEFAULT_BASE_URL = 'https://arcprize.org/media/data'
 DEFAULT_OUTPUT_DIR = 'data/arc-agi'
 
-# The leaderboard's provider ids, mapped to the developer slugs this
-# datastore already uses for the same organizations. Unlisted providers
-# fall back to a slug of the provider id, so a new lab appearing upstream
-# converts without a code change.
-PROVIDER_TO_DEVELOPER = {
+#: Leaderboard providers that are not organizations: the human testing panel
+#: and the ARC Prize Kaggle entrants. Every other provider resolves through the
+#: registry's org table.
+NON_LAB_PROVIDERS = {
     'Human': 'arcprize',
     'ARC Prize 2024': 'community',
     'ARC Prize 2025': 'community',
-    'Anthropic': 'anthropic',
-    'Google': 'google',
-    'OpenAI': 'openai',
-    'Meta': 'meta',
-    'DeepSeek': 'deepseek',
-    'xAI': 'xai',
-    'Mistral': 'mistralai',
-    'Alibaba': 'alibaba',
-    'Moonshot AI': 'moonshotai',
-    'Minimax': 'minimax',
-    'Z.ai': 'zhipu-ai',
-    'Thinking Machines': 'thinking-machines',
 }
+
+#: A trailing tag naming where the model was served, not the model.
+_PLATFORM_TAIL = re.compile(r'-(?P<platform>bedrock|openrouter|together)$')
+
+#: A run setting this adapter records in ``model_info.additional_details``.
+SETTING_KEYS = ('reasoning', 'reasoning_effort', 'thinking_budget', 'harness')
 
 # Chart-layout fields on evaluation rows that carry no evaluation content.
 PRESENTATION_KEYS = {'display', 'displayLabel', 'labelOffsetX', 'labelOffsetY'}
@@ -167,25 +167,104 @@ def load_payload_file(path: Path) -> dict[str, Any]:
     return payload
 
 
-def slugify_model_name(raw_model_id: str, developer_name: str) -> str:
-    s = raw_model_id.strip().lower()
+def _slug(text: str) -> str:
+    s = text.strip().lower()
     s = s.replace('_', '-')
     s = re.sub(r'\s+', '-', s)
     s = re.sub(r'[^a-z0-9.\-]+', '-', s)
-    s = re.sub(r'-{2,}', '-', s).strip('-')
+    return re.sub(r'-{2,}', '-', s).strip('-')
 
-    prefix = developer_name + '-'
-    if s.startswith(prefix):
-        s = s[len(prefix):]
 
-    return s
+def _comparable(text: str) -> str:
+    """A slug with dots folded into hyphens, for matching ids to display names."""
+    return _slug(text).replace('.', '-')
 
 
 def resolve_developer(provider_id: str) -> str:
-    mapped = PROVIDER_TO_DEVELOPER.get(provider_id)
-    if mapped is not None:
-        return mapped
-    return slugify_model_name(provider_id, developer_name='')
+    """The registry org of a leaderboard provider (``Z.ai`` -> ``zai``)."""
+    if provider_id in NON_LAB_PROVIDERS:
+        return NON_LAB_PROVIDERS[provider_id]
+    return developer_for(provider_id) or _slug(provider_id)
+
+
+def _vendor_tokens(developer: str, provider_id: str | None) -> list[str]:
+    tokens = {developer, developer.split('-')[0]}
+    if provider_id:
+        provider = _slug(provider_id)
+        tokens |= {provider, provider.split('-')[0]}
+    return sorted((t for t in tokens if t), key=len, reverse=True)
+
+
+def _display_core(display_name: str | None) -> str:
+    """The display name without its settings parenthetical and harness label."""
+    if not display_name:
+        return ''
+    core = re.sub(r'\s*\([^()]*\)', '', display_name)
+    core = re.sub(r'\s+-\s+provider adapter\b', '', core, flags=re.IGNORECASE)
+    return _comparable(core)
+
+
+def _strip_vendor(
+    slug: str, tokens: list[str], display_name: str | None
+) -> str:
+    """Drop a leading vendor token the leaderboard glued onto its model id.
+
+    ``anthropic-claude-opus-4-6`` -> ``claude-opus-4-6`` and
+    ``thinky-inkling-2-small`` (display "Inkling 2 Small") ->
+    ``inkling-2-small``, while ``deepseek-v4-1-flash`` keeps its family name.
+    """
+    core = _display_core(display_name)
+    comparable = slug.replace('.', '-')
+    head, _, rest = slug.partition('-')
+    if (
+        core
+        and rest
+        and re.fullmatch(r'[a-z]+', head)
+        # `claude-opus-4-5` under display "Opus 4.5" keeps its family name.
+        and get_developer(slug) == 'unknown'
+        and not comparable.startswith(core)
+        and rest.replace('.', '-').startswith(core)
+    ):
+        return rest
+    for token in tokens:
+        remainder = slug[len(token) + 1 :]
+        # `deepseek-v3.2`, `minimax-m2.5`: the vendor is the family name.
+        if (
+            slug.startswith(f'{token}-')
+            and remainder
+            and not re.match(r'[a-z]?\d', remainder)
+        ):
+            return remainder
+    return slug
+
+
+def model_identity(
+    raw_model_id: str,
+    developer: str,
+    display_name: str | None = None,
+    provider_id: str | None = None,
+) -> tuple[str, str, dict[str, str], str | None]:
+    """Return ``(run slug, model slug, run settings, inference platform)``.
+
+    The run slug names one leaderboard entry (settings included) and keys the
+    evaluation id; the model slug is ``model_info.id``'s name. Settings come
+    from the id's trailing tokens and the display name's parenthetical, which
+    wins where both state one.
+    """
+    slug = _slug(raw_model_id)
+    platform = None
+    if m := _PLATFORM_TAIL.search(slug):
+        platform = m.group('platform')
+    slug = _strip_vendor(
+        slug, _vendor_tokens(developer, provider_id), display_name
+    )
+    stem = _PLATFORM_TAIL.sub('', slug)
+    base, settings = split_run_settings(stem)
+    if display_name:
+        _, stated = split_run_settings(display_name)
+        settings.update(stated)
+    settings = {k: v for k, v in settings.items() if k in SETTING_KEYS}
+    return slug, base, settings, platform
 
 
 def choose_primary_raw_model_id(
@@ -215,25 +294,12 @@ def choose_best_row(rows: list[dict], developer_name: str) -> dict:
     )[0]
 
 
-def compute_metric_bounds(rows: list[dict]) -> dict[str, dict[str, float]]:
-    cost_per_task_values = [
-        float(row['costPerTask'])
-        for row in rows
-        if row.get('costPerTask') is not None
-    ]
-    cost_values = [
-        float(row['cost']) for row in rows if row.get('cost') is not None
-    ]
-
-    bounds = {'score': {'min_score': 0.0, 'max_score': 1.0}}
-    if cost_per_task_values:
-        bounds['cost_per_task'] = {
-            'min_score': 0.0,
-            'max_score': max(cost_per_task_values),
-        }
-    if cost_values:
-        bounds['cost'] = {'min_score': 0.0, 'max_score': max(cost_values)}
-    return bounds
+#: Score is a proportion; cost has no upper bound.
+METRIC_BOUNDS = {
+    'arc-agi.score': {'min_score': 0.0, 'max_score': 1.0},
+    'cost_per_task': {'min_score': 0.0, 'max_score': float('inf')},
+    'cost': {'min_score': 0.0, 'max_score': float('inf')},
+}
 
 
 def make_source_data(dataset_id: str, dataset_display_name: str | None) -> SourceDataUrl:
@@ -264,7 +330,6 @@ def _cost_result(
     dataset_id: str,
     dataset_display_name: str | None,
     aliases_for_dataset: list[str],
-    metric_bounds: dict[str, dict[str, float]],
 ) -> EvaluationResult:
     metric_name = 'Cost per task' if metric_id == 'cost_per_task' else 'Cost'
     return EvaluationResult(
@@ -278,12 +343,12 @@ def _cost_result(
             metric_unit='usd',
             lower_is_better=True,
             score_type=ScoreType.continuous,
-            **metric_bounds[metric_id],
+            **METRIC_BOUNDS[metric_id],
             additional_details={'raw_metric_field': raw_field},
         ),
         score_details=ScoreDetails(
             score=float(row[raw_field]),
-            details={
+            additional_details={
                 **stringify_details(row, exclude_keys={raw_field, 'modelId'}),
                 'raw_model_id': row['modelId'],
                 'raw_model_aliases_json': json.dumps(aliases_for_dataset),
@@ -295,7 +360,6 @@ def _cost_result(
 def make_results(
     rows_for_canonical: list[dict],
     developer_name: str,
-    metric_bounds: dict[str, dict[str, float]],
     dataset_names: dict[str, str],
 ) -> list[EvaluationResult]:
     results = []
@@ -316,18 +380,18 @@ def make_results(
                 evaluation_name=dataset_id,
                 source_data=make_source_data(dataset_id, dataset_display_name),
                 metric_config=MetricConfig(
-                    metric_id='score',
+                    metric_id='arc-agi.score',
                     metric_name='ARC score',
                     metric_kind='accuracy',
                     metric_unit='proportion',
                     lower_is_better=False,
                     score_type=ScoreType.continuous,
-                    **metric_bounds['score'],
+                    **METRIC_BOUNDS['arc-agi.score'],
                     additional_details={'raw_metric_field': 'score'},
                 ),
                 score_details=ScoreDetails(
                     score=float(row['score']),
-                    details={
+                    additional_details={
                         **stringify_details(
                             row, exclude_keys={'score', 'modelId'}
                         ),
@@ -349,7 +413,6 @@ def make_results(
                     dataset_id,
                     dataset_display_name,
                     aliases_for_dataset,
-                    metric_bounds,
                 )
             )
         elif row.get('cost') is not None:
@@ -361,7 +424,6 @@ def make_results(
                     dataset_id,
                     dataset_display_name,
                     aliases_for_dataset,
-                    metric_bounds,
                 )
             )
 
@@ -371,8 +433,7 @@ def make_results(
 def make_log(
     rows_for_canonical: list[dict],
     developer_name: str,
-    model_name: str,
-    metric_bounds: dict[str, dict[str, float]],
+    run_slug: str,
     retrieved_timestamp: str,
     model_entry: dict | None,
     provider_entry: dict | None,
@@ -406,11 +467,18 @@ def make_log(
         )
 
     display_name = (model_entry or {}).get('displayName')
+    _, model_name, settings, platform = model_identity(
+        primary_raw_model_id,
+        developer_name,
+        display_name,
+        (model_entry or {}).get('providerId'),
+    )
+    model_details.update(settings)
 
     return EvaluationLog(
         schema_version=SCHEMA_VERSION,
         evaluation_id=(
-            f'arc-agi/{developer_name}/{model_name}/{retrieved_timestamp}'
+            f'arc-agi/{developer_name}/{run_slug}/{retrieved_timestamp}'
         ),
         retrieved_timestamp=retrieved_timestamp,
         source_metadata=SourceMetadata(
@@ -434,10 +502,11 @@ def make_log(
             name=str(display_name or primary_raw_model_id),
             id=f'{developer_name}/{model_name}',
             developer=developer_name,
+            inference_platform=platform,
             additional_details=model_details,
         ),
         evaluation_results=make_results(
-            rows_for_canonical, developer_name, metric_bounds, dataset_names
+            rows_for_canonical, developer_name, dataset_names
         ),
     )
 
@@ -542,7 +611,12 @@ def convert_logs(
             )
             continue
         developer_name = resolve_developer(provider_id)
-        model_name = slugify_model_name(model_id, developer_name)
+        run_slug, model_name, _, _ = model_identity(
+            model_id,
+            developer_name,
+            model_entry.get('displayName'),
+            provider_id,
+        )
         if not model_name:
             failures.append(
                 SourceRecordFailure(
@@ -552,16 +626,14 @@ def convert_logs(
                 )
             )
             continue
-        resolved.append((row, developer_name, model_name))
-
-    metric_bounds = compute_metric_bounds([row for row, _, _ in resolved])
+        resolved.append((row, developer_name, run_slug))
 
     by_canonical: dict[tuple[str, str], list[dict]] = defaultdict(list)
-    for row, developer_name, model_name in resolved:
-        by_canonical[(developer_name, model_name)].append(row)
+    for row, developer_name, run_slug in resolved:
+        by_canonical[(developer_name, run_slug)].append(row)
 
     bundles = []
-    for (developer_name, model_name), rows_for_canonical in sorted(
+    for (developer_name, run_slug), rows_for_canonical in sorted(
         by_canonical.items()
     ):
         primary_raw_model_id = choose_primary_raw_model_id(
@@ -572,14 +644,15 @@ def convert_logs(
         log = make_log(
             rows_for_canonical,
             developer_name,
-            model_name,
-            metric_bounds,
+            run_slug,
             timestamp,
             model_entry,
             provider_entry,
             dataset_names,
         )
-        bundles.append((log, developer_name, model_name))
+        bundles.append(
+            (log, developer_name, log.model_info.id.split('/', 1)[1])
+        )
 
     if not bundles and not failures:
         raise ValueError('ARC Prize: converted 0 source records')

@@ -1,24 +1,17 @@
 import json
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 _INSPECT_IMPORT_ERROR: Exception | None = None
 try:
     from inspect_ai.log import EvalSample, EvalSampleReductions
-    from inspect_ai.model import (
-        ChatMessage,
-        ChatMessageAssistant,
-        ChatMessageTool,
-        ChatMessageUser,
-        ModelUsage,
-    )
+    from inspect_ai.model import ChatMessageUser, ModelUsage
 except (
     Exception
 ) as ex:  # pragma: no cover - exercised only when optional deps missing
     _INSPECT_IMPORT_ERROR = ex
-    ChatMessage = ChatMessageAssistant = ChatMessageTool = ChatMessageUser = (
-        ModelUsage
-    ) = EvalSample = EvalSampleReductions = Any  # type: ignore[assignment]
+    ChatMessageUser = ModelUsage = EvalSample = EvalSampleReductions = Any  # type: ignore[assignment]
 
 
 def _require_inspect_dependencies() -> None:
@@ -30,18 +23,24 @@ def _require_inspect_dependencies() -> None:
 
 
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.common.utils import sha256_string
+from every_eval_ever.converters.inspect.trace_adapter import (
+    interaction_type as classify_interaction_type,
+)
+from every_eval_ever.converters.inspect.trace_adapter import (
+    tool_call_count,
+)
+from every_eval_ever.eval_types import ItemScoreType
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
     Evaluation,
     Input,
     InstanceLevelEvaluationLog,
     InteractionType,
-    Message,
     Output,
     Performance,
     TokenUsage,
-    ToolCall,
 )
 
 # Continuous, graded, or dispersion metric names where a 1.0 sample value is
@@ -136,27 +135,31 @@ class InspectInstanceLevelDataAdapter:
         format: str,
         hash_algorithm: str,
         evaluation_dir: str,
+        run_uuid: str | None = None,
     ):
         """Adapter for writing instance-level logs.
 
         Parameters
         ----------
         evaluation_id
-            The aggregate log's `evaluation_id`, used as the foreign-key
-            `evaluation_id` on every emitted `InstanceLevelEvaluationLog`
-            record. Must match the aggregate JSON's value.
+            The aggregate log's `evaluation_id`, recorded for provenance on
+            every emitted `InstanceLevelEvaluationLog` record.
         file_basename
             Filesystem-safe basename (without extension) for the output
             file. Separate from `evaluation_id` because the canonical
             aggregate id contains slashes and other path-unsafe chars.
+        run_uuid
+            Lowercase UUIDv4 joining items rows to the aggregate and traces.
         """
         _require_inspect_dependencies()
         self.evaluation_id = evaluation_id
+        self.run_uuid = run_uuid or str(uuid.uuid4())
         self.file_basename = file_basename
         self.format = format
         self.hash_algorithm = hash_algorithm
         self.evaluation_dir = evaluation_dir
         self.path = f'{evaluation_dir}/{file_basename}.{format}'
+        self.item_score_type = ItemScoreType.continuous
 
     def _serialize_input(self, raw_input) -> str:
         if isinstance(raw_input, str):
@@ -199,51 +202,6 @@ class InspectInstanceLevelDataAdapter:
             )
             if usage
             else None
-        )
-
-    def _handle_chat_messages(
-        self, turn_idx: int, message: ChatMessage
-    ) -> Message:
-        role = message.role
-        content = message.content
-        reasoning = None
-        if isinstance(content, List):
-            content, reasoning = self._parse_content_with_reasoning(content)
-
-        tool_calls: List[ToolCall] = []
-        tool_call_id = None
-
-        if isinstance(message, ChatMessageAssistant):
-            tool_calls = [
-                ToolCall(
-                    id=tool_call.id,
-                    name=tool_call.function,
-                    arguments={
-                        str(k): json.dumps(v)
-                        for k, v in tool_call.arguments.items()
-                    }
-                    if tool_call.arguments
-                    else None,
-                )
-                for tool_call in message.tool_calls or []
-            ]
-
-        if isinstance(message, ChatMessageUser) or isinstance(
-            message, ChatMessageTool
-        ):
-            tool_call_id = (
-                [message.tool_call_id]
-                if isinstance(message.tool_call_id, str)
-                else message.tool_call_id
-            )
-
-        return Message(
-            turn_idx=turn_idx,
-            role=role,
-            content=content,
-            reasoning_trace=reasoning,
-            tool_calls=tool_calls,
-            tool_call_id=tool_call_id,
         )
 
     def _save_json(self, items: list[InstanceLevelEvaluationLog]):
@@ -349,60 +307,119 @@ class InspectInstanceLevelDataAdapter:
     def _resolve_evaluation_score(
         self,
         sample: EvalSample,
-        response_in_reference: bool,
         reductions_by_sample_and_scorer: Dict[
             Tuple[str, str], Tuple[float, bool]
         ],
         reductions_by_sample: Dict[str, List[Tuple[float, bool]]],
         scorer_name: str | None = None,
-    ) -> Tuple[float, bool]:
-        """Resolve one row's ``(score, is_binary)``, preferring the owning scorer.
+        *,
+        allow_reductions: bool = True,
+    ) -> Tuple[float | None, str | None]:
+        """Resolve one rollout row's score, preferring the rollout's own value.
 
-        `scorer_name` is the scorer whose aggregate result this row joins to;
-        with it, a sample scored by several scorers reports each scorer's own
-        value instead of whichever one matched first.
+        Returns ``(score, reason)``: the score, or ``None`` with the reason
+        the log holds no usable score for this row.
+
+        ``scorer_name`` is the scorer whose aggregate result this row joins to.
+        Each row represents one ``(sample_id, rollout_id)`` attempt, so
+        ``sample.scores[scorer_name].value`` is preferred whenever it parses
+        directly. ``reductions`` is only consulted as a fallback when the
+        rollout's own score is missing or unparseable and ``allow_reductions``
+        is true (single-epoch runs, never cross-epoch reductions). No score is
+        inferred from the response.
         """
         sample_id = self._normalize_sample_id(getattr(sample, 'id', None))
+        sample_scores = sample.scores or {}
 
         if scorer_name is not None:
-            matched = reductions_by_sample_and_scorer.get(
-                (sample_id, self._normalize_sample_id(scorer_name))
-            )
-            if matched is not None:
-                return matched
-
-            own_score = (sample.scores or {}).get(scorer_name)
+            own_score = sample_scores.get(scorer_name)
             if own_score is not None:
-                parsed_score, parsed_is_binary = self._parse_score_value(
+                parsed_score, _ = self._parse_score_value(
                     getattr(own_score, 'value', None)
                 )
                 if parsed_score is not None:
-                    return parsed_score, parsed_is_binary
+                    return parsed_score, None
 
-        if sample.scores:
-            for candidate_name in sample.scores.keys():
-                scorer_key = self._normalize_sample_id(candidate_name)
+            if allow_reductions:
                 matched = reductions_by_sample_and_scorer.get(
-                    (sample_id, scorer_key)
+                    (sample_id, self._normalize_sample_id(scorer_name))
                 )
                 if matched is not None:
-                    return matched
+                    score, _ = matched
+                    return score, None
 
-        sample_reduction_scores = reductions_by_sample.get(sample_id, [])
-        unique_sample_reduction_scores = set(sample_reduction_scores)
-        if len(unique_sample_reduction_scores) == 1:
-            return unique_sample_reduction_scores.pop()
+            # Do not borrow another scorer's value when the row's own scorer
+            # was present on the sample but could not be parsed.
+            if scorer_name in sample_scores:
+                value = getattr(sample_scores[scorer_name], 'value', None)
+                return None, (
+                    f'scorer {scorer_name!r} recorded {value!r}, which is not '
+                    'a numeric score'
+                )
 
-        if sample.scores:
-            for score in sample.scores.values():
-                parsed_score, parsed_is_binary = self._parse_score_value(
+        if sample_scores:
+            for score in sample_scores.values():
+                parsed_score, _ = self._parse_score_value(
                     getattr(score, 'value', None)
                 )
                 if parsed_score is not None:
-                    return parsed_score, parsed_is_binary
+                    return parsed_score, None
 
-        fallback_score = 1.0 if response_in_reference else 0.0
-        return fallback_score, True
+        if allow_reductions:
+            if sample_scores:
+                for candidate_name in sample_scores.keys():
+                    scorer_key = self._normalize_sample_id(candidate_name)
+                    matched = reductions_by_sample_and_scorer.get(
+                        (sample_id, scorer_key)
+                    )
+                    if matched is not None:
+                        score, _ = matched
+                        return score, None
+
+            sample_reduction_scores = reductions_by_sample.get(sample_id, [])
+            unique_sample_reduction_scores = set(sample_reduction_scores)
+            if len(unique_sample_reduction_scores) == 1:
+                score, _ = unique_sample_reduction_scores.pop()
+                return score, None
+
+        if scorer_name is not None:
+            return None, f'the log holds no score from scorer {scorer_name!r}'
+        if sample_scores:
+            recorded = ', '.join(
+                f'{name!r} recorded {getattr(score, "value", None)!r}'
+                for name, score in sample_scores.items()
+            )
+            return None, f'scorer {recorded}, which is not a numeric score'
+        return None, 'the log holds no score for this sample'
+
+    @staticmethod
+    def _row_error(
+        sample: EvalSample, unscored_reason: str | None
+    ) -> str | None:
+        """The sample's own error and, for an unscored row, why it has no score."""
+        parts = []
+        if sample.error:
+            parts.append(f'{sample.error.message}\n{sample.error.traceback}')
+        if unscored_reason:
+            parts.append(f'No score: {unscored_reason}.')
+        return '\n'.join(parts) or None
+
+    @staticmethod
+    def _raw_scorer_value(
+        sample: EvalSample, scorer_name: str | None, unscored_reason: str | None
+    ) -> Dict[str, str]:
+        """The scorer's value as recorded, for a row whose score is null."""
+        scores = sample.scores or {}
+        if not unscored_reason or not scores:
+            return {}
+        if scorer_name is None and len(scores) == 1:
+            scorer_name = next(iter(scores))
+        own = scores.get(scorer_name) if scorer_name is not None else None
+        if own is None:
+            return {}
+        return {
+            'scorer_value': json.dumps(getattr(own, 'value', None), default=str)
+        }
 
     def _scorer_emissions(
         self,
@@ -476,14 +493,32 @@ class InspectInstanceLevelDataAdapter:
         samples: List[EvalSample],
         reductions: List[EvalSampleReductions] | None = None,
         result_ids_by_scorer: Dict[str, List[str]] | None = None,
+        metric_names_by_result_id: Dict[str, str] | None = None,
     ) -> Tuple[str, int]:
         instance_level_logs: List[InstanceLevelEvaluationLog] = []
+        emitted_metric_names: List[str | None] = []
         reductions_by_sample_and_scorer, reductions_by_sample = (
             self._build_reduction_lookups(reductions)
         )
+        sample_id_counts: Dict[str, int] = {}
+        has_non_first_epoch = False
+        for sample in samples:
+            sid = self._normalize_sample_id(getattr(sample, 'id', None))
+            sample_id_counts[sid] = sample_id_counts.get(sid, 0) + 1
+            epoch = getattr(sample, 'epoch', 1)
+            if epoch is not None and epoch != 1:
+                has_non_first_epoch = True
         result_ids_by_scorer = result_ids_by_scorer or {}
+        metric_names_by_result_id = metric_names_by_result_id or {}
 
         for sample in samples:
+            sample_id_norm = self._normalize_sample_id(
+                getattr(sample, 'id', None)
+            )
+            allow_reductions = (
+                not has_non_first_epoch
+                and sample_id_counts.get(sample_id_norm, 0) <= 1
+            )
             sample_input = Input(
                 raw=self._serialize_input(sample.input),
                 reference=(
@@ -497,29 +532,10 @@ class InspectInstanceLevelDataAdapter:
 
             model_response, reasoning_trace = self._response_from_output(sample)
 
-            processed_messages = [
-                self._handle_chat_messages(msg_idx, msg)
-                for msg_idx, msg in enumerate(sample.messages)
-            ]
-
-            counted_assistant_roles = sum(
-                [msg.role.lower() == 'assistant' for msg in processed_messages]
+            interaction_type = InteractionType(
+                classify_interaction_type(sample)
             )
-            counted_tool_roles = sum(
-                [msg.role.lower() == 'tool' for msg in processed_messages]
-            )
-
-            if counted_tool_roles:
-                interaction_type = InteractionType.agentic
-            elif counted_assistant_roles > 1:
-                interaction_type = InteractionType.multi_turn
-            else:
-                interaction_type = InteractionType.single_turn
-
-            if interaction_type == InteractionType.single_turn:
-                messages = None
-            else:
-                messages = processed_messages
+            single_turn = interaction_type == InteractionType.single_turn
 
             token_usage = self._get_token_usage(sample.output.usage)
 
@@ -540,11 +556,16 @@ class InspectInstanceLevelDataAdapter:
                     sample, scorer_name, model_response
                 )
 
-                if messages is None:
+                # A single-turn row keeps the text its scorer graded. A
+                # multi-call row keeps the model's own final output, and none
+                # when the sample ended without one; its transcript is its
+                # row of the traces file.
+                graded = response if single_turn else model_response
+                if single_turn or graded:
                     sample_output = Output(
-                        raw=[response]
-                        if isinstance(response, str)
-                        else list(response),
+                        raw=[graded]
+                        if isinstance(graded, str)
+                        else list(graded),
                         reasoning_trace=[reasoning_trace]
                         if isinstance(reasoning_trace, str)
                         else reasoning_trace,
@@ -552,39 +573,29 @@ class InspectInstanceLevelDataAdapter:
                 else:
                     sample_output = None
 
-                response_in_reference = response in sample_input.reference
-                (
-                    evaluation_score,
-                    score_is_binary,
-                ) = self._resolve_evaluation_score(
-                    sample,
-                    response_in_reference,
-                    reductions_by_sample_and_scorer,
-                    reductions_by_sample,
-                    scorer_name,
-                )
-                is_correct = (
-                    score_is_binary
-                    and not _is_non_binary_metric(result_id, scorer_name)
-                    and evaluation_score == 1.0
+                evaluation_score, unscored_reason = (
+                    self._resolve_evaluation_score(
+                        sample,
+                        reductions_by_sample_and_scorer,
+                        reductions_by_sample,
+                        scorer_name,
+                        allow_reductions=allow_reductions,
+                    )
                 )
 
                 evaluation = Evaluation(
                     score=evaluation_score,
-                    is_correct=is_correct,
-                    num_turns=len(messages) if messages else 1,
-                    tool_calls_count=sum(
-                        len(msg.tool_calls) if msg.tool_calls else 0
-                        for msg in messages
-                    )
-                    if messages
-                    else 0,
+                    num_turns=1 if single_turn else len(sample.messages),
+                    tool_calls_count=0
+                    if single_turn
+                    else tool_call_count(sample),
                 )
 
                 answer_attribution: List[AnswerAttributionItem] = []
 
                 instance_level_log = InstanceLevelEvaluationLog(
                     schema_version=SCHEMA_VERSION,
+                    run_uuid=self.run_uuid,
                     evaluation_id=self.evaluation_id,
                     model_id=model_id,
                     evaluation_name=evaluation_name,
@@ -593,17 +604,15 @@ class InspectInstanceLevelDataAdapter:
                     sample_hash=sha256_string(
                         sample_input.raw + ''.join(sample_input.reference)
                     ),
+                    rollout_id=str(sample.epoch),
                     interaction_type=interaction_type,
                     input=sample_input,
                     output=sample_output,
-                    messages=messages,
                     answer_attribution=answer_attribution,
                     evaluation=evaluation,
                     token_usage=token_usage,
                     performance=performance,
-                    error=f'{sample.error.message}\n{sample.error.traceback}'
-                    if sample.error
-                    else None,
+                    error=self._row_error(sample, unscored_reason),
                     metadata={
                         # `stop_reason` is documented as reflecting the first
                         # choice; guard against empty `choices` so it is only
@@ -612,11 +621,29 @@ class InspectInstanceLevelDataAdapter:
                         if sample.output.choices and sample.output.stop_reason
                         else '',
                         'epoch': str(sample.epoch),
+                        **self._raw_scorer_value(
+                            sample, scorer_name, unscored_reason
+                        ),
                     },
                 )
 
                 instance_level_logs.append(instance_level_log)
+                metric_name = (
+                    metric_names_by_result_id.get(result_id)
+                    if result_id
+                    else None
+                )
+                if not metric_name and result_id and ':' in result_id:
+                    metric_name = result_id.rsplit(':', 1)[-1]
+                if not metric_name or metric_name.lower() == 'mean':
+                    metric_name = scorer_name
+                emitted_metric_names.append(metric_name)
 
+        self.item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in instance_level_logs),
+            emitted_metric_names,
+            ignore_dispersion_metrics=True,
+        )
         self._save_json(instance_level_logs)
 
         return self.path, len(instance_level_logs)

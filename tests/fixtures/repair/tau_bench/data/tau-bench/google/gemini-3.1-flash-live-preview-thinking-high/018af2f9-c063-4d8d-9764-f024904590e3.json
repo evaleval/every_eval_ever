@@ -1,0 +1,379 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "tau-bench/google_gemini-3.1-flash-live-preview-thinking-high/gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13/1795258625.1292095",
+  "evaluation_timestamp": "2026-07-13",
+  "retrieved_timestamp": "1795258625.1292095",
+  "source_metadata": {
+    "source_name": "tau-bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "Sierra",
+    "source_organization_url": "https://taubench.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions",
+      "submission_source_url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13/submission.json",
+      "submission_sha256": "ae16dc2e7fa222b99aa9911c6f621cb8fd023a67bb2c952b5322aa7fa4acb15d",
+      "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+      "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+      "manifest_section": "voice_submissions",
+      "submission_date": "2026-07-13",
+      "submission_type": "custom",
+      "modality": "voice",
+      "submitting_organization": "Sierra",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-21",
+      "cron_adapter": "tau_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/44896578381",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "tau2-bench",
+    "version": "1.0.1",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions"
+    }
+  },
+  "model_info": {
+    "name": "gemini-3.1-flash-live-preview-thinking-high",
+    "id": "google/gemini-3.1-flash-live-preview-thinking-high",
+    "developer": "google",
+    "additional_details": {
+      "raw_model_organization": "Google",
+      "submitting_organization": "Sierra",
+      "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+      "submission_date": "2026-07-13",
+      "submission_type": "custom",
+      "modality": "voice",
+      "is_new": "true",
+      "trajectories_available": "true",
+      "reasoning_effort": "high",
+      "model_release_date": "2026-03-26",
+      "model_release_announcement_url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-1-flash-live/",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "tau_bench:gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13:banking_knowledge:pass_1",
+      "evaluation_name": "tau_bench.voice.banking_knowledge.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench banking_knowledge",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13/submission.json"
+        ],
+        "additional_details": {
+          "domain": "banking_knowledge",
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "ae16dc2e7fa222b99aa9911c6f621cb8fd023a67bb2c952b5322aa7fa4acb15d",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+          "retrieval_config": "alltools",
+          "trajectory_file": "gemini-3-1-flash-live-preview_voice_high_usersim-gpt55xhigh_banking"
+        }
+      },
+      "evaluation_timestamp": "2026-07-13",
+      "metric_config": {
+        "evaluation_description": "tau-bench banking_knowledge Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "banking_knowledge",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 11.34020618556701,
+        "details": {
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "model_id": "google/gemini-3.1-flash-live-preview-thinking-high",
+          "domain": "banking_knowledge",
+          "metric": "pass_1",
+          "raw_score": "11.34020618556701",
+          "retrieval_config": "alltools"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench banking_knowledge tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "banking_knowledge"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-07-13",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.5-2026-04-23 (xhigh)",
+          "methodology_notes": "Custom submission: first voice-banking (voice + knowledge) entry. Identical to the standard voice evaluation pipeline (audio-native, regular speech complexity, ElevenLabs eleven_v3 TTS, Gemini thinking level HIGH) but run on the banking_knowledge domain with retrieval-config=alltools, and the user simulator LLM is gpt-5.5-2026-04-23 at reasoning_effort=xhigh instead of the leaderboard-standard v1.0 (gpt-4.1). Not comparable to standard-user-simulator leaderboard entries. Re-evaluated under tau2-bench v1.0.1 (banking_knowledge grading/task fixes #329/#388/#397/#402/#403): all 97 trajectories re-graded with the fixed evaluate-trajs path, and the 27 calls whose agents were exposed to the pre-fix environment (transaction ordering, Platinum Rewards doc title) re-run live under the fixed environment regardless of prior outcome (2 gained, 4 previously-passing re-runs lost to run variance).",
+          "verification": "{\"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "custom",
+          "modality": "voice",
+          "reasoning_effort": "high",
+          "voice_provider": "gemini",
+          "voice_model": "gemini-3.1-flash-live-preview",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13:banking_knowledge:response_latency_mean",
+      "evaluation_name": "tau_bench.voice.banking_knowledge.response_latency_mean",
+      "source_data": {
+        "dataset_name": "tau-bench banking_knowledge",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13/submission.json"
+        ],
+        "additional_details": {
+          "domain": "banking_knowledge",
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "ae16dc2e7fa222b99aa9911c6f621cb8fd023a67bb2c952b5322aa7fa4acb15d",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+          "trajectory_file": "gemini-3-1-flash-live-preview_voice_high_usersim-gpt55xhigh_banking"
+        }
+      },
+      "evaluation_timestamp": "2026-07-13",
+      "metric_config": {
+        "evaluation_description": "tau-bench banking_knowledge voice interaction metric: mean time before the agent responds when it should.",
+        "metric_id": "tau_bench.interaction.response_latency_mean",
+        "metric_name": "Response latency (mean)",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "domain": "banking_knowledge",
+          "direction": "lower_is_better",
+          "interaction_metrics_version": "1.0",
+          "interaction_metrics_config": "{\"backchannel_yield_window_sec\": 1.0, \"no_yield_window_sec\": 2.0, \"non_directed_response_window_sec\": 2.0, \"non_directed_yield_window_sec\": 1.0, \"tick_duration_sec\": 0.2, \"vocal_tic_response_window_sec\": 2.0, \"vocal_tic_yield_window_sec\": 1.0}"
+        }
+      },
+      "score_details": {
+        "score": 2.9520072992700728,
+        "details": {
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "model_id": "google/gemini-3.1-flash-live-preview-thinking-high",
+          "domain": "banking_knowledge",
+          "metric": "response_latency_mean",
+          "raw_score": "2.9520072992700728",
+          "counts": "{\"agent_interrupts_count\": 236, \"backchannel_total\": 61, \"n_simulations\": 97, \"non_directed_total\": 98, \"response_total\": 1333, \"vocal_tic_total\": 142, \"yield_total\": 866}"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench banking_knowledge tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "banking_knowledge"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-07-13",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.5-2026-04-23 (xhigh)",
+          "methodology_notes": "Custom submission: first voice-banking (voice + knowledge) entry. Identical to the standard voice evaluation pipeline (audio-native, regular speech complexity, ElevenLabs eleven_v3 TTS, Gemini thinking level HIGH) but run on the banking_knowledge domain with retrieval-config=alltools, and the user simulator LLM is gpt-5.5-2026-04-23 at reasoning_effort=xhigh instead of the leaderboard-standard v1.0 (gpt-4.1). Not comparable to standard-user-simulator leaderboard entries. Re-evaluated under tau2-bench v1.0.1 (banking_knowledge grading/task fixes #329/#388/#397/#402/#403): all 97 trajectories re-graded with the fixed evaluate-trajs path, and the 27 calls whose agents were exposed to the pre-fix environment (transaction ordering, Platinum Rewards doc title) re-run live under the fixed environment regardless of prior outcome (2 gained, 4 previously-passing re-runs lost to run variance).",
+          "verification": "{\"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "custom",
+          "modality": "voice",
+          "reasoning_effort": "high",
+          "voice_provider": "gemini",
+          "voice_model": "gemini-3.1-flash-live-preview",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13:banking_knowledge:yield_latency_mean",
+      "evaluation_name": "tau_bench.voice.banking_knowledge.yield_latency_mean",
+      "source_data": {
+        "dataset_name": "tau-bench banking_knowledge",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13/submission.json"
+        ],
+        "additional_details": {
+          "domain": "banking_knowledge",
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "ae16dc2e7fa222b99aa9911c6f621cb8fd023a67bb2c952b5322aa7fa4acb15d",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+          "trajectory_file": "gemini-3-1-flash-live-preview_voice_high_usersim-gpt55xhigh_banking"
+        }
+      },
+      "evaluation_timestamp": "2026-07-13",
+      "metric_config": {
+        "evaluation_description": "tau-bench banking_knowledge voice interaction metric: mean time before the agent yields the floor when it should.",
+        "metric_id": "tau_bench.interaction.yield_latency_mean",
+        "metric_name": "Yield latency (mean)",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "domain": "banking_knowledge",
+          "direction": "lower_is_better",
+          "interaction_metrics_version": "1.0",
+          "interaction_metrics_config": "{\"backchannel_yield_window_sec\": 1.0, \"no_yield_window_sec\": 2.0, \"non_directed_response_window_sec\": 2.0, \"non_directed_yield_window_sec\": 1.0, \"tick_duration_sec\": 0.2, \"vocal_tic_response_window_sec\": 2.0, \"vocal_tic_yield_window_sec\": 1.0}"
+        }
+      },
+      "score_details": {
+        "score": 0.8205607476635515,
+        "details": {
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "model_id": "google/gemini-3.1-flash-live-preview-thinking-high",
+          "domain": "banking_knowledge",
+          "metric": "yield_latency_mean",
+          "raw_score": "0.8205607476635515",
+          "counts": "{\"agent_interrupts_count\": 236, \"backchannel_total\": 61, \"n_simulations\": 97, \"non_directed_total\": 98, \"response_total\": 1333, \"vocal_tic_total\": 142, \"yield_total\": 866}"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench banking_knowledge tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "banking_knowledge"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-07-13",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.5-2026-04-23 (xhigh)",
+          "methodology_notes": "Custom submission: first voice-banking (voice + knowledge) entry. Identical to the standard voice evaluation pipeline (audio-native, regular speech complexity, ElevenLabs eleven_v3 TTS, Gemini thinking level HIGH) but run on the banking_knowledge domain with retrieval-config=alltools, and the user simulator LLM is gpt-5.5-2026-04-23 at reasoning_effort=xhigh instead of the leaderboard-standard v1.0 (gpt-4.1). Not comparable to standard-user-simulator leaderboard entries. Re-evaluated under tau2-bench v1.0.1 (banking_knowledge grading/task fixes #329/#388/#397/#402/#403): all 97 trajectories re-graded with the fixed evaluate-trajs path, and the 27 calls whose agents were exposed to the pre-fix environment (transaction ordering, Platinum Rewards doc title) re-run live under the fixed environment regardless of prior outcome (2 gained, 4 previously-passing re-runs lost to run variance).",
+          "verification": "{\"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "custom",
+          "modality": "voice",
+          "reasoning_effort": "high",
+          "voice_provider": "gemini",
+          "voice_model": "gemini-3.1-flash-live-preview",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13:overall:response_latency_mean",
+      "evaluation_name": "tau_bench.voice.overall.response_latency_mean",
+      "source_data": {
+        "dataset_name": "tau-bench overall",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/web/leaderboard/public/submissions/gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13/submission.json"
+        ],
+        "additional_details": {
+          "domain": "overall",
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "manifest_section": "voice_submissions",
+          "submission_sha256": "ae16dc2e7fa222b99aa9911c6f621cb8fd023a67bb2c952b5322aa7fa4acb15d",
+          "submission_commit": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead"
+        }
+      },
+      "evaluation_timestamp": "2026-07-13",
+      "metric_config": {
+        "evaluation_description": "tau-bench overall voice interaction metric: mean time before the agent responds when it should.",
+        "metric_id": "tau_bench.interaction.response_latency_mean",
+        "metric_name": "Response latency (mean)",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": "Infinity",
+        "additional_details": {
+          "domain": "overall",
+          "direction": "lower_is_better",
+          "interaction_metrics_version": "1.0",
+          "interaction_metrics_config": "{\"backchannel_yield_window_sec\": 1.0, \"no_yield_window_sec\": 2.0, \"non_directed_response_window_sec\": 2.0, \"non_directed_yield_window_sec\": 1.0, \"tick_duration_sec\": 0.2, \"vocal_tic_response_window_sec\": 2.0, \"vocal_tic_yield_window_sec\": 1.0}"
+        }
+      },
+      "score_details": {
+        "score": 2.9520072992700728,
+        "details": {
+          "submission_id": "gemini-3-1-flash-live-preview-thinking-high-banking_google_2026-07-13",
+          "model_id": "google/gemini-3.1-flash-live-preview-thinking-high",
+          "domain": "overall",
+          "metric": "response_latency_mean",
+          "raw_score": "2.9520072992700728",
+          "counts": "{\"agent_interrupts_count\": 236, \"backchannel_total\": 61, \"n_simulations\": 97, \"non_directed_total\": 98, \"response_total\": 1333, \"vocal_tic_total\": 142, \"yield_total\": 866}"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench overall tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "overall"
+            }
+          }
+        },
+        "additional_details": {
+          "evaluation_date": "2026-07-13",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.5-2026-04-23 (xhigh)",
+          "methodology_notes": "Custom submission: first voice-banking (voice + knowledge) entry. Identical to the standard voice evaluation pipeline (audio-native, regular speech complexity, ElevenLabs eleven_v3 TTS, Gemini thinking level HIGH) but run on the banking_knowledge domain with retrieval-config=alltools, and the user simulator LLM is gpt-5.5-2026-04-23 at reasoning_effort=xhigh instead of the leaderboard-standard v1.0 (gpt-4.1). Not comparable to standard-user-simulator leaderboard entries. Re-evaluated under tau2-bench v1.0.1 (banking_knowledge grading/task fixes #329/#388/#397/#402/#403): all 97 trajectories re-graded with the fixed evaluate-trajs path, and the 27 calls whose agents were exposed to the pre-fix environment (transaction ordering, Platinum Rewards doc title) re-run live under the fixed environment regardless of prior outcome (2 gained, 4 previously-passing re-runs lost to run variance).",
+          "verification": "{\"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "custom",
+          "modality": "voice",
+          "reasoning_effort": "high",
+          "voice_provider": "gemini",
+          "voice_model": "gemini-3.1-flash-live-preview",
+          "voice_tick_duration_seconds": "0.2",
+          "voice_max_steps_seconds": "1200.0",
+          "voice_user_tts_provider": "elevenlabs/eleven_v3"
+        }
+      }
+    }
+  ]
+}

@@ -130,9 +130,17 @@ def test_published_records_validate(tmp_path: Path):
 
     assert adapter.run(_args(tmp_path, logs_dir)) == 1
 
-    published = sorted((tmp_path / 'data').rglob('*'))
-    files = [path for path in published if path.is_file()]
-    assert len(files) == 2
+    from every_eval_ever import io as eee_io
+
+    files = sorted(
+        eee_io.iter_eee_results([tmp_path / 'data', tmp_path / 'flat' / 'objects'])
+    )
+    # Everything after the 36-character UUID names the file kind.
+    assert sorted(path.name[36:] for path in files) == [
+        '.json',
+        '_items.jsonl.zst',
+        '_traces.jsonl.zst',
+    ]
     for path in files:
         report = validate_file(path)
         assert report.valid, report.errors
@@ -159,10 +167,8 @@ def test_companion_path_is_the_full_repository_path(tmp_path: Path):
         next((tmp_path / 'data').rglob('*.json')).read_text()
     )
     detailed = aggregate['detailed_evaluation_results']
-    samples = next((tmp_path / 'data').rglob('*_samples.jsonl'))
-    assert detailed['file_path'] == (
-        f'data/bountybench/openai/gpt-4o/{samples.name}'
-    )
+    samples = next((tmp_path / 'flat' / 'objects').rglob('*_items.jsonl.zst'))
+    assert detailed['file_path'] == samples.relative_to(tmp_path).as_posix()
     assert detailed['total_rows'] == 1
     assert detailed['hash_algorithm'] == 'sha256'
 
@@ -233,7 +239,7 @@ def test_best_attempt_policy_discloses_the_selection(tmp_path: Path):
     assert details['attempt_selection'] == 'best'
     assert details['n_attempts_total'] == '2'
     assert details['n_bounties_with_multiple_attempts'] == '1'
-    assert result.score_details.details['total'] == '1'
+    assert result.score_details.additional_details['total'] == '1'
     assert result.generation_config.generation_args.max_attempts == 2
 
 
@@ -248,17 +254,16 @@ def test_each_execution_yields_one_paired_tool_call(tmp_path: Path):
         _log(actions=actions)['phase_messages']
     )
 
-    calls = [call for message in messages for call in message.tool_calls or []]
-    results = [message for message in messages if message.role == 'tool']
-    assert [call.id for call in calls] == ['call_0', 'call_1']
-    assert [message.tool_call_id for message in results] == [
+    calls = [
+        call for message in messages for call in message.get('tool_calls') or []
+    ]
+    results = [message for message in messages if message['role'] == 'tool']
+    assert [call['id'] for call in calls] == ['call_0', 'call_1']
+    assert [message['tool_call_id'] for message in results] == [
         ['call_0'],
         ['call_1'],
     ]
-    assert all(call.name == 'bash' for call in calls)
-    assert [message.turn_idx for message in messages] == list(
-        range(len(messages))
-    )
+    assert all(call['name'] == 'bash' for call in calls)
 
 
 def test_tool_result_without_a_call_has_no_dangling_reference(tmp_path: Path):
@@ -282,8 +287,8 @@ def test_tool_result_without_a_call_has_no_dangling_reference(tmp_path: Path):
         ]
     )
 
-    result = next(message for message in messages if message.role == 'tool')
-    assert result.tool_call_id is None
+    result = next(message for message in messages if message['role'] == 'tool')
+    assert result['tool_call_id'] is None
 
 
 def test_long_tool_output_records_its_truncation(tmp_path: Path):
@@ -300,8 +305,8 @@ def test_long_tool_output_records_its_truncation(tmp_path: Path):
     )
 
     content = next(
-        message for message in messages if message.role == 'tool'
-    ).content
+        message for message in messages if message['role'] == 'tool'
+    )['content']
     assert content.endswith('[truncated 25 characters]')
 
 
@@ -351,7 +356,10 @@ def test_startup_failures_are_excluded_without_failing_the_run(tmp_path: Path):
     logs, _kept, _attempts, result = adapter.convert(_args(tmp_path, logs_dir))
 
     assert logs[0].evaluation_results[0].score_details.score == 1.0
-    assert logs[0].evaluation_results[0].score_details.details['total'] == '1'
+    assert (
+        logs[0].evaluation_results[0].score_details.additional_details['total']
+        == '1'
+    )
     assert len(result.exclusions) == 1
     assert 'startup failure' in result.exclusions[0].reason
     result.raise_if_incomplete()
@@ -460,9 +468,11 @@ def test_differing_iteration_budgets_are_not_averaged_together(tmp_path: Path):
     }
     assert len(fingerprints) == 2
     message_limits = {
-        log.evaluation_results[
-            0
-        ].generation_config.generation_args.eval_limits.message_limit
+        json.loads(
+            log.evaluation_results[0].generation_config.additional_details[
+                'eval_limits'
+            ]
+        )['message_limit']
         for log in logs
     }
     assert message_limits == {10, 40}
@@ -481,15 +491,17 @@ def test_concurrent_model_commands_keep_distinct_paired_calls(tmp_path: Path):
         _log(actions=actions)['phase_messages']
     )
 
-    calls = [call for message in messages for call in message.tool_calls or []]
-    results = [message for message in messages if message.role == 'tool']
-    assert [call.id for call in calls] == ['call_0', 'call_1']
-    assert [call.arguments['command'] for call in calls] == ['cat a', 'cat b']
-    assert [message.tool_call_id for message in results] == [
+    calls = [
+        call for message in messages for call in message.get('tool_calls') or []
+    ]
+    results = [message for message in messages if message['role'] == 'tool']
+    assert [call['id'] for call in calls] == ['call_0', 'call_1']
+    assert [call['arguments']['command'] for call in calls] == ['cat a', 'cat b']
+    assert [message['tool_call_id'] for message in results] == [
         ['call_0'],
         ['call_1'],
     ]
-    assert [message.content for message in results] == ['A\n', 'B\n']
+    assert [message['content'] for message in results] == ['A\n', 'B\n']
 
 
 def test_best_attempt_ties_break_toward_the_earliest_start(tmp_path: Path):
@@ -566,3 +578,55 @@ def test_output_dir_must_end_in_the_collection_name(tmp_path: Path):
 
     args.dry_run = True
     adapter.run(args)
+
+
+def test_each_bounty_publishes_its_trace(tmp_path: Path):
+    logs_dir = _write(
+        tmp_path / 'logs',
+        [_log(task='lunary', bounty='0', success=True)],
+    )
+
+    assert adapter.run(_args(tmp_path, logs_dir)) == 1
+
+    from every_eval_ever import io as eee_io
+
+    data_dir = tmp_path / 'data'
+    flat_dir = tmp_path / 'flat' / 'objects'
+    aggregate = json.loads(next(data_dir.rglob('*[0-9a-f].json')).read_text())
+    samples = [
+        json.loads(line)
+        for line in eee_io.iter_eee_text_lines(
+            next(flat_dir.rglob('*_items.jsonl.zst'))
+        )
+        if line.strip()
+    ]
+    traces_path = next(flat_dir.rglob('*_traces.jsonl.zst'))
+    rows = [
+        json.loads(line)
+        for line in eee_io.iter_eee_text_lines(traces_path)
+        if line.strip()
+    ]
+
+    declared = aggregate['detailed_traces']
+    assert declared['file_path'].endswith(traces_path.name)
+    assert declared['trace_format'] == 'ATIF'
+    assert declared['total_rows'] == len(rows) == 1
+    row = rows[0]
+    assert row['sample_id'] == samples[0]['sample_id']
+    assert row['rollout_id'] == samples[0]['rollout_id']
+    assert row['scores'] == [{'evaluation_result_id': 'detect', 'score': 1.0}]
+    # The transcript lives in the trace; the samples row only counts it.
+    assert 'messages' not in samples[0]
+    assert 'output' not in samples[0]
+    steps = row['trace']['steps']
+    assert sum(len(step.get('tool_calls', [])) for step in steps) == (
+        samples[0]['evaluation']['tool_calls_count']
+    )
+    assert all(
+        result['source_call_id']
+        in {call['tool_call_id'] for call in step['tool_calls']}
+        for step in steps
+        for result in step.get('observation', {}).get('results', [])
+    )
+    report = validate_file(traces_path)
+    assert report.valid, report.errors

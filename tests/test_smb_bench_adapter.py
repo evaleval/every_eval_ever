@@ -84,9 +84,9 @@ def test_headline_is_the_task_mean_of_run_means(source, tmp_path):
     assert headline.evaluation_name == 'smb-bench-v1'
     assert headline.score_details.score == pytest.approx(7748.980185185185)
     assert round(headline.score_details.score, 2) == 7748.98
-    assert headline.score_details.details['fixed_rule_mean_profit_usd'] == (
-        json.dumps(6411.9127777777785)
-    )
+    assert headline.score_details.additional_details[
+        'fixed_rule_mean_profit_usd'
+    ] == (json.dumps(6411.9127777777785))
 
 
 def test_standard_error_is_over_tasks(source, tmp_path):
@@ -113,7 +113,7 @@ def test_failed_runs_are_counted_and_left_out_of_every_mean(source, tmp_path):
     """A failed run has no score upstream; it is never counted as zero."""
     log = _log(_convert(source, tmp_path), 'gemini-4-hydrogen')
     headline = _result(log, 'mean-profit-usd')
-    details = headline.score_details.details
+    details = headline.score_details.additional_details
 
     assert headline.score_details.score == pytest.approx(2560.4862962962966)
     assert (details['runs'], details['scored_runs']) == ('54', '52')
@@ -133,7 +133,7 @@ def test_failed_runs_are_counted_and_left_out_of_every_mean(source, tmp_path):
 
     cost = _result(log, 'cost-per-task')
     assert cost.score_details.score == pytest.approx(25.436920102884617)
-    assert cost.score_details.details['scored_runs'] == '52'
+    assert cost.score_details.additional_details['scored_runs'] == '52'
     # The failure is reported by run id and status only.
     assert set(json.loads(details['unscored_run_ids'])[0]) == {
         'cell_id',
@@ -146,13 +146,13 @@ def test_cost_states_how_the_source_priced_each_model(source, tmp_path):
     result = _convert(source, tmp_path)
 
     listed = _result(_log(result, 'gpt-6-astra'), 'cost-per-task')
-    assert listed.score_details.details['cost_method'] == (
+    assert listed.score_details.additional_details['cost_method'] == (
         'tokens times the list prices in this row'
     )
     unlisted = _result(_log(result, 'glm-5.3'), 'cost-per-task')
     assert (
         'no list price was published'
-        in (unlisted.score_details.details['cost_method'])
+        in (unlisted.score_details.additional_details['cost_method'])
     )
     for cost in (listed, unlisted):
         assert 'list price' not in cost.metric_config.evaluation_description
@@ -177,15 +177,22 @@ def test_three_kinds_of_quarter_partition_the_headline(source, tmp_path):
         _result(log, f'mean-profit-usd.{kind}-quarters')
         for kind in ('normal', 'customer', 'supplier')
     ]
-    assert overall.score_details.details['aggregation_level'] == 'overall'
+    assert (
+        overall.score_details.additional_details['aggregation_level']
+        == 'overall'
+    )
     # The kinds partition the 18 tasks, so a consumer that took both levels
     # would double-count; each result says which level it is.
-    assert [k.score_details.details['aggregation_level'] for k in kinds] == [
+    assert [
+        k.score_details.additional_details['aggregation_level'] for k in kinds
+    ] == [
         'kind:normal',
         'kind:customer',
         'kind:supplier',
     ]
-    assert [k.score_details.details['tasks'] for k in kinds] == ['6'] * 3
+    assert [k.score_details.additional_details['tasks'] for k in kinds] == [
+        '6'
+    ] * 3
     assert [k.source_data.samples_number for k in kinds] == [6] * 3
     assert overall.source_data.samples_number == 18
     assert [k.score_details.uncertainty.num_samples for k in kinds] == [6] * 3
@@ -414,7 +421,10 @@ def test_a_task_with_no_scored_run_is_not_described_as_covered(
     )
 
     assert headline.score_details.uncertainty.num_samples == 17
-    assert headline.score_details.details['tasks_with_a_scored_run'] == '17'
+    assert (
+        headline.score_details.additional_details['tasks_with_a_scored_run']
+        == '17'
+    )
     assert 'the 17 of 18 tasks that have a scored run' in (
         headline.metric_config.evaluation_description
     )

@@ -54,6 +54,8 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import Registry
 from every_eval_ever.helpers.io import datastore_path_components
 
 REPO = "openlifescienceai/results"
@@ -296,6 +298,18 @@ def latest_per_model(paths: list[str]) -> tuple[dict[str, str], list[str]]:
     return chosen, baselines
 
 
+def evaluation_name_for(task: str) -> str:
+    """The registry benchmark id for a leaderboard task, else ``<SRC>.<task>``."""
+    resolution = Registry().benchmark(task)
+    return resolution.canonical_id if resolution.resolved else f"{SRC}.{task}"
+
+
+def developer_of(model_id: str, fallback: str) -> str:
+    """The registry org of *model_id*'s namespace, else *fallback*."""
+    namespace = model_id.split("/", 1)[0] if "/" in model_id else fallback
+    return developer_for(namespace) or fallback
+
+
 def make_result(task: str, metrics: dict, eval_ts_iso: str | None) -> EvaluationResult | None:
     acc = metrics.get("acc,none")
     if acc is None:
@@ -316,7 +330,7 @@ def make_result(task: str, metrics: dict, eval_ts_iso: str | None) -> Evaluation
 
     score_details = ScoreDetails(
         score=score,
-        details=clean_details(
+        additional_details=clean_details(
             {
                 "raw_metric_key": "acc,none",
                 "acc_norm": metrics.get("acc_norm,none"),
@@ -329,8 +343,8 @@ def make_result(task: str, metrics: dict, eval_ts_iso: str | None) -> Evaluation
 
     return EvaluationResult(
         evaluation_result_id=f"{SRC}.{task}",
-        evaluation_name=f"{SRC}.{task}",
-        evaluation_timestamp=eval_ts_iso,
+        evaluation_name=evaluation_name_for(task),
+        evaluation_results_timestamp=eval_ts_iso,
         source_data=SourceDataHf(
             dataset_name=display,
             source_type="hf_dataset",
@@ -394,7 +408,7 @@ def make_log(
     eval_dt = parse_ts(path)
     eval_ts_iso = eval_dt.isoformat() if eval_dt else None
     for r in ev_results:
-        r.evaluation_timestamp = eval_ts_iso
+        r.evaluation_results_timestamp = eval_ts_iso
 
     if eval_dt:
         base = int(eval_dt.timestamp())
@@ -434,7 +448,7 @@ def make_log(
     model_info = ModelInfo(
         name=model_repo,
         id=resolved_id,
-        developer=developer,
+        developer=developer_of(resolved_id, developer),
         additional_details=clean_details(md_details),
     )
 
@@ -516,7 +530,7 @@ def convert(
         # report upstream, so keep the converted record BUT report it, so the run
         # exits non-zero rather than publishing a silent partial.
         covered = {r.evaluation_name for r in built[0].evaluation_results}
-        missing = [t for t in TASKS if f"{SRC}.{t}" not in covered]
+        missing = [t for t in TASKS if evaluation_name_for(t) not in covered]
         return ("OK", model_repo, built, prov, missing)
 
     with cf.ThreadPoolExecutor(max_workers=workers) as ex:

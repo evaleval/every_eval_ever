@@ -780,17 +780,39 @@ def test_orchestrate_trims_and_pins_snapshots(
 @pytest.mark.parametrize('env_value', ['', 'org/custom'])
 def test_cli_repository_environment(monkeypatch, env_value, capsys):
     monkeypatch.setenv('EEE_DATASTORE_REPO_ID', env_value)
+    if env_value:
+        monkeypatch.setenv('EEE_ITEMS_REPO_ID', 'org/custom_items')
+        monkeypatch.setenv('EEE_TRACES_REPO_ID', 'org/custom_traces')
+    else:
+        monkeypatch.delenv('EEE_ITEMS_REPO_ID', raising=False)
+        monkeypatch.delenv('EEE_TRACES_REPO_ID', raising=False)
     received = []
 
     def capture(api, repo_id, **kwargs):
-        received.append(repo_id)
+        received.append(
+            (repo_id, kwargs.get('items_repo_id'), kwargs.get('traces_repo_id'))
+        )
         return fr.RebuildReport(repo_id=repo_id, noop=True)
 
     monkeypatch.setattr(fr, 'orchestrate', capture)
     assert fr.main([]) == 0
     expected = env_value or fr.DEFAULT_DATASTORE_REPO
-    assert received == [expected]
+    expected_items = 'org/custom_items' if env_value else fr.DEFAULT_ITEMS_REPO
+    expected_traces = (
+        'org/custom_traces' if env_value else fr.DEFAULT_TRACES_REPO
+    )
+    assert received == [(expected, expected_items, expected_traces)]
     assert expected in capsys.readouterr().out
+
+
+def test_cli_custom_repo_refuses_default_production_companions(
+    monkeypatch, capsys
+):
+    monkeypatch.setenv('EEE_DATASTORE_REPO_ID', 'org/rehearsal')
+    monkeypatch.delenv('EEE_ITEMS_REPO_ID', raising=False)
+    monkeypatch.delenv('EEE_TRACES_REPO_ID', raising=False)
+    assert fr.main([]) == 1
+    assert 'requires explicit --items-repo-id' in capsys.readouterr().err
 
 
 def test_cli_explicit_empty_repository_fails(capsys):
@@ -1416,3 +1438,300 @@ def test_git_sha256s_hashes_blobs_and_reads_lfs_pointers(tmp_path):
 
 def test_lfs_pointer_sha256_ignores_ordinary_content():
     assert fr.lfs_pointer_sha256(b'{"oid sha256:x": 1}') is None
+
+
+# -- three-datastore cross-repo reconciliation, Op B & traces --------------
+
+
+class MultiRepoFakeApi(FakeApi):
+    """Multi-repo in-memory HfApi with LFS metadata on companion repos."""
+
+    def __init__(
+        self,
+        repos: dict[str, dict[str, bytes]],
+        tmp_path: Path,
+        *,
+        revisions: dict[str, str] | None = None,
+    ) -> None:
+        self.repos = {repo: dict(files) for repo, files in repos.items()}
+        self.revisions = dict(revisions or {})
+        self.tree_calls: list[tuple[str, str | None]] = []
+        primary = next(iter(self.repos))
+        super().__init__(self.repos[primary], tmp_path)
+        self.primary_repo = primary
+
+    def repo_info(self, repo_id: str, repo_type: str):
+        sha = self.revisions.get(repo_id, f'sha-{repo_id}')
+        return type('Info', (), {'sha': sha})()
+
+    def list_repo_tree(
+        self,
+        repo_id: str,
+        repo_type: str,
+        recursive: bool,
+        revision: str | None = None,
+    ):
+        self.tree_calls.append((repo_id, revision))
+        files = self.files if repo_id == self.primary_repo else self.repos[repo_id]
+        for path in sorted(files):
+            raw = files[path]
+            lfs = (
+                type('Lfs', (), {'sha256': fr.sha256_bytes(raw)})()
+                if repo_id != self.primary_repo
+                and path.startswith(fr.FLAT_OBJECTS_PREFIX)
+                else None
+            )
+            yield type(
+                'RepoFile', (), {'path': path, 'size': len(raw), 'lfs': lfs}
+            )()
+
+
+def test_cross_repo_op_b_step3_step5_verify_and_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, 'wait_before_retry', lambda attempt: None)
+    uid = str(uuid4())
+    agg_path = f'data/gsm8k/dev/model/{uid}.json'
+    agg_bytes = record_bytes(uid, 'gsm8k')
+    samples_path = fr.samples_path_for(agg_path)
+    samples_bytes = b'{"sample_id": "1"}\n'
+    samples_obj = fr.object_path_for(uid, suffix='_samples.jsonl')
+
+    ds_files: dict[str, bytes] = {
+        agg_path: agg_bytes,
+        samples_path: samples_bytes,
+        fr.object_path_for(uid, suffix='.json'): agg_bytes,
+        samples_obj: samples_bytes,
+    }
+    # Seed a legacy pre-0.4.0 snapshot row (no run_uuid, no instance_level_repo).
+    old_row_dict = {
+        'object_uuid': uid,
+        'object_path': fr.object_path_for(uid, suffix='.json'),
+        'sha256': fr.sha256_bytes(agg_bytes),
+        'size_bytes': len(agg_bytes),
+        'legacy_path': agg_path,
+        'benchmark': 'gsm8k',
+        'eval_schema_version': SCHEMA,
+        'record_type': 'aggregate',
+        'instance_level_available': True,
+        'instance_level_path': samples_obj,
+        'instance_sha': fr.sha256_bytes(samples_bytes),
+        'instance_level_size_bytes': len(samples_bytes),
+    }
+    old_row = fr.Row.from_dict(old_row_dict)
+    manifest = fr.manifest_for([old_row], created_at=RECENT.isoformat())
+    ds_files[manifest['entries_path']] = (
+        json.dumps(old_row_dict, sort_keys=True) + '\n'
+    ).encode()
+    ds_files[manifest['manifest_path']] = (
+        json.dumps(manifest, indent=2, sort_keys=True) + '\n'
+    ).encode()
+    seed_pointer(ds_files, manifest)
+    ds_files[f'{fr.INDEXES_PREFIX}/gsm8k.jsonl'] = ds_files[
+        manifest['entries_path']
+    ]
+    ds_files[fr.BY_LEGACY_PATH] = ds_files[manifest['entries_path']]
+
+    items_files = {
+        samples_obj: samples_bytes,
+        'README.md': b'items card',
+        'flat/objects/aa/bb/orphan_items.jsonl.zst': b'orphan',
+    }
+    api = MultiRepoFakeApi(
+        {'org/ds': ds_files, 'org/items': items_files, 'org/traces': {}},
+        tmp_path,
+    )
+
+    # Op B Step 3: reconcile inherited row to org/items without data/ changes.
+    report = fr.orchestrate(
+        api,
+        'org/ds',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+        now=NOW,
+    )
+    assert not report.noop
+    # Read order: org/ds MUST be listed before org/items & org/traces.
+    assert api.tree_calls[0][0] == 'org/ds'
+    assert {r for r, _ in api.tree_calls[1:]} == {'org/items', 'org/traces'}
+
+    latest = json.loads(api.files[fr.LATEST_MANIFEST_PATH])
+    assert latest['datastores']['items']['repo_id'] == 'org/items'
+    assert latest['datastores']['items']['revision'] == 'sha-org/items'
+    # README.md is excluded; only the unreferenced flat/objects/ file is an orphan.
+    assert latest['orphan_companion_counts'] == {'items': 1, 'traces': 0}
+
+    # by_collection was refreshed (raw dict comparison noticed run_uuid + repo).
+    col_row = json.loads(
+        api.files[f'{fr.INDEXES_PREFIX}/gsm8k.jsonl'].decode().strip()
+    )
+    assert col_row['instance_level_repo'] == 'org/items'
+    assert col_row['run_uuid'] == uid
+
+    # Companion README / orphan edits do not churn manifest_core_sha256.
+    api.repos['org/items']['README.md'] = b'updated card'
+    api.revisions['org/items'] = 'sha-org/items-v2'
+    noop_report = fr.orchestrate(
+        api,
+        'org/ds',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+        now=NOW,
+    )
+    assert noop_report.noop
+
+    # Pre-Step-5 rollback: point --items-repo-id back to org/ds.
+    rb_report = fr.orchestrate(
+        api,
+        'org/ds',
+        items_repo_id='org/ds',
+        traces_repo_id='org/traces',
+        now=NOW,
+    )
+    assert not rb_report.noop
+    rb_row = json.loads(
+        api.files[f'{fr.INDEXES_PREFIX}/gsm8k.jsonl'].decode().strip()
+    )
+    assert rb_row['instance_level_repo'] == 'org/ds'
+
+    # Flip back to org/items, delete legacy copies in org/ds (Op B Step 5),
+    # and confirm Sunday --verify passes cleanly without touching data/*_samples.
+    fr.orchestrate(
+        api,
+        'org/ds',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+        now=NOW,
+    )
+    del api.files[samples_path]
+    del api.files[samples_obj]
+    verify_report = fr.orchestrate(
+        api,
+        'org/ds',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+        now=NOW,
+        verify=True,
+    )
+    assert verify_report.noop
+    assert verify_report.verified_files == 2  # aggregate + cross-repo item
+
+    # Missing companion in org/items must fail loudly (never silently revert).
+    del api.repos['org/items'][samples_obj]
+    with pytest.raises(fr.FlatRebuildError, match='missing from org/items'):
+        fr.orchestrate(
+            api,
+            'org/ds',
+            items_repo_id='org/items',
+            traces_repo_id='org/traces',
+            now=NOW,
+        )
+
+
+def test_cross_repo_v040_reissue_traces_bootstrap_and_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, 'wait_before_retry', lambda attempt: None)
+    obj_uid = str(uuid4())
+    run_uid = str(uuid4())
+    items_fp = fr.object_path_for(run_uid, suffix='_items.jsonl.zst')
+    traces_fp = fr.object_path_for(run_uid, suffix='_traces.jsonl.zst')
+    items_bytes = b'compressed-items-bytes'
+    traces_bytes = b'compressed-traces-bytes'
+
+    agg_path = f'data/gsm8k/dev/model/{obj_uid}.json'
+    agg_payload = {
+        'schema_version': '0.4.0',
+        'run_uuid': run_uid,
+        'evaluation_id': f'gsm8k/dev/model/{obj_uid}',
+        'model_info': {'id': 'dev/model', 'developer': 'dev'},
+        'evaluation_results': [],
+        'detailed_evaluation_results': {
+            'file_path': items_fp,
+            'hash_algorithm': 'sha256',
+            'checksum': fr.sha256_bytes(items_bytes),
+            'total_rows': 12,
+        },
+        'detailed_traces': {
+            'file_path': traces_fp,
+            'hash_algorithm': 'sha256',
+            'checksum': fr.sha256_bytes(traces_bytes),
+            'total_rows': 4,
+        },
+    }
+    agg_bytes = json.dumps(agg_payload).encode()
+
+    # Also add a legacy 0.3.0 aggregate whose _samples.jsonl is only in org/items
+    legacy_uid = str(uuid4())
+    legacy_agg_path = f'data/gsm8k/dev/model/{legacy_uid}.json'
+    legacy_samples_fp = fr.object_path_for(legacy_uid, suffix='_samples.jsonl')
+    legacy_samples_bytes = b'{"sample_id": "legacy"}\n'
+
+    api = MultiRepoFakeApi(
+        {
+            'org/ds': {
+                agg_path: agg_bytes,
+                legacy_agg_path: record_bytes(legacy_uid, 'gsm8k'),
+            },
+            'org/items': {
+                items_fp: items_bytes,
+                legacy_samples_fp: legacy_samples_bytes,
+            },
+            'org/traces': {traces_fp: traces_bytes},
+        },
+        tmp_path,
+    )
+
+    report = fr.orchestrate(
+        api,
+        'org/ds',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+        allow_bootstrap=True,
+        now=NOW,
+        verify=True,
+    )
+    assert report.records == 2
+    latest = json.loads(api.files[fr.LATEST_MANIFEST_PATH])
+    assert latest['traces_file_count'] == 1
+    assert latest['instance_level_file_count'] == 2
+    assert latest['total_file_count'] == 5  # 2 agg + 2 items + 1 traces
+
+    _, rows = fr.read_snapshot(api, 'org/ds')
+    by_uid = {r.object_uuid: r for r in rows}
+    v040 = by_uid[obj_uid]
+    assert v040.run_uuid == run_uid
+    assert v040.instance_level_repo == 'org/items'
+    assert v040.instance_level_path == items_fp
+    assert v040.instance_level_compression == 'zst'
+    assert v040.instance_level_total_rows == 12
+    assert v040.traces_available is True
+    assert v040.traces_repo == 'org/traces'
+    assert v040.traces_path == traces_fp
+    assert v040.traces_compression == 'zst'
+    assert v040.traces_total_rows == 4
+
+    # Legacy 0.3.0 bootstrap resolved companion from org/items!
+    leg = by_uid[legacy_uid]
+    assert leg.instance_level_available is True
+    assert leg.instance_level_repo == 'org/items'
+    assert leg.instance_level_path == legacy_samples_fp
+
+    # Moving the 0.4.0 aggregate under data/ preserves cross-repo companions!
+    moved_path = f'data/gsm8k/dev/model-renamed/{obj_uid}.json'
+    api.files[moved_path] = api.files.pop(agg_path)
+    move_report = fr.orchestrate(
+        api,
+        'org/ds',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+        now=NOW,
+    )
+    assert move_report.moved_records == 1
+    _, moved_rows = fr.read_snapshot(api, 'org/ds')
+    moved_row = {r.object_uuid: r for r in moved_rows}[obj_uid]
+    assert moved_row.legacy_path == moved_path
+    assert moved_row.instance_level_available is True
+    assert moved_row.instance_level_repo == 'org/items'
+    assert moved_row.traces_available is True
+    assert moved_row.traces_repo == 'org/traces'

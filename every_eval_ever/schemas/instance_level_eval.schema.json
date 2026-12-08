@@ -1,9 +1,10 @@
 {   "$schema": "http://json-schema.org/draft-07/schema#",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "type": "object",
-    "description": "Schema for storing instance-level evaluation data for LLM evaluations, supporting single-turn, multi-turn, and agentic interactions",
+    "description": "Schema for storing per-item (instance-level) evaluation data for LLM evaluations: what was graded for one sample in an items file. The transcript of a multi-turn or agentic sample is stored in the traces file, not here.",
     "required": [
         "schema_version",
+        "run_uuid",
         "evaluation_id",
         "model_id",
         "evaluation_name",
@@ -17,15 +18,21 @@
     "properties": {
         "schema_version": {
             "type": "string",
-            "description": "Version of the schema used for this instance data"
+            "const": "0.4.0",
+            "description": "Version of the schema used for this items data"
+        },
+        "run_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "description": "Stable lowercase UUIDv4 joining this items row to its aggregate evaluation JSON (run_uuid) and traces companion file."
         },
         "evaluation_id": {
             "type": "string",
-            "description": "Foreign key linking to the aggregate evaluation JSON. Must match the evaluation_id in the aggregate file."
+            "description": "Provenance identifier for the evaluation run. In v0.4.0+, pairing between aggregates, items, and traces uses run_uuid and model_id rather than evaluation_id equality."
         },
         "model_id": {
             "type": "string",
-            "description": "Identifier of the model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct)"
+            "description": "Identifier of the evaluated model in HuggingFace format (e.g. meta-llama/Llama-3.2-1B-Instruct): the model the run is filed under, i.e. the root agent's model when the sample was attempted by an agent. Other models that took part are named in the rollout's trace."
         },
         "evaluation_name": {
             "type": "string",
@@ -43,10 +50,14 @@
             "type": ["string", "null"],
             "description": "Hash of (input.raw + input.reference) to ensure comparison is between the same sample across models, in case sample_id is not consistent"
         },
+        "rollout_id": {
+            "type": ["string", "null"],
+            "description": "Identifier of the rollout (one attempt at the sample) this row grades, as the source states it (e.g. an Inspect epoch or a Harbor trial name). When set, joins only a traces row with the same (evaluation_name, sample_id, rollout_id) (never a trace with null rollout_id). Null when the row is a single unlabelled attempt (joining a trace with null rollout_id) or a score reduced over several rollouts (joining any trace of that sample, though step_id citations then require rollout_id whenever multiple trace rollouts exist)."
+        },
         "interaction_type": {
             "type": "string",
             "enum": ["single_turn", "multi_turn", "agentic"],
-            "description": "Type of interaction: single_turn for simple Q&A, multi_turn for conversations, agentic for tool-using agents"
+            "description": "Type of interaction: single_turn for one model call, multi_turn for a conversation of several model calls without tools, agentic for a tool-using agent. The transcript of a multi_turn or agentic sample is its row in the traces file."
         },
         "input": {
             "type": "object",
@@ -77,7 +88,7 @@
         },
         "output": {
             "type": ["object", "null"],
-            "description": "Output data - only used for single_turn interactions, null for multi_turn/agentic",
+            "description": "The final model output that was graded. Required for single_turn. For multi_turn and agentic, set when the source records a final answer and null otherwise (e.g. when the grade comes from the end state of the environment).",
             "required": ["raw"],
             "properties": {
                 "raw": {
@@ -92,80 +103,22 @@
                 }
             }
         },
-        "messages": {
-            "type": ["array", "null"],
-            "description": "Full message transcript - used for multi_turn and agentic, null for single_turn. Contains all system, user, assistant, and tool messages in order.",
-            "items": {
-                "type": "object",
-                "required": ["turn_idx", "role"],
-                "properties": {
-                    "turn_idx": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "description": "Index starting from 0 indicating the position in the conversation"
-                    },
-                    "role": {
-                        "type": "string",
-                        "description": "Role of the speaker (e.g. user, assistant, system, tool)"
-                    },
-                    "content": {
-                        "type": ["string", "null"],
-                        "description": "The actual raw text for that particular turn (can be null if empty)"
-                    },
-                    "reasoning_trace": {
-                        "type": ["string", "null"],
-                        "description": "Reasoning trace for that particular turn if applicable"
-                    },
-                    "tool_calls": {
-                        "type": ["array", "null"],
-                        "description": "List of tool invocations for this turn, if applicable",
-                        "items": {
-                            "type": "object",
-                            "required": ["id", "name"],
-                            "properties": {
-                                "id": {
-                                    "type": "string",
-                                    "description": "Unique identifier for the tool call"
-                                },
-                                "name": {
-                                    "type": "string",
-                                    "description": "Name of tool/function"
-                                },
-                                "arguments": {
-                                    "type": ["object", "null"],
-                                    "description": "Arguments used to call the tool (all values must be strings)",
-                                    "additionalProperties": {
-                                        "type": "string"
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "tool_call_id": {
-                        "type": ["array", "null"],
-                        "description": "Reference to the tool call ID(s) this message has the content payload for.",
-                        "items": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
         "answer_attribution": {
             "type": "array",
             "description": "Information about how the answer was extracted from the model output",
             "items": {
                 "type": "object",
-                "required": ["turn_idx", "source", "extracted_value", "extraction_method", "is_terminal"],
+                "additionalProperties": false,
+                "required": ["source", "extracted_value", "extraction_method", "is_terminal"],
                 "properties": {
-                    "turn_idx": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "description": "Turn index in messages. 0 for single_turn"
+                    "step_id": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "description": "1-based step_id of the step in this rollout's trace (trace.steps[].step_id in the traces file) the value was extracted from. Null when the value comes from output. When set (including on single_turn rows), requires detailed_traces on the aggregate and must resolve to exactly one trace row with 1 <= step_id <= len(trace.steps); set rollout_id whenever the sample has multiple trace rollouts."
                     },
                     "source": {
                         "type": "string",
-                        "description": "Source of the extracted value (e.g. 'output.raw' or 'messages[turn_idx].content')"
+                        "description": "Source of the extracted value (e.g. 'output.raw' or 'trace.steps[step_id].message')"
                     },
                     "extracted_value": {
                         "type": "string",
@@ -184,16 +137,13 @@
         },
         "evaluation": {
             "type": "object",
-            "description": "Evaluation results and scoring data",
-            "required": ["score", "is_correct"],
+            "description": "Evaluation results and scoring data for v0.4.0+ records (evaluation.is_correct was removed in v0.4.0). Binary vs. continuous per-item semantics live in the parent aggregate's `detailed_evaluation_results.item_score_type`, and metric bounds live in `metric_config`.",
+            "additionalProperties": false,
+            "required": ["score"],
             "properties": {
                 "score": {
-                    "type": "number",
-                    "description": "Instance-level score"
-                },
-                "is_correct": {
-                    "type": "boolean",
-                    "description": "Whether the final answer is correct"
+                    "type": ["number", "null"],
+                    "description": "Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config). Null only when the attempt produced no score (e.g. the run crashed before grading); `error` then says why."
                 },
                 "num_turns": {
                     "type": ["integer", "null"],
@@ -203,7 +153,7 @@
                 "tool_calls_count": {
                     "type": ["integer", "null"],
                     "minimum": 0,
-                    "description": "Count of tool calls across all turns in messages"
+                    "description": "Count of tool calls across the whole interaction"
                 }
             }
         },
@@ -288,6 +238,28 @@
         {
             "if": {
                 "properties": {
+                    "evaluation": {
+                        "properties": {
+                            "score": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                }
+            },
+            "then": {
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                }
+            }
+        },
+        {
+            "if": {
+                "properties": {
                     "interaction_type": {
                         "const": "single_turn"
                     }
@@ -301,35 +273,6 @@
                         "not": {
                             "type": "null"
                         }
-                    },
-                    "messages": {
-                        "type": "null"
-                    }
-                }
-            }
-        },
-        {
-            "if": {
-                "properties": {
-                    "interaction_type": {
-                        "enum": ["multi_turn", "agentic"]
-                    }
-                }
-            },
-            "then": {
-                "required": ["messages"],
-                "properties": {
-                    "output": {
-                        "type": "null"
-                    },
-                    "messages": {
-                        "type": "array",
-                        "not": {
-                            "type": "null"
-                        }
-                    },
-                    "metrics": {
-                        "required": ["num_turns"]
                     }
                 }
             }

@@ -1,0 +1,160 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "artificial-analysis-llms/lg/exaone-4-5-33b-non-reasoning/1788593879.4697285",
+  "retrieved_timestamp": "1788593879.4697285",
+  "source_metadata": {
+    "source_name": "Artificial Analysis LLM API",
+    "source_type": "documentation",
+    "source_organization_name": "Artificial Analysis",
+    "source_organization_url": "https://artificialanalysis.ai/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "api_endpoint": "https://artificialanalysis.ai/api/v2/data/llms/models",
+      "api_reference_url": "https://artificialanalysis.ai/api-reference",
+      "methodology_url": "https://artificialanalysis.ai/methodology",
+      "attribution_url": "https://artificialanalysis.ai/",
+      "attribution_required": "true",
+      "endpoint_scope": "llms",
+      "prompt_length": "1000",
+      "parallel_queries": "1",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-05",
+      "cron_adapter": "artificial_analysis",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/33953064844",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "Artificial Analysis",
+    "version": "unknown",
+    "additional_details": {
+      "api_reference_url": "https://artificialanalysis.ai/api-reference"
+    }
+  },
+  "model_info": {
+    "name": "EXAONE 4.5 33B (Non-reasoning)",
+    "id": "lg/exaone-4-5-33b-non-reasoning",
+    "developer": "lg",
+    "inference_platform": "unknown",
+    "additional_details": {
+      "raw_model_id": "3538d399-1b3f-455d-9b13-1d8f9fee26c8",
+      "raw_model_name": "EXAONE 4.5 33B (Non-reasoning)",
+      "raw_model_slug": "exaone-4-5-33b-non-reasoning",
+      "raw_creator_id": "45157c16-fcbb-4110-b20f-7bca754b6554",
+      "raw_creator_name": "LG AI Research",
+      "raw_creator_slug": "lg",
+      "release_date": "2026-04-09",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "artificial_analysis.price_1m_blended_3_to_1",
+      "evaluation_name": "artificial_analysis.price_1m_blended_3_to_1",
+      "source_data": {
+        "dataset_name": "Artificial Analysis LLM API",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/api/v2/data/llms/models"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Blended price per 1M tokens using a 3:1 input-to-output ratio.",
+        "metric_id": "artificial_analysis.price_1m_blended_3_to_1",
+        "metric_name": "Price per 1M tokens (blended 3:1)",
+        "metric_kind": "cost",
+        "metric_unit": "usd_per_1m_tokens",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 262.5,
+        "additional_details": {
+          "raw_metric_field": "price_1m_blended_3_to_1",
+          "bound_strategy": "observed_max_from_snapshot"
+        }
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "raw_model_id": "3538d399-1b3f-455d-9b13-1d8f9fee26c8",
+          "raw_value_field": "pricing.price_1m_blended_3_to_1"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "artificial_analysis.median_output_tokens_per_second",
+      "evaluation_name": "artificial_analysis.median_output_tokens_per_second",
+      "source_data": {
+        "dataset_name": "Artificial Analysis LLM API",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/api/v2/data/llms/models"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Median output generation speed reported by Artificial Analysis.",
+        "metric_id": "artificial_analysis.median_output_tokens_per_second",
+        "metric_name": "Median output tokens per second",
+        "metric_kind": "throughput",
+        "metric_unit": "tokens_per_second",
+        "metric_parameters": {
+          "prompt_length": 1000.0,
+          "parallel_queries": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 2110.056,
+        "additional_details": {
+          "raw_metric_field": "median_output_tokens_per_second",
+          "bound_strategy": "observed_max_from_snapshot"
+        }
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "raw_model_id": "3538d399-1b3f-455d-9b13-1d8f9fee26c8",
+          "raw_value_field": "median_output_tokens_per_second"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "artificial_analysis.median_time_to_first_token_seconds",
+      "evaluation_name": "artificial_analysis.median_time_to_first_token_seconds",
+      "source_data": {
+        "dataset_name": "Artificial Analysis LLM API",
+        "source_type": "url",
+        "url": [
+          "https://artificialanalysis.ai/api/v2/data/llms/models"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Median time to first token reported by Artificial Analysis.",
+        "metric_id": "artificial_analysis.median_time_to_first_token_seconds",
+        "metric_name": "Median time to first token",
+        "metric_kind": "latency",
+        "metric_unit": "seconds",
+        "metric_parameters": {
+          "prompt_length": 1000.0,
+          "parallel_queries": 1.0
+        },
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 130.77,
+        "additional_details": {
+          "raw_metric_field": "median_time_to_first_token_seconds",
+          "bound_strategy": "observed_max_from_snapshot"
+        }
+      },
+      "score_details": {
+        "score": 0.0,
+        "details": {
+          "raw_model_id": "3538d399-1b3f-455d-9b13-1d8f9fee26c8",
+          "raw_value_field": "median_time_to_first_token_seconds"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "schema_version": "ATIF-v1.6",
+  "session_id": "s-long",
+  "agent": {
+    "name": "terminus-2",
+    "version": "2.0.0",
+    "model_name": "anthropic/claude-sonnet-4-5",
+    "extra": {
+      "parser": "json"
+    }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-11-20T10:00:01Z",
+      "source": "user",
+      "message": "Task: long-task"
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-11-20T10:00:05Z",
+      "source": "agent",
+      "model_name": "anthropic/claude-sonnet-4-5",
+      "message": "Running the tests.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "pytest -q\n"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_1",
+            "content": "1 failed, 3 passed"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 812,
+        "completion_tokens": 64
+      }
+    },
+    {
+      "timestamp": "2026-11-20T10:00:30Z",
+      "source": "system",
+      "message": "Context summarization 1",
+      "observation": {
+        "results": [
+          {
+            "content": "Summary of the work so far.",
+            "subagent_trajectory_ref": [
+              {
+                "session_id": "s-long-summary",
+                "trajectory_path": "trajectory.summarization-1-summary.json",
+                "extra": {
+                  "summary": "Context summarization 1: Step 1 - Summary generation"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "step_id": 3
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-11-20T10:01:00Z",
+      "source": "agent",
+      "model_name": "anthropic/claude-sonnet-4-5",
+      "message": "Ran out of time.",
+      "metrics": {
+        "prompt_tokens": 900,
+        "completion_tokens": 12
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 1712,
+    "total_completion_tokens": 76
+  }
+}

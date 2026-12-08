@@ -44,6 +44,7 @@ import datetime
 import hashlib
 import io
 import json
+import os
 import re
 import tempfile
 import time
@@ -90,6 +91,7 @@ from every_eval_ever.helpers.eval_card_registry import (
     hf_namespace_of,
 )
 from every_eval_ever.helpers.io import datastore_path_components
+from every_eval_ever.helpers.run_settings import is_product_name
 
 SRC = 'epoch-ai'
 COLLECTION = 'epoch-ai-benchmarking'
@@ -172,6 +174,17 @@ EFFORT_SUFFIXES = frozenset(
     {'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'unknown'}
 )
 _BUDGET_SUFFIX = re.compile(r'^\d+[Kk]$')
+# ``gemini-2.5-flash-preview-04-17 (16K thinking)``
+_THINKING_BUDGET_PAREN = re.compile(
+    r'^(?P<base>.*\S)\s*\((?P<suffix>\d+[Kk] thinking)\)$'
+)
+# ``gemini-2.5-flash-lite-preview-06-17-thinking``; shipped names such as
+# ``kimi-k2-thinking`` are excluded by ``is_product_name``.
+_THINKING_TAIL = re.compile(r'^(?P<base>.+)-thinking$')
+
+# Model-id prefixes replaced after organization resolution. Google DeepMind's
+# models (Gemini, Gemma) are published under ``google/`` everywhere else.
+ID_PREFIX_OVERRIDES = {'google-deepmind': 'google'}
 
 # model_metadata.csv `accessibility` -> (model_availability, deployment_type).
 # Open weights say nothing about how Epoch served them, hence `unknown`.
@@ -235,13 +248,47 @@ def fetch_zip(url: str = DATA_URL) -> bytes:
 
 
 def split_variant(model_version: str) -> tuple[str, str | None]:
-    """Return (base model, reasoning-setting suffix or None)."""
+    """Return (base model, reasoning-setting suffix or None).
+
+    Suffixes: ``_<effort>``, ``_<NN>K``, ``_thinking``, ``-thinking`` (unless
+    the whole name is a shipped product) and `` (<NN>K thinking)``. The suffix
+    comes back as Epoch spelled it, without the separator or parentheses.
+    """
     base, sep, suffix = model_version.rpartition('_')
     if sep and base and (
-        suffix in EFFORT_SUFFIXES or _BUDGET_SUFFIX.fullmatch(suffix)
+        suffix in EFFORT_SUFFIXES
+        or _BUDGET_SUFFIX.fullmatch(suffix)
+        or suffix == 'thinking'
     ):
         return base, suffix
+    if m := _THINKING_BUDGET_PAREN.match(model_version):
+        return m.group('base'), m.group('suffix')
+    if (m := _THINKING_TAIL.match(model_version)) and not is_product_name(
+        model_version
+    ):
+        return m.group('base'), 'thinking'
     return model_version, None
+
+
+def variant_settings(suffix: str) -> dict[str, str]:
+    """The run settings a :func:`split_variant` suffix states."""
+    if suffix in EFFORT_SUFFIXES:
+        return {'reasoning_effort': suffix}
+    if _BUDGET_SUFFIX.fullmatch(suffix):
+        return {'thinking_budget': suffix}
+    if suffix == 'thinking':
+        return {'reasoning': 'true'}
+    budget, _, rest = suffix.partition(' ')
+    if rest == 'thinking' and _BUDGET_SUFFIX.fullmatch(budget):
+        return {'thinking_budget': budget, 'reasoning': 'true'}
+    return {}
+
+
+def display_name_slug(name: str) -> str:
+    """``PaLM 540B`` -> ``palm-540b``; a name without spaces or brackets is kept."""
+    if not re.search(r'[\s()]', name):
+        return name
+    return re.sub(r'[^a-z0-9.]+', '-', name.lower()).strip('-')
 
 
 def _alias_key(name: str) -> str:
@@ -365,6 +412,11 @@ def build_model_info(
     base, name_details = canonical_model_name(
         raw_base, (groups or {}).get(meta.get('model_group', ''), set())
     )
+    slug = display_name_slug(base)
+    if slug != base:
+        name_details['epoch_display_name'] = base
+        name_details['model_name_resolution'] = 'display_name_slug'
+        base = slug
     availability, deployment = ACCESSIBILITY.get(
         meta.get('accessibility', ''), ('unknown', 'unknown')
     )
@@ -380,6 +432,7 @@ def build_model_info(
     prefix = org_id
     if availability == 'open_weights':
         prefix = hf_namespace_of(org_id) or org_id
+    prefix = ID_PREFIX_OVERRIDES.get(prefix, prefix)
     if namespace is not None:
         prefix = namespace
     datastore_path_components(COLLECTION, f'{prefix}/{base}')  # raises on an unusable identity
@@ -409,8 +462,7 @@ def build_model_info(
         details['epoch_organizations'] = json.dumps(organizations)
     if variant is not None:
         details['epoch_variant_suffix'] = variant
-        key = 'reasoning_effort' if variant in EFFORT_SUFFIXES else 'thinking_budget'
-        details[key] = variant
+        details.update(variant_settings(variant))
     info = ModelInfo(
         name=base,
         id=f'{prefix}/{base}',
@@ -551,7 +603,7 @@ def make_log(
                    if undeclared else {}),
             },
         ),
-        score_details=ScoreDetails(score=score, details=details or None),
+        score_details=ScoreDetails(score=score, additional_details=details or None),
     )
     if external:
         license_fields = {
@@ -720,9 +772,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              'much has been downloaded; records whose logs are left over are '
              'deferred to a later run. 0 = no limit.')
     parser.add_argument(
-        '--skip-published', metavar='REPO_ID', default=None,
+        '--skip-published', metavar='REPO_ID', nargs='?', const='env',
+        default=None,
         help='With --instance-level, leave out records whose companion is '
-             'already in this datastore dataset with the same log and scores.')
+             'already in this datastore dataset with the same log and scores. '
+             'When passed without a value, reads EEE_DATASTORE_REPO_ID '
+             '(default: evaleval/EEE_datastore).')
     parser.add_argument(
         '--seed', default=None,
         help='Order in which logs are tried (default: the UTC date).')
@@ -740,9 +795,15 @@ def run(args: argparse.Namespace) -> int:
     file_uuids = [str(uuid.uuid4()) for _ in result.records]
     with tempfile.TemporaryDirectory() as staged:
         if args.instance_level:
+            skip_repo = (
+                os.environ.get('EEE_DATASTORE_REPO_ID')
+                or 'evaleval/EEE_datastore'
+                if args.skip_published == 'env'
+                else args.skip_published
+            )
             published = (
-                published_companions(args.skip_published, args.output_dir.name)
-                if args.skip_published else {})
+                published_companions(skip_repo, args.output_dir.name)
+                if skip_repo else {})
             budget = DownloadBudget(
                 int(args.max_download_gb * 1e9) or None)
             records, file_uuids, skipped = attach_instance_level(

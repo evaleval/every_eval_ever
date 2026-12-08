@@ -84,11 +84,10 @@ from every_eval_ever.eval_types import (
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
-    datastore_output_dir,
-    datastore_repo_file_path,
     require_identity,
     require_uuid4,
 )
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 
 def _instance_counts_by_result_id(per_instance_stats: List) -> Dict[str, int]:
@@ -210,8 +209,35 @@ class HELMAdapter(BaseEvaluationAdapter):
             require_identity(name, 'HELM model name'),
         )
 
+    @staticmethod
+    def _peel_thinking_budget(model_info: ModelInfo) -> ModelInfo:
+        """Move a ``-thinking-<N>k`` tail of ``model_info.id`` into ``additional_details``.
+
+        HELM names a thinking-budget run of a model as a model of its own
+        (``claude-3-7-sonnet-20250219-thinking-10k``). The id keeps the model;
+        ``thinking_budget``, ``reasoning`` and ``raw_model_id`` record the run.
+        """
+        base, settings = split_run_settings(model_info.id)
+        if 'thinking_budget' not in settings or set(settings) - {
+            'thinking_budget',
+            'reasoning',
+        }:
+            return model_info
+        details = dict(model_info.additional_details or {})
+        details.setdefault('raw_model_id', model_info.id)
+        details.update(settings)
+        model_info.id = base
+        model_info.additional_details = details
+        return model_info
+
     def _extract_model_info(self, adapter_spec: AdapterSpec) -> ModelInfo:
         """Extracts model metadata from HELM, tolerating missing deployments."""
+        return self._peel_thinking_budget(
+            self._extract_raw_model_info(adapter_spec)
+        )
+
+    def _extract_raw_model_info(self, adapter_spec: AdapterSpec) -> ModelInfo:
+        """Model metadata as HELM names it."""
         fallback_model_name = getattr(adapter_spec, 'model', None)
         model_deployment_name = (
             getattr(adapter_spec, 'model_deployment', None) or ''
@@ -542,7 +568,12 @@ class HELMAdapter(BaseEvaluationAdapter):
             },
         )
 
-        evaluation_id = f'{source_data.dataset_name}/{model_info.id.replace("/", "_")}/{evaluation_timestamp}'
+        # Keyed on HELM's own model name, so a run's id does not move with
+        # how the model id is normalized.
+        raw_model_id = (model_info.additional_details or {}).get(
+            'raw_model_id', model_info.id
+        )
+        evaluation_id = f'{source_data.dataset_name}/{raw_model_id.replace("/", "_")}/{evaluation_timestamp}'
 
         # Build aggregate results from core HELM stats themselves, not
         # only from run_spec.metric_specs. The instance-level converter emits
@@ -622,7 +653,7 @@ class HELMAdapter(BaseEvaluationAdapter):
                     evaluation_result_id=evaluation_result_id,
                     evaluation_name=source_data.dataset_name,
                     source_data=source_data,
-                    evaluation_timestamp=evaluation_timestamp,
+                    evaluation_results_timestamp=evaluation_timestamp,
                     metric_config=metric_config,
                     score_details=ScoreDetails(
                         score=score,
@@ -631,7 +662,7 @@ class HELMAdapter(BaseEvaluationAdapter):
                             if num_samples
                             else None
                         ),
-                        details={
+                        additional_details={
                             'num_train_trials': str(
                                 stat_count if stat_count is not None else ''
                             ),
@@ -692,27 +723,31 @@ class HELMAdapter(BaseEvaluationAdapter):
             parent_eval_output_dir = metadata_args.get('parent_eval_output_dir')
         else:
             parent_eval_output_dir = None
+        run_uuid: str | None = None
         if request_states and parent_eval_output_dir:
             file_uuid = require_uuid4(
                 metadata_args.get('file_uuid'),
                 "metadata_args['file_uuid']",
             )
-            detailed_results_id = f'{file_uuid}_samples'
-            evaluation_dir = datastore_output_dir(
-                parent_eval_output_dir,
-                source_data.dataset_name,
-                model_info.id,
-                model_info.developer,
-            ).as_posix()
+            run_uuid = file_uuid
+            from every_eval_ever import io as eee_io
+            from every_eval_ever.helpers.io import flat_object_path
 
+            repo_path = flat_object_path(file_uuid, suffix=eee_io.ITEMS_SUFFIX)
+            staged_target = Path(parent_eval_output_dir) / repo_path
+            detailed_results_id = f'{file_uuid}_items'
+            evaluation_dir = staged_target.parent.as_posix()
+
+            instance_adapter = HELMInstanceLevelDataAdapter(
+                evaluation_id,
+                detailed_results_id,
+                Format.jsonl.value,
+                HashAlgorithm.sha256.value,
+                evaluation_dir,
+                run_uuid=file_uuid,
+            )
             instance_level_log_path, instance_level_rows_number = (
-                HELMInstanceLevelDataAdapter(
-                    evaluation_id,
-                    detailed_results_id,
-                    Format.jsonl.value,
-                    HashAlgorithm.sha256.value,
-                    evaluation_dir,
-                ).convert_instance_level_logs(
+                instance_adapter.convert_instance_level_logs(
                     dataset_name,
                     model_info.id,
                     request_states,
@@ -722,12 +757,8 @@ class HELMAdapter(BaseEvaluationAdapter):
 
             detailed_evaluation_results = DetailedEvaluationResults(
                 format=Format.jsonl,
-                file_path=datastore_repo_file_path(
-                    source_data.dataset_name,
-                    model_info.id,
-                    model_info.developer,
-                    Path(instance_level_log_path).name,
-                ),
+                file_path=repo_path,
+                item_score_type=instance_adapter.item_score_type,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=sha256_file(instance_level_log_path),
                 total_rows=instance_level_rows_number,
@@ -740,6 +771,7 @@ class HELMAdapter(BaseEvaluationAdapter):
         )
         eval_log = EvaluationLog(
             schema_version=SCHEMA_VERSION,
+            run_uuid=run_uuid,
             evaluation_id=evaluation_id,
             evaluation_timestamp=evaluation_timestamp,
             retrieved_timestamp=retrieved_timestamp,

@@ -8,6 +8,8 @@ import sys
 
 import pytest
 
+from every_eval_ever import io as eee_io
+
 pytest.importorskip(
     'pyarrow',
     reason='pyarrow not installed; the wild adapter needs it (uv sync --extra wild)',
@@ -42,6 +44,16 @@ def _synth_parquet(path):
                                                  "answer": "the answer is 4"}})))
     pq.write_table(pa.Table.from_pylist(rows), str(path))
 
+
+
+def _items_files(root):
+    """The samples (items) files a run published, wherever the layout puts them."""
+    return sorted(root.rglob("*_items.jsonl*"))
+
+
+def _items_lines(root):
+    (path,) = _items_files(root)
+    return eee_io.read_eee_text(path).splitlines()
 
 def _out(tmp_path):
     # the adapter publishes into <base>/wild/<developer>/<model>, deriving <base>
@@ -111,7 +123,7 @@ def test_single_subtask_dedup(tmp_path):
     log = json.loads(next(out.rglob("*.json")).read_text())
     names = [r["evaluation_name"] for r in log["evaluation_results"]]
     assert names == ["wild.arc_challenge"]  # deduped: no wild.arc_challenge.general
-    inst = json.loads(next(out.rglob("*_samples.jsonl")).read_text().splitlines()[0])
+    inst = json.loads(_items_lines(tmp_path)[0])
     assert inst["evaluation_result_id"] == "arc_challenge"          # FK resolves to overall
     assert inst["input"]["raw"] == "Q?"                              # answer NOT leaked in
     assert inst["output"]["raw"] == ["ANSWER: C"]                    # full generation = assistant turn
@@ -126,7 +138,7 @@ def test_instances(tmp_path):
     _synth_parquet(pqt)
     out = _out(tmp_path)
     adapter.run(_args(pqt, out, include_instances=True))
-    samples = list(out.rglob("*_samples.jsonl"))
+    samples = _items_files(tmp_path)
     assert len(samples) == 2
     for s in samples:
         report = validate_file(s)
@@ -136,9 +148,10 @@ def test_instances(tmp_path):
     log = json.loads(agg.read_text())
     det = log["detailed_evaluation_results"]
     assert det["format"] == "jsonl" and det["total_rows"] == 6
-    inst = json.loads(next((out / "openai" / "gpt-x").glob("*_samples.jsonl")).read_text().splitlines()[0])
+    sidecar = tmp_path / det["file_path"]
+    inst = json.loads(eee_io.read_eee_text(sidecar).splitlines()[0])
     assert inst["interaction_type"] == "single_turn"
-    assert inst["evaluation"]["is_correct"] in (True, False)
+    assert inst["evaluation"]["score"] in (0.0, 1.0)
     assert inst["token_usage"]["total_tokens"] == inst["token_usage"]["input_tokens"] + inst["token_usage"]["output_tokens"]
     assert inst["evaluation_name"].startswith("wild.mmlu.")
     # output.raw is the model's FULL generation (assistant turn), NOT the parsed answer
@@ -149,11 +162,11 @@ def test_instances(tmp_path):
     assert ev != full[0]                              # generation != extracted answer (regression guard)
     # sample_hash uses the canonical cross-adapter recipe over (input.raw, reference)
     assert inst["sample_hash"] == adapter._sample_hash(inst["input"]["raw"], inst["input"]["reference"])
-    # the sidecar link is the full repository-relative path, not the basename
+    # the sidecar link is the full repository-relative path of its flat object
+    uuid = agg.stem
     assert det["file_path"] == (
-        f"data/wild/openai/gpt-x/{agg.stem}_samples.jsonl")
-    assert det["checksum"] == hashlib.sha256(
-        agg.with_name(f"{agg.stem}_samples.jsonl").read_bytes()).hexdigest()
+        f"flat/objects/{uuid[:2]}/{uuid[2:4]}/{uuid}_items.jsonl.zst")
+    assert det["checksum"] == hashlib.sha256(sidecar.read_bytes()).hexdigest()
 
 
 def test_make_instance_rejects_fractional_scores_and_maps_binary():
@@ -174,8 +187,8 @@ def test_make_instance_rejects_fractional_scores_and_maps_binary():
 
     one = adapter.make_instance({**base_row, "score": 1.0}, "wild/m/mmlu/1", "org/m", False)
     zero = adapter.make_instance({**base_row, "score": 0.0}, "wild/m/mmlu/1", "org/m", False)
-    assert one is not None and one.evaluation.is_correct is True
-    assert zero is not None and zero.evaluation.is_correct is False
+    assert one is not None and one.evaluation.score == 1.0
+    assert zero is not None and zero.evaluation.score == 0.0
 
 
 def test_rerun_needs_replace_existing(tmp_path):
@@ -307,24 +320,26 @@ def test_model_ids_without_a_namespace_still_name_a_publisher(tmp_path):
     _flat_id_parquet(pqt, ["gpt-4o", "claude-3-haiku", "llama-3.1-8b", "nova-pro"])
     out = _out(tmp_path)
     adapter.run(_args(pqt, out))
-    # The publisher is the namespace the model is published under, not its
-    # parent company, so a bare llama name files where `meta-llama/...` files.
+    # A flat id files under its developer, the registry org: a bare llama name
+    # belongs to `meta`, not the `meta-llama` HF namespace.
     assert {p.relative_to(out).parts[:2] for p in out.rglob("*.json")} == {
         ("openai", "gpt-4o"), ("anthropic", "claude-3-haiku"),
-        ("meta-llama", "llama-3.1-8b"), ("amazon", "nova-pro")}
+        ("meta", "llama-3.1-8b"), ("amazon", "nova-pro")}
     for path in out.rglob("*.json"):
         assert validate_file(path).valid
 
 
-def test_a_model_that_names_no_publisher_is_named_in_the_error(tmp_path):
-    # the path helper's own refusal says only "model_info.developer must be known",
-    # which does not say which of the run's models it was
+def test_a_model_that_names_no_publisher_goes_to_the_failure_report(tmp_path):
     pqt = tmp_path / "w.parquet"
-    _flat_id_parquet(pqt, ["entirely-novel-model"])
+    _flat_id_parquet(pqt, ["entirely-novel-model", "gpt-4o"])
     out = _out(tmp_path)
-    with pytest.raises(SystemExit, match="entirely-novel-model"):
+    with pytest.raises(SourceRecordsError, match="entirely-novel-model"):
         adapter.run(_args(pqt, out))
-    assert not list(out.rglob("*.json*"))
+    published = {p.relative_to(out).parts[:2] for p in out.rglob("*.json")
+                 if not p.name.startswith("_")}
+    assert ("openai", "gpt-4o") in published
+    assert not any("entirely-novel-model" in part for parts in published
+                   for part in parts)
 
 
 def test_bare_models_flag_is_an_error(monkeypatch):
@@ -380,7 +395,7 @@ def test_unusable_score_is_reported_not_counted(tmp_path):
     assert report["total_source_records"] == 4
     assert len(report["failed_records"]) == 1
     assert report["failed_records"][0]["source_ref"].endswith("gpt-x/gsm8k/i2")
-    lines = next(out.rglob("*_samples.jsonl")).read_text().splitlines()
+    lines = _items_lines(tmp_path)
     assert [json.loads(line)["sample_id"] for line in lines] == ["i0", "i1", "i3"]
     assert log["detailed_evaluation_results"]["total_rows"] == 3
 
@@ -397,7 +412,7 @@ def test_incomplete_token_usage_is_omitted_not_zeroed(tmp_path):
     assert details["n_items_with_token_usage"] == "2"
     assert details["mean_input_tokens"] == "15.0"
     rows = {json.loads(line)["sample_id"]: json.loads(line)
-            for line in next(out.rglob("*_samples.jsonl")).read_text().splitlines()}
+            for line in _items_lines(tmp_path)}
     assert "token_usage" not in rows["i3"]
     assert rows["i0"]["token_usage"]["total_tokens"] == 12
 

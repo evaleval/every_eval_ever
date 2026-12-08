@@ -72,22 +72,38 @@ def _args(output_dir: Path, *extra: str):
 
 
 def _validate(output_dir: Path, path: Path):
+    import hashlib
+
+    from every_eval_ever import io as eee_io
+
     root = output_dir.parent
     repo_path = path.relative_to(root).as_posix()
     available = frozenset(
         candidate.relative_to(root).as_posix()
-        for candidate in path.parent.iterdir()
-        if candidate.is_file()
+        for subdir in (root / 'data', root / 'flat' / 'objects')
+        if subdir.is_dir()
+        for candidate in eee_io.iter_eee_results([subdir])
     )
-
-    def reader(repo_file: str) -> str:
-        return (root / repo_file).read_text(encoding='utf-8')
+    aggregates_by_run_uuid: dict[str, list[str]] = {}
+    if (root / 'data').is_dir():
+        for agg in eee_io.iter_eee_results([root / 'data']):
+            if eee_io.is_eee_result(agg) == 'aggregate':
+                data = json.loads(eee_io.read_eee_text(agg))
+                run_uuid = data.get('run_uuid')
+                if isinstance(run_uuid, str):
+                    aggregates_by_run_uuid.setdefault(run_uuid, []).append(
+                        agg.relative_to(root).as_posix()
+                    )
 
     return validate_file(
         path,
         repo_path=repo_path,
         available_files=available,
-        read_repo_file=reader,
+        read_repo_file=lambda repo_file: eee_io.read_eee_text(root / repo_file),
+        hash_repo_file=lambda repo_file: hashlib.sha256(
+            (root / repo_file).read_bytes()
+        ).hexdigest(),
+        aggregates_by_run_uuid=aggregates_by_run_uuid,
         run_semantic_checks=True,
     )
 
@@ -97,7 +113,13 @@ def _run_fixture(tmp_path: Path, *extra: str):
     assert adapter.run(_args(output_dir, *extra)) == 1
     log_dir = output_dir / MODEL_ID
     aggregate = next(log_dir.glob('*.json'))
-    samples = aggregate.with_name(f'{aggregate.stem}_samples.jsonl')
+    data = json.loads(aggregate.read_text(encoding='utf-8'))
+    detail = data.get('detailed_evaluation_results')
+    samples = (
+        tmp_path / detail['file_path']
+        if isinstance(detail, dict) and detail.get('file_path')
+        else aggregate.with_name(f'{aggregate.stem}_items.jsonl.zst')
+    )
     return aggregate, samples
 
 
@@ -115,7 +137,7 @@ def test_fixture_conversion_matches_official_scorer():
     assert len(result.records) == 1
     evaluation_result = result.records[0].evaluation_results[0]
     assert evaluation_result.score_details.score == EXPECTED_ACCURACY
-    assert evaluation_result.score_details.details == {
+    assert evaluation_result.score_details.additional_details == {
         'n_cases': '3',
         'n_decisions': '15',
         'accuracy_choice': '0.75',
@@ -161,9 +183,12 @@ def test_published_record_identity_and_instances(tmp_path: Path):
     assert evaluation_result['metric_config']['min_score'] == 0.0
     assert evaluation_result['metric_config']['max_score'] == 1.0
 
+    from every_eval_ever import io as eee_io
+
     sample_rows = [
         json.loads(line)
-        for line in samples.read_text(encoding='utf-8').splitlines()
+        for line in eee_io.iter_eee_text_lines(samples)
+        if line.strip()
     ]
     assert len(sample_rows) == 15
     assert {row['sample_id'] for row in sample_rows} == EXPECTED_SAMPLE_IDS
@@ -182,7 +207,11 @@ def test_sample_hash_matches_canonical_recipe(
 ):
     _, samples = _run_fixture(tmp_path, '--include-instances')
 
-    for line in samples.read_text(encoding='utf-8').splitlines():
+    from every_eval_ever import io as eee_io
+
+    for line in eee_io.iter_eee_text_lines(samples):
+        if not line.strip():
+            continue
         row = json.loads(line)
         assert row['sample_hash'] == adapter.sample_hash(
             row['input']['raw'], row['input']['reference']
@@ -209,9 +238,12 @@ def test_null_criteria_noul_and_five_level_score_flow_through(
 ):
     _, samples = _run_fixture(tmp_path, '--include-instances')
 
+    from every_eval_ever import io as eee_io
+
     rows = {
         json.loads(line)['sample_id']: json.loads(line)
-        for line in samples.read_text(encoding='utf-8').splitlines()
+        for line in eee_io.iter_eee_text_lines(samples)
+        if line.strip()
     }
     duplicate = rows['invoice_processing_000000::duplicate']
     assert duplicate['metadata']['question_type'] == 'noul'
@@ -307,7 +339,7 @@ def test_score_uses_probability_argmax_not_rounded_expectation(
     )
     instances, stats, _ = adapter.convert(args)
     assert instances[0].answer_attribution[0].extracted_value == '0'
-    assert instances[0].evaluation.is_correct is False
+    assert instances[0].evaluation.score == 0.0
     assert stats['accuracy'] == 0.0
 
 
@@ -348,7 +380,7 @@ def test_choice_exact_match(tmp_path: Path):
     )
     instances, stats, _ = adapter.convert(args)
     assert instances[0].answer_attribution[0].extracted_value == 'b'
-    assert instances[0].evaluation.is_correct is False
+    assert instances[0].evaluation.score == 0.0
 
 
 def test_zh_variant_identity(tmp_path: Path):

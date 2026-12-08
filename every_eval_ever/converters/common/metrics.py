@@ -25,7 +25,10 @@ registry entry can be listed. Re-check the map against a registry checkout with
 
 from __future__ import annotations
 
-from every_eval_ever.eval_types import ScoreType
+import re
+from collections.abc import Iterable
+
+from every_eval_ever.eval_types import ItemScoreType, ScoreType
 
 # Infinite bounds are serialized as the JSON strings "Infinity"/"-Infinity".
 SHARED_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
@@ -293,3 +296,87 @@ def count_unknown_bounds(metric_configs) -> int:
         and config.additional_details.get('bounds_status') == 'unknown'
         for config in metric_configs
     )
+
+
+BINARY_ITEM_METRIC_KINDS: frozenset[str] = frozenset({'accuracy'})
+
+_EXTRA_BINARY_ITEM_METRICS: frozenset[str] = frozenset(
+    {
+        'binary_accuracy',
+        'choice',
+        'correct',
+        'exact',
+        'exact_match_flex',
+        'execution',
+        'includes',
+        'inst_level_loose_acc',
+        'inst_level_strict_acc',
+        'match',
+        'pass_rate',
+        'prompt_level_loose_acc',
+        'prompt_level_strict_acc',
+        'resolved',
+        'solved',
+        'success',
+    }
+)
+
+
+def _base_metric_name(metric_name: str) -> str:
+    """Strip lm-eval filter (`,...`), HELM split (`:...`), and `@k` suffixes."""
+    base = metric_name.split(',', 1)[0].split(':', 1)[0].strip()
+    return re.sub(r'@\d+$', '', base)
+
+
+def is_binary_item_metric(metric_name: str | None) -> bool:
+    """Return True when a metric's definition produces per-item {0, 1} scores."""
+    if not metric_name:
+        return False
+    raw = metric_name.split(',', 1)[0].split(':', 1)[0].strip()
+    lowered_raw = raw.lower()
+    if lowered_raw.startswith(('pass@', 'pass_at_')):
+        return True
+    base = _base_metric_name(metric_name)
+    kind = METRIC_KINDS.get(base) or METRIC_KINDS.get(base.lower())
+    if kind is not None:
+        return kind in BINARY_ITEM_METRIC_KINDS
+    return base.lower() in _EXTRA_BINARY_ITEM_METRICS
+
+
+def infer_item_score_type(
+    scores: Iterable[float | None],
+    metric_names: Iterable[str | None] | None = None,
+    *,
+    ignore_dispersion_metrics: bool = False,
+) -> ItemScoreType:
+    """Return ``ItemScoreType.binary`` iff every emitted score is in ``{0, 1}``
+    and (when supplied) every non-dispersion metric is a binary item metric.
+
+    A ``None`` score (an attempt that produced no score) is skipped.
+    """
+    saw_score = False
+    for raw in scores:
+        if raw is None:
+            continue
+        saw_score = True
+        if (
+            isinstance(raw, bool)
+            or not isinstance(raw, (int, float))
+            or float(raw) not in (0.0, 1.0)
+        ):
+            return ItemScoreType.continuous
+    if not saw_score:
+        return ItemScoreType.continuous
+    if metric_names is not None:
+        checked: list[str | None] = []
+        for name in metric_names:
+            if ignore_dispersion_metrics and name:
+                base = _base_metric_name(name).lower()
+                if base in DISPERSION_METRICS:
+                    continue
+            checked.append(name)
+        if not checked or not all(
+            is_binary_item_metric(name) for name in checked
+        ):
+            return ItemScoreType.continuous
+    return ItemScoreType.binary

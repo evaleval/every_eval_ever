@@ -24,14 +24,55 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Sequence
 
+from huggingface_hub import CommitOperationAdd
+
 from every_eval_ever.adapters import catalog
 from every_eval_ever.cron import runner, store, submit
 
-#: Overrides for the two Hub repositories, so no destination is hardcoded at
+#: Overrides for the Hub repositories, so no destination is hardcoded at
 #: a call site. An earlier attempt shipped pointing at a personal fork.
 DATASTORE_REPO_ENV = 'EEE_DATASTORE_REPO_ID'
+ITEMS_REPO_ENV = 'EEE_ITEMS_REPO_ID'
+TRACES_REPO_ENV = 'EEE_TRACES_REPO_ID'
 RAW_REPO_ENV = 'EEE_RAW_REPO_ID'
 TOKEN_ENVS = ('HF_TOKEN', 'HUGGING_FACE_HUB_TOKEN')
+
+
+def _resolve_repo_ids(
+    datastore_repo: str | None,
+    items_repo: str | None,
+    traces_repo: str | None,
+) -> tuple[str, str, str]:
+    """Resolve the three datastore repo IDs, guarding non-prod rehearsals."""
+    resolved_datastore = (
+        datastore_repo
+        or os.environ.get(DATASTORE_REPO_ENV)
+        or submit.DEFAULT_DATASTORE_REPO
+    )
+    resolved_items = (
+        items_repo
+        if items_repo is not None
+        else (os.environ.get(ITEMS_REPO_ENV) or None)
+    )
+    resolved_traces = (
+        traces_repo
+        if traces_repo is not None
+        else (os.environ.get(TRACES_REPO_ENV) or None)
+    )
+    if resolved_datastore == submit.DEFAULT_DATASTORE_REPO:
+        return (
+            resolved_datastore,
+            resolved_items or submit.DEFAULT_ITEMS_REPO,
+            resolved_traces or submit.DEFAULT_TRACES_REPO,
+        )
+    if not resolved_items or not resolved_traces:
+        raise submit.SubmissionError(
+            f'non-production --datastore-repo {resolved_datastore!r} requires '
+            f'explicit --items-repo ({ITEMS_REPO_ENV}) and '
+            f'--traces-repo ({TRACES_REPO_ENV}) so rehearsal runs never '
+            'write to production companion repositories'
+        )
+    return resolved_datastore, resolved_items, resolved_traces
 
 
 def _today() -> date:
@@ -234,23 +275,50 @@ def _reconcile_pending(
 
 def _record_paths(record: runner.StagedRecord) -> list[str]:
     """Return every datastore path one record consists of."""
-    paths = [record.repo_path]
-    if record.samples_repo_path:
-        paths.append(record.samples_repo_path)
-    return paths
+    return [
+        record.repo_path,
+        *(repo_path for _, repo_path in record.companions),
+    ]
+
+
+def _record_targets(
+    record: runner.StagedRecord, submitter: submit.DatastoreSubmitter
+) -> list[tuple[str, str]]:
+    """Return ``(repo_id, path)`` targets for every file of one record."""
+    targets = [(submitter.repo_id, record.repo_path)]
+    for _, repo_path in record.companions:
+        targets.append((submitter.target_repo_for(repo_path), repo_path))
+    return targets
 
 
 def _landed_fingerprints(
-    outcome: runner.RunOutcome, committed_paths: Sequence[str]
+    outcome: runner.RunOutcome,
+    committed_paths: Sequence[str] | Sequence[tuple[str, str]],
+    *,
+    submitter: submit.DatastoreSubmitter | None = None,
 ) -> list[str]:
     """Return fingerprints for records whose every file reached the Hub.
 
-    A record with an instance sidecar spans two files. ``submit`` commits both
-    in the same batch, so in practice they land together or not at all; this
-    still checks every file rather than trusting that, because remembering a
-    record on the strength of half of it would leave the other half
-    permanently unpublished and invisible.
+    A record with an items/samples or traces companion spans several files
+    (and across repositories in three-datastore mode). This checks every file
+    rather than trusting partial success, because remembering a record on the
+    strength of part of it would leave the rest permanently unpublished and
+    invisible.
     """
+    if (
+        submitter is not None
+        and committed_paths
+        and isinstance(committed_paths[0], tuple)
+    ):
+        landed_targets = set(committed_paths)
+        return [
+            record.fingerprint
+            for record in outcome.uploaded
+            if all(
+                target in landed_targets
+                for target in _record_targets(record, submitter)
+            )
+        ]
     landed = set(committed_paths)
     return [
         record.fingerprint
@@ -265,6 +333,7 @@ def _still_inflight(
     spec: catalog.AdapterSpec,
     run_token: str,
     failure: submit.PartialSubmissionError | None,
+    submitter: submit.DatastoreSubmitter | None = None,
 ) -> store.InflightBatch:
     """Return what the run's closing commit leaves in flight.
 
@@ -276,15 +345,40 @@ def _still_inflight(
     already be there. They stay in flight, and the next run settles them the
     way it settles any interrupted run's.
     """
-    unresolved = set(failure.unresolved_paths) if failure is not None else set()
-    records = [
-        {
-            'fingerprint': record.fingerprint,
-            'paths': _record_paths(record),
-        }
-        for record in outcome.uploaded
-        if any(path in unresolved for path in _record_paths(record))
-    ]
+    if (
+        submitter is not None
+        and submitter.is_multi_repo
+        and failure is not None
+        and failure.unresolved_targets
+    ):
+        unresolved_targets = set(failure.unresolved_targets)
+        records = [
+            {
+                'fingerprint': record.fingerprint,
+                'paths': _record_targets(record, submitter),
+            }
+            for record in outcome.uploaded
+            if any(
+                target in unresolved_targets
+                for target in _record_targets(record, submitter)
+            )
+        ]
+    else:
+        unresolved = (
+            set(failure.unresolved_paths) if failure is not None else set()
+        )
+        records = [
+            {
+                'fingerprint': record.fingerprint,
+                'paths': (
+                    _record_targets(record, submitter)
+                    if submitter is not None and submitter.is_multi_repo
+                    else _record_paths(record)
+                ),
+            }
+            for record in outcome.uploaded
+            if any(path in unresolved for path in _record_paths(record))
+        ]
     if not records:
         return store.InflightBatch(adapter=spec.key)
     return store.InflightBatch(
@@ -310,7 +404,7 @@ def _reconcile_inflight(
     evaluations again under fresh UUID paths.
 
     So the in-flight file is read back here and checked against where the
-    records were headed: the datastore itself, or the pull request the
+    records were headed: the datastore(s) themselves, or the pull request the
     retired flow was publishing into when it wrote the file. The ones that
     arrived are recorded; the ones that did not are forgotten, so this run
     uploads them. A question the Hub cannot answer stops the run, because
@@ -322,24 +416,36 @@ def _reconcile_inflight(
     """
     if raw_store is None or submitter is None:
         return None
-    batch = raw_store.read_inflight(state.adapter)
+    batch = raw_store.read_inflight(
+        state.adapter, default_repo_id=submitter.repo_id
+    )
     if not batch.records:
         return None
 
     count = len(batch.records)
     if batch.destination == store.DIRECT_DESTINATION:
-        present = submitter.paths_present(batch.paths)
-        if present is None:
-            raise submit.SubmissionError(
-                f'could not read {submitter.repo_id} to settle {count} '
-                'record(s) an earlier run published without recording them; '
-                'a re-run would publish them a second time, so inspect the '
-                'datastore first'
-            )
+        present_targets: set[tuple[str, str]] = set()
+        for repo_id, paths in batch.paths_by_repo(
+            default_repo_id=submitter.repo_id
+        ).items():
+            present = submitter.paths_present(paths, repo_id=repo_id)
+            if present is None:
+                raise submit.SubmissionError(
+                    f'could not read {repo_id} to settle {count} '
+                    'record(s) an earlier run published without recording them; '
+                    'a re-run would publish them a second time, so inspect the '
+                    'datastore first'
+                )
+            present_targets.update((repo_id, path) for path in present)
         landed = [
             record['fingerprint']
             for record in batch.records
-            if all(path in present for path in record['paths'])
+            if all(
+                target in present_targets
+                for target in store.inflight_targets(
+                    record, default_repo_id=submitter.repo_id
+                )
+            )
         ]
         state.fingerprints.update(landed)
         return (
@@ -394,7 +500,12 @@ def _reconcile_inflight(
     landed = [
         record['fingerprint']
         for record in batch.records
-        if all(path in present for path in record['paths'])
+        if all(
+            path in present
+            for _, path in store.inflight_targets(
+                record, default_repo_id=submitter.repo_id
+            )
+        )
     ]
     if pull_request is None:
         state.fingerprints.update(landed)
@@ -411,6 +522,37 @@ def _reconcile_inflight(
     )
 
 
+def _record_uploads_from_dir(
+    records: Sequence[runner.StagedRecord], root_dir: Path
+) -> list[submit.RecordUpload]:
+    """Build explicit per-record commit ops from staged/upload tree files."""
+    uploads: list[submit.RecordUpload] = []
+    for record in records:
+        agg_local = root_dir / record.repo_path
+        agg_op = CommitOperationAdd(
+            path_in_repo=record.repo_path,
+            path_or_fileobj=str(agg_local),
+        )
+        items_op = None
+        if record.samples_repo_path is not None:
+            items_op = CommitOperationAdd(
+                path_in_repo=record.samples_repo_path,
+                path_or_fileobj=str(root_dir / record.samples_repo_path),
+            )
+        traces_op = None
+        if record.traces_repo_path is not None:
+            traces_op = CommitOperationAdd(
+                path_in_repo=record.traces_repo_path,
+                path_or_fileobj=str(root_dir / record.traces_repo_path),
+            )
+        uploads.append(
+            submit.RecordUpload(
+                aggregate=agg_op, items=items_op, traces=traces_op
+            )
+        )
+    return uploads
+
+
 def _publish(
     outcome: runner.RunOutcome,
     *,
@@ -420,11 +562,7 @@ def _publish(
     raw_reference: str,
     notes: list[str],
 ) -> submit.Submission | None:
-    """Commit this run's records to the datastore."""
-    operations = submit.upload_operations(outcome.upload_dir)
-    if not operations:
-        return None
-
+    """Commit this run's records to the datastore(s)."""
     description = submit.commit_description(
         spec.key,
         coverage_line=outcome.coverage_line(),
@@ -434,13 +572,29 @@ def _publish(
         raw_reference=raw_reference,
         notes=notes,
     )
+    message = (
+        f'cron: {spec.key} {outcome.run_date.isoformat()} '
+        f'({len(outcome.uploaded)} record(s))'
+    )
+    if submitter.is_multi_repo:
+        if not outcome.uploaded:
+            return None
+        record_uploads = _record_uploads_from_dir(
+            outcome.uploaded, outcome.upload_dir
+        )
+        return submitter.publish_records(
+            records=record_uploads,
+            description=description,
+            message=message,
+        )
+
+    operations = submit.upload_operations(outcome.upload_dir)
+    if not operations:
+        return None
     return submitter.publish(
         operations=operations,
         description=description,
-        message=(
-            f'cron: {spec.key} {outcome.run_date.isoformat()} '
-            f'({len(outcome.uploaded)} record(s))'
-        ),
+        message=message,
     )
 
 
@@ -456,6 +610,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+
+    datastore_repo, items_repo, traces_repo = _resolve_repo_ids(
+        args.datastore_repo,
+        getattr(args, 'items_repo', None),
+        getattr(args, 'traces_repo', None),
+    )
 
     run_date = args.date or _today()
     run_url = args.run_url or _run_url()
@@ -480,7 +640,12 @@ def cmd_run(args: argparse.Namespace) -> int:
 
         api = HfApi()
         raw_store = store.RawStore(api, repo_id=args.raw_repo)
-        submitter = submit.DatastoreSubmitter(api, repo_id=args.datastore_repo)
+        submitter = submit.DatastoreSubmitter(
+            api,
+            repo_id=datastore_repo,
+            items_repo_id=items_repo,
+            traces_repo_id=traces_repo,
+        )
         # Everything answerable without running the adapter is answered here.
         # All of it is caught later anyway, at the publish step, but by then
         # the adapter has scraped a leaderboard for forty-five minutes for
@@ -515,6 +680,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             force_full=args.force_full,
             previous_freshness_token=state.freshness_token,
             run_url=run_url,
+            datastore_repo=datastore_repo,
         )
         for note in (inflight_note, pending_note):
             if note:
@@ -545,6 +711,7 @@ def _finish(
     notes: list[str] = []
     raw_reference = store.raw_prefix(spec.key, outcome.run_date, run_token)
     committed_paths: tuple[str, ...] = ()
+    committed_targets: tuple[tuple[str, str], ...] = ()
     publish_failure: submit.PartialSubmissionError | None = None
     raw_manifest: list[dict] = []
 
@@ -578,7 +745,12 @@ def _finish(
                         else [
                             {
                                 'fingerprint': record.fingerprint,
-                                'paths': _record_paths(record),
+                                'paths': (
+                                    _record_targets(record, submitter)
+                                    if submitter is not None
+                                    and submitter.is_multi_repo
+                                    else _record_paths(record)
+                                ),
                             }
                             for record in outcome.uploaded
                         ]
@@ -612,12 +784,20 @@ def _finish(
             # fresh paths on the next run.
             publish_failure = exc
             committed_paths = exc.committed_paths
+            committed_targets = exc.committed_targets
             notes.append(str(exc))
         else:
             if submission is not None:
                 committed_paths = submission.committed_paths
+                committed_targets = submission.committed_targets
 
-    landed = _landed_fingerprints(outcome, committed_paths)
+    landed = _landed_fingerprints(
+        outcome,
+        committed_targets
+        if submitter is not None and submitter.is_multi_repo
+        else committed_paths,
+        submitter=submitter,
+    )
 
     report = outcome.to_manifest()
     report['raw_reference'] = raw_reference
@@ -632,14 +812,19 @@ def _finish(
 
         state.last_run_date = outcome.run_date.isoformat()
         state.last_status = outcome.status
-        # Remember the token only when the run actually settled the source:
-        # a completed or partial conversion, or a skip that already matched it.
-        # A failure keeps the previous good token, so the next run compares
-        # against the last state that truly published rather than forgetting it.
-        if outcome.freshness_token is not None and outcome.status in (
-            'completed',
-            'partial',
-            'skipped_source_unchanged',
+        # Remember the token only when the run actually settled the source
+        # cleanly (including zero publish failures / collisions). A failure
+        # keeps the previous good token, so the next run compares against the
+        # last state that truly published rather than stranding failed records.
+        if (
+            publish_failure is None
+            and outcome.freshness_token is not None
+            and outcome.status
+            in (
+                'completed',
+                'partial',
+                'skipped_source_unchanged',
+            )
         ):
             state.freshness_token = outcome.freshness_token
         # Only advance the snapshot pointer when a snapshot was actually
@@ -670,6 +855,7 @@ def _finish(
                     spec=spec,
                     run_token=run_token,
                     failure=publish_failure,
+                    submitter=submitter,
                 )
             )
         )
@@ -686,6 +872,99 @@ def _finish(
         print(str(publish_failure), file=sys.stderr)
         return 1
     return 0 if outcome.ok else 1
+
+
+def cmd_submit(args: argparse.Namespace) -> int:
+    """Validate and leaves-first submit a pre-staged directory across the 3 repos.
+
+    Maintainer utility for companion-bearing human contributions. Decoupled
+    from ``RawStore`` and ``AdapterState``, and uploads staged files directly
+    without stamping cron provenance.
+    """
+    staging_dir = Path(args.staging_dir)
+    if not staging_dir.is_dir():
+        print(
+            f'staging directory does not exist: {staging_dir}', file=sys.stderr
+        )
+        return 1
+
+    datastore_repo, items_repo, traces_repo = _resolve_repo_ids(
+        args.datastore_repo,
+        args.items_repo,
+        args.traces_repo,
+    )
+
+    if not args.dry_run and not _have_token():
+        print(
+            'no Hugging Face token configured. Set HF_TOKEN to publish, or '
+            'pass --dry-run to validate without publishing.',
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        records = runner.discover_records(staging_dir, None)
+    except (runner.StagingError, ValueError) as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 1
+    if not records:
+        print(
+            f'no staged records found under {staging_dir}', file=sys.stderr
+        )
+        return 1
+
+    validation = runner.validate_staging(staging_dir)
+    if not validation.publishable:
+        print(
+            'validation did not pass: '
+            f'{validation.valid} valid, '
+            f'{validation.invalid} invalid, '
+            f'{validation.warnings} warning(s)',
+            file=sys.stderr,
+        )
+        for problem in validation.problems[:20]:
+            print(f'- {problem}', file=sys.stderr)
+        if validation.stderr:
+            print(validation.stderr, file=sys.stderr)
+        return 1
+
+    duplicates = runner.check_duplicates(staging_dir)
+    if duplicates:
+        print(f'duplicate records found in staging:\n{duplicates}', file=sys.stderr)
+        return 1
+
+    uploads = _record_uploads_from_dir(records, staging_dir)
+    items_count = sum(1 for u in uploads if u.items is not None)
+    traces_count = sum(1 for u in uploads if u.traces is not None)
+
+    if args.dry_run:
+        print(
+            f'dry run: {len(uploads)} aggregate(s) -> {datastore_repo}, '
+            f'{items_count} item companion(s) -> {items_repo}, '
+            f'{traces_count} trace companion(s) -> {traces_repo}'
+        )
+        return 0
+
+    from huggingface_hub import HfApi
+
+    api = HfApi()
+    submitter = submit.DatastoreSubmitter(
+        api,
+        repo_id=datastore_repo,
+        items_repo_id=items_repo,
+        traces_repo_id=traces_repo,
+    )
+    submitter.ensure_writable()
+    submission = submitter.publish_records(
+        records=uploads,
+        description=args.commit_description or '',
+        message=args.commit_message,
+    )
+    print(
+        f'published {len(submission.committed_targets)} file(s) across '
+        f'{datastore_repo}, {items_repo}, {traces_repo}'
+    )
+    return 0
 
 
 def _report(
@@ -788,6 +1067,22 @@ def build_parser() -> argparse.ArgumentParser:
         help=f'Datastore dataset repo (env: {DATASTORE_REPO_ENV}).',
     )
     run_parser.add_argument(
+        '--items-repo',
+        default=None,
+        help=(
+            f'Items companion dataset repo (env: {ITEMS_REPO_ENV}; defaults '
+            f'to {submit.DEFAULT_ITEMS_REPO} only on production datastore).'
+        ),
+    )
+    run_parser.add_argument(
+        '--traces-repo',
+        default=None,
+        help=(
+            f'Traces companion dataset repo (env: {TRACES_REPO_ENV}; defaults '
+            f'to {submit.DEFAULT_TRACES_REPO} only on production datastore).'
+        ),
+    )
+    run_parser.add_argument(
         '--raw-repo',
         default=os.environ.get(RAW_REPO_ENV) or store.DEFAULT_RAW_REPO,
         help=f'Raw snapshot and state dataset repo (env: {RAW_REPO_ENV}).',
@@ -809,6 +1104,57 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     run_parser.set_defaults(handler=cmd_run)
+
+    submit_parser = subparsers.add_parser(
+        'submit',
+        help=(
+            'Validate and leaves-first publish a pre-staged directory across '
+            'the aggregate, items, and traces datastore repos.'
+        ),
+    )
+    submit_parser.add_argument(
+        'staging_dir',
+        help='Directory containing data/ and (optionally) flat/objects/.',
+    )
+    submit_parser.add_argument(
+        '--commit-message',
+        required=True,
+        help='Commit message for the Hub commits.',
+    )
+    submit_parser.add_argument(
+        '--commit-description',
+        default='',
+        help='Optional commit description for the Hub commits.',
+    )
+    submit_parser.add_argument(
+        '--dry-run',
+        action='store_true',
+        help='Validate and plan without touching the Hub.',
+    )
+    submit_parser.add_argument(
+        '--datastore-repo',
+        default=(
+            os.environ.get(DATASTORE_REPO_ENV) or submit.DEFAULT_DATASTORE_REPO
+        ),
+        help=f'Datastore dataset repo (env: {DATASTORE_REPO_ENV}).',
+    )
+    submit_parser.add_argument(
+        '--items-repo',
+        default=None,
+        help=(
+            f'Items companion dataset repo (env: {ITEMS_REPO_ENV}; defaults '
+            f'to {submit.DEFAULT_ITEMS_REPO} only on production datastore).'
+        ),
+    )
+    submit_parser.add_argument(
+        '--traces-repo',
+        default=None,
+        help=(
+            f'Traces companion dataset repo (env: {TRACES_REPO_ENV}; defaults '
+            f'to {submit.DEFAULT_TRACES_REPO} only on production datastore).'
+        ),
+    )
+    submit_parser.set_defaults(handler=cmd_submit)
 
     return parser
 
