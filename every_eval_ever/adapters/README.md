@@ -108,6 +108,7 @@ re-hosting bytes that are already durably stored.
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
 | `last_translation_benchmark` | Local release snapshot (`zouhar/last-translation-benchmark`, `data/v1.json`) | Converts the Last Translation Benchmark (LTBv1) into `data/last-translation-benchmark/`: overall (`LTBv1`), subset (`LTBv1-eval`), rule-level, and per-language-pair pass rates plus companion `*_samples.jsonl` sidecars with per-rule verdicts. Local snapshot only — not scheduled. |
+| `agentboard` | AgentBoard paper (`arXiv:2401.13178v2`) | Converts HKUST NLP's AgentBoard Table 3 (Progress Rate, Success Rate across 19 models) and Table 4 (Grounding Accuracy across 17 models) across 9 environments plus overall average into `data/agentboard/`. Static paper tables — not scheduled. |
 
 ### Artificial Analysis
 
