@@ -29,19 +29,19 @@ jobs:
           - deps: core
             resolution: locked
             sync: uv sync --locked
-            pytest_args: tests -v
+            pytest_args: tests -n auto -v
           - deps: core
             resolution: loose
             sync: uv sync --upgrade
-            pytest_args: tests -v
+            pytest_args: tests -n auto -v
           - deps: full
             resolution: locked
             sync: uv sync --locked --all-extras
-            pytest_args: tests -v
+            pytest_args: tests -n auto -v
           - deps: full
             resolution: loose
             sync: uv sync --upgrade --all-extras
-            pytest_args: tests -v
+            pytest_args: tests -n auto -v
     steps:
       - uses: actions/checkout@v6.0.2
       - uses: astral-sh/setup-uv@v7.6.0

@@ -85,6 +85,7 @@ cron = [
 dev = [
     "datamodel-code-generator>=0.43.1",
     "pytest>=9.0.2",
+    "pytest-xdist>=3.5",
     "ruff>=0.12.2",
 ]
 
