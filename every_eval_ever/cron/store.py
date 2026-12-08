@@ -234,6 +234,25 @@ class AdapterState:
         )
 
 
+def _serialize_inflight_path(item: Any) -> str | list[str]:
+    if isinstance(item, (tuple, list)) and len(item) == 2:
+        return [str(item[0]), str(item[1])]
+    return str(item)
+
+
+def inflight_targets(
+    record: dict[str, Any], *, default_repo_id: str
+) -> list[tuple[str, str]]:
+    """Return ``(repo_id, path)`` pairs for one in-flight record."""
+    targets: list[tuple[str, str]] = []
+    for item in record['paths']:
+        if isinstance(item, (tuple, list)) and len(item) == 2:
+            targets.append((str(item[0]), str(item[1])))
+        else:
+            targets.append((default_repo_id, str(item)))
+    return targets
+
+
 @dataclass
 class InflightBatch:
     """What a run is about to publish, recorded before it publishes it.
@@ -246,9 +265,10 @@ class InflightBatch:
     means a previous run uploaded records, or may have, without recording
     them, so they are in the datastore with no fingerprint naming them.
 
-    Each record is its fingerprint and every datastore path it consists of,
-    so the next run can ask the datastore which of them arrived rather than
-    assuming all or none did.
+    Each record is its fingerprint and every ``(repo_id, path)`` target (or
+    legacy bare datastore path) it consists of, so the next run can ask each
+    target repository which of them arrived rather than assuming all or none
+    did.
     """
 
     adapter: str
@@ -277,7 +297,10 @@ class InflightBatch:
                     'records': [
                         {
                             'fingerprint': record['fingerprint'],
-                            'paths': list(record['paths']),
+                            'paths': [
+                                _serialize_inflight_path(item)
+                                for item in record['paths']
+                            ],
                         }
                         for record in self.records
                     ],
@@ -291,8 +314,23 @@ class InflightBatch:
     @property
     def paths(self) -> list[str]:
         return sorted(
-            {path for record in self.records for path in record['paths']}
+            {
+                item[1]
+                if isinstance(item, (tuple, list)) and len(item) == 2
+                else str(item)
+                for record in self.records
+                for item in record['paths']
+            }
         )
+
+    def paths_by_repo(self, *, default_repo_id: str) -> dict[str, list[str]]:
+        grouped: dict[str, set[str]] = {}
+        for record in self.records:
+            for repo_id, path in inflight_targets(
+                record, default_repo_id=default_repo_id
+            ):
+                grouped.setdefault(repo_id, set()).add(path)
+        return {repo_id: sorted(paths) for repo_id, paths in grouped.items()}
 
 
 def state_path(adapter: str) -> str:
@@ -503,12 +541,16 @@ class RawStore:
             }
         return state
 
-    def read_inflight(self, adapter: str) -> InflightBatch:
+    def read_inflight(
+        self, adapter: str, *, default_repo_id: str | None = None
+    ) -> InflightBatch:
         """Return what the previous run was about to publish, if anything.
 
         An unreadable or malformed file is an error rather than an empty
         batch. Treating it as empty is what would bury the very records it
-        exists to account for.
+        exists to account for. When ``default_repo_id`` is provided, legacy
+        bare string paths are normalized into ``(default_repo_id, path)``
+        tuples alongside two-element ``[repo_id, path]`` entries.
         """
         batch = InflightBatch(adapter=adapter)
         raw = self._download_text(inflight_path(adapter))
@@ -538,8 +580,30 @@ class RawStore:
                     f'{inflight_path(adapter)} in {self.repo_id} names a '
                     'record without a fingerprint or without paths'
                 )
+            normalized_paths: list[Any] = []
+            for item in paths:
+                if isinstance(item, str) and item:
+                    normalized_paths.append(
+                        (default_repo_id, item)
+                        if default_repo_id is not None
+                        else item
+                    )
+                elif (
+                    isinstance(item, list)
+                    and len(item) == 2
+                    and isinstance(item[0], str)
+                    and item[0]
+                    and isinstance(item[1], str)
+                    and item[1]
+                ):
+                    normalized_paths.append((item[0], item[1]))
+                else:
+                    raise StoreError(
+                        f'{inflight_path(adapter)} in {self.repo_id} contains '
+                        f'a malformed path entry: {item!r}'
+                    )
             batch.records.append(
-                {'fingerprint': fingerprint, 'paths': list(paths)}
+                {'fingerprint': fingerprint, 'paths': normalized_paths}
             )
         return batch
 
@@ -754,6 +818,7 @@ __all__ = [
     'fingerprints_path',
     'inflight_operation',
     'inflight_path',
+    'inflight_targets',
     'is_commit_conflict',
     'pending_fingerprints_path',
     'plan_raw_upload',

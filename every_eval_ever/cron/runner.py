@@ -334,6 +334,7 @@ def adapter_environment(
     *,
     raw_dir: Path,
     base_env: dict[str, str] | None = None,
+    datastore_repo: str | None = None,
 ) -> dict[str, str]:
     """Return the environment one adapter subprocess should see.
 
@@ -351,6 +352,8 @@ def adapter_environment(
     for name in (ALL_CREDENTIAL_ENV | PUBLICATION_ENV) - set(spec.required_env):
         env.pop(name, None)
     env[CAPTURE_DIR_ENV] = str(raw_dir)
+    if datastore_repo:
+        env['EEE_DATASTORE_REPO_ID'] = datastore_repo
     # Adapters print progress containing arrows and dashes. Piped output
     # otherwise inherits the platform's console encoding, so an adapter that
     # converts every record still dies on its closing summary line.
@@ -364,6 +367,7 @@ def run_adapter(
     data_root: Path,
     raw_dir: Path,
     base_env: dict[str, str] | None = None,
+    datastore_repo: str | None = None,
     cwd: Path | None = None,
     executable: str | None = None,
 ) -> AdapterProcess:
@@ -384,7 +388,12 @@ def run_adapter(
             errors='replace',
             timeout=timeout,
             cwd=None if cwd is None else str(cwd),
-            env=adapter_environment(spec, raw_dir=raw_dir, base_env=base_env),
+            env=adapter_environment(
+                spec,
+                raw_dir=raw_dir,
+                base_env=base_env,
+                datastore_repo=datastore_repo,
+            ),
         )
     except subprocess.TimeoutExpired as expired:
         return AdapterProcess(
@@ -902,6 +911,7 @@ def run(
     previous_freshness_token: str | None = None,
     run_url: str | None = None,
     base_env: dict[str, str] | None = None,
+    datastore_repo: str | None = None,
     cwd: Path | None = None,
     executable: str | None = None,
 ) -> RunOutcome:
@@ -981,6 +991,7 @@ def run(
         data_root=staging_dir / 'data',
         raw_dir=raw_dir,
         base_env=env,
+        datastore_repo=datastore_repo,
         cwd=cwd,
         executable=executable,
     )

@@ -77,6 +77,8 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           # Empty when unset, which the CLI treats as "use the default".
           EEE_DATASTORE_REPO_ID: ${{ vars.EEE_DATASTORE_REPO_ID }}
+          EEE_ITEMS_REPO_ID: ${{ vars.EEE_ITEMS_REPO_ID }}
+          EEE_TRACES_REPO_ID: ${{ vars.EEE_TRACES_REPO_ID }}
           DRY_RUN: ${{ inputs.dry_run }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
