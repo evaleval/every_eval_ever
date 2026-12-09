@@ -723,6 +723,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras.'
         ),
     ),
+    AdapterSpec(
+        key='healthbench',
+        module='every_eval_ever.adapters.healthbench.adapter',
+        collections=('healthbench',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static paper Tables 6, 7, and 8 from arXiv:2505.08775v1; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2505.08775v1) and simple-evals '
+            'GRADER_TEMPLATE; emits Overall, Consensus (overall + 34 criteria), '
+            'and Meta-Eval MF1 across 12 models.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
