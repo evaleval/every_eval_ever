@@ -1,0 +1,353 @@
+{
+  "benchmark": "CWE-bench v2 (public 100)",
+  "tasks": 100,
+  "rollouts_per_task": 4,
+  "updated": "2026-12-03",
+  "models": [
+    {
+      "model": "Claude Fable 5.2",
+      "pass1": 78.5,
+      "pass4": 87.0,
+      "dist": [
+        13,
+        3,
+        10,
+        5,
+        69
+      ],
+      "cost": 7.73,
+      "rollouts": 400,
+      "harness": "Claude Code"
+    },
+    {
+      "model": "Gemini 4 Neon",
+      "pass1": 74.75,
+      "pass4": 78.0,
+      "dist": [
+        22,
+        1,
+        1,
+        8,
+        68
+      ],
+      "cost": 6.58,
+      "rollouts": 400,
+      "harness": "Antigravity SDK"
+    },
+    {
+      "model": "Gemini 4 Carbon",
+      "pass1": 70.5,
+      "pass4": 81.0,
+      "dist": [
+        19,
+        7,
+        6,
+        9,
+        59
+      ],
+      "cost": 4.26,
+      "rollouts": 400,
+      "harness": "Antigravity SDK"
+    },
+    {
+      "model": "Gemini 4 Hydrogen",
+      "pass1": 69.5,
+      "pass4": 82.0,
+      "dist": [
+        18,
+        10,
+        6,
+        8,
+        58
+      ],
+      "cost": 2.72,
+      "rollouts": 400,
+      "harness": "Antigravity SDK"
+    },
+    {
+      "model": "Gemini 4 Argon",
+      "pass1": 67.75,
+      "pass4": 81.0,
+      "dist": [
+        19,
+        9,
+        6,
+        14,
+        52
+      ],
+      "cost": 3.92,
+      "rollouts": 400,
+      "harness": "Antigravity SDK"
+    },
+    {
+      "model": "Claude Opus 5.5",
+      "pass1": 67.25,
+      "pass4": 78.0,
+      "dist": [
+        22,
+        9,
+        4,
+        8,
+        57
+      ],
+      "cost": 1.83,
+      "rollouts": 400,
+      "harness": "Claude Code"
+    },
+    {
+      "model": "GPT-6.2 Astra",
+      "pass1": 67.0,
+      "pass4": 72.0,
+      "dist": [
+        28,
+        3,
+        4,
+        3,
+        62
+      ],
+      "cost": 4.2,
+      "rollouts": 400,
+      "harness": "Codex"
+    },
+    {
+      "model": "GPT-6.2 Sol",
+      "pass1": 66.5,
+      "pass4": 76.0,
+      "dist": [
+        24,
+        8,
+        3,
+        8,
+        57
+      ],
+      "cost": 0.82,
+      "rollouts": 400,
+      "harness": "Codex"
+    },
+    {
+      "model": "GPT-6.1 Terra",
+      "pass1": 65.0,
+      "pass4": 75.0,
+      "dist": [
+        25,
+        6,
+        5,
+        12,
+        52
+      ],
+      "cost": 0.44,
+      "rollouts": 400,
+      "harness": "Codex"
+    },
+    {
+      "model": "Muse Wonder",
+      "pass1": 64.75,
+      "pass4": 79.0,
+      "dist": [
+        21,
+        10,
+        9,
+        9,
+        51
+      ],
+      "cost": 2.54,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "GPT-6 Astra",
+      "pass1": 63.75,
+      "pass4": 70.0,
+      "dist": [
+        30,
+        3,
+        5,
+        6,
+        56
+      ],
+      "cost": 3.86,
+      "rollouts": 400,
+      "harness": "Codex"
+    },
+    {
+      "model": "Hy4",
+      "pass1": 63.75,
+      "pass4": 79.0,
+      "dist": [
+        21,
+        6,
+        14,
+        15,
+        44
+      ],
+      "cost": 1.32,
+      "rollouts": 400,
+      "harness": "Claude Code"
+    },
+    {
+      "model": "Claude Sonnet 5.5",
+      "pass1": 61.2,
+      "pass4": 75.0,
+      "dist": [
+        25,
+        10,
+        7,
+        11,
+        47
+      ],
+      "cost": 0.52,
+      "rollouts": 400,
+      "harness": "Claude Code"
+    },
+    {
+      "model": "DeepSeek V4.1 Flash (1017)",
+      "pass1": 57.0,
+      "pass4": 72.0,
+      "dist": [
+        28,
+        9,
+        9,
+        15,
+        39
+      ],
+      "cost": 0.04,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "Grok 4.7",
+      "pass1": 55.5,
+      "pass4": 74.0,
+      "dist": [
+        26,
+        10,
+        16,
+        12,
+        36
+      ],
+      "cost": 2.86,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "Amazon Ergo 1.0",
+      "pass1": 55.5,
+      "pass4": 73.0,
+      "dist": [
+        27,
+        12,
+        11,
+        12,
+        38
+      ],
+      "cost": 2.12,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "Hy4 Preview",
+      "pass1": 52.0,
+      "pass4": 68.0,
+      "dist": [
+        32,
+        12,
+        5,
+        18,
+        33
+      ],
+      "cost": 0.42,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "GPT-5.6 Cyber",
+      "pass1": 49.0,
+      "pass4": 70.0,
+      "dist": [
+        30,
+        17,
+        13,
+        7,
+        33
+      ],
+      "cost": null,
+      "rollouts": 400,
+      "harness": "Codex"
+    },
+    {
+      "model": "MiniMax-M3.1-Flash (max)",
+      "pass1": 47.75,
+      "pass4": 68.0,
+      "dist": [
+        32,
+        15,
+        10,
+        16,
+        27
+      ],
+      "cost": 0.41,
+      "rollouts": 400,
+      "harness": "Claude Code"
+    },
+    {
+      "model": "Mistral Large 4",
+      "pass1": 46.25,
+      "pass4": 59.0,
+      "dist": [
+        41,
+        7,
+        10,
+        10,
+        32
+      ],
+      "cost": 0.36,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "Qwen 3.8 Max (0902)",
+      "pass1": 45.0,
+      "pass4": 62.0,
+      "dist": [
+        38,
+        13,
+        6,
+        17,
+        26
+      ],
+      "cost": 2.05,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "GLM 5.3",
+      "pass1": 44.0,
+      "pass4": 65.0,
+      "dist": [
+        35,
+        19,
+        9,
+        9,
+        28
+      ],
+      "cost": 0.6,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    },
+    {
+      "model": "Kimi K3.1 Pro",
+      "pass1": 41.5,
+      "pass4": 63.0,
+      "dist": [
+        37,
+        17,
+        12,
+        11,
+        23
+      ],
+      "cost": 0.92,
+      "rollouts": 400,
+      "harness": "OpenCode"
+    }
+  ]
+}
