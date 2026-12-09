@@ -616,13 +616,17 @@ def convert_html(
                     'progress_rate',
                     'agentboard.progress_rate',
                     'Progress Rate',
+                    'score',
+                    'percent',
                     'Fine-grained subgoal/match progress rate (%) from AgentBoard Table 3.',
                     'Table 3',
                 ),
                 (
                     'success_rate',
-                    'success-rate',
+                    'task-success-rate',
                     'Success Rate',
+                    'pass_rate',
+                    'percent',
                     'Binary task completion success rate (%) from AgentBoard Table 3.',
                     'Table 3',
                 ),
@@ -630,12 +634,22 @@ def convert_html(
                     'grounding_accuracy',
                     'agentboard.grounding_accuracy',
                     'Grounding Accuracy',
+                    'accuracy',
+                    'percent',
                     'Valid executable action grounding accuracy (%) from AgentBoard Table 4.',
                     'Table 4',
                 ),
             )
 
-            for field_key, metric_id, metric_name, desc, table_ref in metric_defs:
+            for (
+                field_key,
+                metric_id,
+                metric_name,
+                metric_kind,
+                metric_unit,
+                desc,
+                table_ref,
+            ) in metric_defs:
                 if field_key not in task_scores:
                     continue
                 if field_key == 'grounding_accuracy':
@@ -677,6 +691,8 @@ def convert_html(
                             evaluation_description=desc,
                             metric_id=metric_id,
                             metric_name=metric_name,
+                            metric_kind=metric_kind,
+                            metric_unit=metric_unit,
                             lower_is_better=False,
                             score_type='continuous',
                             min_score=0.0,

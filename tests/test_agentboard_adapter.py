@@ -140,6 +140,15 @@ def test_convert_html_produces_semantically_valid_records(tmp_path: Path) -> Non
         == 'macro_over_9_environments'
     )
     assert overall_res['generation_config']['generation_args']['temperature'] == 0.0
+    sr_res = next(
+        r
+        for r in xlam['evaluation_results']
+        if r['evaluation_name'] == 'agentboard.overall'
+        and r['metric_config']['metric_name'] == 'Success Rate'
+    )
+    assert sr_res['metric_config']['metric_id'] == 'task-success-rate'
+    assert sr_res['metric_config']['metric_kind'] == 'pass_rate'
+    assert sr_res['metric_config']['metric_unit'] == 'percent'
 
 
 def test_unmapped_model_recorded_as_failure(tmp_path: Path) -> None:
