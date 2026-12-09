@@ -723,6 +723,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras.'
         ),
     ),
+    AdapterSpec(
+        key='agentboard',
+        module='every_eval_ever.adapters.agentboard.adapter',
+        collections=('agentboard',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static benchmark tables from arXiv:2401.13178v2; '
+            'no live leaderboard updates'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2401.13178v2) and emits Progress Rate, '
+            'Success Rate, and Grounding Accuracy across 19 models and 9 '
+            'environments plus overall average.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
