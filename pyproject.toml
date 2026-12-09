@@ -64,6 +64,9 @@ every_eval_ever = [
     "adapters/**/*.md",
     "adapters/**/*.sh",
     "adapters/**/registry_snapshot.json",
+    # Vendored mteb task/suite metadata the mteb adapter resolves against
+    # offline; without it an installed package cannot name a metric.
+    "adapters/**/task_metadata.json",
     "cron/*.md",
     "cron/flat_acknowledged_conflicts.txt",
     "tools/*.md",
@@ -82,6 +85,7 @@ cron = [
 dev = [
     "datamodel-code-generator>=0.43.1",
     "pytest>=9.0.2",
+    "pytest-xdist>=3.5",
     "ruff>=0.12.2",
 ]
 
