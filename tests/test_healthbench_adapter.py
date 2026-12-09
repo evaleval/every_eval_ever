@@ -106,6 +106,11 @@ def test_convert_sources_produces_semantically_valid_records(
         if r['evaluation_name'] == 'healthbench.overall'
     )
     assert (
+        overall_res['metric_config']['metric_id'] == 'healthbench-score'
+    )
+    assert overall_res['metric_config']['metric_kind'] == 'score'
+    assert overall_res['metric_config']['metric_unit'] == 'proportion'
+    assert (
         overall_res['metric_config']['llm_scoring']['judges'][0]['model_info'][
             'id'
         ]
