@@ -579,6 +579,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         output_scope='data_root',
     ),
     AdapterSpec(
+        key='autorlbench',
+        module='every_eval_ever.adapters.autorlbench.adapter',
+        collections=('autorlbench',),
+        notes=(
+            'Reads page/latest-results.json from Thinking-Space/AutoRLBench '
+            'at the commit that last changed it. --emit-source-version '
+            "reuses the file's own protocol, date and source_sha256."
+        ),
+    ),
+    AdapterSpec(
         key='terminal_bench_science',
         module='every_eval_ever.adapters.terminal_bench_science.adapter',
         collections=('terminal-bench-science',),
