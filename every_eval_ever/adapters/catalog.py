@@ -664,6 +664,14 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='judgesense',
+        module='every_eval_ever.adapters.judgesense.adapter',
+        collections=('judgesense',),
+        runnable=False,
+        unrunnable_reason='requires a local --raw-dir of JudgeSense results; no live fetch path',
+        captures_raw=False,
+    ),
+    AdapterSpec(
         key='cocoabench',
         module='every_eval_ever.adapters.cocoabench.adapter',
         collections=('cocoabench',),

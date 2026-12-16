@@ -105,6 +105,7 @@ re-hosting bytes that are already durably stored.
 | `epoch_ai` | Epoch AI (`epoch.ai/data/benchmark_data.zip`) | Converts the Benchmarking Hub data behind the Epoch Capabilities Index into `data/epoch-ai-benchmarking/`, one log per source row with Epoch's own per-row provenance. CC BY 4.0. Optional per-sample `_samples.jsonl` companions from the Inspect logs Epoch links (`--instance-level`). See [`epoch_ai/README.md`](epoch_ai/README.md). |
 | `bountybench` | BountyBench run logs (local JSON tree) | Converts BountyBench cybersecurity agent logs into `data/bountybench/`. Emits one aggregate per (model, workflow, configuration) plus a per-bounty `*_samples.jsonl` sidecar with the full agent transcript. |
 | `typed_decisions` | Local run rows + predictions JSONL (typed-decisions) | Converts one typed-decisions run (two local JSONL files) into `data/typed-decisions/`: one aggregate accuracy over all typed decisions (choice/noul/score) plus a per-decision `*_samples.jsonl` sidecar. Local inputs only — not scheduled. |
+| `judgesense` | Local JudgeSense v2 judge outputs (`data/results_v2/raw` + `metrics_summary.json`) | Converts the paraphrase-sensitivity results of LLM judges into `data/judgesense/`: one record per judge, with JSS, chance-corrected JSS, run-to-run agreement and refusal rate per task. Local inputs only — not scheduled. |
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
 | `last_translation_benchmark` | Local release snapshot (`zouhar/last-translation-benchmark`, `data/v1.json`) | Converts the Last Translation Benchmark (LTBv1) into `data/last-translation-benchmark/`: overall (`LTBv1`), subset (`LTBv1-eval`), rule-level, and per-language-pair pass rates plus companion `*_samples.jsonl` sidecars with per-rule verdicts. Local snapshot only — not scheduled. |
@@ -554,3 +555,18 @@ accuracy over a silently reduced denominator.
 the canonical `{"raw", "reference"}` payload. Per-decision probabilities stay
 in `output.raw` as JSON, so nothing is lost to the flattened
 `answer_attribution`.
+
+### JudgeSense
+
+Paraphrase sensitivity of LLM judges: one record per judge, from the pinned `data/results_v2`
+`raw/` directory and the `metrics_summary.json` beside it (see the module docstring). Model ids
+are resolved through the registry by default, which avoids the `qwen`/`Qwen` and
+`deepseek`/`deepseek-ai` directory split (fields.md, #272); pass `--no-registry-resolve` unless
+publishing, because the resolver auto-creates draft entities on the registry service.
+The relevance task is withheld: the source's original-order relevance rows confound answer
+position (source `ERRATA.md` section 9), so it gets no result and no failure entry.
+
+```bash
+uv run python -m every_eval_ever.adapters.judgesense.adapter --no-registry-resolve \
+  --raw-dir path/to/judgeSense/data/results_v2/raw --output-dir /tmp/eee-judgesense/data/judgesense
+```
