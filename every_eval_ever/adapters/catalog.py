@@ -579,6 +579,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         output_scope='data_root',
     ),
     AdapterSpec(
+        key='clawbench',
+        module='every_eval_ever.adapters.clawbench.adapter',
+        collections=('clawbench',),
+        notes=(
+            'Reads the JSON behind claw-bench.com/leaderboard. It names its '
+            'generation day but no revision, so --emit-source-version also '
+            'digests the rows.'
+        ),
+    ),
+    AdapterSpec(
         key='terminal_bench_science',
         module='every_eval_ever.adapters.terminal_bench_science.adapter',
         collections=('terminal-bench-science',),
