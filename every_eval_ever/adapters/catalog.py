@@ -579,6 +579,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         output_scope='data_root',
     ),
     AdapterSpec(
+        key='skillsbench',
+        module='every_eval_ever.adapters.skillsbench.adapter',
+        collections=('skillsbench',),
+        notes=(
+            'Reads website/src/data/leaderboard-data.ts from '
+            'benchflow-ai/skillsbench at the commit that last changed it, '
+            'parsing the data literal without evaluating any code.'
+        ),
+    ),
+    AdapterSpec(
         key='terminal_bench_science',
         module='every_eval_ever.adapters.terminal_bench_science.adapter',
         collections=('terminal-bench-science',),
