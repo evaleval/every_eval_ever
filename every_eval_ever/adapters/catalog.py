@@ -434,6 +434,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='matharena',
+        module='every_eval_ever.adapters.matharena.adapter',
+        collections=('matharena',),
+        notes=(
+            'Aggregates every MathArena/<competition>_outputs dataset on the '
+            'Hub, reading only the score columns, and model configs from '
+            'eth-sri/matharena. --emit-source-version digests the dataset '
+            'revisions and the repository commit.'
+        ),
+    ),
+    AdapterSpec(
         key='mteb',
         module='every_eval_ever.adapters.mteb.adapter',
         collections=('mteb',),
