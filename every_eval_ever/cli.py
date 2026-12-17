@@ -461,7 +461,9 @@ def _cmd_convert_alpaca_eval(args: argparse.Namespace) -> int:
     if args.input_json:
         with open(args.input_json, encoding='utf-8') as handle:
             snapshot = UpstreamSnapshot.from_payload(json.load(handle))
-        print(f'Replaying upstream snapshot {args.input_json} (ref {snapshot.ref})')
+        print(
+            f'Replaying upstream snapshot {args.input_json} (ref {snapshot.ref})'
+        )
     registry = Registry(
         enabled=not args.no_registry_resolve, live=args.registry_live
     )
@@ -479,8 +481,12 @@ def _cmd_convert_alpaca_eval(args: argparse.Namespace) -> int:
         # directory accumulates earlier runs' output and a reader cannot tell
         # which files this run produced. One directory per run instead of
         # deleting: a smoke run is worth looking at.
-        output_dir = Path(tempfile.mkdtemp(prefix='alpaca-eval-smoke-')) / 'data'
-        print(f'No --output_dir given; writing throwaway output to {output_dir}')
+        output_dir = (
+            Path(tempfile.mkdtemp(prefix='alpaca-eval-smoke-')) / 'data'
+        )
+        print(
+            f'No --output_dir given; writing throwaway output to {output_dir}'
+        )
     else:
         output_dir = Path(args.output_dir)
 
@@ -685,6 +691,75 @@ def _cmd_convert_ragas(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_convert_harbor(args: argparse.Namespace) -> int:
+    from every_eval_ever.converters.harbor.adapter import HarborAdapter
+    from every_eval_ever.converters.harbor.instance_level_adapter import (
+        HarborInstanceLevelAdapter,
+    )
+
+    adapter = HarborAdapter()
+    metadata = _common_metadata(args)
+    if args.model_id:
+        metadata['model_id'] = args.model_id
+    if args.model_name:
+        metadata['model_name'] = args.model_name
+    if args.dataset_name:
+        metadata['dataset_name'] = args.dataset_name
+
+    log_path = Path(args.log_path)
+    input_result: SourceConversionResult[Any] | None = None
+    if log_path.is_file():
+        logs = adapter.transform_from_file(log_path, metadata)
+    elif log_path.is_dir():
+        input_result = adapter.transform_from_directory_result(
+            log_path, metadata
+        )
+        logs = input_result.records
+    else:
+        raise FileNotFoundError(f'Path is not a file or directory: {log_path}')
+
+    if not logs and input_result is None:
+        raise ValueError(f'Harbor conversion produced no logs from {log_path}')
+
+    output_dir = Path(args.output_dir)
+    eval_uuids = [str(uuid.uuid4()) for _ in logs]
+    with tempfile.TemporaryDirectory(prefix='eee-harbor-') as staging:
+        staging_dir = Path(staging)
+        for log, eval_uuid in zip(logs, eval_uuids, strict=True):
+            context = adapter.context_by_evaluation_id.get(log.evaluation_id)
+            if context is None or not context.trials:
+                continue
+            detailed = HarborInstanceLevelAdapter().transform_and_save(
+                context=context,
+                evaluation_id=log.evaluation_id,
+                model_id=log.model_info.id,
+                output_dir=str(_output_dir_for_log(staging_dir, log)),
+                file_uuid=eval_uuid,
+                collection=log.evaluation_results[0].source_data.dataset_name,
+                developer=log.model_info.developer,
+            )
+            if detailed is not None:
+                log.detailed_evaluation_results = detailed
+        paths = (
+            publish_evaluation_logs(
+                logs,
+                output_dir,
+                eval_uuids,
+                staged_output_dir=staging_dir,
+            )
+            if logs
+            else []
+        )
+    for path in paths:
+        print(path)
+
+    _save_partial_conversion_report(input_result, output_dir, 'harbor_inputs')
+    if input_result is not None:
+        input_result.raise_if_incomplete()
+    print(f'Converted {len(paths)} evaluation log(s).')
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='every_eval_ever',
@@ -762,6 +837,7 @@ def build_parser() -> argparse.ArgumentParser:
         'sayf_eval',
         'deepeval',
         'ragas',
+        'harbor',
     ]:
         source_parser = convert_subparsers.add_parser(
             source,
@@ -958,6 +1034,33 @@ def build_parser() -> argparse.ArgumentParser:
                 'Defaults to the export file stem (the file name '
                 'without its extension).',
             )
+        if source == 'harbor':
+            source_parser.add_argument(
+                '--model_id',
+                '--model-id',
+                default=None,
+                help=(
+                    'Optional HF-format id of the model under test '
+                    '(e.g. anthropic/claude-sonnet-4-5). Used when Harbor '
+                    'logs omit model_info or record a flat model name '
+                    'without a provider prefix.'
+                ),
+            )
+            source_parser.add_argument(
+                '--model_name',
+                '--model-name',
+                default=None,
+                help='Optional display name of the model under test.',
+            )
+            source_parser.add_argument(
+                '--dataset_name',
+                '--dataset-name',
+                default=None,
+                help=(
+                    'Optional dataset name override. Defaults to the dataset '
+                    'recorded in the Harbor job results.'
+                ),
+            )
         if source == 'sayf_eval':
             source_parser.add_argument(
                 '--collection_prefix',
@@ -1012,6 +1115,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_convert_deepeval(args)
         if args.source == 'ragas':
             return _cmd_convert_ragas(args)
+        if args.source == 'harbor':
+            return _cmd_convert_harbor(args)
 
     parser.print_help()
     return 1
