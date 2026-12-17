@@ -13,8 +13,9 @@ Data source:
 
 MathArena runs each model several times (usually four) on every problem of a
 competition held after the model's training data was collected, and ranks by
-the mean score over all attempts. matharena.ai shows that mean with a 95%
-interval of 1.96 binomial standard errors over the attempts. This adapter
+the mean over problems of each problem's mean score across attempts.
+matharena.ai shows that with a 95% interval of 1.96 binomial standard errors
+over the attempts. This adapter
 recomputes both from the outputs, so every record matches the site.
 
 Each (competition, model configuration) becomes one ``EvaluationLog`` with one
@@ -100,9 +101,11 @@ HOSTED_APIS = {
 
 #: API names that point at whichever model the provider currently serves; the
 #: config's display name says which one MathArena ran.
-API_ALIASES = {'deepseek-chat', 'deepseek-reasoner'}
+API_ALIASES = {'deepseek-chat', 'deepseek-reasoner', 'gdm-eval-model-bcn'}
 #: Route prefixes in config model names that name a provider, not a developer.
 ROUTE_PREFIXES = ('google-ai-studio/', 'models/')
+#: Config directories that are a model family rather than a developer.
+CONFIG_DIR_DEVELOPER = {'gemini': 'google', 'gemma': 'google', 'llama': 'meta'}
 
 _OUTPUTS = re.compile(rf'^{HF_AUTHOR}/(?P<name>.+)_outputs(?P<suffix>_\w+)?$')
 
@@ -148,7 +151,7 @@ def _aggregate_query(source: str, proof: bool) -> str:
     score = (
         'coalesce(points_judge_1 / nullif(max_points_judge_1, 0), 0)'
         if proof
-        else 'coalesce(correct, false)::DOUBLE'
+        else 'coalesce(CAST(correct AS DOUBLE), 0)'
     )
     return f"""
         SELECT model_config, any_value(model_name) AS model_name,
@@ -308,14 +311,17 @@ def competition_configs(
 
 
 def score_stats(problems: list[dict[str, Any]]) -> dict[str, Any]:
-    """Mean over all attempts and its binomial standard error, in percent.
+    """Mean of the per-problem means and its binomial standard error, in percent.
 
-    matharena.ai shows ``1.96 * sqrt(p * (1 - p) / n)`` over the n attempts as
-    its 95% interval, for proof scores too; the standard error here is the
-    same quantity without the 1.96.
+    This is matharena.ai's score: each problem counts once however many of
+    its attempts completed, and the site's 95% interval is
+    ``1.96 * sqrt(p * (1 - p) / n)`` over the n attempts, for proof scores
+    too. The standard error here is the same quantity without the 1.96.
     """
     attempts = sum(p['attempts'] for p in problems)
-    share = sum(p['score_sum'] for p in problems) / attempts
+    share = sum(p['score_sum'] / p['attempts'] for p in problems) / len(
+        problems
+    )
     return {
         'score': 100.0 * share,
         'standard_error': 100.0 * math.sqrt(share * (1.0 - share) / attempts),
@@ -331,34 +337,37 @@ def score_stats(problems: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def model_identity(
-    model_config: str, config: dict[str, Any]
+    config: dict[str, Any], outputs_name: str | None
 ) -> tuple[str, str | None]:
-    """The model's API name and the setting MathArena ran it at.
+    """The model's name and the setting MathArena ran it at.
 
     Config ``model`` values look like ``gpt-5.5--xhigh`` (setting after a
     double dash), ``qwen/qwen3.5-397b-a17b`` (router path) or ``glm-5``. An
     alias such as ``deepseek-reasoner`` is replaced by the display name
-    (``DeepSeek-v3.2``), since the alias has served several models.
+    (``DeepSeek-v3.2``), since the alias has served several models. Without a
+    usable config (agent scaffolds, configs not in the repository) the name
+    is the one the outputs carry, e.g. ``GPT-6.2 Astra (max)``.
     """
+    display = config.get('human_readable_id') or outputs_name or ''
+    bracket = re.search(r'\(([^)]*)\)\s*$', display)
+    shown = display[: bracket.start()].strip() if bracket else display.strip()
     raw = config.get('model')
     if not isinstance(raw, str) or not raw.strip():
-        raise ValueError(f'model config {model_config!r} names no model')
+        if not shown:
+            raise ValueError('neither the config nor the outputs name a model')
+        return shown, bracket.group(1).strip() if bracket else None
     name, _, setting = raw.strip().partition('--')
     for prefix in ROUTE_PREFIXES:
         if name.startswith(prefix):
             name = name[len(prefix) :]
-    display = config.get('human_readable_id') or ''
-    bracket = re.search(r'\(([^)]*)\)\s*$', display)
     if bracket:
         setting = setting or bracket.group(1).strip()
     if name in API_ALIASES:
-        if not display:
+        if not shown:
             raise ValueError(
-                f'{raw!r} is an API alias and the config has no name'
+                f'{raw!r} is an API alias and nothing names the model'
             )
-        name = (
-            display[: bracket.start()].strip() if bracket else display.strip()
-        )
+        name = shown
     return name, setting or None
 
 
@@ -404,24 +413,22 @@ def convert_model(
     competition_config: dict[str, Any] | None,
     registry: registry_mod.Registry,
 ) -> tuple[EvaluationLog, str, str]:
-    config = snapshot['models'].get(model_config)
-    if config is None:
-        raise ValueError(
-            f'no config {model_config}.yaml at {REPO}@{snapshot["repo_commit"][:12]}'
-        )
+    config = snapshot['models'].get(model_config) or {}
     if len(problems) < n_problems:
         raise ValueError(
             f'attempted {len(problems)} of {n_problems} problems; '
             'matharena.ai estimates the rest, which the outputs do not contain'
         )
     stats = score_stats(problems)
-    model_name, setting = model_identity(model_config, config)
+    model_name, setting = model_identity(config, problems[0].get('model_name'))
     other = config.get('other_params') or {}
     creator = other.get('creator')
 
+    config_dir = model_config.split('/', 1)[0] if '/' in model_config else None
     family = get_developer(model_name.lower())
-    if family == 'unknown' and creator:
-        family = creator
+    for fallback in (creator, CONFIG_DIR_DEVELOPER.get(config_dir, config_dir)):
+        if family == 'unknown' and fallback:
+            family = fallback
     developer = registry.org(family)
     developer_id = developer.canonical_id or family
     if not developer_id or developer_id == 'unknown':
@@ -563,7 +570,11 @@ def convert_model(
                         else 'unknown'
                     ),
                     'model_id_verified': 'false',
-                    'model_id_source': 'matharena_model_config',
+                    'model_id_source': (
+                        'matharena_model_config'
+                        if config.get('model')
+                        else 'matharena_outputs_model_name'
+                    ),
                     **developer.provenance('developer'),
                 }
             ),

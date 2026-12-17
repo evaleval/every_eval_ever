@@ -172,3 +172,43 @@ def test_source_version_changes_with_a_dataset_revision(snapshot):
     snapshot['datasets'][0]['revision'] = '0' * 40
 
     assert adapter.source_version(snapshot) != before
+
+
+def test_model_without_a_config_takes_the_outputs_name(snapshot, tmp_path):
+    del snapshot['models']['anthropic/opus_46']
+    log = _log(_convert(snapshot, tmp_path), 'aime_2026', 'anthropic/opus_46')
+    details = log.model_info.additional_details
+
+    assert log.model_info.name == 'Claude-Opus-4.6'
+    assert log.model_info.id == 'anthropic/claude-opus-4.6'
+    assert details['model_id_source'] == 'matharena_outputs_model_name'
+    assert details['model_availability'] == 'unknown'
+    config = log.evaluation_results[0].generation_config.additional_details
+    assert config['model_setting'] == 'High'
+
+
+def test_each_problem_counts_once_when_attempts_are_uneven():
+    problems = [
+        {
+            'attempts': 4,
+            'runs': 4,
+            'score_sum': 4.0,
+            'cost': 0.0,
+            'output_tokens': 0,
+        },
+        {
+            'attempts': 2,
+            'runs': 4,
+            'score_sum': 0.0,
+            'cost': 0.0,
+            'output_tokens': 0,
+        },
+    ]
+    stats = adapter.score_stats(problems)
+
+    assert stats['score'] == 50.0
+    assert stats['attempts'] == 6
+    assert stats['min_attempts'] == 2
+    assert round(stats['standard_error'], 4) == round(
+        100 * (0.25 / 6) ** 0.5, 4
+    )

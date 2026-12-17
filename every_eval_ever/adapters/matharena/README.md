@@ -15,17 +15,18 @@ One `EvaluationLog` per competition and model configuration, with one result:
 
 | Competition kind | `metric_id` | Score |
 | --- | --- | --- |
-| final answer | `matharena.accuracy` | share of attempts with the gold answer, in percent |
-| proof | `matharena.proof_score` | mean share of available points the judge awarded, in percent (an ungraded attempt counts as zero) |
+| final answer | `matharena.accuracy` | share of attempts with the gold answer, averaged per problem and then over problems, in percent |
+| proof | `matharena.proof_score` | share of available points the judge awarded, averaged the same way, in percent (an ungraded attempt counts as zero) |
 
-`uncertainty.standard_error` is the binomial standard error over all attempts, `sqrt(p(1-p)/n)`; matharena.ai shows 1.96 times this as its 95% interval. Scores and intervals were checked against the site for every model on AIME 2026 and USAMO 2026.
+Each problem counts once even when an attempt failed to complete. `uncertainty.standard_error` is the binomial standard error over all n attempts, `sqrt(p(1-p)/n)`; matharena.ai shows 1.96 times this as its 95% interval. Scores and intervals match the site for all 86 models shown with an interval on AIME 2026, HMMT February 2026, USAMO 2026 and ArXivMath October 2026.
 
 The result's details carry the number of problems, attempts and runs, mean cost and output tokens per attempt, and `model_released_after_competition` (the config's release date against the competition's date), which is what the site's warning sign marks. The dataset revision, its licence and the competition date are in `source_data`.
 
 ## Identity and coverage
 
 - `evaluation_id` = `matharena/<competition>/<model config>@<dataset revision>`.
-- The model name is the config's API name without the setting after `--` (`gpt-5.5--xhigh` gives `gpt-5.5`, setting `xhigh`). Provider route prefixes (`google-ai-studio/`) are dropped. API aliases that have served several models (`deepseek-reasoner`, `deepseek-chat`) are replaced by the config's display name (`DeepSeek-v3.2`). The developer comes from `helpers.get_developer`, falling back to the config's `creator`, canonicalized through the eval-card-registry; the model id is marked unverified.
+- The model name is the config's API name without the setting after `--` (`gpt-5.5--xhigh` gives `gpt-5.5`, setting `xhigh`). Provider route prefixes (`google-ai-studio/`) are dropped. API aliases that have served several models (`deepseek-reasoner`, `deepseek-chat`) are replaced by the config's display name (`DeepSeek-v3.2`). The developer comes from `helpers.get_developer`, falling back to the config's `creator` and then its directory (`gemini/` gives `google`), canonicalized through the eval-card-registry; the model id is marked unverified.
+- Some outputs name a config the repository does not have (agent scaffolds, models MathArena has not published a config for). Those records take the name the outputs carry (`GPT-6.2 Astra (max)` gives `GPT-6.2 Astra`, setting `max`), with `model_id_source: matharena_outputs_model_name` and no release date or weights flag.
 - `model_availability` comes from the config's `open` flag.
 - A model that did not attempt every problem is reported as a failure. matharena.ai fills such gaps with item-response-theory estimates, which are not in the outputs.
 
