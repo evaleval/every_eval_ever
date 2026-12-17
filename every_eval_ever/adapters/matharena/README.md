@@ -20,7 +20,7 @@ One `EvaluationLog` per competition and model configuration, with one result:
 
 Each problem counts once even when an attempt failed to complete. `uncertainty.standard_error` is the binomial standard error over all n attempts, `sqrt(p(1-p)/n)`; matharena.ai shows 1.96 times this as its 95% interval. Scores and intervals match the site for all 86 models shown with an interval on AIME 2026, HMMT February 2026, USAMO 2026 and ArXivMath October 2026.
 
-The result's details carry the number of problems, attempts and runs, mean cost and output tokens per attempt, and `model_released_after_competition` (the config's release date against the competition's date), which is what the site's warning sign marks. The dataset revision, its licence and the competition date are in `source_data`.
+The result's details carry the number of problems, attempts and runs, mean cost and output tokens per attempt, and `model_released_after_competition` (the config's release date against the competition's date), which matched the site's warning sign for every model on AIME and USAMO 2026. The dataset revision, its licence and the competition date are in `source_data`.
 
 ## Identity and coverage
 
