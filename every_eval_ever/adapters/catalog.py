@@ -723,6 +723,25 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras.'
         ),
     ),
+    AdapterSpec(
+        key='cwe_bench',
+        module='every_eval_ever.adapters.cwe_bench.adapter',
+        collections=('cwe-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'reads the leaderboard results.json at one pinned Space revision '
+            '(SPACE_REVISION), and some display names still have no registry '
+            'canonical or alias, so a scheduled run would publish records '
+            'whose model_info.id is rewritten once they resolve'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A leaderboard '
+            'update is a bump of SPACE_REVISION and a refresh of '
+            'registry_snapshot.json (refresh_registry_snapshot.py). The '
+            'adapter does not call raw_capture yet; add it before '
+            'flipping runnable on.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
