@@ -1,0 +1,37 @@
+[
+ {
+  "model_id": "tencent/Hy4",
+  "value": 63.8,
+  "notes": "Claude Code harness, 4 rollouts per task, 1-hour agent limit"
+ },
+ {
+  "model_id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "value": 57,
+  "notes": "OpenCode harness, 4 rollouts per task, 1-hour agent limit"
+ },
+ {
+  "model_id": "tencent/Hy4-preview",
+  "value": 52,
+  "notes": "OpenCode harness, 4 rollouts per task, 1-hour agent limit"
+ },
+ {
+  "model_id": "MiniMaxAI/MiniMax-M3.1-Flash",
+  "value": 47.8,
+  "notes": "Claude Code harness (MiniMax Anthropic-compatible endpoint), effort max, 4 rollouts per task, 1-hour agent limit"
+ },
+ {
+  "model_id": "mistralai/Mistral-Large-4-1T-A52B",
+  "value": 46.3,
+  "notes": "OpenCode harness, 4 rollouts per task, 1-hour agent limit"
+ },
+ {
+  "model_id": "zai-org/GLM-5.3",
+  "value": 44,
+  "notes": "OpenCode harness, 4 rollouts per task, 1-hour agent limit"
+ },
+ {
+  "model_id": "moonshotai/Kimi-K3.1-Pro",
+  "value": 41.5,
+  "notes": "OpenCode harness, 4 rollouts per task, 1-hour agent limit"
+ }
+]

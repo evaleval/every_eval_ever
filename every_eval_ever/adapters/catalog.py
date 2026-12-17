@@ -664,6 +664,14 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='judgesense',
+        module='every_eval_ever.adapters.judgesense.adapter',
+        collections=('judgesense',),
+        runnable=False,
+        unrunnable_reason='requires a local --raw-dir of JudgeSense results; no live fetch path',
+        captures_raw=False,
+    ),
+    AdapterSpec(
         key='cocoabench',
         module='every_eval_ever.adapters.cocoabench.adapter',
         collections=('cocoabench',),
@@ -721,6 +729,25 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         notes=(
             'Reads the results object embedded in the public results page. '
             'A manual run needs no credentials and no extras.'
+        ),
+    ),
+    AdapterSpec(
+        key='cwe_bench',
+        module='every_eval_ever.adapters.cwe_bench.adapter',
+        collections=('cwe-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'reads the leaderboard results.json at one pinned Space revision '
+            '(SPACE_REVISION), and some display names still have no registry '
+            'canonical or alias, so a scheduled run would publish records '
+            'whose model_info.id is rewritten once they resolve'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A leaderboard '
+            'update is a bump of SPACE_REVISION and a refresh of '
+            'registry_snapshot.json (refresh_registry_snapshot.py). The '
+            'adapter does not call raw_capture yet; add it before '
+            'flipping runnable on.'
         ),
     ),
     AdapterSpec(
