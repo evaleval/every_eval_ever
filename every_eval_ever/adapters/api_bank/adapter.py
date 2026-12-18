@@ -271,10 +271,14 @@ def parse_paper_html(html: str) -> list[dict[str, Any]]:
             continue
 
         scores: dict[str, dict[str, float]] = {}
-        for idx, (slug, _label, _n, _agg) in enumerate(LEVELS):
-            corr = _parse_percent(score_cells[idx * 2])
-            rouge = float(score_cells[idx * 2 + 1].strip())
-            scores[slug] = {'correctness': corr, 'rouge_l': rouge}
+        parse_error: str | None = None
+        try:
+            for idx, (slug, _label, _n, _agg) in enumerate(LEVELS):
+                corr = _parse_percent(score_cells[idx * 2])
+                rouge = float(score_cells[idx * 2 + 1].strip())
+                scores[slug] = {'correctness': corr, 'rouge_l': rouge}
+        except ValueError as exc:
+            parse_error = f'non-numeric score cell in API-Bank Table 3: {exc}'
 
         parsed_rows.append(
             {
@@ -282,6 +286,7 @@ def parse_paper_html(html: str) -> list[dict[str, Any]]:
                 'key': _norm_model_key(raw_model),
                 'ability': current_ability,
                 'scores': scores,
+                'parse_error': parse_error,
             }
         )
 
@@ -386,6 +391,15 @@ def convert_html(
     for row in rows:
         raw_name = str(row['raw_name'])
         key = str(row['key'])
+        if row.get('parse_error'):
+            failures.append(
+                SourceRecordFailure(
+                    source_ref=raw_name,
+                    reason=str(row['parse_error']),
+                    source_record={'raw_name': raw_name, 'key': key},
+                )
+            )
+            continue
         spec = MODEL_SPECS.get(key)
         if spec is None:
             failures.append(

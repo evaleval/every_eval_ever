@@ -27,4 +27,5 @@ uv run python -m every_eval_ever.adapters.api_bank.adapter \
 - All 6 evaluated models resolve against `eval-card-registry` (`openai/davinci-001`, `openai/gpt-3.5-turbo-0613`, `openai/gpt-4-0613`, `tatsu-lab/alpaca-7b-wdiff`, `zai-org/chatglm-6b`, `liminghao1630/Lynx-7b`).
 - Table 7 (Section 7.4 Call-only fine-tuning ablation vs ToolAlpaca) is intentionally out of scope.
 - Dialogue counts (`214 / 50 / 50 / 314`) are stored in `source_data.additional_details.num_dialogues` rather than `uncertainty.num_samples`, since Correctness is computed over API calls and ROUGE-L over response turns.
+- Within each log, the two metrics on a level share `evaluation_name` (`api-bank.<slug>`) and are distinguished by `metric_config.metric_id` (`accuracy` vs `rouge-l`), matching the repo convention for multi-metric benchmarks.
 - Registered in `every_eval_ever/adapters/catalog.py` with `runnable=False` (static paper table).
