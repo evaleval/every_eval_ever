@@ -1,0 +1,214 @@
+"""Offline tests for the MathArena adapter.
+
+The fixture is a snapshot cut from a live fetch: AIME 2026 (final answers) for
+five model configurations, one of which skipped six problems, and USAMO 2026
+(proofs) for two. Expected scores and intervals are the ones matharena.ai
+showed for the same data.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from every_eval_ever.adapters.matharena import adapter
+from every_eval_ever.helpers.io import SourceRecordsError
+from every_eval_ever.validate import validate_file
+
+FIXTURE = Path(__file__).parent / 'data' / 'matharena' / 'snapshot.json'
+
+
+@pytest.fixture
+def snapshot() -> dict:
+    return json.loads(FIXTURE.read_text(encoding='utf-8'))
+
+
+def _convert(snapshot, tmp_path, **kwargs):
+    return adapter.convert_snapshot(
+        snapshot, tmp_path / 'data' / adapter.COLLECTION, **kwargs
+    )
+
+
+def _log(result, competition, model_config):
+    for output in result.records:
+        log = output.eval_log
+        config = log.evaluation_results[0].generation_config
+        if (
+            log.evaluation_results[0].evaluation_name
+            == f'matharena.{competition}'
+            and config.additional_details['model_config'] == model_config
+        ):
+            return log
+    raise AssertionError(f'no log for {competition} {model_config}')
+
+
+def test_records_convert_and_validate(snapshot, tmp_path):
+    result = _convert(snapshot, tmp_path)
+
+    assert result.total_records == 7
+    assert len(result.records) == 6
+    for path in adapter.save_evaluation_logs(result.records):
+        report = validate_file(path)
+        assert report.valid, report.errors
+
+
+@pytest.mark.parametrize(
+    'competition, model_config, score, interval',
+    [
+        ('aime_2026', 'openai/gpt-55', 100.00, 0.00),
+        ('aime_2026', 'anthropic/opus_46', 96.67, 3.21),
+        ('aime_2026', 'deepseek/deepseek_v32_dec', 94.17, 4.19),
+        ('aime_2026', 'gemini/gemini-36-flash', 96.67, 4.54),
+        ('usamo_2026', 'openai/gpt-55', 98.21, 5.30),
+        ('usamo_2026', 'anthropic/opus_46', 47.02, 19.97),
+    ],
+)
+def test_scores_and_intervals_match_the_site(
+    snapshot, tmp_path, competition, model_config, score, interval
+):
+    log = _log(_convert(snapshot, tmp_path), competition, model_config)
+    details = log.evaluation_results[0].score_details
+
+    assert round(details.score, 2) == score
+    assert round(1.96 * details.uncertainty.standard_error.value, 2) == interval
+
+
+def test_proof_competition_uses_the_proof_metric(snapshot, tmp_path):
+    log = _log(_convert(snapshot, tmp_path), 'usamo_2026', 'openai/gpt-55')
+    result = log.evaluation_results[0]
+
+    assert result.metric_config.metric_id == 'matharena.proof_score'
+    assert result.score_details.details['problems'] == '6'
+    assert result.score_details.details['attempts'] == '24'
+    assert result.source_data.hf_repo == 'MathArena/usamo_2026_outputs'
+
+
+def test_model_released_after_the_competition_is_flagged(snapshot, tmp_path):
+    result = _convert(snapshot, tmp_path)
+    gpt = _log(result, 'usamo_2026', 'openai/gpt-55')
+    opus = _log(result, 'usamo_2026', 'anthropic/opus_46')
+
+    flag = 'model_released_after_competition'
+    assert gpt.evaluation_results[0].score_details.details[flag] == 'true'
+    assert opus.evaluation_results[0].score_details.details[flag] == 'false'
+    source = gpt.evaluation_results[0].source_data.additional_details
+    assert source['competition_date'] == '2026-03-22'
+
+
+def test_incomplete_model_fails_instead_of_being_scored(snapshot, tmp_path):
+    result = _convert(snapshot, tmp_path)
+
+    assert len(result.failures) == 1
+    failure = result.failures[0]
+    assert failure.source_ref == 'MathArena/aime_2026_outputs qwen/qwen3.5_4b'
+    assert 'attempted 24 of 30 problems' in failure.reason
+
+
+def test_api_alias_and_route_prefix_are_resolved(snapshot, tmp_path):
+    result = _convert(snapshot, tmp_path)
+    deepseek = _log(result, 'aime_2026', 'deepseek/deepseek_v32_dec')
+    gemini = _log(result, 'aime_2026', 'gemini/gemini-36-flash')
+
+    assert deepseek.model_info.name == 'DeepSeek-v3.2'
+    assert deepseek.model_info.id == 'deepseek/deepseek-v3.2'
+    setting = deepseek.evaluation_results[0].generation_config
+    assert setting.additional_details['model_setting'] == 'Think'
+    assert gemini.model_info.name == 'gemini-3.6-flash'
+    assert gemini.model_info.id == 'google/gemini-3.6-flash'
+
+
+def test_weights_and_licence_come_from_the_source(snapshot, tmp_path):
+    result = _convert(snapshot, tmp_path)
+    deepseek = _log(result, 'aime_2026', 'deepseek/deepseek_v32_dec')
+    opus = _log(result, 'aime_2026', 'anthropic/opus_46')
+
+    availability = 'model_availability'
+    assert (
+        deepseek.model_info.additional_details[availability] == 'open_weights'
+    )
+    assert opus.model_info.additional_details[availability] == 'closed_weights'
+    source = opus.source_metadata.additional_details
+    assert source['outputs_license'] == 'cc-by-nc-sa-4.0'
+
+
+@pytest.mark.parametrize(
+    'dataset_id, expected',
+    [
+        ('MathArena/aime_2026_outputs', 'aime_2026'),
+        ('MathArena/arxivmath-1026_outputs', 'arxivmath-1026'),
+        ('MathArena/arxivmath-training_outputs', None),
+        ('MathArena/brokenarxiv-training_outputs_original', None),
+        ('MathArena/aime_2026', None),
+        ('someone/aime_2026_outputs', None),
+    ],
+)
+def test_competition_name(dataset_id, expected):
+    assert adapter.competition_name(dataset_id) == expected
+
+
+def test_main_replays_a_snapshot_and_reports_the_failure(tmp_path):
+    output_dir = tmp_path / 'data' / adapter.COLLECTION
+    report = tmp_path / 'failures.json'
+
+    with pytest.raises(SourceRecordsError):
+        adapter.main(
+            [
+                '--input-json',
+                str(FIXTURE),
+                '--output-dir',
+                str(output_dir),
+                '--failure-report',
+                str(report),
+                '--no-registry-resolve',
+            ]
+        )
+
+    assert len(list(output_dir.rglob('*.json'))) == 6
+    assert json.loads(report.read_text())['failed_record_count'] == 1
+
+
+def test_source_version_changes_with_a_dataset_revision(snapshot):
+    before = adapter.source_version(snapshot)
+    snapshot['datasets'][0]['revision'] = '0' * 40
+
+    assert adapter.source_version(snapshot) != before
+
+
+def test_model_without_a_config_takes_the_outputs_name(snapshot, tmp_path):
+    del snapshot['models']['anthropic/opus_46']
+    log = _log(_convert(snapshot, tmp_path), 'aime_2026', 'anthropic/opus_46')
+    details = log.model_info.additional_details
+
+    assert log.model_info.name == 'Claude-Opus-4.6'
+    assert log.model_info.id == 'anthropic/claude-opus-4.6'
+    assert details['model_id_source'] == 'matharena_outputs_model_name'
+    assert details['model_availability'] == 'unknown'
+    config = log.evaluation_results[0].generation_config.additional_details
+    assert config['model_setting'] == 'High'
+
+
+def test_each_problem_counts_once_when_attempts_are_uneven():
+    problems = [
+        {
+            'attempts': 4,
+            'runs': 4,
+            'score_sum': 4.0,
+            'cost': 0.0,
+            'output_tokens': 0,
+        },
+        {
+            'attempts': 2,
+            'runs': 4,
+            'score_sum': 0.0,
+            'cost': 0.0,
+            'output_tokens': 0,
+        },
+    ]
+    stats = adapter.score_stats(problems)
+
+    assert stats['score'] == 50.0
+    assert stats['attempts'] == 6
+    assert stats['min_attempts'] == 2
+    assert round(stats['standard_error'], 4) == round(
+        100 * (0.25 / 6) ** 0.5, 4
+    )
