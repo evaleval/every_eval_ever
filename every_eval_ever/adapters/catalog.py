@@ -275,6 +275,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='clawbench',
+        module='every_eval_ever.adapters.clawbench.adapter',
+        collections=('clawbench',),
+        notes=(
+            'Reads the JSON behind claw-bench.com/leaderboard. It names its '
+            'generation day but no revision, so --emit-source-version also '
+            'digests the rows.'
+        ),
+    ),
+    AdapterSpec(
         key='critpt_v1',
         module='every_eval_ever.adapters.critpt.adapter',
         collections=('critpt-v1',),
