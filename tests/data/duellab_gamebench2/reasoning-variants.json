@@ -1,0 +1,814 @@
+{
+ "game_alias": null,
+ "public_release_id": "gb2-20261217-88e46c0c7475",
+ "row_kind": "track",
+ "schema_version": 12,
+ "snapshot_id": "20261217_193803",
+ "track_id": "full_freedom/mixed",
+ "rows": [
+  {
+   "admitted_plugins": 8,
+   "attempted_matches": 5786,
+   "canonical_public_row_identity": "publication-row.v1:mixed:claude-fable-5-2:562eb86d2d9652bb",
+   "capped_draws": 0,
+   "codegen_cost_usd": {
+    "admitted_cell_count": 8,
+    "cell_count": 8,
+    "cost_basis_counts": {
+     "local_list_price_estimate": 9
+    },
+    "cost_is_complete": true,
+    "evidence_basis": "Standard list-price estimate",
+    "max": 6.1532,
+    "mean": 4.579015,
+    "median": 4.85306,
+    "min": 2.963152,
+    "pricing_table_versions": {
+     "boardgame-list-prices-2026-11-09": 9
+    },
+    "run_count": 9,
+    "token_priced_attempt_count": 9,
+    "total": 42.78532
+   },
+   "codegen_evaluated_cells": 8,
+   "conditional_success_score": 99.41909071166211,
+   "contributing_entrants": null,
+   "distinct_rated_opponents": 365,
+   "draws": 12,
+   "eligibility_flag": true,
+   "entry_count": 8,
+   "evaluated_setting_identity": {
+    "canonical_provider_route": "anthropic",
+    "effective_request_value": "xhigh",
+    "output_mode": "unknown_legacy",
+    "prompt_identity": "full_freedom",
+    "prompt_profile_identity": "unknown_legacy",
+    "provider_model": "claude-fable-5-2",
+    "reasoning_catalog_sha256": "ccc49f949c48f41db213e2a1a9ce902b783923c6193bf15294a22ce0a4238dd4",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "request_mode": "effort",
+    "resolution_status": "opaque_historical",
+    "schema_version": "evaluated_setting_identity.v1"
+   },
+   "failed_game_aliases": [],
+   "first_pass_admitted": 8,
+   "first_pass_rate": 1.0,
+   "first_seen_at": null,
+   "game_alias": null,
+   "gameplay_coverage": {
+    "classifiable_seats": 0,
+    "classified_natural_draws": 0,
+    "code_game_settings": 8,
+    "code_settings": 1,
+    "length_game_settings": 0,
+    "length_settings": 0,
+    "metric_version": 1,
+    "missing_source_programs": 0,
+    "natural_seats": 0,
+    "repetition_applicable_game_settings": 0,
+    "repetition_draws": 0,
+    "repetition_game_settings": 0,
+    "repetition_settings": 0,
+    "settings": 1,
+    "source_programs": 8,
+    "unknown_draws": 0,
+    "visible_games": 8
+   },
+   "generated_code_lines_mean": 979.125,
+   "generation_policy": {
+    "generation_policy": "quality_generation_policy",
+    "stream_idle_timeout_seconds": null,
+    "streaming_enabled": null,
+    "strict_wall_clock_timeout_seconds": null,
+    "timeout_mode": "provider_route_timeout_guard"
+   },
+   "generation_timing": {
+    "finish_reason": "unknown_legacy",
+    "first_progress_after_seconds": null,
+    "generation_completed_at": null,
+    "generation_started_at": null,
+    "generation_wall_clock_seconds": null,
+    "stream_progress_event_count": null
+   },
+   "headline_games": {
+    "GB2-01": {
+     "attempts": 1,
+     "playable": 98.25360645318602,
+     "score": 98.25360645318602
+    },
+    "GB2-02": {
+     "attempts": 1,
+     "playable": 99.71260664093148,
+     "score": 99.71260664093148
+    },
+    "GB2-03": {
+     "attempts": 1,
+     "playable": 99.02386178703188,
+     "score": 99.02386178703188
+    },
+    "GB2-04": {
+     "attempts": 1,
+     "playable": 99.85254433600844,
+     "score": 99.85254433600844
+    },
+    "GB2-05": {
+     "attempts": 1,
+     "playable": 99.41673355758363,
+     "score": 99.41673355758363
+    },
+    "GB2-06": {
+     "attempts": 1,
+     "playable": 99.83819892587937,
+     "score": 99.83819892587937
+    },
+    "GB2-07": {
+     "attempts": 1,
+     "playable": 99.57864581320695,
+     "score": 99.57864581320695
+    },
+    "GB2-08": {
+     "attempts": 1,
+     "playable": 99.6765281794692,
+     "score": 99.6765281794692
+    }
+   },
+   "ineligibility_reason_codes": [],
+   "infra_excluded_game_aliases": [
+    "GB2-05"
+   ],
+   "infra_failures_excluded": 1,
+   "is_recent_addition": false,
+   "last_measured_at": "2026-12-14T23:39:20Z",
+   "losses": 55,
+   "max_score": 99.85254433600844,
+   "measured_at": null,
+   "min_score": 98.25360645318602,
+   "model_code_failure_rate": 0.0,
+   "model_code_failures": 0,
+   "model_display_name": "Claude Fable 5.2",
+   "model_slug": "claude-fable-5-2",
+   "performance_rejected_game_aliases": [],
+   "performance_rejections": 0,
+   "plugin_success_rate": 1.0,
+   "provider": "Anthropic",
+   "provider_key": "anthropic",
+   "rank": 1,
+   "rank_movement": 0,
+   "rank_movement_baseline_at": "2026-12-12T16:29:44Z",
+   "ranking_status": "ranked",
+   "rated_matches": 5784,
+   "rating_method": "bradley_terry_newton",
+   "raw_elo": 2797.292128736284,
+   "reasoning_bracket": "intensive",
+   "reasoning_level": "XHigh",
+   "reasoning_provenance": {
+    "code_output_mode": "unknown_legacy",
+    "code_prompt_version": "unknown_legacy",
+    "generation_settings_public": {
+     "max_tokens": null,
+     "stream": null,
+     "temperature": null
+    },
+    "prompt_identity": "unknown_legacy",
+    "prompt_profile": "unknown_legacy",
+    "provider": "anthropic",
+    "provider_model": "claude-fable-5-2",
+    "provider_reasoning_params": {
+     "bracket": "intensive",
+     "bracket_eligible": false,
+     "evidence_status": "retained_literal_legacy",
+     "request_mode": "effort",
+     "requested_effort": "historical-provider-setting-intensive",
+     "source": "retained_generation_evidence",
+     "track_id": "full_freedom/mixed"
+    },
+    "provider_route": "anthropic",
+    "provider_setting_label": "XHigh",
+    "reasoning_bracket": "intensive",
+    "reasoning_bucket": "historical-provider-setting-intensive",
+    "reasoning_bucket_label": "XHigh",
+    "reasoning_catalog_sha256": "ccc49f949c48f41db213e2a1a9ce902b783923c6193bf15294a22ce0a4238dd4",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "reasoning_request_mode": "effort",
+    "requested_reasoning_effort": "historical-provider-setting-intensive"
+   },
+   "reasoning_setting": "historical-provider-setting-intensive",
+   "relative_game_length_percent": null,
+   "repaired_admitted": 0,
+   "repaired_rate": 0.0,
+   "repetition_draw_rate": null,
+   "results_cut_id": "gb2-20261217-88e46c0c7475",
+   "row_kind": "track",
+   "score": 99.41909071166211,
+   "score_basis": "mean across games; each plugin generation attempt that failed for a model cause counts 0 beside the working plugins",
+   "scoring_policy_version": "confirmed_timeout_v2_official_qualification_v20",
+   "snapshot_id": "20261217_193803",
+   "suite_line_id": "gamebench2",
+   "suite_version": "2-known8-r3",
+   "track_id": "full_freedom/mixed",
+   "track_name": "Reasoning Variants",
+   "uncertainty": null,
+   "unilateral_faults": 0,
+   "wins": 5717
+  },
+  {
+   "admitted_plugins": 8,
+   "attempted_matches": 5785,
+   "canonical_public_row_identity": "publication-row.v1:mixed:gpt-6-3-astra:e5d7935635442436",
+   "capped_draws": 0,
+   "codegen_cost_usd": {
+    "admitted_cell_count": 8,
+    "cell_count": 8,
+    "cost_basis_counts": {
+     "local_standard_estimate": 8
+    },
+    "cost_is_complete": true,
+    "evidence_basis": "Standard list-price estimate",
+    "max": 1.198384,
+    "mean": 1.0785939999999998,
+    "median": 1.0534540000000001,
+    "min": 0.997204,
+    "pricing_table_versions": {
+     "boardgame-list-prices-2026-11-19": 8
+    },
+    "run_count": 8,
+    "token_priced_attempt_count": 8,
+    "total": 8.628751999999999
+   },
+   "codegen_evaluated_cells": 8,
+   "conditional_success_score": 97.81411815076804,
+   "contributing_entrants": null,
+   "distinct_rated_opponents": 365,
+   "draws": 77,
+   "eligibility_flag": true,
+   "entry_count": 8,
+   "evaluated_setting_identity": {
+    "canonical_provider_route": "openai",
+    "effective_request_value": "xhigh",
+    "output_mode": "unknown_legacy",
+    "prompt_identity": "full_freedom",
+    "prompt_profile_identity": "unknown_legacy",
+    "provider_model": "gpt-6.3-astra",
+    "reasoning_catalog_sha256": "5d05dd54eb2aa02a8088559ba8bc158a4ebcfd5665fa155785226f7b62077599",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "request_mode": "effort",
+    "resolution_status": "opaque_historical",
+    "schema_version": "evaluated_setting_identity.v1"
+   },
+   "failed_game_aliases": [],
+   "first_pass_admitted": 8,
+   "first_pass_rate": 1.0,
+   "first_seen_at": null,
+   "game_alias": null,
+   "gameplay_coverage": {
+    "classifiable_seats": 0,
+    "classified_natural_draws": 0,
+    "code_game_settings": 8,
+    "code_settings": 1,
+    "length_game_settings": 0,
+    "length_settings": 0,
+    "metric_version": 1,
+    "missing_source_programs": 0,
+    "natural_seats": 0,
+    "repetition_applicable_game_settings": 0,
+    "repetition_draws": 0,
+    "repetition_game_settings": 0,
+    "repetition_settings": 0,
+    "settings": 1,
+    "source_programs": 8,
+    "unknown_draws": 0,
+    "visible_games": 8
+   },
+   "generated_code_lines_mean": 1079.75,
+   "generation_policy": {
+    "generation_policy": "quality_generation_policy",
+    "stream_idle_timeout_seconds": null,
+    "streaming_enabled": null,
+    "strict_wall_clock_timeout_seconds": null,
+    "timeout_mode": "provider_route_timeout_guard"
+   },
+   "generation_timing": {
+    "finish_reason": "unknown_legacy",
+    "first_progress_after_seconds": null,
+    "generation_completed_at": null,
+    "generation_started_at": null,
+    "generation_wall_clock_seconds": null,
+    "stream_progress_event_count": null
+   },
+   "headline_games": {
+    "GB2-01": {
+     "attempts": 1,
+     "playable": 97.82930775158371,
+     "score": 97.82930775158371
+    },
+    "GB2-02": {
+     "attempts": 1,
+     "playable": 97.63549305484761,
+     "score": 97.63549305484761
+    },
+    "GB2-03": {
+     "attempts": 1,
+     "playable": 99.27701082533702,
+     "score": 99.27701082533702
+    },
+    "GB2-04": {
+     "attempts": 1,
+     "playable": 94.97820236119401,
+     "score": 94.97820236119401
+    },
+    "GB2-05": {
+     "attempts": 1,
+     "playable": 99.58282883259773,
+     "score": 99.58282883259773
+    },
+    "GB2-06": {
+     "attempts": 1,
+     "playable": 96.13288803332617,
+     "score": 96.13288803332617
+    },
+    "GB2-07": {
+     "attempts": 1,
+     "playable": 97.84428791541283,
+     "score": 97.84428791541283
+    },
+    "GB2-08": {
+     "attempts": 1,
+     "playable": 99.23292643184529,
+     "score": 99.23292643184529
+    }
+   },
+   "ineligibility_reason_codes": [],
+   "infra_excluded_game_aliases": [],
+   "infra_failures_excluded": 0,
+   "is_recent_addition": false,
+   "last_measured_at": "2026-12-14T23:46:03Z",
+   "losses": 175,
+   "max_score": 99.58282883259773,
+   "measured_at": null,
+   "min_score": 94.97820236119401,
+   "model_code_failure_rate": 0.0,
+   "model_code_failures": 0,
+   "model_display_name": "GPT-6.3 Astra",
+   "model_slug": "gpt-6-3-astra",
+   "performance_rejected_game_aliases": [],
+   "performance_rejections": 0,
+   "plugin_success_rate": 1.0,
+   "provider": "OpenAI",
+   "provider_key": "openai",
+   "rank": 3,
+   "rank_movement": 0,
+   "rank_movement_baseline_at": "2026-12-12T16:38:12Z",
+   "ranking_status": "ranked",
+   "rated_matches": 5784,
+   "rating_method": "bradley_terry_newton",
+   "raw_elo": 2521.550426374003,
+   "reasoning_bracket": "intensive",
+   "reasoning_level": "XHigh",
+   "reasoning_provenance": {
+    "code_output_mode": "unknown_legacy",
+    "code_prompt_version": "unknown_legacy",
+    "generation_settings_public": {
+     "max_tokens": null,
+     "stream": null,
+     "temperature": null
+    },
+    "prompt_identity": "unknown_legacy",
+    "prompt_profile": "unknown_legacy",
+    "provider": "openai",
+    "provider_model": "gpt-6.3-astra",
+    "provider_reasoning_params": {
+     "bracket": "intensive",
+     "bracket_eligible": false,
+     "evidence_status": "retained_literal_legacy",
+     "request_mode": "effort",
+     "requested_effort": "historical-provider-setting-intensive",
+     "source": "retained_generation_evidence",
+     "track_id": "full_freedom/mixed"
+    },
+    "provider_route": "openai",
+    "provider_setting_label": "XHigh",
+    "reasoning_bracket": "intensive",
+    "reasoning_bucket": "historical-provider-setting-intensive",
+    "reasoning_bucket_label": "XHigh",
+    "reasoning_catalog_sha256": "5d05dd54eb2aa02a8088559ba8bc158a4ebcfd5665fa155785226f7b62077599",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "reasoning_request_mode": "effort",
+    "requested_reasoning_effort": "historical-provider-setting-intensive"
+   },
+   "reasoning_setting": "historical-provider-setting-intensive",
+   "relative_game_length_percent": null,
+   "repaired_admitted": 0,
+   "repaired_rate": 0.0,
+   "repetition_draw_rate": null,
+   "results_cut_id": "gb2-20261217-88e46c0c7475",
+   "row_kind": "track",
+   "score": 97.81411815076804,
+   "score_basis": "mean across games; each plugin generation attempt that failed for a model cause counts 0 beside the working plugins",
+   "scoring_policy_version": "confirmed_timeout_v2_official_qualification_v20",
+   "snapshot_id": "20261217_193803",
+   "suite_line_id": "gamebench2",
+   "suite_version": "2-known8-r3",
+   "track_id": "full_freedom/mixed",
+   "track_name": "Reasoning Variants",
+   "uncertainty": null,
+   "unilateral_faults": 0,
+   "wins": 5532
+  },
+  {
+   "admitted_plugins": 8,
+   "attempted_matches": 5786,
+   "canonical_public_row_identity": "publication-row.v1:mixed:inclusionai-ling-3-2-flash:2cb3107de96f01af",
+   "capped_draws": 28,
+   "codegen_cost_usd": {
+    "admitted_cell_count": 8,
+    "cell_count": 8,
+    "cost_basis_counts": {
+     "provider_reported": 15
+    },
+    "cost_is_complete": false,
+    "evidence_basis": "Provider-reported",
+    "max": 0.0,
+    "mean": 0.0,
+    "median": 0.0,
+    "min": 0.0,
+    "pricing_table_versions": {
+     "boardgame-list-prices-2026-11-12": 4
+    },
+    "recorded_attempt_count": 15,
+    "run_count": 13,
+    "total": 0.0
+   },
+   "codegen_evaluated_cells": 8,
+   "conditional_success_score": 56.370645867991804,
+   "contributing_entrants": null,
+   "distinct_rated_opponents": 365,
+   "draws": 1127,
+   "eligibility_flag": true,
+   "entry_count": 8,
+   "evaluated_setting_identity": {
+    "canonical_provider_route": "unknown_legacy",
+    "effective_request_value": "enabled",
+    "output_mode": "unknown_legacy",
+    "prompt_identity": "full_freedom",
+    "prompt_profile_identity": "unknown_legacy",
+    "provider_model": "inclusionai/ling-3.2-flash:free",
+    "reasoning_catalog_sha256": "91e5f72f047e8c5e5496947a9921241809cb8415dd07aa5e7e8523664c3636a6",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "request_mode": "toggle",
+    "resolution_status": "opaque_historical",
+    "schema_version": "evaluated_setting_identity.v1"
+   },
+   "failed_game_aliases": [],
+   "first_pass_admitted": 6,
+   "first_pass_rate": 0.75,
+   "first_seen_at": null,
+   "game_alias": null,
+   "gameplay_coverage": {
+    "classifiable_seats": 0,
+    "classified_natural_draws": 0,
+    "code_game_settings": 8,
+    "code_settings": 1,
+    "length_game_settings": 0,
+    "length_settings": 0,
+    "metric_version": 1,
+    "missing_source_programs": 0,
+    "natural_seats": 0,
+    "repetition_applicable_game_settings": 0,
+    "repetition_draws": 0,
+    "repetition_game_settings": 0,
+    "repetition_settings": 0,
+    "settings": 1,
+    "source_programs": 8,
+    "unknown_draws": 0,
+    "visible_games": 8
+   },
+   "generated_code_lines_mean": 280.25,
+   "generation_policy": {
+    "generation_policy": "quality_generation_policy",
+    "stream_idle_timeout_seconds": null,
+    "streaming_enabled": null,
+    "strict_wall_clock_timeout_seconds": null,
+    "timeout_mode": "provider_route_timeout_guard"
+   },
+   "generation_timing": {
+    "finish_reason": "unknown_legacy",
+    "first_progress_after_seconds": null,
+    "generation_completed_at": null,
+    "generation_started_at": null,
+    "generation_wall_clock_seconds": null,
+    "stream_progress_event_count": null
+   },
+   "headline_games": {
+    "GB2-01": {
+     "attempts": 1,
+     "playable": 67.48029970965702,
+     "score": 67.48029970965702
+    },
+    "GB2-02": {
+     "attempts": 1,
+     "playable": 37.881581271488514,
+     "score": 37.881581271488514
+    },
+    "GB2-03": {
+     "attempts": 1,
+     "playable": 50.05039906438693,
+     "score": 50.05039906438693
+    },
+    "GB2-04": {
+     "attempts": 1,
+     "playable": 44.50590991372649,
+     "score": 44.50590991372649
+    },
+    "GB2-05": {
+     "attempts": 1,
+     "playable": 52.49116647302239,
+     "score": 52.49116647302239
+    },
+    "GB2-06": {
+     "attempts": 1,
+     "playable": 79.42645974577502,
+     "score": 79.42645974577502
+    },
+    "GB2-07": {
+     "attempts": 1,
+     "playable": 64.87722236292821,
+     "score": 64.87722236292821
+    },
+    "GB2-08": {
+     "attempts": 1,
+     "playable": 54.25212840294991,
+     "score": 54.25212840294991
+    }
+   },
+   "ineligibility_reason_codes": [],
+   "infra_excluded_game_aliases": [
+    "GB2-01",
+    "GB2-02",
+    "GB2-04",
+    "GB2-06",
+    "GB2-08"
+   ],
+   "infra_failures_excluded": 6,
+   "is_recent_addition": false,
+   "last_measured_at": "2026-12-14T23:12:53Z",
+   "losses": 2270,
+   "max_score": 79.42645974577502,
+   "measured_at": null,
+   "min_score": 37.881581271488514,
+   "model_code_failure_rate": 0.0,
+   "model_code_failures": 0,
+   "model_display_name": "Ling 3.2 Flash",
+   "model_slug": "inclusionai-ling-3-2-flash",
+   "performance_rejected_game_aliases": [],
+   "performance_rejections": 0,
+   "plugin_success_rate": 1.0,
+   "provider": "InclusionAI",
+   "provider_key": "inclusionai",
+   "rank": 128,
+   "rank_movement": -2,
+   "rank_movement_baseline_at": "2026-12-12T16:33:44Z",
+   "ranking_status": "ranked",
+   "rated_matches": 5784,
+   "rating_method": "bradley_terry_newton",
+   "raw_elo": 1493.3736124631869,
+   "reasoning_bracket": "balanced",
+   "reasoning_level": "Enabled",
+   "reasoning_provenance": {
+    "code_output_mode": "unknown_legacy",
+    "code_prompt_version": "unknown_legacy",
+    "generation_settings_public": {
+     "max_tokens": null,
+     "stream": null,
+     "temperature": null
+    },
+    "prompt_identity": "unknown_legacy",
+    "prompt_profile": "unknown_legacy",
+    "provider": "inclusionai",
+    "provider_model": "inclusionai/ling-3.2-flash",
+    "provider_reasoning_params": {
+     "bracket": "balanced",
+     "bracket_eligible": false,
+     "evidence_status": "retained_literal_legacy",
+     "request_mode": "toggle",
+     "requested_effort": "historical-provider-setting-balanced",
+     "source": "retained_generation_evidence",
+     "track_id": "full_freedom/mixed"
+    },
+    "provider_route": "unknown_legacy",
+    "provider_setting_label": "Enabled",
+    "reasoning_bracket": "balanced",
+    "reasoning_bucket": "historical-provider-setting-balanced",
+    "reasoning_bucket_label": "Enabled",
+    "reasoning_catalog_sha256": "91e5f72f047e8c5e5496947a9921241809cb8415dd07aa5e7e8523664c3636a6",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "reasoning_request_mode": "toggle",
+    "requested_reasoning_effort": "historical-provider-setting-balanced"
+   },
+   "reasoning_setting": "historical-provider-setting-balanced",
+   "relative_game_length_percent": null,
+   "repaired_admitted": 2,
+   "repaired_rate": 0.25,
+   "repetition_draw_rate": null,
+   "results_cut_id": "gb2-20261217-88e46c0c7475",
+   "row_kind": "track",
+   "score": 56.370645867991804,
+   "score_basis": "mean across games; each plugin generation attempt that failed for a model cause counts 0 beside the working plugins",
+   "scoring_policy_version": "confirmed_timeout_v2_official_qualification_v20",
+   "snapshot_id": "20261217_193803",
+   "suite_line_id": "gamebench2",
+   "suite_version": "2-known8-r3",
+   "track_id": "full_freedom/mixed",
+   "track_name": "Reasoning Variants",
+   "uncertainty": null,
+   "unilateral_faults": 0,
+   "wins": 2387
+  },
+  {
+   "admitted_plugins": 3,
+   "attempted_matches": 2162,
+   "canonical_public_row_identity": "publication-row.v1:mixed:claude-fable-5-1:0de3da591fe5872e",
+   "capped_draws": 0,
+   "codegen_cost_usd": {
+    "admitted_cell_count": 3,
+    "cell_count": 3,
+    "cost_basis_counts": {
+     "local_list_price_estimate": 3
+    },
+    "cost_is_complete": false,
+    "evidence_basis": "Standard list-price estimate",
+    "max": 2.970960728273602,
+    "mean": 2.501635977071231,
+    "median": 2.662375536110322,
+    "min": 1.8715716668297693,
+    "pricing_table_versions": {
+     "boardgame-list-prices-2026-08-08": 3
+    },
+    "run_count": 3,
+    "token_priced_attempt_count": 3,
+    "total": 7.504907931213693
+   },
+   "codegen_evaluated_cells": 3,
+   "conditional_success_score": 90.68015744860513,
+   "contributing_entrants": null,
+   "distinct_rated_opponents": 360,
+   "draws": 70,
+   "eligibility_flag": false,
+   "entry_count": 3,
+   "evaluated_setting_identity": {
+    "canonical_provider_route": "openrouter",
+    "effective_request_value": "xhigh",
+    "output_mode": "unknown_legacy",
+    "prompt_identity": "full_freedom",
+    "prompt_profile_identity": "unknown_legacy",
+    "provider_model": "anthropic/claude-fable-5.1",
+    "reasoning_catalog_sha256": "d889884bf473f28216c6a2ab2c563431ef5a7cdabb08f26586f15b4860fc9346",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "request_mode": "effort",
+    "resolution_status": "opaque_historical",
+    "schema_version": "evaluated_setting_identity.v1"
+   },
+   "failed_game_aliases": [],
+   "first_pass_admitted": 3,
+   "first_pass_rate": 1.0,
+   "first_seen_at": null,
+   "game_alias": null,
+   "gameplay_coverage": {
+    "classifiable_seats": 0,
+    "classified_natural_draws": 0,
+    "code_game_settings": 3,
+    "code_settings": 1,
+    "length_game_settings": 0,
+    "length_settings": 0,
+    "metric_version": 1,
+    "missing_source_programs": 0,
+    "natural_seats": 0,
+    "repetition_applicable_game_settings": 0,
+    "repetition_draws": 0,
+    "repetition_game_settings": 0,
+    "repetition_settings": 0,
+    "settings": 1,
+    "source_programs": 3,
+    "unknown_draws": 0,
+    "visible_games": 8
+   },
+   "generated_code_lines_mean": 729.0,
+   "generation_policy": {
+    "generation_policy": "quality_generation_policy",
+    "stream_idle_timeout_seconds": null,
+    "streaming_enabled": null,
+    "strict_wall_clock_timeout_seconds": null,
+    "timeout_mode": "provider_route_timeout_guard"
+   },
+   "generation_timing": {
+    "finish_reason": "unknown_legacy",
+    "first_progress_after_seconds": null,
+    "generation_completed_at": null,
+    "generation_started_at": null,
+    "generation_wall_clock_seconds": null,
+    "stream_progress_event_count": null
+   },
+   "headline_games": {
+    "GB2-03": {
+     "attempts": 1,
+     "playable": 93.9695429734816,
+     "score": 93.9695429734816
+    },
+    "GB2-04": {
+     "attempts": 1,
+     "playable": 86.23612453046657,
+     "score": 86.23612453046657
+    },
+    "GB2-07": {
+     "attempts": 1,
+     "playable": 91.83480484186718,
+     "score": 91.83480484186718
+    }
+   },
+   "ineligibility_reason_codes": [
+    "generation_incomplete"
+   ],
+   "infra_excluded_game_aliases": [
+    "GB2-01",
+    "GB2-02",
+    "GB2-05",
+    "GB2-06",
+    "GB2-08"
+   ],
+   "infra_failures_excluded": 5,
+   "is_recent_addition": false,
+   "last_measured_at": "2026-12-14T23:26:24Z",
+   "listing_status": "superseded_variant_not_listed",
+   "losses": 260,
+   "max_score": 93.9695429734816,
+   "measured_at": null,
+   "min_score": 86.23612453046657,
+   "model_code_failure_rate": 0.0,
+   "model_code_failures": 0,
+   "model_display_name": "Claude Fable 5.1",
+   "model_slug": "claude-fable-5-1",
+   "performance_rejected_game_aliases": [],
+   "performance_rejections": 0,
+   "plugin_success_rate": 1.0,
+   "provider": "Anthropic",
+   "provider_key": "anthropic",
+   "rank": null,
+   "rank_movement": null,
+   "rank_movement_baseline_at": null,
+   "ranking_status": "provisional",
+   "rated_matches": 2160,
+   "rating_method": "bradley_terry_newton",
+   "raw_elo": 2057.757439942772,
+   "reasoning_bracket": "intensive",
+   "reasoning_level": "XHigh (via OpenRouter)",
+   "reasoning_provenance": {
+    "code_output_mode": "unknown_legacy",
+    "code_prompt_version": "unknown_legacy",
+    "generation_settings_public": {
+     "max_tokens": null,
+     "stream": null,
+     "temperature": null
+    },
+    "prompt_identity": "unknown_legacy",
+    "prompt_profile": "unknown_legacy",
+    "provider": "anthropic",
+    "provider_model": "claude-fable-5-1",
+    "provider_reasoning_params": {
+     "bracket": "intensive",
+     "bracket_eligible": false,
+     "evidence_status": "retained_literal_legacy",
+     "request_mode": "effort",
+     "requested_effort": "historical-provider-setting-intensive-variant-2",
+     "source": "retained_generation_evidence",
+     "track_id": "full_freedom/mixed"
+    },
+    "provider_route": "anthropic",
+    "provider_setting_label": "XHigh (via OpenRouter)",
+    "reasoning_bracket": "intensive",
+    "reasoning_bucket": "historical-provider-setting-intensive-variant-2",
+    "reasoning_bucket_label": "XHigh (via OpenRouter)",
+    "reasoning_catalog_sha256": "d889884bf473f28216c6a2ab2c563431ef5a7cdabb08f26586f15b4860fc9346",
+    "reasoning_policy_version": "gb2_reasoning_brackets_v2",
+    "reasoning_request_mode": "effort",
+    "requested_reasoning_effort": "historical-provider-setting-intensive-variant-2"
+   },
+   "reasoning_setting": "historical-provider-setting-intensive-variant-2",
+   "relative_game_length_percent": null,
+   "repaired_admitted": 0,
+   "repaired_rate": 0.0,
+   "repetition_draw_rate": null,
+   "results_cut_id": "gb2-20261217-88e46c0c7475",
+   "row_kind": "track",
+   "score": 90.68015744860513,
+   "score_basis": "mean across games; each plugin generation attempt that failed for a model cause counts 0 beside the working plugins",
+   "scoring_policy_version": "confirmed_timeout_v2_official_qualification_v20",
+   "snapshot_id": "20261217_193803",
+   "suite_line_id": "gamebench2",
+   "suite_version": "2-known8-r3",
+   "track_id": "full_freedom/mixed",
+   "track_name": "Reasoning Variants",
+   "uncertainty": null,
+   "unilateral_faults": 0,
+   "wins": 1830
+  }
+ ]
+}
