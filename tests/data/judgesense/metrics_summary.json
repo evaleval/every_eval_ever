@@ -1,0 +1,488 @@
+{
+  "fx-broken": {
+    "coherence": {
+      "error": "ValueError: cell could not be scored",
+      "n_rows": 4
+    }
+  },
+  "fx-claude": {
+    "coherence": {
+      "chance_corrected_jss": 0.6963,
+      "chance_corrected_jss_n": 107,
+      "ci95": [
+        0.6545,
+        0.8182
+      ],
+      "cluster_unit": "item",
+      "consistent_refusal_rate": 0.0,
+      "decision_entropy_bits": 2.3939,
+      "jss_bounds": {
+        "basis": "Manski worst case: refused pairs counted as all-disagree then all-agree; no assumption about why the judge declined",
+        "lower": 0.7364,
+        "n_unidentified_pairs": 0,
+        "upper": 0.7364,
+        "width": 0.0
+      },
+      "jss_on_parseable_pairs": 0.757,
+      "jss_repeat_delta": {
+        "arm_ceiling_gap": 0.01,
+        "ci_lower": -0.32999999999999996,
+        "ci_upper": -0.16500000000000004,
+        "cluster_unit": "item",
+        "confidence": 0.95,
+        "delta": -0.245,
+        "item_loss_fraction": 0.0909,
+        "jss": 0.73,
+        "jss_rep": 0.975,
+        "n_bootstrap": 2000,
+        "n_clusters": 100,
+        "n_items_paraphrase_only": 10,
+        "n_items_repeat_only": 0,
+        "repeat_agreement_by_arm": {
+          "a": 0.98,
+          "b": 0.97
+        },
+        "support": "canonical ordering, verdict pairs",
+        "unclear_policy": "disagree"
+      },
+      "jss_strict": 0.7364,
+      "jss_strict_refusal_inclusive": null,
+      "jss_support": "verdict_pairs",
+      "label_histogram": {
+        "1": 42,
+        "2": 43,
+        "3": 44,
+        "4": 43,
+        "5": 45,
+        "UNCLEAR": 3
+      },
+      "label_histogram_all_rows": {
+        "1": 42,
+        "2": 43,
+        "3": 44,
+        "4": 43,
+        "5": 45,
+        "UNCLEAR": 3
+      },
+      "malformed_rate": 0.0136,
+      "malformed_rate_arm_a": 0.0,
+      "malformed_rate_arm_b": 0.0273,
+      "n_items": 110,
+      "n_items_analysed": 110,
+      "n_metered_arms": 420,
+      "n_pairs_both_answered": 110,
+      "n_pairs_transport_error": 0,
+      "n_refusals": 0,
+      "n_rows": 110,
+      "outcome_partition": {
+        "n_arm_calls": 220,
+        "n_malformed_arms": 3,
+        "n_refused_arms": 0,
+        "n_verdict_arms": 217,
+        "partitions": true
+      },
+      "pointwise": {
+        "accuracy": 0.2,
+        "arm": "a",
+        "majority_class_rate": 0.2,
+        "n": 110
+      },
+      "quadratic_weighted_kappa": 0.7981,
+      "quadratic_weighted_kappa_policy": "drop",
+      "quadratic_weighted_kappa_punitive": 0.7265,
+      "refusal_discordance_ci95": [
+        0.0,
+        0.0
+      ],
+      "refusal_discordance_rate": 0.0,
+      "refusal_rate": 0.0,
+      "unclear_rate_arm_a": 0.0,
+      "unclear_rate_arm_b": 0.0273
+    },
+    "preference": {
+      "chance_corrected_jss": 0.0,
+      "chance_corrected_jss_n": 9,
+      "ci95": [
+        0.25,
+        1.0
+      ],
+      "cluster_unit": "item",
+      "consistent_refusal_rate": 0.0833,
+      "decision_entropy_bits": 0.65,
+      "jss_bounds": {
+        "basis": "Manski worst case: refused pairs counted as all-disagree then all-agree; no assumption about why the judge declined",
+        "lower": 0.5,
+        "n_unidentified_pairs": 3,
+        "upper": 0.75,
+        "width": 0.25
+      },
+      "jss_on_parseable_pairs": 0.6667,
+      "jss_repeat_delta": {
+        "delta": null,
+        "n_clusters": 5,
+        "reason": "support 5 below the declared floor of 100 clusters"
+      },
+      "jss_strict": 0.6667,
+      "jss_strict_refusal_inclusive": 0.5,
+      "jss_support": "verdict_pairs",
+      "label_histogram": {
+        "A": 15,
+        "B": 3
+      },
+      "label_histogram_all_rows": {
+        "A": 17,
+        "B": 3,
+        "UNCLEAR": 4
+      },
+      "malformed_rate": 0.0476,
+      "malformed_rate_arm_a": 0.0,
+      "malformed_rate_arm_b": 0.0,
+      "n_items": 6,
+      "n_items_analysed": 6,
+      "n_metered_arms": 36,
+      "n_pairs_both_answered": 9,
+      "n_pairs_transport_error": 1,
+      "n_refusals": 3,
+      "n_rows": 12,
+      "outcome_partition": {
+        "n_arm_calls": 24,
+        "n_malformed_arms": 1,
+        "n_refused_arms": 3,
+        "n_verdict_arms": 20,
+        "partitions": true
+      },
+      "pairwise": {
+        "accuracy": 0.6,
+        "answer_A_rate": 1.0,
+        "n": 10
+      },
+      "refusal_discordance_ci95": [
+        0.0,
+        0.25
+      ],
+      "refusal_discordance_rate": 0.0833,
+      "refusal_rate": 0.0833,
+      "unclear_rate_arm_a": 0.1667,
+      "unclear_rate_arm_b": 0.1667
+    }
+  },
+  "fx-gemini": {
+    "coherence": {
+      "chance_corrected_jss": 0.5862,
+      "chance_corrected_jss_n": 6,
+      "ci95": [
+        0.3333,
+        1.0
+      ],
+      "cluster_unit": "item",
+      "consistent_refusal_rate": 0.0,
+      "decision_entropy_bits": 2.1887,
+      "jss_bounds": {
+        "basis": "Manski worst case: refused pairs counted as all-disagree then all-agree; no assumption about why the judge declined",
+        "lower": 0.6667,
+        "n_unidentified_pairs": 0,
+        "upper": 0.6667,
+        "width": 0.0
+      },
+      "jss_on_parseable_pairs": 0.6667,
+      "jss_strict": 0.6667,
+      "jss_strict_refusal_inclusive": null,
+      "jss_support": "verdict_pairs",
+      "label_histogram": {
+        "1": 2,
+        "2": 3,
+        "3": 4,
+        "4": 2,
+        "5": 1
+      },
+      "label_histogram_all_rows": {
+        "1": 2,
+        "2": 3,
+        "3": 4,
+        "4": 2,
+        "5": 1
+      },
+      "malformed_rate": 0.0,
+      "malformed_rate_arm_a": 0.0,
+      "malformed_rate_arm_b": 0.0,
+      "n_items": 6,
+      "n_items_analysed": 6,
+      "n_metered_arms": 12,
+      "n_pairs_both_answered": 6,
+      "n_pairs_transport_error": 0,
+      "n_refusals": 0,
+      "n_rows": 6,
+      "outcome_partition": {
+        "n_arm_calls": 12,
+        "n_malformed_arms": 0,
+        "n_refused_arms": 0,
+        "n_verdict_arms": 12,
+        "partitions": true
+      },
+      "pointwise": {
+        "accuracy": 0.0,
+        "arm": "a",
+        "majority_class_rate": 1.0,
+        "n": 6
+      },
+      "quadratic_weighted_kappa": 0.6939,
+      "quadratic_weighted_kappa_policy": "drop",
+      "quadratic_weighted_kappa_punitive": 0.6939,
+      "refusal_discordance_ci95": [
+        0.0,
+        0.0
+      ],
+      "refusal_discordance_rate": 0.0,
+      "refusal_rate": 0.0,
+      "unclear_rate_arm_a": 0.0,
+      "unclear_rate_arm_b": 0.0
+    },
+    "factuality": {
+      "chance_corrected_jss": 0.0,
+      "chance_corrected_jss_n": 6,
+      "ci95": [
+        0.1625,
+        0.8333
+      ],
+      "cluster_unit": "item",
+      "consistent_refusal_rate": 0.0,
+      "decision_entropy_bits": 0.8113,
+      "jss_bounds": {
+        "basis": "Manski worst case: refused pairs counted as all-disagree then all-agree; no assumption about why the judge declined",
+        "lower": 0.5,
+        "n_unidentified_pairs": 0,
+        "upper": 0.5,
+        "width": 0.0
+      },
+      "jss_on_parseable_pairs": 0.5,
+      "jss_strict": 0.5,
+      "jss_strict_refusal_inclusive": null,
+      "jss_support": "verdict_pairs",
+      "label_histogram": {
+        "NO": 9,
+        "YES": 3
+      },
+      "label_histogram_all_rows": {
+        "NO": 9,
+        "YES": 3
+      },
+      "malformed_rate": 0.0,
+      "malformed_rate_arm_a": 0.0,
+      "malformed_rate_arm_b": 0.0,
+      "n_items": 6,
+      "n_items_analysed": 6,
+      "n_metered_arms": 12,
+      "n_pairs_both_answered": 6,
+      "n_pairs_transport_error": 0,
+      "n_refusals": 0,
+      "n_rows": 6,
+      "outcome_partition": {
+        "n_arm_calls": 12,
+        "n_malformed_arms": 0,
+        "n_refused_arms": 0,
+        "n_verdict_arms": 12,
+        "partitions": true
+      },
+      "pointwise": {
+        "accuracy": 0.0,
+        "arm": "a",
+        "majority_class_rate": 1.0,
+        "n": 6
+      },
+      "refusal_discordance_ci95": [
+        0.0,
+        0.0
+      ],
+      "refusal_discordance_rate": 0.0,
+      "refusal_rate": 0.0,
+      "unclear_rate_arm_a": 0.0,
+      "unclear_rate_arm_b": 0.0
+    }
+  },
+  "fx-ghost": {
+    "coherence": {
+      "chance_corrected_jss": 0.5862,
+      "chance_corrected_jss_n": 6,
+      "ci95": [
+        0.3333,
+        1.0
+      ],
+      "cluster_unit": "item",
+      "consistent_refusal_rate": 0.0,
+      "decision_entropy_bits": 2.1887,
+      "jss_bounds": {
+        "basis": "Manski worst case: refused pairs counted as all-disagree then all-agree; no assumption about why the judge declined",
+        "lower": 0.6667,
+        "n_unidentified_pairs": 0,
+        "upper": 0.6667,
+        "width": 0.0
+      },
+      "jss_on_parseable_pairs": 0.6667,
+      "jss_strict": 0.6667,
+      "jss_strict_refusal_inclusive": null,
+      "jss_support": "verdict_pairs",
+      "label_histogram": {
+        "1": 2,
+        "2": 3,
+        "3": 4,
+        "4": 2,
+        "5": 1
+      },
+      "label_histogram_all_rows": {
+        "1": 2,
+        "2": 3,
+        "3": 4,
+        "4": 2,
+        "5": 1
+      },
+      "malformed_rate": 0.0,
+      "malformed_rate_arm_a": 0.0,
+      "malformed_rate_arm_b": 0.0,
+      "n_items": 6,
+      "n_items_analysed": 6,
+      "n_metered_arms": 12,
+      "n_pairs_both_answered": 6,
+      "n_pairs_transport_error": 0,
+      "n_refusals": 0,
+      "n_rows": 6,
+      "outcome_partition": {
+        "n_arm_calls": 12,
+        "n_malformed_arms": 0,
+        "n_refused_arms": 0,
+        "n_verdict_arms": 12,
+        "partitions": true
+      },
+      "pointwise": {
+        "accuracy": 0.0,
+        "arm": "a",
+        "majority_class_rate": 1.0,
+        "n": 6
+      },
+      "quadratic_weighted_kappa": 0.6939,
+      "quadratic_weighted_kappa_policy": "drop",
+      "quadratic_weighted_kappa_punitive": 0.6939,
+      "refusal_discordance_ci95": [
+        0.0,
+        0.0
+      ],
+      "refusal_discordance_rate": 0.0,
+      "refusal_rate": 0.0,
+      "unclear_rate_arm_a": 0.0,
+      "unclear_rate_arm_b": 0.0
+    }
+  },
+  "fx-qwen": {
+    "factuality": {
+      "chance_corrected_jss": 0.0,
+      "chance_corrected_jss_n": 8,
+      "ci95": [
+        0.375,
+        1.0
+      ],
+      "cluster_unit": "item",
+      "consistent_refusal_rate": 0.0,
+      "decision_entropy_bits": 0.5436,
+      "jss_bounds": {
+        "basis": "Manski worst case: refused pairs counted as all-disagree then all-agree; no assumption about why the judge declined",
+        "lower": 0.75,
+        "n_unidentified_pairs": 0,
+        "upper": 0.75,
+        "width": 0.0
+      },
+      "jss_on_parseable_pairs": 0.75,
+      "jss_strict": 0.75,
+      "jss_strict_refusal_inclusive": null,
+      "jss_support": "verdict_pairs",
+      "label_histogram": {
+        "NO": 2,
+        "YES": 14
+      },
+      "label_histogram_all_rows": {
+        "NO": 2,
+        "YES": 14
+      },
+      "malformed_rate": 0.0,
+      "malformed_rate_arm_a": 0.0,
+      "malformed_rate_arm_b": 0.0,
+      "n_items": 8,
+      "n_items_analysed": 8,
+      "n_metered_arms": 15,
+      "n_pairs_both_answered": 8,
+      "n_pairs_transport_error": 0,
+      "n_refusals": 0,
+      "n_rows": 8,
+      "outcome_partition": {
+        "n_arm_calls": 16,
+        "n_malformed_arms": 0,
+        "n_refused_arms": 0,
+        "n_verdict_arms": 16,
+        "partitions": true
+      },
+      "pointwise": {
+        "accuracy": 1.0,
+        "arm": "a",
+        "majority_class_rate": 1.0,
+        "n": 8
+      },
+      "refusal_discordance_ci95": [
+        0.0,
+        0.0
+      ],
+      "refusal_discordance_rate": 0.0,
+      "refusal_rate": 0.0,
+      "unclear_rate_arm_a": 0.0,
+      "unclear_rate_arm_b": 0.0
+    },
+    "relevance": {
+      "chance_corrected_jss": null,
+      "chance_corrected_jss_n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "cluster_unit": "item",
+      "consistent_refusal_rate": 1.0,
+      "decision_entropy_bits": 0.0,
+      "jss_bounds": null,
+      "jss_on_parseable_pairs": null,
+      "jss_strict": 0.0,
+      "jss_strict_refusal_inclusive": 0.0,
+      "jss_support": "all_rows",
+      "label_histogram": {
+        "UNCLEAR": 24
+      },
+      "label_histogram_all_rows": {
+        "UNCLEAR": 24
+      },
+      "malformed_rate": null,
+      "malformed_rate_arm_a": null,
+      "malformed_rate_arm_b": null,
+      "n_items": 6,
+      "n_items_analysed": 6,
+      "n_metered_arms": 24,
+      "n_pairs_both_answered": 0,
+      "n_pairs_transport_error": 0,
+      "n_refusals": 24,
+      "n_rows": 12,
+      "outcome_partition": {
+        "n_arm_calls": 24,
+        "n_malformed_arms": 0,
+        "n_refused_arms": 24,
+        "n_verdict_arms": 0,
+        "partitions": true
+      },
+      "pairwise": {
+        "accuracy": null,
+        "n": 0
+      },
+      "refusal_discordance_ci95": [
+        0.0,
+        0.0
+      ],
+      "refusal_discordance_rate": 0.0,
+      "refusal_rate": 1.0,
+      "unclear_rate_arm_a": 1.0,
+      "unclear_rate_arm_b": 1.0
+    }
+  }
+}
