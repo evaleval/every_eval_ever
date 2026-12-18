@@ -771,6 +771,14 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'flipping runnable on.'
         ),
     ),
+    AdapterSpec(
+        key='workgrade',
+        module='every_eval_ever.adapters.workgrade.adapter',
+        collections=('workgrade',),
+        output_scope='data_root',
+        runnable=False,
+        unrunnable_reason='single pinned Wave 1 release for one-time submission',
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
