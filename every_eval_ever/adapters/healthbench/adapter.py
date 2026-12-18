@@ -1022,11 +1022,6 @@ def run(args: argparse.Namespace) -> list[Path]:
         str(time.time()),
         resolve=not args.no_registry_resolve,
     )
-    paths = save_evaluation_logs(result.records)
-    print(
-        f'{result.source_name}: {result.total_records} models, '
-        f'{len(paths)} records, {len(result.failures)} failures'
-    )
     if result.failures:
         report = save_failure_report(
             result,
@@ -1034,6 +1029,54 @@ def run(args: argparse.Namespace) -> list[Path]:
         )
         print(f'failure report: {report}')
         result.raise_if_incomplete()
+
+    t6_count = sum(
+        1
+        for out in result.records
+        if any('meta_eval' in r.evaluation_name for r in out.eval_log.evaluation_results)
+    )
+    t7_count = sum(
+        1
+        for out in result.records
+        if any(r.evaluation_name == 'healthbench.overall' for r in out.eval_log.evaluation_results)
+    )
+    t8_records = [
+        out
+        for out in result.records
+        if any(
+            r.evaluation_name == 'healthbench.consensus.overall'
+            for r in out.eval_log.evaluation_results
+        )
+    ]
+    t8_criteria_counts = {
+        sum(
+            1
+            for r in out.eval_log.evaluation_results
+            if r.evaluation_name.startswith('healthbench.consensus.')
+            and r.evaluation_name != 'healthbench.consensus.overall'
+        )
+        for out in t8_records
+    }
+    if (
+        len(result.records) != 12
+        or t6_count != 5
+        or t7_count != 5
+        or len(t8_records) != 9
+        or t8_criteria_counts != {37}
+    ):
+        raise ValueError(
+            f'HealthBench count check failed for {ARXIV_ID}: '
+            f'models={len(result.records)} (expected 12), '
+            f'table6={t6_count} (expected 5), table7={t7_count} (expected 5), '
+            f'table8={len(t8_records)} (expected 9), '
+            f'consensus_criteria={sorted(t8_criteria_counts)} (expected [37])'
+        )
+
+    paths = save_evaluation_logs(result.records)
+    print(
+        f'{result.source_name}: {result.total_records} models, '
+        f'{len(paths)} records, {len(result.failures)} failures'
+    )
     return paths
 
 
