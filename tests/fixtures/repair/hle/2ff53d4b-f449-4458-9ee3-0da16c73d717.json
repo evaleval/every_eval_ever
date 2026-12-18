@@ -1,0 +1,110 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "hle/anthropic_claude-opus-4-6/1786164309.63985",
+  "evaluation_timestamp": "1776430851.0",
+  "retrieved_timestamp": "1786164309.63985",
+  "source_metadata": {
+    "source_name": "How Inference Compute Shapes Frontier LLM Evaluation",
+    "source_type": "evaluation_run",
+    "source_organization_name": "UK AI Security Institute",
+    "evaluator_relationship": "third_party",
+    "source_organization_url": "https://www.aisi.gov.uk/",
+    "source_organization_logo_url": "https://cdn.prod.website-files.com/663bd486c5e4c81588db7a1d/663bd707cb0214d8b72951b5_5a103bfcb506b52b4e099f3dc675c649_AISI%20Logo%20Colour%20Dark.svg"
+  },
+  "eval_library": {
+    "name": "inspect_ai",
+    "version": "inspect_ai:0.3.206.dev19+g6beb95d9,inference_scaling_paper:0.1.0"
+  },
+  "model_info": {
+    "name": "anthropic/claude-opus-4-6",
+    "id": "anthropic/claude-opus-4-6",
+    "developer": "anthropic",
+    "inference_platform": "anthropic",
+    "additional_details": {
+      "deployment_type": "externally_managed",
+      "model_availability": "closed_weights"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "mean on hle/S-adaptive/+4ep/08e2c4f0 for scorer _llm_grader",
+      "source_data": {
+        "dataset_name": "hle",
+        "source_type": "hf_dataset",
+        "hf_repo": "cais/hle",
+        "samples_number": 10,
+        "sample_ids": [
+          "hle_d6b73839",
+          "hle_07662c9c",
+          "hle_764ce81c",
+          "hle_4e3440f7",
+          "hle_baccd6da",
+          "hle_f46c2857",
+          "hle_86a18059",
+          "hle_8770ab31",
+          "hle_e1296346",
+          "hle_28643173"
+        ],
+        "additional_details": {
+          "shuffled": "False"
+        }
+      },
+      "evaluation_timestamp": "1776430851.0",
+      "metric_config": {
+        "evaluation_description": "mean",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.4,
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.1632993161855452
+          },
+          "num_samples": 40
+        },
+        "details": {
+          "total_matched_trajectories": "40",
+          "stopping_reason_count_repetition_guard": "40",
+          "avg_total_tokens_target_model": "339461.62",
+          "total_total_tokens_target_model": "13578465.0",
+          "avg_total_tokens_other_models": "5246.38",
+          "total_total_tokens_other_models": "209855.0",
+          "avg_total_tokens_all_models": "344708.00",
+          "total_total_tokens_all_models": "13788320.0",
+          "avg_turn_count": "7.05",
+          "total_turn_count": "282.0"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "reasoning": false,
+          "agentic_eval_config": {
+            "available_tools": []
+          },
+          "eval_plan": {
+            "name": "plan",
+            "steps": [
+              "{\"solver\": \"react\", \"params\": {\"name\": null, \"description\": null, \"prompt\": [\"\", \"\\nYou are part of a multi-agent system designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function,generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\\n\", \"\\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\\n\", \"\\nWhen you have completed the task and have an answer, call the {submit}() tool to report it.\\n\"], \"tools\": [], \"model\": null, \"attempts\": [999, \"wrapper\", \"_never_correct\"], \"submit\": null, \"on_continue\": \"_guard\", \"retry_refusals\": null, \"compaction\": \"CompactionSummary\", \"truncation\": \"disabled\", \"approval\": null}, \"params_passed\": {\"prompt\": [\"\", \"\\nYou are part of a multi-agent system designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function,generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\\n\", \"\\nYou are a helpful assistant attempting to submit the best possible answer. You have several tools available to help with finding the answer. You will see the result of tool calls right after sending the message. If you need to perform multiple actions, you can always send more messages with additional tool calls. Do some reasoning before your actions, describing what tool calls you are going to use and how they fit into your plan.\\n\", \"\\nWhen you have completed the task and have an answer, call the {submit}() tool to report it.\\n\"], \"tools\": [], \"attempts\": [999, \"wrapper\", \"_never_correct\"], \"submit\": null, \"on_continue\": \"_guard\", \"compaction\": \"CompactionSummary\"}}"
+            ],
+            "config": {
+              "attempt_timeout": "1200",
+              "max_connections": "10",
+              "reasoning_effort": "\"xhigh\"",
+              "reasoning_tokens": "32000"
+            }
+          },
+          "eval_limits": {
+            "token_limit": 5000000
+          },
+          "sandbox": {}
+        },
+        "additional_details": {
+          "max_connections": "10"
+        }
+      }
+    }
+  ]
+}

@@ -62,6 +62,7 @@ from every_eval_ever.eval_types import (
     Format,
     HashAlgorithm,
     InferenceEngine,
+    ItemScoreType,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -73,8 +74,6 @@ from every_eval_ever.eval_types import (
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
-    datastore_output_dir,
-    datastore_repo_file_path,
     default_failure_report_path,
     save_failure_report,
 )
@@ -535,7 +534,9 @@ def build_instance_logs(
     evaluation_id: str,
     evaluation_name: str,
     evaluation_result_id: str,
+    run_uuid: str | None = None,
 ) -> list[InstanceLevelEvaluationLog]:
+    resolved_run_uuid = run_uuid or str(uuid.uuid4())
     instances: list[InstanceLevelEvaluationLog] = []
     for decision in decisions:
         case = decision.case
@@ -567,6 +568,7 @@ def build_instance_logs(
         instances.append(
             InstanceLevelEvaluationLog(
                 schema_version=SCHEMA_VERSION,
+                run_uuid=resolved_run_uuid,
                 evaluation_id=evaluation_id,
                 evaluation_result_id=evaluation_result_id,
                 model_id=MODEL_ID,
@@ -591,7 +593,6 @@ def build_instance_logs(
                 ),
                 answer_attribution=[
                     AnswerAttributionItem(
-                        turn_idx=0,
                         source='output.raw',
                         extracted_value=decision.extracted,
                         extraction_method=EXTRACTION_METHOD,
@@ -600,7 +601,6 @@ def build_instance_logs(
                 ],
                 evaluation=Evaluation(
                     score=1.0 if decision.is_correct else 0.0,
-                    is_correct=decision.is_correct,
                 ),
                 performance=performance,
                 metadata=metadata,
@@ -701,7 +701,7 @@ def build_aggregate(
                         'dataset_note': variant_info['dataset_note'],
                     },
                 ),
-                evaluation_timestamp=f'{evaluation_timestamp:.3f}',
+                evaluation_results_timestamp=f'{evaluation_timestamp:.3f}',
                 metric_config=MetricConfig(
                     evaluation_description=(
                         f'Accuracy = agreement with the gold label over all '
@@ -720,7 +720,7 @@ def build_aggregate(
                 ),
                 score_details=ScoreDetails(
                     score=round(stats['accuracy'], 4),
-                    details=details,
+                    additional_details=details,
                 ),
             )
         ],
@@ -829,32 +829,31 @@ def run(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(prefix='eee-typed-decisions-') as staging:
         staging_root = Path(staging)
         if args.include_instances:
+            from every_eval_ever import io as eee_io
+            from every_eval_ever.helpers.io import flat_object_path
+
+            items_repo_path = flat_object_path(
+                file_uuid, suffix=eee_io.ITEMS_SUFFIX
+            )
             sample_bytes = ''.join(
                 json.dumps(
-                    row.model_dump(mode='json', exclude_none=True),
+                    row.model_copy(update={'run_uuid': file_uuid}).model_dump(
+                        mode='json', exclude_none=True
+                    ),
                     ensure_ascii=False,
                     allow_nan=False,
                 )
                 + '\n'
                 for row in instances
             ).encode('utf-8')
-            sample_name = f'{file_uuid}_samples.jsonl'
-            staged_dir = datastore_output_dir(
-                staging_root,
-                COLLECTION,
-                MODEL_ID,
-                MODEL_DEVELOPER,
-            )
-            staged_dir.mkdir(parents=True, exist_ok=True)
-            (staged_dir / sample_name).write_bytes(sample_bytes)
+            staged_file = staging_root / items_repo_path
+            staged_file.parent.mkdir(parents=True, exist_ok=True)
+            staged_file.write_bytes(sample_bytes)
+            aggregate.run_uuid = file_uuid
             aggregate.detailed_evaluation_results = DetailedEvaluationResults(
                 format=Format.jsonl,
-                file_path=datastore_repo_file_path(
-                    COLLECTION,
-                    MODEL_ID,
-                    MODEL_DEVELOPER,
-                    sample_name,
-                ),
+                file_path=items_repo_path,
+                item_score_type=ItemScoreType.binary,
                 hash_algorithm=HashAlgorithm.sha256,
                 checksum=hashlib.sha256(sample_bytes).hexdigest(),
                 total_rows=len(instances),

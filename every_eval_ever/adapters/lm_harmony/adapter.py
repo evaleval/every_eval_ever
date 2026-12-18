@@ -69,6 +69,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import datastore_path_components
 
 SRC = 'lm_harmony'
@@ -477,7 +478,7 @@ def build_result(
         score_details=ScoreDetails(
             score=float(score),
             uncertainty=uncertainty,
-            details=_stringify({
+            additional_details=_stringify({
                 'evaluation_protocol': mode,
                 'source_block': mode,
                 'stderr_source': 'published' if stderr is not None else 'absent',
@@ -494,7 +495,13 @@ def build_log(
     model_id: str,
     model_prov: dict[str, Any],
 ) -> EvaluationLog:
-    developer, _, model_name = model_raw.partition('/')
+    namespace, _, model_name = model_raw.partition('/')
+    developer = developer_for(namespace) if model_name else None
+    if not developer:
+        raise ValueError(
+            f'{model_raw!r} names no publishing namespace, so its developer '
+            'cannot be attributed'
+        )
     return EvaluationLog(
         schema_version=SCHEMA_VERSION,
         # Keyed on the pinned commit and the RAW source id, never on the resolved
@@ -520,9 +527,9 @@ def build_log(
         ),
         eval_library=EVAL_LIBRARY,
         model_info=ModelInfo(
-            name=model_name or model_raw,
+            name=model_name,
             id=model_id,
-            developer=developer or 'unknown',
+            developer=developer,
             additional_details=_stringify({
                 # Open-weights checkpoints the authors ran locally through
                 # lm-eval's HFLM, so the model was served by whoever evaluated it.
@@ -616,6 +623,17 @@ def convert(
         ))
 
     for model_raw in models:
+        if '/' not in model_raw:
+            total += sum(
+                model_raw in (payload[mode].get(task_name) or {})
+                for task_name in TASKS for mode in MODES
+            )
+            failures.append(SourceRecordFailure(
+                source_ref=f'model={model_raw}',
+                reason='no publishing namespace, so the developer cannot be attributed',
+                source_record={'model': model_raw},
+            ))
+            continue
         model_id, prov = resolve_entity(model_raw, 'model', enabled=resolve_enabled)
         if resolve_enabled and needs_review(prov):
             flagged.append(f'model {model_raw}')

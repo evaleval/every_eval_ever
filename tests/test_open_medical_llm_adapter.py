@@ -457,3 +457,21 @@ def test_next_link_parses_rel_next():
     assert adapter._next_link(h).endswith("cursor=ABC")
     assert adapter._next_link(None) is None
     assert adapter._next_link('<https://x>; rel="prev"') is None
+
+
+def test_developer_is_the_registry_org_of_the_resolved_id():
+    # The dataset path says CohereForAI; the resolver maps the id to CohereLabs.
+    log, developer, model = adapter.make_log(
+        "CohereForAI/aya-23-8B", _results_obj(),
+        "CohereForAI/aya-23-8B/results_2024-05-01 00:00:00.json", "1",
+        model_id="CohereLabs/aya-23-8B",
+    )
+    assert log.model_info.id == "CohereLabs/aya-23-8B"
+    assert log.model_info.developer == "cohere"
+    assert (developer, model) == ("CohereLabs", "aya-23-8B")
+
+
+def test_evaluation_name_falls_back_to_the_suite_scoped_task():
+    if adapter.Registry().benchmark("medmcqa").resolved:
+        pytest.skip("the registry resolves medmcqa")
+    assert adapter.evaluation_name_for("medmcqa") == f"{adapter.SRC}.medmcqa"

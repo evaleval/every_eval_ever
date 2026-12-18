@@ -1,0 +1,100 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "epoch-ai/terminal-bench/gpt-5-2025-08-07_unknown/recGz2hxdobFUq7NN",
+  "retrieved_timestamp": "1795967901.1051354",
+  "source_metadata": {
+    "source_name": "Epoch AI Benchmarking Hub",
+    "source_type": "documentation",
+    "source_organization_name": "Epoch AI",
+    "source_organization_url": "https://epoch.ai/benchmarks",
+    "evaluator_relationship": "other",
+    "additional_details": {
+      "epoch_score_origin": "external",
+      "epoch_source_file": "terminalbench_external.csv",
+      "license_note": "Compiled by Epoch AI from the external source named in epoch_source; external data retains its original licensing. Epoch AI's own contribution is CC BY 4.0.",
+      "epoch_contribution_license": "CC-BY-4.0",
+      "license_terms_url": "https://epoch.ai/benchmarks/use-this-data#licensing",
+      "attribution": "Epoch AI, 'Capabilities & benchmarking'. Published online at epoch.ai. Retrieved from 'https://epoch.ai/benchmarks' [online resource].",
+      "dataset_url": "https://epoch.ai/data/benchmark_data.zip",
+      "retrieved_from": "https://epoch.ai/data/benchmark_data.zip",
+      "epoch_source": "https://www.tbench.ai/leaderboard/terminal-bench/2.0",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-29",
+      "cron_adapter": "epoch_ai",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46281308418"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "gpt-5-2025-08-07",
+    "id": "openai/gpt-5-2025-08-07",
+    "developer": "openai",
+    "additional_details": {
+      "deployment_type": "externally_managed",
+      "model_availability": "closed_weights",
+      "epoch_model_version": "gpt-5-2025-08-07_unknown",
+      "epoch_organization": "OpenAI",
+      "org_registry_id": "openai",
+      "org_registry_strategy": "snapshot_identifier",
+      "org_registry_review_status": "reviewed",
+      "epoch_accessibility": "API access",
+      "epoch_model_group": "GPT-5",
+      "epoch_release_date": "2025-08-07",
+      "epoch_country": "United States of America",
+      "epoch_training_compute_flop": "6.6e+25",
+      "epoch_training_compute_notes": "Fairly speculative, possibly around 6e25 [CI: 2e25 to 2e26] FLOP. See document below for details\n\nhttps://docs.google.com/document/d/1V2jIk365LnhH4WDoCw5dYJjZr1Htw8IHaK1noMf5Y48/edit?tab=t.z871imftkus",
+      "model_id_strategy": "organization_namespace",
+      "epoch_variant_suffix": "unknown",
+      "reasoning_effort": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "terminal-bench",
+      "evaluation_name": "epoch-ai.terminal-bench",
+      "source_data": {
+        "dataset_name": "Terminal Bench",
+        "source_type": "url",
+        "url": [
+          "https://epoch.ai/benchmarks"
+        ],
+        "additional_details": {
+          "epoch_in_eci": "True",
+          "epoch_random_baseline": "0.0",
+          "epoch_score_ceiling": "1.0",
+          "epoch_benchmark_release_date": "2025-05-19"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Terminal Bench: Epoch AI headline score, column 'Accuracy mean' of terminalbench_external.csv.",
+        "metric_id": "epoch-ai.terminal-bench.score",
+        "metric_name": "Accuracy mean",
+        "metric_kind": "score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "epoch_scale": "1.0",
+          "epoch_source_file": "terminalbench_external.csv"
+        }
+      },
+      "score_details": {
+        "score": 0.339325842697,
+        "details": {
+          "Agent": "Mini-SWE-Agent",
+          "Accuracy SE": "0.029049635593",
+          "Agent Org": "Princeton",
+          "Model Org": "OpenAI",
+          "Run date": "2025-08-07",
+          "Created": "2026-03-06T20:47:52.000Z",
+          "Name": "GPT-5"
+        }
+      }
+    }
+  ]
+}

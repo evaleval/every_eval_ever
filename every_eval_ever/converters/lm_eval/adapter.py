@@ -95,10 +95,16 @@ class LMEvalAdapter(BaseEvaluationAdapter):
 
         model_name = raw_data.get('model_name', '')
         pretrained = model_args.get('pretrained', model_name)
+        # A PEFT adapter or delta checkpoint applied on top of `pretrained` is
+        # the model that ran, so it names the record.
+        adapter_key = next(
+            (key for key in ('peft', 'delta') if model_args.get(key)), None
+        )
+        model_repo = str(model_args[adapter_key]) if adapter_key else pretrained
 
         developer = None
-        if '/' in pretrained:
-            developer = pretrained.split('/')[0]
+        if '/' in model_repo:
+            developer = model_repo.split('/')[0]
 
         inference_platform = MODEL_TYPE_TO_INFERENCE_PLATFORM.get(model_type)
 
@@ -125,10 +131,13 @@ class LMEvalAdapter(BaseEvaluationAdapter):
             additional['sha'] = str(config['model_sha'])
         if model_args_str:
             additional['model_args'] = str(model_args_str)
+        if adapter_key:
+            additional['base_model'] = str(pretrained)
+            additional['adapter_type'] = adapter_key
 
         return ModelInfo(
-            name=pretrained,
-            id=pretrained,
+            name=model_repo,
+            id=model_repo,
             developer=developer,
             inference_platform=inference_platform,
             inference_engine=inference_engine,
@@ -325,7 +334,7 @@ class LMEvalAdapter(BaseEvaluationAdapter):
                     ),
                     evaluation_name=eval_name,
                     source_data=source_data,
-                    evaluation_timestamp=eval_timestamp,
+                    evaluation_results_timestamp=eval_timestamp,
                     metric_config=metric_config,
                     score_details=ScoreDetails(
                         score=value,

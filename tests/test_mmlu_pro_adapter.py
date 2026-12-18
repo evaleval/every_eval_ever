@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from every_eval_ever.adapters.mmlu_pro import adapter
 from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.helpers.io import SourceRecordsError
@@ -60,7 +62,7 @@ def sample_rows() -> list[dict]:
             'Model Size(B)': '8',
             'Overall': '0.370',
         },
-        # EXAONE — exercises DEVELOPER_OVERRIDES.
+        # EXAONE — resolved through the registry's family alias.
         {
             'Models': 'EXAONE-3.5-2.4B-Instruct',
             'Data Source': 'TIGER-Lab',
@@ -105,7 +107,7 @@ def test_unknown_developer_retains_rejected_source_row():
     except SourceRecordsError as exc:
         assert exc.failures[0].source_ref == 'CSV row 2'
         assert exc.failures[0].source_record == row
-        assert 'must be known' in exc.failures[0].reason
+        assert 'no developer could be attributed' in exc.failures[0].reason
     else:
         raise AssertionError('expected unknown developer to fail')
 
@@ -238,20 +240,80 @@ def test_exact_duplicate_rows_are_dropped():
 
 def test_current_live_model_families_have_stable_developers():
     expected = {
-        'Gemini-3-Flash(12/25)': 'google',
-        'Llemma-7B': 'eleutherai',
-        'OpenChat-3.5-8B': 'openchat',
-        'Staring-7B': 'berkeley-nest',
-        'RRD2.5-9B': 'rrd',
-        'ECHO_Ego_v2_14B': 'mythworx',
-        'Seed2.0-Pro': 'bytedance',
-        'K2.5-1T-A32B': 'moonshotai',
-        'Nemotron-3-Nano-30B-A3B(BF16)': 'nvidia',
+        'Gemini-3-Flash(12/25)': ('google/gemini-3-flash-12-25', 'google'),
+        'OpenChat-3.5-8B': ('openchat/openchat-3.5-8b', 'openchat'),
+        'Seed2.0-Pro': ('bytedance/seed2.0-pro', 'bytedance'),
+        'Qwen2.5-72B': ('Qwen/qwen2.5-72b', 'alibaba'),
+        'Llama-3.1-8B': ('meta-llama/llama-3.1-8b', 'meta'),
+        'Seed1.6-Ada-Thinking': ('bytedance/seed1.6-ada-thinking', 'bytedance'),
+        'Llama-3.1-Nemotron-70B-Instruct-HF': (
+            'nvidia/llama-3.1-nemotron-70b-instruct-hf',
+            'nvidia',
+        ),
+        'Nemotron-3-Nano-30B-A3B(BF16)': (
+            'nvidia/nemotron-3-nano-30b-a3b-bf16',
+            'nvidia',
+        ),
     }
 
     assert {
-        model: adapter.normalize_developer(model) for model in expected
+        model: adapter.model_identity(model)[:2] for model in expected
     } == expected
+
+
+@pytest.mark.parametrize(
+    'model', ['Llemma-7B', 'RRD2.5-9B', 'Doubao-1.5-Pro', 'MAmmoTH2-7B']
+)
+def test_model_with_no_attributable_developer_is_a_failure(model):
+    with pytest.raises(ValueError, match='no developer could be attributed'):
+        adapter.model_identity(model)
+
+
+@pytest.mark.parametrize(
+    'model,model_id,settings',
+    [
+        (
+            'GPT-oss-20B(medium)',
+            'openai/gpt-oss-20b',
+            {'reasoning_effort': 'medium'},
+        ),
+        ('GPT-5(high)', 'openai/gpt-5', {'reasoning_effort': 'high'}),
+        (
+            'DeepSeek-V3.1-NonThinking',
+            'deepseek-ai/deepseek-v3.1',
+            {'reasoning': 'false'},
+        ),
+        ('Grok-4.1-Fast(Reasoning)', 'xai/grok-4.1-fast-reasoning', {}),
+        ('Qwen3-Max-Thinking', 'Qwen/qwen3-max-thinking', {}),
+    ],
+)
+def test_run_settings_leave_the_model_id(model, model_id, settings):
+    found_id, _, _, found_settings = adapter.model_identity(model)
+    assert (found_id, found_settings) == (model_id, settings)
+
+
+def test_run_settings_are_recorded_with_the_raw_id():
+    rows = [
+        {
+            'Models': 'GPT-oss-20B(medium)',
+            'Data Source': 'Self-Reported',
+            'Overall': '0.6',
+        },
+        {
+            'Models': 'GPT-oss-20B(high)',
+            'Data Source': 'Self-Reported',
+            'Overall': '0.7',
+        },
+    ]
+    bundles = adapter.make_logs(rows, retrieved_timestamp='123.0')
+    assert [b[0].model_info.id for b in bundles] == ['openai/gpt-oss-20b'] * 2
+    details = [b[0].model_info.additional_details for b in bundles]
+    assert [d['reasoning_effort'] for d in details] == ['medium', 'high']
+    assert [d['raw_model_id'] for d in details] == [
+        'openai/gpt-oss-20b-medium',
+        'openai/gpt-oss-20b-high',
+    ]
+    assert len({b[0].evaluation_id for b in bundles}) == 2
 
 
 def test_export_preflights_all_paths_before_writing(tmp_path):
@@ -316,7 +378,7 @@ def test_seed_model_names_use_portable_paths_and_preserve_source_names(
 
 
 def test_unsafe_mmlu_route_is_reported_with_its_csv_row(monkeypatch):
-    monkeypatch.setattr(adapter, 'slugify', lambda _value: 'unsafe.')
+    monkeypatch.setattr(adapter, 'slugify', lambda _value: 'gpt-unsafe.')
 
     result = adapter.convert_logs(
         [
@@ -336,12 +398,12 @@ def test_unsafe_mmlu_route_is_reported_with_its_csv_row(monkeypatch):
     )
 
 
-def test_developer_override_for_exaone():
+def test_exaone_resolves_through_the_registry():
     bundles = adapter.make_logs(sample_rows(), retrieved_timestamp='123.0')
     exaone = next(
         b[0] for b in bundles if 'exaone' in b[0].model_info.id.lower()
     )
-    assert exaone.model_info.developer == 'lg-ai'
+    assert exaone.model_info.developer == 'LGAI-EXAONE'
 
 
 def test_metric_config_uses_zero_to_one_continuous_scale():

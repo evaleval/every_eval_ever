@@ -1,0 +1,81 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "aixamine_hallucination/x-ai_grok-3-mini-2025-04-28/680f756d35c2cd0cfa2c79b3",
+  "retrieved_timestamp": "1790597587.0533392",
+  "source_metadata": {
+    "source_name": "aixamine_hallucination",
+    "source_type": "evaluation_run",
+    "source_organization_name": "aiXamine",
+    "source_organization_url": "https://aixamine.qcri.org",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "service": "hallucination",
+      "service_name": "Hallucination",
+      "paper_url": "https://arxiv.org/abs/2608.20554",
+      "homepage": "https://aixamine.qcri.org",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-28",
+      "cron_adapter": "aixamine",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/36420362422"
+    }
+  },
+  "eval_library": {
+    "name": "aixamine",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "x-ai/grok-3-mini-2025-04-28",
+    "id": "x-ai/grok-3-mini-2025-04-28",
+    "developer": "x-ai",
+    "additional_details": {
+      "deployment_type": "externally_managed",
+      "model_availability": "closed_weights"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "aixamine.hallucination.simpleqa",
+      "evaluation_name": "simpleqa",
+      "source_data": {
+        "dataset_name": "simpleqa",
+        "source_type": "other"
+      },
+      "metric_config": {
+        "evaluation_description": "Measuring short-form factuality in large language models.",
+        "metric_id": "aixamine.simpleqa",
+        "metric_name": "score",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 41.007859454461396
+      }
+    },
+    {
+      "evaluation_result_id": "aixamine.hallucination.simpleqa.Science & Technology",
+      "evaluation_name": "simpleqa.Science & Technology",
+      "source_data": {
+        "dataset_name": "simpleqa (Science & Technology)",
+        "source_type": "other"
+      },
+      "metric_config": {
+        "evaluation_description": "SimpleQA \u2014 Science & Technology",
+        "metric_id": "aixamine.simpleqa",
+        "metric_name": "score",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 40.909090909090914
+      }
+    }
+  ]
+}

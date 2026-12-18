@@ -134,7 +134,7 @@ def convert(payload: dict) -> dict[str, EvaluationLog]:
 def test_converts_each_canonical_model_once():
     logs = convert(sample_payload())
     assert sorted(logs) == [
-        'anthropic/claude-fable-5-high',
+        'anthropic/claude-fable-5',
         'arcprize/2025-human-panel',
         'community/architects',
         'new-lab/shiny-new-model',
@@ -142,14 +142,14 @@ def test_converts_each_canonical_model_once():
     ]
 
 
-def test_developer_comes_from_provider_table():
+def test_developer_is_the_registry_org_of_the_provider():
     logs = convert(sample_payload())
-    assert logs['anthropic/claude-fable-5-high'].model_info.developer == 'anthropic'
+    assert logs['anthropic/claude-fable-5'].model_info.developer == 'anthropic'
     # Kaggle-winner systems keep the historical 'community' developer.
     assert logs['community/architects'].model_info.developer == 'community'
     # The human panel keeps the historical 'arcprize' developer.
     assert logs['arcprize/2025-human-panel'].model_info.developer == 'arcprize'
-    # An unmapped provider falls back to a slug of its id.
+    # A provider the registry does not know falls back to a slug of its id.
     assert logs['new-lab/shiny-new-model'].model_info.developer == 'new-lab'
 
 
@@ -171,7 +171,7 @@ def test_aliases_merge_into_one_log():
 
 def test_score_and_cost_results_carry_source_fields():
     logs = convert(sample_payload())
-    log = logs['anthropic/claude-fable-5-high']
+    log = logs['anthropic/claude-fable-5']
     score_result, cost_result = log.evaluation_results
     assert score_result.evaluation_result_id == 'v2_Semi_Private::score'
     assert score_result.score_details.score == 0.29
@@ -181,13 +181,14 @@ def test_score_and_cost_results_carry_source_fields():
         == 'ARC-AGI-2'
     )
     # Chart-layout fields stay out of the record.
-    assert 'labelOffsetX' not in score_result.score_details.details
+    assert 'labelOffsetX' not in score_result.score_details.additional_details
 
     assert cost_result.evaluation_result_id == 'v2_Semi_Private::cost_per_task'
     assert cost_result.score_details.score == 8.42
     assert cost_result.metric_config.lower_is_better is True
-    # Bounds come from the largest observed value across the payload.
-    assert cost_result.metric_config.max_score == 17.0
+    # Cost has no upper bound; none is taken from observed values.
+    assert cost_result.metric_config.max_score == float('inf')
+    assert score_result.metric_config.metric_id == 'arc-agi.score'
 
 
 def test_cost_metric_used_when_cost_per_task_missing():
@@ -199,12 +200,12 @@ def test_cost_metric_used_when_cost_per_task_missing():
 
 def test_model_metadata_from_models_table():
     logs = convert(sample_payload())
-    details = logs['anthropic/claude-fable-5-high'].model_info.additional_details
+    details = logs['anthropic/claude-fable-5'].model_info.additional_details
     assert details['source_model_type'] == 'CoT'
     assert details['source_provider_id'] == 'Anthropic'
     assert details['model_release_date'] == '2026-05-01'
     assert (
-        logs['anthropic/claude-fable-5-high'].model_info.name
+        logs['anthropic/claude-fable-5'].model_info.name
         == 'Claude Fable 5 (High)'
     )
 
@@ -267,3 +268,86 @@ def test_run_writes_records_and_replays_offline(tmp_path):
     record = json.loads(files[0].read_text(encoding='utf-8'))
     assert record['schema_version']
     assert record['evaluation_id'].startswith('arc-agi/')
+
+
+def test_run_settings_leave_the_model_id():
+    logs = convert(sample_payload())
+    log = logs['anthropic/claude-fable-5']
+    details = log.model_info.additional_details
+    assert details['reasoning_effort'] == 'high'
+    assert details['raw_model_id'] == 'anthropic-claude-fable-5-high'
+    assert log.evaluation_id == 'arc-agi/anthropic/claude-fable-5-high/123.0'
+
+
+@pytest.mark.parametrize(
+    'raw, developer, display, provider, expected',
+    [
+        (
+            'anthropic-claude-opus-4-6-thinking-120k-high',
+            'anthropic',
+            'Claude Opus 4.6 (120K, High)',
+            'Anthropic',
+            (
+                'claude-opus-4-6',
+                {
+                    'reasoning': 'true',
+                    'reasoning_effort': 'high',
+                    'thinking_budget': '120k',
+                },
+                None,
+            ),
+        ),
+        (
+            'openai-gpt-6-sol-none-provider-adapter',
+            'openai',
+            'GPT-6 Sol - Provider Adapter (None)',
+            'OpenAI',
+            (
+                'gpt-6-sol',
+                {'harness': 'provider-adapter', 'reasoning_effort': 'none'},
+                None,
+            ),
+        ),
+        (
+            'claude-sonnet-4-20250514-thinking-16k-bedrock',
+            'anthropic',
+            'Claude Sonnet 4 (Thinking 16K)',
+            'Anthropic',
+            (
+                'claude-sonnet-4-20250514',
+                {'reasoning': 'true', 'thinking_budget': '16k'},
+                'bedrock',
+            ),
+        ),
+        # Doubled vendor: the leaderboard prefixes its own vendor slug.
+        ('meta-muse-spark-open-high', 'meta', 'Muse Spark Open (High)', 'Meta AI',
+         ('muse-spark-open', {'reasoning_effort': 'high'}, None)),
+        ('moonshot-kimi-k3-max', 'moonshotai', 'Kimi K3 (Max)', 'Moonshot AI',
+         ('kimi-k3', {'reasoning_effort': 'max'}, None)),
+        ('zai-glm-5-3-flash-low', 'zai', 'GLM-5.3-Flash (Low)', 'Z.ai',
+         ('glm-5-3-flash', {'reasoning_effort': 'low'}, None)),
+        ('thinky-inkling-small-low', 'thinking-machines', 'Inkling Small (Low)',
+         'Thinking Machines', ('inkling-small', {'reasoning_effort': 'low'}, None)),
+        # The vendor is also the family name: kept.
+        ('deepseek-v4-1-flash-low', 'deepseek', 'DeepSeek V4.1 Flash (Low)',
+         'DeepSeek', ('deepseek-v4-1-flash', {'reasoning_effort': 'low'}, None)),
+        # An abbreviated display name does not cost the id its family.
+        ('claude-opus-4-5-20251101-thinking-16k', 'anthropic',
+         'Opus 4.5 (Thinking, 16K)', 'Anthropic',
+         ('claude-opus-4-5-20251101',
+          {'reasoning': 'true', 'thinking_budget': '16k'}, None)),
+        ('2025_human_panel', 'arcprize', 'Human Panel', 'Human',
+         ('2025-human-panel', {}, None)),
+    ],
+)
+def test_model_identity(raw, developer, display, provider, expected):
+    _, base, settings, platform = adapter.model_identity(
+        raw, developer, display, provider
+    )
+    assert (base, settings, platform) == expected
+
+
+def test_provider_resolves_through_the_registry():
+    assert adapter.resolve_developer('Z.ai') == 'zai'
+    assert adapter.resolve_developer('Meta AI') == 'meta'
+    assert adapter.resolve_developer('Human') == 'arcprize'

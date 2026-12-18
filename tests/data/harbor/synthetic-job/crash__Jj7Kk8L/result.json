@@ -1,0 +1,75 @@
+{
+  "id": "00000000-0000-4000-8000-000000000006",
+  "task_name": "crash",
+  "trial_name": "crash__Jj7Kk8L",
+  "trial_uri": "file:///home/someone/jobs/synthetic-job/crash__Jj7Kk8L",
+  "task_id": {
+    "git_url": "https://github.com/example-org/demo-bench.git",
+    "git_commit_id": "0123456789abcdef0123456789abcdef01234567",
+    "path": "crash"
+  },
+  "source": "demo-bench",
+  "task_checksum": "0000000000000000000000000000000000000000000000000000000000000006",
+  "config": {
+    "task": {
+      "path": "crash",
+      "git_url": "https://github.com/example-org/demo-bench.git",
+      "git_commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "overwrite": false,
+      "download_dir": null,
+      "source": "demo-bench"
+    },
+    "trial_name": "crash__Jj7Kk8L",
+    "trials_dir": "jobs/synthetic-job",
+    "timeout_multiplier": 1.0,
+    "agent": {
+      "name": "terminus-2",
+      "import_path": null,
+      "model_name": "anthropic/claude-sonnet-4-5",
+      "kwargs": {
+        "temperature": 0.0,
+        "api_base": "http://127.0.0.1:9/v1"
+      }
+    },
+    "job_id": "7f3d2c1b-0a9e-4d8c-b7a6-5f4e3d2c1b0a"
+  },
+  "agent_info": {
+    "name": "terminus-2",
+    "version": "2.0.0",
+    "model_info": {
+      "name": "claude-sonnet-4-5",
+      "provider": "anthropic"
+    }
+  },
+  "agent_result": {
+    "n_input_tokens": 1712,
+    "n_cache_tokens": 256,
+    "n_output_tokens": 76,
+    "cost_usd": 0.0062,
+    "metadata": {
+      "n_episodes": 2
+    }
+  },
+  "verifier_result": null,
+  "exception_info": {
+    "exception_type": "CancelledError",
+    "exception_message": "Trial was cancelled",
+    "exception_traceback": "Traceback (most recent call last):\nasyncio.exceptions.CancelledError\n",
+    "occurred_at": "2026-11-20T10:07:00.000000Z"
+  },
+  "started_at": "2026-11-20T10:06:00.000000Z",
+  "finished_at": "2026-11-20T10:07:30.000000Z",
+  "environment_setup": {
+    "started_at": "2026-11-20T10:06:00.000000Z",
+    "finished_at": "2026-11-20T10:06:05.000000Z"
+  },
+  "agent_setup": {
+    "started_at": "2026-11-20T10:06:05.000000Z",
+    "finished_at": "2026-11-20T10:06:09.000000Z"
+  },
+  "agent_execution": {
+    "started_at": "2026-11-20T10:06:09.000000Z",
+    "finished_at": "2026-11-20T10:07:00.000000Z"
+  },
+  "verifier": null
+}

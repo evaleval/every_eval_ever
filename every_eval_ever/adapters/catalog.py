@@ -303,7 +303,7 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             '--url', 'https://epoch.ai/data/benchmark_data.zip',
             '--instance-level', '--max-log-mb', '0',
             '--max-download-gb', '10',
-            '--skip-published', 'evaleval/EEE_datastore',
+            '--skip-published',
         ),
         with_packages=('inspect_ai',),
         skip_if_unchanged=False,

@@ -1,0 +1,25 @@
+{
+  "schema_version": "ATIF-v1.6",
+  "session_id": "s-long-questions",
+  "agent": {
+    "name": "terminus-2-summarization-questions",
+    "version": "2.0.0",
+    "model_name": "anthropic/claude-sonnet-4-5"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "source": "user",
+      "message": "Summarize the conversation so far."
+    },
+    {
+      "step_id": 2,
+      "source": "agent",
+      "message": "Summary of the work so far.",
+      "metrics": {
+        "prompt_tokens": 3000,
+        "completion_tokens": 200
+      }
+    }
+  ]
+}

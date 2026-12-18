@@ -18,6 +18,24 @@ jobs:
       - name: Lint
         run: uv run --only-group dev ruff check every_eval_ever tests scripts
 
+  types:
+    name: generated types match the schemas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: astral-sh/setup-uv@v7.6.0
+      - name: Install the pinned generator
+        run: uv sync --locked --project .github/ci-types
+      - name: Regenerate
+        run: scripts/regenerate_types.sh
+      - name: Fail if a schema changed without its types
+        run: |
+          if ! git diff --exit-code -- every_eval_ever/*_types.py; then
+            echo "::error::A schema under every_eval_ever/schemas/ and its generated types disagree. Run scripts/regenerate_types.sh and commit the result."
+            exit 1
+          fi
+
   tests:
     name: ${{ matrix.deps }} / ${{ matrix.resolution }}
     runs-on: ubuntu-latest
@@ -55,3 +73,24 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/eee-venv
         run: uv run pytest ${{ matrix.pytest_args }}
+
+  # One check that is green only when every job above is, so branch protection
+  # has a single name to require however the matrix changes.
+  gate:
+    name: CI gate
+    if: always()
+    needs: [lint, types, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to have passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "::error::A required job did not pass ($result)."
+              exit 1
+            fi
+          done

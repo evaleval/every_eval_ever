@@ -1,0 +1,92 @@
+# One-time repair of datastore records that adapters published before their
+# normalization fixes (developer/org, run settings in model ids, sentinel and
+# invented bounds, metric and benchmark ids, duplicates).
+#
+# Run it once after the first scheduled ingestion that used the fixed
+# adapters: fresh records then already sit at their corrected paths, and the
+# repair's de-duplication keeps them over the rewritten copies of the same
+# results. Dispatch with `write` unchecked first and read the step summary and
+# the uploaded report; then dispatch again with `write` checked. A successful
+# write triggers the flat rebuild.
+
+name: Normalization repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      collections:
+        description: 'Space-separated collections, or "all"'
+        required: true
+        default: 'all'
+        type: string
+      write:
+        description: 'Commit the repair to the datastore (unchecked: plan and report only)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  repair:
+    name: Repair normalization
+    if: github.repository == 'evaleval/every_eval_ever'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: cron
+    concurrency:
+      # Never alongside ingestion or a flat rebuild touching the same files.
+      group: flat-rebuild
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: astral-sh/setup-uv@v7.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/eee-venv
+        run: uv sync --locked
+
+      - name: Plan and apply the repair
+        id: repair
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/eee-venv
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          EEE_DATASTORE_REPO_ID: ${{ vars.EEE_DATASTORE_REPO_ID }}
+          COLLECTIONS: ${{ inputs.collections }}
+          WRITE: ${{ inputs.write }}
+        run: |
+          set -euo pipefail
+          args=(--workdir "${RUNNER_TEMP}/repair" --report "${RUNNER_TEMP}/repair-report.json")
+          if [ "${COLLECTIONS}" = "all" ]; then
+              args+=(--all)
+          else
+              for collection in ${COLLECTIONS}; do
+                  args+=(--collection "${collection}")
+              done
+          fi
+          if [ "${WRITE}" = "true" ]; then
+              args+=(--write)
+          fi
+          "${UV_PROJECT_ENVIRONMENT}/bin/python" \
+              -m every_eval_ever.tools.repair_normalization "${args[@]}"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: normalization-repair-report
+          path: ${{ runner.temp }}/repair-report.json
+          if-no-files-found: ignore
+
+      - name: Rebuild the flat view
+        # Also after a run that committed and then reported records it left in
+        # place (exit 1): what it committed still needs flattening.
+        if: always() && inputs.write && steps.repair.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run flat-rebuild.yml --repo "${GITHUB_REPOSITORY}" --ref "${GITHUB_REF_NAME}"

@@ -10,8 +10,8 @@ Data source:
 Terminal-Bench evaluates agent+model pairs on terminal tasks, each attempted
 several times; the published accuracy is the share of trials the task's
 verifier accepted. Each version is its own collection,
-``data/terminal-bench-<version>/``. Agent metadata is stored in
-``model_info.additional_details``.
+``data/terminal-bench-<version>/``. The agent is recorded in the accuracy
+result's ``agentic_eval_config.additional_details``.
 
 Usage:
     uv run python -m every_eval_ever.adapters.terminal_bench.adapter
@@ -26,9 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from every_eval_ever.adapters.swe_helpers import id_prefix
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
-    AvailableTool,
     ConfidenceInterval,
     EvalLibrary,
     EvaluationLog,
@@ -57,6 +56,9 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import normalize
 from every_eval_ever.helpers.io import require_identity
 
 #: The endpoint tbench.ai's own leaderboard page reads.
@@ -79,10 +81,16 @@ class BenchmarkVersion:
     #: the trial count per row, not the task/trial split.
     task_count: int | None = None
     trials_per_task: int | None = None
+    #: The registry benchmark id, where the registry has this version.
+    benchmark_id: str | None = None
 
     @property
     def collection(self) -> str:
         return f'terminal-bench-{self.version}'
+
+    @property
+    def evaluation_name(self) -> str:
+        return self.benchmark_id or self.collection
 
     @property
     def leaderboard_url(self) -> str:
@@ -99,12 +107,14 @@ VERSIONS = (
         run_dataset='terminal-bench/terminal-bench-2',
         task_count=87,
         trials_per_task=5,
+        benchmark_id='terminal-bench-2',
     ),
     BenchmarkVersion(
         '2.1',
         package='terminal-bench/terminal-bench-2-1',
         leaderboard='main',
         run_dataset='terminal-bench/terminal-bench-2-1',
+        benchmark_id='terminal-bench-2-1',
     ),
     BenchmarkVersion(
         '3.0',
@@ -137,48 +147,6 @@ DETAIL_METRICS = (
     'avg_trial_duration_sec',
     'reward_hacks',
 )
-
-ORG_SLUG_MAP = {
-    'Google': 'google',
-    'OpenAI': 'openai',
-    'Anthropic': 'anthropic',
-    'xAI': 'xai',
-    'Moonshot AI': 'moonshot-ai',
-    'Z-AI': 'zhipu-ai',
-    'Z.ai': 'zhipu-ai',
-    'Z.AI': 'zhipu-ai',
-    'DeepSeek': 'deepseek',
-    'Alibaba': 'alibaba',
-    'MiniMax': 'minimax',
-    'Minimax': 'minimax',
-    'Kimi': 'moonshot-ai',
-    'Multiple': 'multiple',
-    'Block': 'block',
-    'Factory': 'factory',
-    'Forge Code': 'forge-code',
-    'KRAFTON AI': 'krafton-ai',
-    'Coder': 'coder',
-    'OpenBlock Labs': 'openblock-labs',
-    'Bigai': 'bigai',
-    'JetBrains': 'jetbrains',
-    'Feeling AI': 'feeling-ai',
-    'Antigma Labs': 'antigma-labs',
-    'Roam': 'roam',
-    'LangChain': 'langchain',
-    'OpenSage': 'opensage',
-    'Terminal Bench': 'terminal-bench',
-    'Intelligent Internet': 'intelligent-internet',
-    'Warp': 'warp',
-    'Letta': 'letta',
-    'Abacus.AI': 'abacus-ai',
-    'OpenHands': 'openhands',
-    'Anomaly Innovations': 'anomaly-innovations',
-    'CAMEL-AI': 'camel-ai',
-    'ADYA': 'adya',
-    'Princeton': 'princeton',
-    'TUM': 'tum',
-    'iflow': 'iflow',
-}
 
 
 def fetch_leaderboard_payload(
@@ -327,20 +295,25 @@ def parse_leaderboard_payload(payload: dict) -> SourceConversionResult[dict]:
 
 
 def get_org_slug(org_name: str) -> str:
-    return sanitize_filename(
-        ORG_SLUG_MAP.get(
-            org_name,
-            org_name.lower().replace(' ', '-').replace('.', '-'),
+    """The registry org id for a ``model_org`` label, else the label slugged.
+
+    Raises ``ValueError`` for ``Multiple``: such a row credits no single model
+    developer.
+    """
+    developer = developer_for(org_name)
+    if (
+        not developer
+        or developer == 'multiple'
+        or (normalize(org_name).startswith('multiple'))
+    ):
+        raise ValueError(
+            f'model_org {org_name!r} names no single model developer'
         )
-    )
+    return sanitize_filename(developer)
 
 
 def get_model_slug(model_name: str) -> str:
     return sanitize_filename(model_name.lower().replace(' ', '-'))
-
-
-def make_model_id(model_org: str, model_name: str) -> str:
-    return f'{get_org_slug(model_org)}/{get_model_slug(model_name)}'
 
 
 def _non_negative(entry: dict, key: str, label: str) -> float | None:
@@ -388,7 +361,10 @@ def convert_entry(
         )
     stderr = _non_negative(entry, 'stderr', 'standard error')
     half_width = _non_negative(entry, 'ci95_half_width', '95% CI half-width')
-    model_id = make_model_id(model_org, model_name)
+    developer = get_org_slug(model_org)
+    model_id = (
+        f'{id_prefix(developer, model_name)}/{get_model_slug(model_name)}'
+    )
     agent_slug = sanitize_filename(agent.lower().replace(' ', '-'))
     model_slug = get_model_slug(model_name)
 
@@ -435,6 +411,13 @@ def convert_entry(
             'Share of trials whose task verifier accepted the result on '
             f'Terminal-Bench {spec.version}'
         )
+    agent_details = {
+        'agent_name': agent,
+        'agent_organization': require_identity(
+            entry.get('agent_org'),
+            f'Terminal-Bench agent organization for rank {entry.get("rank")!r}',
+        ),
+    }
     execution_command = (
         f'harbor run -d {spec.run_dataset} -a "{agent}" -m "{model_name}"'
     )
@@ -443,13 +426,13 @@ def convert_entry(
 
     eval_result = EvaluationResult(
         evaluation_result_id=f'{eval_id}#accuracy',
-        evaluation_name=spec.collection,
+        evaluation_name=spec.evaluation_name,
         source_data=SourceDataUrl(
             dataset_name=spec.collection,
             source_type='url',
             url=[leaderboard_url],
         ),
-        evaluation_timestamp=date,
+        evaluation_results_timestamp=date,
         metric_config=MetricConfig(
             evaluation_description=description,
             # Namespaced, not the registry's `accuracy`: this is a share of
@@ -466,20 +449,26 @@ def convert_entry(
         ),
         score_details=ScoreDetails(
             score=accuracy,
-            details=entry.get('details') or None,
+            additional_details=entry.get('details') or None,
             uncertainty=uncertainty,
         ),
         generation_config=GenerationConfig(
             generation_args=GenerationArgs(
-                agentic_eval_config=AgenticEvalConfig(
-                    available_tools=[
-                        AvailableTool(
-                            name='terminal',
-                            description='Full terminal/shell access',
-                        ),
-                    ],
-                ),
                 execution_command=execution_command,
+                reasoning_effort=(
+                    str(entry['reasoning_effort'])
+                    if entry.get('reasoning_effort')
+                    else None
+                ),
+            ),
+            additional_details=agentic_eval_details(
+                available_tools=[
+                    {
+                        'name': 'terminal',
+                        'description': 'Full terminal/shell access',
+                    },
+                ],
+                agentic_additional_details=agent_details,
             ),
         ),
     )
@@ -489,13 +478,7 @@ def convert_entry(
         for k, value in sorted((entry.get('pass_at') or {}).items())
     ]
 
-    additional_details = {
-        'agent_name': agent,
-        'agent_organization': require_identity(
-            entry.get('agent_org'),
-            f'Terminal-Bench agent organization for rank {entry.get("rank")!r}',
-        ),
-    }
+    additional_details = {'raw_model_organization': model_org}
     if entry.get('reasoning_effort'):
         additional_details['reasoning_effort'] = str(entry['reasoning_effort'])
 
@@ -515,7 +498,7 @@ def convert_entry(
         model_info=ModelInfo(
             name=model_name,
             id=model_id,
-            developer=model_org,
+            developer=developer,
             additional_details=additional_details,
         ),
         evaluation_results=[eval_result, *pass_results],
@@ -539,13 +522,13 @@ def _pass_at_result(
         )
     return EvaluationResult(
         evaluation_result_id=f'{eval_id}#pass_at_{k}',
-        evaluation_name=spec.collection,
+        evaluation_name=spec.evaluation_name,
         source_data=SourceDataUrl(
             dataset_name=spec.collection,
             source_type='url',
             url=[leaderboard_url],
         ),
-        evaluation_timestamp=date,
+        evaluation_results_timestamp=date,
         metric_config=MetricConfig(
             evaluation_description=(
                 f'Share of tasks solved in at least one of {k} trials on '

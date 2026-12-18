@@ -179,6 +179,8 @@ jobs:
           OPENEVAL_HF_TOKEN: ${{ secrets.Gated_HF_Token }}
           # Empty when unset, which the CLI treats as "use the default".
           EEE_DATASTORE_REPO_ID: ${{ vars.EEE_DATASTORE_REPO_ID }}
+          EEE_ITEMS_REPO_ID: ${{ vars.EEE_ITEMS_REPO_ID }}
+          EEE_TRACES_REPO_ID: ${{ vars.EEE_TRACES_REPO_ID }}
           EEE_RAW_REPO_ID: ${{ vars.EEE_RAW_REPO_ID }}
         run: |
           set -euo pipefail

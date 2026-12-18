@@ -1,0 +1,127 @@
+{
+ "schema_version": "0.2.2",
+ "evaluation_id": "helm_capabilities/anthropic_claude-opus-4-20250514-thinking-10k/1777589796.7306352",
+ "retrieved_timestamp": "1777589796.7306352",
+ "source_metadata": {
+  "source_name": "helm_capabilities",
+  "source_type": "documentation",
+  "source_organization_name": "crfm",
+  "evaluator_relationship": "third_party"
+ },
+ "eval_library": {
+  "name": "helm",
+  "version": "unknown"
+ },
+ "model_info": {
+  "name": "Claude 4 Opus 20250514, extended thinking",
+  "id": "anthropic/claude-opus-4-20250514-thinking-10k",
+  "developer": "anthropic",
+  "inference_platform": "unknown"
+ },
+ "evaluation_results": [
+  {
+   "evaluation_name": "Mean score",
+   "source_data": {
+    "dataset_name": "helm_capabilities",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/capabilities/benchmark_output/releases/v1.15.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "The mean of the scores from all columns.",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.78,
+    "details": {
+     "description": "",
+     "tab": "Accuracy",
+     "Mean score - Efficiency": "{\"description\": \"\", \"tab\": \"Efficiency\", \"score\": \"52.297304217949794\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "MMLU-Pro",
+   "source_data": {
+    "dataset_name": "MMLU-Pro",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/capabilities/benchmark_output/releases/v1.15.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "COT correct on MMLU-Pro",
+    "metric_name": "COT correct",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.875,
+    "details": {
+     "description": "min=0.875, mean=0.875, max=0.875, sum=0.875 (1)",
+     "tab": "Accuracy",
+     "MMLU-Pro - Observed inference time (s)": "{\"description\": \"min=28.466, mean=28.466, max=28.466, sum=28.466 (1)\", \"tab\": \"Efficiency\", \"score\": \"28.46593898815197\"}",
+     "MMLU-Pro - # eval": "{\"description\": \"min=1000, mean=1000, max=1000, sum=1000 (1)\", \"tab\": \"General information\", \"score\": \"1000.0\"}",
+     "MMLU-Pro - # train": "{\"description\": \"min=0, mean=0, max=0, sum=0 (1)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "MMLU-Pro - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (1)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "MMLU-Pro - # prompt tokens": "{\"description\": \"min=252.461, mean=252.461, max=252.461, sum=252.461 (1)\", \"tab\": \"General information\", \"score\": \"252.461\"}",
+     "MMLU-Pro - # output tokens": "{\"description\": \"min=272.871, mean=272.871, max=272.871, sum=272.871 (1)\", \"tab\": \"General information\", \"score\": \"272.871\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {
+     "subset": "\"all\"",
+     "use_chain_of_thought": "\"true\"",
+     "use_few_shot": "\"false\""
+    }
+   }
+  },
+  {
+   "evaluation_name": "GPQA",
+   "source_data": {
+    "dataset_name": "GPQA",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/capabilities/benchmark_output/releases/v1.15.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "COT correct on GPQA",
+    "metric_name": "COT correct",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.709,
+    "details": {
+     "description": "min=0.709, mean=0.709, max=0.709, sum=0.709 (1)",
+     "tab": "Accuracy",
+     "GPQA - Observed inference time (s)": "{\"description\": \"min=45.529, mean=45.529, max=45.529, sum=45.529 (1)\", \"tab\": \"Efficiency\", \"score\": \"45.52923426562793\"}",
+     "GPQA - # eval": "{\"description\": \"min=446, mean=446, max=446, sum=446 (1)\", \"tab\": \"General information\", \"score\": \"446.0\"}",
+     "GPQA - # train": "{\"description\": \"min=0, mean=0, max=0, sum=0 (1)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "GPQA - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (1)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "GPQA - # prompt tokens": "{\"description\": \"min=272.738, mean=272.738, max=272.738, sum=272.738 (1)\", \"tab\": \"General information\", \"score\": \"272.73766816143495\"}",
+     "GPQA - # output tokens": "{\"description\": \"min=343.762, mean=343.762, max=343.762, sum=343.762 (1)\", \"tab\": \"General information\", \"score\": \"343.76233183856505\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {
+     "subset": "\"gpqa_main\"",
+     "use_chain_of_thought": "\"true\"",
+     "use_few_shot": "\"false\""
+    }
+   }
+  }
+ ]
+}

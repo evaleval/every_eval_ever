@@ -1,0 +1,79 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "mmlu-pro/alibaba_qwen3-30b-a3b-thinking/self-reported/1786651006.8453333",
+  "retrieved_timestamp": "1786651006.8453333",
+  "source_metadata": {
+    "source_name": "MMLU-Pro Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "TIGER-Lab",
+    "source_organization_url": "https://tiger-ai-lab.github.io",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_space_url": "https://huggingface.co/spaces/TIGER-Lab/MMLU-Pro",
+      "results_csv_url": "https://huggingface.co/datasets/TIGER-Lab/mmlu_pro_leaderboard_submission/resolve/main/results.csv",
+      "paper_url": "https://arxiv.org/abs/2406.01574",
+      "github_url": "https://github.com/TIGER-AI-Lab/MMLU-Pro",
+      "leaderboard_data_source": "Self-Reported",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-13",
+      "cron_adapter": "mmlu_pro",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/31738341943",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "MMLU-Pro leaderboard (TIGER-Lab)",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen3-30B-A3B-Thinking",
+    "id": "alibaba/qwen3-30b-a3b-thinking",
+    "developer": "alibaba",
+    "additional_details": {
+      "raw_model_name": "Qwen3-30B-A3B-Thinking",
+      "size_billions_parameters": "30.0",
+      "leaderboard_data_source": "Self-Reported",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "mmlu_pro/overall",
+      "evaluation_name": "MMLU-Pro (overall)",
+      "source_data": {
+        "dataset_name": "MMLU-Pro leaderboard submissions (TIGER-Lab)",
+        "source_type": "hf_dataset",
+        "hf_repo": "TIGER-Lab/mmlu_pro_leaderboard_submission",
+        "hf_split": "train",
+        "additional_details": {
+          "results_csv_url": "https://huggingface.co/datasets/TIGER-Lab/mmlu_pro_leaderboard_submission/resolve/main/results.csv",
+          "leaderboard_space_url": "https://huggingface.co/spaces/TIGER-Lab/MMLU-Pro",
+          "benchmark_hf_repo": "TIGER-Lab/MMLU-Pro",
+          "paper_url": "https://arxiv.org/abs/2406.01574",
+          "github_url": "https://github.com/TIGER-AI-Lab/MMLU-Pro",
+          "dataset_total_questions": "12000",
+          "prompt_style": "5-shot CoT"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Overall accuracy across the ~12,000-question MMLU-Pro benchmark, evaluated 5-shot with chain-of-thought.",
+        "metric_id": "mmlu_pro/overall",
+        "metric_name": "MMLU-Pro (overall)",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "aggregation": "accuracy_over_subset",
+          "prompt_style": "5-shot CoT"
+        }
+      },
+      "score_details": {
+        "score": 0.785
+      }
+    }
+  ]
+}

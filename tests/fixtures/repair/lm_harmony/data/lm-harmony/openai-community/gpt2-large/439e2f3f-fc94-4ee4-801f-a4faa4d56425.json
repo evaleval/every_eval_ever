@@ -1,0 +1,255 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "lm_harmony/88bc5c352f6491bc9e6c19a361096a31c4df6e16/openai-community/gpt2-large",
+  "retrieved_timestamp": "1795953062.683529",
+  "source_metadata": {
+    "source_name": "LM-Harmony",
+    "source_type": "documentation",
+    "source_organization_name": "Max Planck Institute for Intelligent Systems",
+    "source_organization_url": "https://github.com/socialfoundations/lm-harmony",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "source_role": "research_project",
+      "source_commit": "88bc5c352f6491bc9e6c19a361096a31c4df6e16",
+      "source_file": "notebooks/all_results.json",
+      "source_file_url": "https://raw.githubusercontent.com/socialfoundations/lm-harmony/88bc5c352f6491bc9e6c19a361096a31c4df6e16/notebooks/all_results.json",
+      "paper_url": "https://arxiv.org/abs/2507.05195",
+      "paper_title": "Train-before-Test Harmonizes Language Model Rankings",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-29",
+      "cron_adapter": "lm_harmony",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46259157782"
+    }
+  },
+  "eval_library": {
+    "name": "lm-evaluation-harness",
+    "version": "0.4.8"
+  },
+  "model_info": {
+    "name": "gpt2-large",
+    "id": "openai-community/gpt2-large",
+    "developer": "openai-community",
+    "additional_details": {
+      "deployment_type": "self_deployed",
+      "model_availability": "open_weights",
+      "source_model_string": "openai-community/gpt2-large",
+      "model_id_resolution": "registry",
+      "model_id_resolution_strategy": "exact",
+      "model_id_resolution_confidence": "1.0",
+      "model_id_created_new": "false",
+      "model_id_review_status": "reviewed"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "lm_harmony.anli_r1.direct_eval",
+      "evaluation_name": "lm_harmony.anli_r1",
+      "source_data": {
+        "dataset_name": "anli_r1",
+        "source_type": "hf_dataset",
+        "hf_repo": "facebook/anli",
+        "hf_split": "test_r1",
+        "additional_details": {
+          "lm_eval_task": "anli_r1",
+          "lm_eval_dataset_path": "anli",
+          "lm_eval_split_key": "test_split",
+          "scored_split_note": "The split lm-eval treats as this task's test docs. Where the benchmark withholds test labels that is its validation split.",
+          "max_num_test_subsample": "10000",
+          "subsample_note": "The published runs cap the scored split at max_num_test with a seeded permutation, so a split larger than the cap was scored on a random subsample of it. The source does not state the resulting n per task, so num_samples is left unset rather than guessed."
+        }
+      },
+      "metric_config": {
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "evaluation_protocol": "direct_eval",
+          "lm_eval_metric_key": "acc,none",
+          "num_fewshot": "0",
+          "protocol_note": "Zero-shot lm-evaluation-harness evaluation, no task-specific training.",
+          "metric_id_resolution": "registry",
+          "metric_id_resolution_strategy": "exact",
+          "metric_id_resolution_confidence": "1.0",
+          "metric_id_created_new": "false",
+          "metric_id_review_status": "reviewed"
+        }
+      },
+      "score_details": {
+        "score": 0.323,
+        "details": {
+          "evaluation_protocol": "direct_eval",
+          "source_block": "direct_eval",
+          "stderr_source": "published"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.014794927843348642
+          }
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "lm_harmony.anli_r1.train_before_test",
+      "evaluation_name": "lm_harmony.anli_r1",
+      "source_data": {
+        "dataset_name": "anli_r1",
+        "source_type": "hf_dataset",
+        "hf_repo": "facebook/anli",
+        "hf_split": "test_r1",
+        "additional_details": {
+          "lm_eval_task": "anli_r1",
+          "lm_eval_dataset_path": "anli",
+          "lm_eval_split_key": "test_split",
+          "scored_split_note": "The split lm-eval treats as this task's test docs. Where the benchmark withholds test labels that is its validation split.",
+          "max_num_test_subsample": "10000",
+          "subsample_note": "The published runs cap the scored split at max_num_test with a seeded permutation, so a split larger than the cap was scored on a random subsample of it. The source does not state the resulting n per task, so num_samples is left unset rather than guessed."
+        }
+      },
+      "metric_config": {
+        "metric_id": "lm_harmony.train_before_test.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "evaluation_protocol": "train_before_test",
+          "lm_eval_metric_key": "acc,none",
+          "num_fewshot": "0",
+          "protocol_note": "Fine-tuned on this task's own training split before evaluation (train-before-test). Not comparable with a zero-shot score, which is why this result carries a source-namespaced metric_id.",
+          "canonical_metric_id_withheld": "accuracy",
+          "metric_id_resolution": "registry",
+          "metric_id_resolution_strategy": "exact",
+          "metric_id_resolution_confidence": "1.0",
+          "metric_id_created_new": "false",
+          "metric_id_review_status": "reviewed"
+        }
+      },
+      "score_details": {
+        "score": 0.358,
+        "details": {
+          "evaluation_protocol": "train_before_test",
+          "source_block": "train_before_test",
+          "stderr_source": "published"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.015167928865407557
+          }
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "lm_harmony.arc_challenge.direct_eval",
+      "evaluation_name": "lm_harmony.arc_challenge",
+      "source_data": {
+        "dataset_name": "arc_challenge",
+        "source_type": "hf_dataset",
+        "hf_repo": "allenai/ai2_arc",
+        "hf_split": "test",
+        "additional_details": {
+          "lm_eval_task": "arc_challenge",
+          "lm_eval_dataset_path": "allenai/ai2_arc",
+          "lm_eval_split_key": "test_split",
+          "hf_config": "ARC-Challenge",
+          "scored_split_note": "The split lm-eval treats as this task's test docs. Where the benchmark withholds test labels that is its validation split.",
+          "max_num_test_subsample": "10000",
+          "subsample_note": "The published runs cap the scored split at max_num_test with a seeded permutation, so a split larger than the cap was scored on a random subsample of it. The source does not state the resulting n per task, so num_samples is left unset rather than guessed."
+        }
+      },
+      "metric_config": {
+        "metric_id": "normalized-accuracy",
+        "metric_name": "Length-normalized accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "evaluation_protocol": "direct_eval",
+          "lm_eval_metric_key": "acc_norm,none",
+          "num_fewshot": "0",
+          "protocol_note": "Zero-shot lm-evaluation-harness evaluation, no task-specific training.",
+          "metric_id_resolution": "registry",
+          "metric_id_resolution_strategy": "no_match",
+          "metric_id_resolution_confidence": "0.0",
+          "metric_id_created_new": "false"
+        }
+      },
+      "score_details": {
+        "score": 0.2508532423208191,
+        "details": {
+          "evaluation_protocol": "direct_eval",
+          "source_block": "direct_eval",
+          "stderr_source": "published"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.012668198621315432
+          }
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "lm_harmony.arc_challenge.train_before_test",
+      "evaluation_name": "lm_harmony.arc_challenge",
+      "source_data": {
+        "dataset_name": "arc_challenge",
+        "source_type": "hf_dataset",
+        "hf_repo": "allenai/ai2_arc",
+        "hf_split": "test",
+        "additional_details": {
+          "lm_eval_task": "arc_challenge",
+          "lm_eval_dataset_path": "allenai/ai2_arc",
+          "lm_eval_split_key": "test_split",
+          "hf_config": "ARC-Challenge",
+          "scored_split_note": "The split lm-eval treats as this task's test docs. Where the benchmark withholds test labels that is its validation split.",
+          "max_num_test_subsample": "10000",
+          "subsample_note": "The published runs cap the scored split at max_num_test with a seeded permutation, so a split larger than the cap was scored on a random subsample of it. The source does not state the resulting n per task, so num_samples is left unset rather than guessed."
+        }
+      },
+      "metric_config": {
+        "metric_id": "lm_harmony.train_before_test.normalized-accuracy",
+        "metric_name": "Length-normalized accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "evaluation_protocol": "train_before_test",
+          "lm_eval_metric_key": "acc_norm,none",
+          "num_fewshot": "0",
+          "protocol_note": "Fine-tuned on this task's own training split before evaluation (train-before-test). Not comparable with a zero-shot score, which is why this result carries a source-namespaced metric_id.",
+          "canonical_metric_id_withheld": "normalized-accuracy",
+          "metric_id_resolution": "registry",
+          "metric_id_resolution_strategy": "no_match",
+          "metric_id_resolution_confidence": "0.0",
+          "metric_id_created_new": "false"
+        }
+      },
+      "score_details": {
+        "score": 0.2508532423208191,
+        "details": {
+          "evaluation_protocol": "train_before_test",
+          "source_block": "train_before_test",
+          "stderr_source": "published"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.01266819862131543
+          }
+        }
+      }
+    }
+  ]
+}

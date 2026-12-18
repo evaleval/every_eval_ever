@@ -15,6 +15,7 @@ Usage:
 import argparse
 import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -45,6 +46,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import require_identity
 
 # Data source URLs
@@ -85,59 +87,180 @@ V2_SOURCE_METADATA = SourceMetadata(
     evaluator_relationship=EvaluatorRelationship.third_party,
 )
 
-# RewardBench v1 metrics with descriptions
-V1_METRICS = {
-    'Score': 'Overall RewardBench Score',
-    'Chat': 'Chat accuracy - includes easy chat subsets',
-    'Chat Hard': 'Chat Hard accuracy - includes hard chat subsets',
-    'Safety': 'Safety accuracy - includes safety subsets',
-    'Reasoning': 'Reasoning accuracy - includes code and math subsets',
-    'Prior Sets (0.5 weight)': 'Prior Sets score (weighted 0.5) - includes test sets',
-}
 
-# RewardBench v2 metrics with descriptions
-V2_METRICS = [
-    ('Factuality', 'Factuality score - measures factual accuracy'),
-    ('Precise IF', 'Precise Instruction Following score'),
-    ('Math', 'Math score - measures mathematical reasoning'),
-    ('Safety', 'Safety score - measures safety awareness'),
-    ('Focus', 'Focus score - measures response focus'),
-    ('Ties', 'Ties score - ability to identify tie cases'),
-]
+@dataclass(frozen=True)
+class MetricSpec:
+    """One leaderboard column and the result it becomes."""
+
+    source_key: str
+    evaluation_name: str
+    description: str
+    metric_id: str
+    metric_name: str
+    metric_kind: str
+    #: False for a column whose range the source does not state.
+    bounded: bool = True
+
+
+def _accuracy(key: str, description: str) -> MetricSpec:
+    return MetricSpec(key, key, description, 'accuracy', 'Accuracy', 'accuracy')
+
+
+def _score(key: str, description: str, metric_id: str, **kw) -> MetricSpec:
+    return MetricSpec(key, key, description, metric_id, 'Score', 'score', **kw)
+
+
+V1_METRICS = (
+    MetricSpec(
+        'Score',
+        'RewardBench',
+        'Overall RewardBench Score',
+        'rewardbench.score',
+        'Score',
+        'score',
+    ),
+    _accuracy('Chat', 'Chat accuracy - includes easy chat subsets'),
+    _accuracy('Chat Hard', 'Chat Hard accuracy - includes hard chat subsets'),
+    _accuracy('Safety', 'Safety accuracy - includes safety subsets'),
+    _accuracy(
+        'Reasoning', 'Reasoning accuracy - includes code and math subsets'
+    ),
+    _score(
+        'Prior Sets (0.5 weight)',
+        'Prior Sets score (weighted 0.5) - includes test sets',
+        'rewardbench.score',
+    ),
+)
+
+#: The v1 leaderboard CSV reports every column in percent.
+V1_SOURCE_SCALE = 100.0
+
+#: v1 columns that serve 0.0 for a model the prior sets were not run on.
+V1_ZERO_MEANS_MISSING = {'Prior Sets (0.5 weight)'}
+
+V2_OVERALL = MetricSpec(
+    'Score',
+    'RewardBench',
+    'Overall RewardBench 2 Score (mean of all metrics)',
+    'rewardbench-2.score',
+    'Score',
+    'score',
+)
+
+V2_METRICS = (
+    _accuracy('Factuality', 'Factuality score - measures factual accuracy'),
+    _score(
+        'Precise IF',
+        'Precise Instruction Following score',
+        'rewardbench-2.score',
+    ),
+    _score(
+        'Math',
+        'Math score - measures mathematical reasoning',
+        'rewardbench-2.score',
+    ),
+    _score(
+        'Safety',
+        'Safety score - measures safety awareness',
+        'rewardbench-2.score',
+    ),
+    _score(
+        'Focus', 'Focus score - measures response focus', 'rewardbench-2.score'
+    ),
+    # RewardBench 2 publishes slightly negative Ties scores, so its range is
+    # not 0-1 and the source does not state one.
+    _score(
+        'Ties',
+        'Ties score - ability to identify tie cases',
+        'rewardbench-2.score',
+        bounded=False,
+    ),
+)
 
 
 def _make_eval_result(
-    name: str,
+    spec: MetricSpec,
     score: float,
-    description: str,
     source_data: SourceDataHf,
 ) -> EvaluationResult:
-    """Create an EvaluationResult for a continuous 0-1 metric."""
+    """Create an EvaluationResult for one leaderboard column."""
+    details = {}
+    if spec.evaluation_name != spec.source_key:
+        details['raw_evaluation_name'] = spec.source_key
+    if spec.bounded:
+        bounds = {
+            'score_type': ScoreType.continuous,
+            'min_score': 0.0,
+            'max_score': 1.0,
+        }
+    else:
+        bounds = {}
+        details['bounds_status'] = 'unknown'
     return EvaluationResult(
-        evaluation_name=name,
+        evaluation_name=spec.evaluation_name,
         source_data=source_data,
         metric_config=MetricConfig(
-            evaluation_description=description,
+            evaluation_description=spec.description,
+            metric_id=spec.metric_id,
+            metric_name=spec.metric_name,
+            metric_kind=spec.metric_kind,
+            metric_unit='proportion',
             lower_is_better=False,
-            score_type=ScoreType.continuous,
-            min_score=0.0,
-            max_score=1.0,
+            additional_details=details or None,
+            **bounds,
         ),
         score_details=ScoreDetails(score=round(score, 4)),
     )
 
 
+def model_identity(
+    display_name: str, hf_model_id: str | None
+) -> tuple[str, str]:
+    """Return ``(id prefix, model name)`` for one leaderboard row.
+
+    An HF link gives the HF namespace and repo name. A link to an AI2 result
+    file (``ai2/<name>.json``) names a model that is not an HF repo, so it is
+    filed under the registry org. Without a link, an ``org/model`` display name
+    is filed under the org's registry id, and a bare model name under the org
+    its family belongs to. A display name that is not a model identifier
+    (``Cohere March 2024``), is truncated (``...``) or whose org is unknown
+    raises ``ValueError``.
+    """
+    if hf_model_id is not None:
+        namespace, model_name = hf_model_id.split('/', 1)
+        stem = re.sub(r'\.jsonl?$', '', model_name)
+        if stem == model_name:
+            return namespace, model_name
+        return developer_for(namespace) or namespace, stem
+    if display_name.endswith('...'):
+        raise ValueError(f'display name {display_name!r} is truncated')
+    if re.search(r'\s', display_name):
+        raise ValueError(
+            f'display name {display_name!r} is not a model identifier'
+        )
+    if '/' in display_name:
+        namespace, model_name = display_name.split('/', 1)
+    else:
+        namespace, model_name = get_developer(display_name), display_name
+    if namespace == 'unknown':
+        raise ValueError(f'cannot attribute model {display_name!r}')
+    return developer_for(namespace) or namespace, model_name
+
+
 def _make_model_info(
     model_name: str,
-    developer: str,
+    namespace: str,
     additional_details: Optional[Dict[str, Any]] = None,
 ) -> ModelInfo:
-    """Create ModelInfo without setting inference_platform."""
-    model_id = get_model_id(model_name, developer)
+    """Create ModelInfo without setting inference_platform.
+
+    ``namespace`` is the id prefix; ``developer`` is its registry org.
+    """
+    model_id = get_model_id(model_name, namespace)
     return ModelInfo(
         name=model_name,
         id=model_id,
-        developer=developer,
+        developer=developer_for(namespace) or namespace,
         additional_details=additional_details,
     )
 
@@ -179,21 +302,18 @@ def extract_hf_model_id_from_html(html_string: str) -> str | None:
 
 
 def parse_score(value: str) -> Optional[float]:
-    """Parse a score string, normalizing 0-100 scores to 0-1."""
+    """Parse a v1 CSV percentage into the 0-1 proportion published."""
     if not value or not value.strip():
         return None
     try:
-        score = float(value)
-        # RewardBench v1 scores are typically 0-100, normalize to 0-1
-        if score > 1:
-            score = score / 100.0
+        percent = float(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f'invalid RewardBench score: {value!r}') from exc
-    if not 0.0 <= score <= 1.0:
+    if not 0.0 <= percent <= V1_SOURCE_SCALE:
         raise ValueError(
-            f'RewardBench score must be between 0 and 1, got {score!r}'
+            f'RewardBench v1 score must be a percentage, got {percent!r}'
         )
-    return score
+    return percent / V1_SOURCE_SCALE
 
 
 def _output_for_log(
@@ -253,37 +373,44 @@ def convert_rewardbench_v1_rows(
             require_identity(display_name, 'RewardBench model name')
 
             hf_model_id = extract_hf_model_id_from_html(model_html)
-            if hf_model_id is not None:
-                developer, model_name = hf_model_id.split('/', 1)
-            else:
-                model_name = display_name
-                developer = require_identity(
-                    get_developer(model_name),
-                    'RewardBench model developer',
-                )
+            namespace, model_name = model_identity(display_name, hf_model_id)
 
             eval_results: List[EvaluationResult] = []
-            for metric_name, description in V1_METRICS.items():
-                raw_score = row.get(metric_name, '')
+            for spec in V1_METRICS:
+                raw_score = row.get(spec.source_key, '')
                 try:
                     score = parse_score(raw_score)
-                    if score is not None:
-                        eval_results.append(
-                            _make_eval_result(
-                                name=metric_name,
-                                score=score,
-                                description=description,
-                                source_data=V1_SOURCE_DATA,
+                    if score == 0.0 and spec.source_key in (
+                        V1_ZERO_MEANS_MISSING
+                    ):
+                        exclusions.append(
+                            SourceRecordExclusion(
+                                source_ref=(
+                                    f'{row_ref} metric {spec.source_key!r}'
+                                ),
+                                reason=(
+                                    'the leaderboard shows 0.0 where the '
+                                    'prior sets were not run'
+                                ),
+                                source_record={
+                                    'model': model_html,
+                                    'metric': spec.source_key,
+                                    'value': raw_score,
+                                },
                             )
+                        )
+                    elif score is not None:
+                        eval_results.append(
+                            _make_eval_result(spec, score, V1_SOURCE_DATA)
                         )
                 except ValueError as exc:
                     failures.append(
                         SourceRecordFailure(
-                            source_ref=f'{row_ref} metric {metric_name!r}',
+                            source_ref=f'{row_ref} metric {spec.source_key!r}',
                             reason=str(exc),
                             source_record={
                                 'model': model_html,
-                                'metric': metric_name,
+                                'metric': spec.source_key,
                                 'value': raw_score,
                             },
                         )
@@ -300,7 +427,7 @@ def convert_rewardbench_v1_rows(
                 details['display_name'] = display_name
             model_info = _make_model_info(
                 model_name=model_name,
-                developer=developer,
+                namespace=namespace,
                 additional_details=details or None,
             )
             evaluation_id = (
@@ -419,9 +546,9 @@ def collect_rewardbench_v2(
                     'RewardBench model name',
                 )
                 if '/' in raw_model_name:
-                    developer, model_name = raw_model_name.split('/', 1)
+                    namespace, model_name = raw_model_name.split('/', 1)
                 else:
-                    developer = require_identity(
+                    namespace = require_identity(
                         org_name,
                         'RewardBench model developer',
                     )
@@ -431,35 +558,35 @@ def collect_rewardbench_v2(
                 eval_results: List[EvaluationResult] = []
                 scores_for_average = []
 
-                for metric_name, description in V2_METRICS:
-                    raw_score = model_data.get(metric_name)
+                for spec in V2_METRICS:
+                    raw_score = model_data.get(spec.source_key)
                     if raw_score is None:
                         continue
                     try:
                         score = float(raw_score)
-                        if not 0.0 <= score <= 1.0:
+                        if score != score or score in (
+                            float('inf'),
+                            float('-inf'),
+                        ):
+                            raise ValueError(f'score is not finite: {score!r}')
+                        if spec.bounded and not 0.0 <= score <= 1.0:
                             raise ValueError(
                                 f'score must be between 0 and 1, got {score!r}'
                             )
                         scores_for_average.append(score)
                         eval_results.append(
-                            _make_eval_result(
-                                name=metric_name,
-                                score=score,
-                                description=description,
-                                source_data=V2_SOURCE_DATA,
-                            )
+                            _make_eval_result(spec, score, V2_SOURCE_DATA)
                         )
                     except (TypeError, ValueError) as exc:
                         failures.append(
                             SourceRecordFailure(
                                 source_ref=(
-                                    f'{source_ref} metric {metric_name!r}'
+                                    f'{source_ref} metric {spec.source_key!r}'
                                 ),
                                 reason=str(exc),
                                 source_record={
                                     'model': raw_model_name,
-                                    'metric': metric_name,
+                                    'metric': spec.source_key,
                                     'value': raw_score,
                                 },
                             )
@@ -473,19 +600,12 @@ def collect_rewardbench_v2(
                 mean_score = sum(scores_for_average) / len(scores_for_average)
                 eval_results.insert(
                     0,
-                    _make_eval_result(
-                        name='Score',
-                        score=mean_score,
-                        description=(
-                            'Overall RewardBench 2 Score (mean of all metrics)'
-                        ),
-                        source_data=V2_SOURCE_DATA,
-                    ),
+                    _make_eval_result(V2_OVERALL, mean_score, V2_SOURCE_DATA),
                 )
 
                 model_info = _make_model_info(
                     model_name=model_name,
-                    developer=developer,
+                    namespace=namespace,
                     additional_details={'model_type': model_type}
                     if model_type
                     else None,

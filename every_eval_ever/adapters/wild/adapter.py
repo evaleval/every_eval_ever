@@ -37,6 +37,7 @@ from every_eval_ever.eval_types import (
     EvaluatorRelationship,
     Format,
     HashAlgorithm,
+    ItemScoreType,
     MetricConfig,
     ModelInfo,
     ScoreDetails,
@@ -46,12 +47,11 @@ from every_eval_ever.eval_types import (
     SourceMetadata,
 )
 from every_eval_ever.helpers import SCHEMA_VERSION, raw_capture
-from every_eval_ever.helpers.developer import get_developer
+from every_eval_ever.helpers.developer import developer_for, get_developer
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
     datastore_output_dir,
-    datastore_repo_file_path,
     default_failure_report_path,
     save_failure_report,
 )
@@ -272,7 +272,7 @@ def _result(task: str, subtask: str | None, agg: Agg) -> EvaluationResult:
         ),
         score_details=ScoreDetails(
             score=accuracy,
-            details={'n_items': str(agg.n), 'n_correct': str(int(agg.correct))},
+            additional_details={'n_items': str(agg.n), 'n_correct': str(int(agg.correct))},
             uncertainty={'standard_error': {'value': se, 'method': 'analytic'},
                          'num_samples': agg.n},
         ),
@@ -282,7 +282,12 @@ def _result(task: str, subtask: str | None, agg: Agg) -> EvaluationResult:
 def build_log(model: str, task: str, subs: dict[str | None, Agg],
               eval_ts: str, retrieved_ts: str,
               revision: str | None = None) -> tuple[EvaluationLog, str, str]:
-    developer = get_developer(model)
+    namespace = get_developer(model)
+    developer = developer_for(namespace) if namespace != 'unknown' else None
+    if not developer:
+        raise ValueError(
+            f'{model!r} names no publisher, so its developer cannot be attributed'
+        )
     model_slug = model.split('/')[-1]
     sanitized = model.replace('/', '_')
     real_subs = sorted(k for k in subs if k is not None)
@@ -394,7 +399,8 @@ def _primary_scorer(scores_json: str | None) -> tuple[str, str]:
 
 
 def make_instance(row: dict, evaluation_id: str, model: str,
-                  multi_subtask: bool) -> InstanceLevelEvaluationLog | None:
+                  multi_subtask: bool,
+                  run_uuid: str | None = None) -> InstanceLevelEvaluationLog | None:
     """One instance record, or ``None`` for a row the aggregate also excluded."""
     task = row['task']
     subtask = row['subtask'] if row['subtask'] not in (None, '') else '_'
@@ -429,6 +435,7 @@ def make_instance(row: dict, evaluation_id: str, model: str,
     sample_hash = _sample_hash(prompt, reference)
     return InstanceLevelEvaluationLog(
         schema_version=SCHEMA_VERSION,
+        run_uuid=run_uuid or str(uuid.uuid4()),
         evaluation_id=evaluation_id,
         model_id=model,
         evaluation_name=name,
@@ -439,15 +446,10 @@ def make_instance(row: dict, evaluation_id: str, model: str,
         input=Input(raw=prompt, reference=reference),
         output=Output(raw=output_raw),
         answer_attribution=[AnswerAttributionItem(
-            turn_idx=0, source=attribution_source,
+            source=attribution_source,
             extracted_value=extracted,
             extraction_method=scorer, is_terminal=True)],
-        # item_score() restricts WILD rows to binary {0.0, 1.0} verdicts; guard
-        # explicitly so non-binary scores can never set is_correct=True.
-        evaluation=Evaluation(
-            score=score,
-            is_correct=(score == 1.0) if score in (0.0, 1.0) else False,
-        ),
+        evaluation=Evaluation(score=score),
         # Omitted rather than zeroed when the row carries no usage.
         token_usage=(
             TokenUsage(input_tokens=int(in_t), output_tokens=int(out_t),
@@ -460,7 +462,8 @@ def make_instance(row: dict, evaluation_id: str, model: str,
 
 def write_instances(parquet, limit_shards, models, staged_paths: dict,
                     eval_ids: dict, multi: set, max_instances: int | None,
-                    revision: str | None = None
+                    revision: str | None = None,
+                    run_uuids: dict | None = None,
                     ) -> dict[tuple[str, str], tuple[str, int]]:
     """Stream item rows into the staged sidecars. Returns ``{key: (sha256, rows)}``.
 
@@ -484,7 +487,13 @@ def write_instances(parquet, limit_shards, models, staged_paths: dict,
                 reached_cap = True
                 break
             row = {c: batch[c][i] for c in INSTANCE_COLUMNS}
-            inst = make_instance(row, eval_ids[key], key[0], key in multi)
+            inst = make_instance(
+                row,
+                eval_ids[key],
+                key[0],
+                key in multi,
+                run_uuid=(run_uuids or {}).get(key),
+            )
             if inst is None:      # unusable score: the aggregate skipped it too
                 continue
             buckets[key].append(
@@ -607,11 +616,17 @@ def superseded_records(base_output_dir: Path,
                              log.model_info.developer)
         for log in logs
     }
+    repo_root = (
+        base_output_dir.parent
+        if base_output_dir.name == 'data'
+        else base_output_dir
+    )
     found: set[Path] = set()
     for directory in sorted(directories):
         for path in sorted(directory.glob('*.json')):
             try:
-                published = json.loads(path.read_text())['evaluation_id']
+                payload = json.loads(path.read_text())
+                published = payload['evaluation_id']
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 print(f'WARNING: {path} carries no readable evaluation_id '
                       f'({exc!r}); leaving it in place. If this run writes the same '
@@ -620,6 +635,13 @@ def superseded_records(base_output_dir: Path,
             if logical_identity(str(published)) not in wanted:
                 continue
             found.add(path)
+            detailed = payload.get('detailed_evaluation_results')
+            if isinstance(detailed, dict) and isinstance(
+                detailed.get('file_path'), str
+            ):
+                declared = repo_root / detailed['file_path']
+                if declared.exists():
+                    found.add(declared)
             sidecar = path.with_name(f'{path.stem}_samples.jsonl')
             if sidecar.exists():
                 found.add(sidecar)
@@ -633,6 +655,11 @@ def publish(logs: list[EvaluationLog], file_uuids: list[str],
     The shared publisher buffers a batch's bytes before creating any file, so one call
     over WILD's ~1,700 logs would hold the whole sidecar corpus in memory. Anything
     already created is removed if a later log fails."""
+    repo_root = (
+        base_output_dir.parent
+        if base_output_dir.name == 'data'
+        else base_output_dir
+    )
     published: list[Path] = []
     try:
         for log, file_uuid in zip(logs, file_uuids):
@@ -641,6 +668,15 @@ def publish(logs: list[EvaluationLog], file_uuids: list[str],
                 staged_output_dir=staging_root, collection_override=COLLECTION))
     except Exception:
         for path in reversed(published):
+            try:
+                payload = json.loads(path.read_text())
+                detailed = payload.get('detailed_evaluation_results')
+                if isinstance(detailed, dict) and isinstance(
+                    detailed.get('file_path'), str
+                ):
+                    (repo_root / detailed['file_path']).unlink(missing_ok=True)
+            except (OSError, ValueError, TypeError):
+                pass
             path.with_name(f'{path.stem}_samples.jsonl').unlink(missing_ok=True)
             path.unlink(missing_ok=True)
         raise
@@ -697,21 +733,24 @@ def run(args: argparse.Namespace) -> int:
     keys = sorted(groups)
     logs: list[EvaluationLog] = []
     file_uuids: list[str] = []
+    converted_keys = []
     for model, task in keys:
-        log, _developer, _model_slug = build_log(model, task, groups[(model, task)],
-                                                eval_ts, retrieved_ts, revision)
+        try:
+            log, _developer, _model_slug = build_log(
+                model, task, groups[(model, task)], eval_ts, retrieved_ts,
+                revision)
+        except ValueError as exc:
+            failures.append(SourceRecordFailure(
+                source_ref=f'{model}/{task}',
+                reason=str(exc),
+                source_record={'model': model, 'task': task,
+                               'n_items': groups[(model, task)][None].n},
+            ))
+            continue
+        converted_keys.append((model, task))
         logs.append(log)
         file_uuids.append(str(uuid.uuid4()))
-
-    unresolved = sorted({log.model_info.id for log in logs
-                         if log.model_info.developer == 'unknown'})
-    if unresolved:
-        raise SystemExit(
-            f'{len(unresolved)} model id(s) name no publisher, and the datastore '
-            f'path needs one: {", ".join(unresolved)}. A flat id is resolved by '
-            'every_eval_ever.helpers.developer; add the model family there rather '
-            'than filing these under a placeholder.'
-        )
+    keys = converted_keys
 
     # Checked before the instance pass so a rejected rerun costs nothing.
     superseded = superseded_records(base_output_dir, logs)
@@ -726,30 +765,32 @@ def run(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(prefix='eee-wild-publication-') as staging:
         staging_root = Path(staging)
         if args.include_instances:
+            from every_eval_ever import io as eee_io
+            from every_eval_ever.helpers.io import flat_object_path
+
             print('staging instance sidecars…')
             multi = {k for k, subs in groups.items()
                      if len([s for s in subs if s is not None]) > 1}
+            repo_paths = {
+                key: flat_object_path(file_uuid, suffix=eee_io.ITEMS_SUFFIX)
+                for key, file_uuid in zip(keys, file_uuids)}
             staged_paths = {
-                key: datastore_output_dir(staging_root, COLLECTION,
-                                          log.model_info.id,
-                                          log.model_info.developer)
-                / f'{file_uuid}_samples.jsonl'
-                for key, log, file_uuid in zip(keys, logs, file_uuids)}
+                key: staging_root / repo_paths[key] for key in keys}
             eval_ids = {key: log.evaluation_id for key, log in zip(keys, logs)}
+            run_uuids = dict(zip(keys, file_uuids))
             staged = write_instances(args.parquet, args.limit_shards, models,
                                      staged_paths, eval_ids, multi,
-                                     args.max_instances, revision)
+                                     args.max_instances, revision,
+                                     run_uuids=run_uuids)
             for key, log, file_uuid in zip(keys, logs, file_uuids):
                 if key not in staged:
                     continue
                 checksum, rows = staged[key]
+                log.run_uuid = file_uuid
                 log.detailed_evaluation_results = DetailedEvaluationResults(
                     format=Format.jsonl,
-                    # The full repository-relative path, not the basename: it is what
-                    # the schema, the publisher and the datastore gate all check.
-                    file_path=datastore_repo_file_path(
-                        COLLECTION, log.model_info.id, log.model_info.developer,
-                        f'{file_uuid}_samples.jsonl'),
+                    file_path=repo_paths[key],
+                    item_score_type=ItemScoreType.binary,
                     hash_algorithm=HashAlgorithm.sha256, checksum=checksum,
                     total_rows=rows)
             print(f'staged {sum(rows for _, rows in staged.values())} '

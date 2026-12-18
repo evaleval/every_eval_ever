@@ -94,14 +94,14 @@ def test_sidecar_and_aggregate_rollback_preserves_competing_file(
     tmp_path: Path, monkeypatch
 ):
     log = make_lm_eval_log()
+    log.run_uuid = FILE_UUID
     staging_dir = tmp_path / 'staging'
-    staged_model_dir = output_dir(staging_dir, log)
     detailed = LMEvalInstanceLevelAdapter().transform_and_save(
         samples_path=SAMPLES_FILE,
         evaluation_id=log.evaluation_id,
         model_id=log.model_info.id,
         task_name='math_perturbed_full',
-        output_dir=str(staged_model_dir),
+        output_dir=str(staging_dir),
         file_uuid=FILE_UUID,
         collection=log.evaluation_results[0].source_data.dataset_name,
         developer=log.model_info.developer,
@@ -111,7 +111,10 @@ def test_sidecar_and_aggregate_rollback_preserves_competing_file(
 
     final_dir = output_dir(tmp_path / 'data', log)
     aggregate_path = final_dir / f'{FILE_UUID}.json'
-    sample_path = final_dir / f'{FILE_UUID}_samples.jsonl'
+    sample_path = (
+        tmp_path
+        / f'flat/objects/{FILE_UUID[:2]}/{FILE_UUID[2:4]}/{FILE_UUID}_items.jsonl.zst'
+    )
     original_open = Path.open
 
     def racing_open(path: Path, mode='r', *args, **kwargs):
@@ -137,21 +140,21 @@ def test_sidecar_and_aggregate_rollback_preserves_competing_file(
 
 def test_publisher_rejects_tampered_staged_samples(tmp_path: Path):
     log = make_lm_eval_log()
+    log.run_uuid = FILE_UUID
     staging_dir = tmp_path / 'staging'
-    staged_model_dir = output_dir(staging_dir, log)
     detailed = LMEvalInstanceLevelAdapter().transform_and_save(
         samples_path=SAMPLES_FILE,
         evaluation_id=log.evaluation_id,
         model_id=log.model_info.id,
         task_name='math_perturbed_full',
-        output_dir=str(staged_model_dir),
+        output_dir=str(staging_dir),
         file_uuid=FILE_UUID,
         collection=log.evaluation_results[0].source_data.dataset_name,
         developer=log.model_info.developer,
     )
     assert detailed is not None
     log.detailed_evaluation_results = detailed
-    sample_path = staged_model_dir / Path(detailed.file_path).name
+    sample_path = staging_dir / detailed.file_path
     lines = sample_path.read_text(encoding='utf-8').splitlines()
     first_row = json.loads(lines[0])
     first_row['model_id'] = 'other/model'
@@ -173,25 +176,27 @@ def test_publisher_rejects_valid_looking_sample_path_in_another_folder(
     tmp_path: Path,
 ):
     log = make_lm_eval_log()
+    log.run_uuid = FILE_UUID
     staging_dir = tmp_path / 'staging'
-    staged_model_dir = output_dir(staging_dir, log)
     detailed = LMEvalInstanceLevelAdapter().transform_and_save(
         samples_path=SAMPLES_FILE,
         evaluation_id=log.evaluation_id,
         model_id=log.model_info.id,
         task_name='math_perturbed_full',
-        output_dir=str(staged_model_dir),
+        output_dir=str(staging_dir),
         file_uuid=FILE_UUID,
         collection=log.evaluation_results[0].source_data.dataset_name,
         developer=log.model_info.developer,
     )
     assert detailed is not None
+    other_uuid = '9e6e9282-51d0-49ef-9728-61f53c235c37'
     detailed.file_path = (
-        f'data/other-collection/developer/model/{FILE_UUID}_samples.jsonl'
+        f'flat/objects/{other_uuid[:2]}/{other_uuid[2:4]}/'
+        f'{other_uuid}_items.jsonl'
     )
     log.detailed_evaluation_results = detailed
 
-    with pytest.raises(ValueError, match='repository path and UUID'):
+    with pytest.raises(ValueError, match='path and UUID'):
         publish_evaluation_logs(
             [log],
             tmp_path / 'data',
@@ -307,7 +312,7 @@ def test_lm_eval_cli_sample_failure_publishes_other_valid_tasks(
         )
 
     aggregate_paths = list(output_dir.rglob('*.json'))
-    sample_paths = list(output_dir.rglob('*.jsonl'))
+    sample_paths = list((tmp_path / 'flat' / 'objects').rglob('*_items.jsonl.zst'))
     assert len(aggregate_paths) == 2
     assert len(sample_paths) == 1
     for aggregate_path in aggregate_paths:

@@ -4,8 +4,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from every_eval_ever import io as eee_io
+
 _UUID_FILE_RE = re.compile(
-    r'(?P<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:_samples)?(?:\.jsonl?)?$',
+    r'(?P<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})'
+    r'(?:_samples|_items|_traces)?(?:\.jsonl?)?$',
     re.IGNORECASE,
 )
 
@@ -37,6 +40,10 @@ def sha256_string(text: str, chunk_size=8192):
 
 
 def extract_file_uuid_from_detailed_results(log: Any) -> str | None:
+    run_uuid = getattr(log, 'run_uuid', None)
+    if isinstance(run_uuid, str) and run_uuid.strip():
+        return run_uuid.strip()
+
     detailed = getattr(log, 'detailed_evaluation_results', None)
     if not detailed:
         return None
@@ -45,7 +52,7 @@ def extract_file_uuid_from_detailed_results(log: Any) -> str | None:
     if not file_path:
         return None
 
-    filename = Path(str(file_path)).name
+    filename = eee_io.strip_compression_suffix(Path(str(file_path))).name
     uuid_match = _UUID_FILE_RE.search(filename)
     if uuid_match:
         return uuid_match.group('uuid')

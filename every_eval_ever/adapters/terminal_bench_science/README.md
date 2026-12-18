@@ -37,12 +37,13 @@ One `EvaluationLog` per leaderboard row, with six results:
 | `terminal-bench-science-0.1.engineering-sciences` | engineering-science tasks | 27 trials |
 
 The domains partition the overall result, so each one names its level in
-`score_details.details.aggregation_level` (`overall` or `domain:<key>`) and
-carries its own `n`. Take the overall or the parts, not both.
+`score_details.additional_details.aggregation_level` (`overall` or
+`domain:<key>`) and carries its own `n`. Take the overall or the parts, not
+both.
 
-`score_details.details` also keeps what EEE has no typed field for: the trial
-and pass counts behind the rate, the tasks/trials split, and the run's total
-tokens and USD cost.
+`score_details.additional_details` also keeps what EEE has no typed field for:
+the trial and pass counts behind the rate, the tasks/trials split, and the
+run's total tokens and USD cost.
 
 ## Source
 

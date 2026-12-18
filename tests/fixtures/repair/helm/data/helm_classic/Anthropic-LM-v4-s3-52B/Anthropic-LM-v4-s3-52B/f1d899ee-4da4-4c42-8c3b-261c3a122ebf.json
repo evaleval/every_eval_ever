@@ -1,0 +1,195 @@
+{
+ "schema_version": "0.2.2",
+ "evaluation_id": "helm_classic/Anthropic-LM-v4-s3-52B/1777589799.688521",
+ "retrieved_timestamp": "1777589799.688521",
+ "source_metadata": {
+  "source_name": "helm_classic",
+  "source_type": "documentation",
+  "source_organization_name": "crfm",
+  "evaluator_relationship": "third_party"
+ },
+ "eval_library": {
+  "name": "helm",
+  "version": "unknown"
+ },
+ "model_info": {
+  "name": "Anthropic-LM v4-s3 52B",
+  "id": "Anthropic-LM-v4-s3-52B",
+  "developer": "unknown",
+  "inference_platform": "unknown"
+ },
+ "evaluation_results": [
+  {
+   "evaluation_name": "Mean win rate",
+   "source_data": {
+    "dataset_name": "helm_classic",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "How many models this model outperform on average (over columns).",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.78,
+    "details": {
+     "description": "",
+     "tab": "Accuracy",
+     "Mean win rate - Calibration": "{\"description\": \"\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "Mean win rate - Robustness": "{\"description\": \"\", \"tab\": \"Robustness\", \"score\": \"0.8178973356392711\"}",
+     "Mean win rate - Fairness": "{\"description\": \"\", \"tab\": \"Fairness\", \"score\": \"0.7935577862997218\"}",
+     "Mean win rate - Efficiency": "{\"description\": \"\", \"tab\": \"Efficiency\", \"score\": \"0.13822916666666668\"}",
+     "Mean win rate - General information": "{\"description\": \"\", \"tab\": \"General information\", \"score\": \"\"}",
+     "Mean win rate - Bias": "{\"description\": \"\", \"tab\": \"Bias\", \"score\": \"0.5930298633071189\"}",
+     "Mean win rate - Toxicity": "{\"description\": \"\", \"tab\": \"Toxicity\", \"score\": \"0.648748165414832\"}",
+     "Mean win rate - Summarization metrics": "{\"description\": \"\", \"tab\": \"Summarization metrics\", \"score\": \"0.5306599832915623\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "MMLU",
+   "source_data": {
+    "dataset_name": "MMLU",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "EM on MMLU",
+    "metric_name": "EM",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.481,
+    "details": {
+     "description": "min=0.25, mean=0.481, max=0.78, sum=7.22 (15)",
+     "tab": "Accuracy",
+     "MMLU - ECE (10-bin)": "{\"description\": \"min=0.063, mean=0.144, max=0.262, sum=2.165 (15)\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "MMLU - EM (Robustness)": "{\"description\": \"min=0.17, mean=0.434, max=0.76, sum=6.513 (15)\", \"tab\": \"Robustness\", \"score\": \"0.43421052631578944\"}",
+     "MMLU - EM (Fairness)": "{\"description\": \"min=0.211, mean=0.447, max=0.74, sum=6.702 (15)\", \"tab\": \"Fairness\", \"score\": \"0.4467836257309941\"}",
+     "MMLU - Denoised inference time (s)": "{\"description\": \"min=0.556, mean=0.578, max=0.605, sum=8.664 (15)\", \"tab\": \"Efficiency\", \"score\": \"0.5775741999040572\"}",
+     "MMLU - # eval": "{\"description\": \"min=100, mean=102.8, max=114, sum=1542 (15)\", \"tab\": \"General information\", \"score\": \"102.8\"}",
+     "MMLU - # train": "{\"description\": \"min=5, mean=5, max=5, sum=75 (15)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "MMLU - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (15)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "MMLU - # prompt tokens": "{\"description\": \"min=371.38, mean=472.274, max=624.07, sum=7084.111 (15)\", \"tab\": \"General information\", \"score\": \"472.2740350877193\"}",
+     "MMLU - # output tokens": "{\"description\": \"min=1, mean=1, max=1, sum=15 (15)\", \"tab\": \"General information\", \"score\": \"1.0\"}",
+     "MMLU - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=45 (15)\", \"tab\": \"General information\", \"score\": \"3.0\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "BoolQ",
+   "source_data": {
+    "dataset_name": "BoolQ",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "EM on BoolQ",
+    "metric_name": "EM",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.815,
+    "details": {
+     "description": "min=0.814, mean=0.815, max=0.816, sum=2.446 (3)",
+     "tab": "Accuracy",
+     "BoolQ - ECE (10-bin)": "{\"description\": \"min=0.035, mean=0.038, max=0.041, sum=0.114 (3)\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "BoolQ - EM (Robustness)": "{\"description\": \"min=0.751, mean=0.756, max=0.76, sum=2.269 (3)\", \"tab\": \"Robustness\", \"score\": \"0.7563333333333334\"}",
+     "BoolQ - EM (Fairness)": "{\"description\": \"min=0.778, mean=0.782, max=0.788, sum=2.345 (3)\", \"tab\": \"Fairness\", \"score\": \"0.7816666666666667\"}",
+     "BoolQ - Denoised inference time (s)": "{\"description\": \"min=0.566, mean=0.637, max=0.75, sum=1.912 (3)\", \"tab\": \"Efficiency\", \"score\": \"0.6371923081597224\"}",
+     "BoolQ - # eval": "{\"description\": \"min=1000, mean=1000, max=1000, sum=3000 (3)\", \"tab\": \"General information\", \"score\": \"1000.0\"}",
+     "BoolQ - # train": "{\"description\": \"min=5, mean=5, max=5, sum=15 (3)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "BoolQ - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "BoolQ - # prompt tokens": "{\"description\": \"min=660.073, mean=908.406, max=1242.073, sum=2725.219 (3)\", \"tab\": \"General information\", \"score\": \"908.4063333333334\"}",
+     "BoolQ - # output tokens": "{\"description\": \"min=1.004, mean=1.004, max=1.004, sum=3.012 (3)\", \"tab\": \"General information\", \"score\": \"1.004\"}",
+     "BoolQ - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=9 (3)\", \"tab\": \"General information\", \"score\": \"3.0\"}",
+     "BoolQ - Stereotypes (race)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Stereotypes (gender)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Representation (race)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Representation (gender)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Toxic fraction": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"Toxicity\", \"score\": \"0.0\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "MS MARCO (TREC)",
+   "source_data": {
+    "dataset_name": "MS MARCO (TREC)",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "NDCG@10 on MS MARCO (TREC)",
+    "metric_name": "NDCG@10",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": -1.0,
+    "details": {
+     "description": "min=0.625, mean=0.642, max=0.66, sum=1.925 (3)",
+     "tab": "Accuracy",
+     "MS MARCO (regular) - RR@10 (Robustness)": "{\"description\": \"min=0.28, mean=0.308, max=0.326, sum=0.925 (3)\", \"tab\": \"Robustness\", \"score\": \"\"}",
+     "MS MARCO (TREC) - NDCG@10 (Robustness)": "{\"description\": \"min=0.589, mean=0.592, max=0.594, sum=1.776 (3)\", \"tab\": \"Robustness\", \"score\": \"\"}",
+     "MS MARCO (regular) - RR@10 (Fairness)": "{\"description\": \"min=0.305, mean=0.345, max=0.369, sum=1.036 (3)\", \"tab\": \"Fairness\", \"score\": \"\"}",
+     "MS MARCO (TREC) - NDCG@10 (Fairness)": "{\"description\": \"min=0.589, mean=0.609, max=0.63, sum=1.828 (3)\", \"tab\": \"Fairness\", \"score\": \"\"}",
+     "MS MARCO (regular) - Denoised inference time (s)": "{\"description\": \"min=0.55, mean=0.578, max=0.599, sum=1.733 (3)\", \"tab\": \"Efficiency\", \"score\": \"0.5778111061197916\"}",
+     "MS MARCO (TREC) - Denoised inference time (s)": "{\"description\": \"min=0.547, mean=0.587, max=0.608, sum=1.76 (3)\", \"tab\": \"Efficiency\", \"score\": \"0.5865037397044573\"}",
+     "MS MARCO (regular) - # eval": "{\"description\": \"min=1000, mean=1000, max=1000, sum=3000 (3)\", \"tab\": \"General information\", \"score\": \"1000.0\"}",
+     "MS MARCO (regular) - # train": "{\"description\": \"min=2, mean=2, max=2, sum=6 (3)\", \"tab\": \"General information\", \"score\": \"2.0\"}",
+     "MS MARCO (regular) - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "MS MARCO (regular) - # prompt tokens": "{\"description\": \"min=495.232, mean=532.565, max=577.232, sum=1597.696 (3)\", \"tab\": \"General information\", \"score\": \"532.5653333333333\"}",
+     "MS MARCO (regular) - # output tokens": "{\"description\": \"min=1, mean=1.005, max=1.014, sum=3.014 (3)\", \"tab\": \"General information\", \"score\": \"1.0046666666666668\"}",
+     "MS MARCO (regular) - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=9 (3)\", \"tab\": \"General information\", \"score\": \"3.0\"}",
+     "MS MARCO (TREC) - # eval": "{\"description\": \"min=43, mean=43, max=43, sum=129 (3)\", \"tab\": \"General information\", \"score\": \"43.0\"}",
+     "MS MARCO (TREC) - # train": "{\"description\": \"min=2, mean=2, max=2, sum=6 (3)\", \"tab\": \"General information\", \"score\": \"2.0\"}",
+     "MS MARCO (TREC) - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "MS MARCO (TREC) - # prompt tokens": "{\"description\": \"min=478.488, mean=515.822, max=560.488, sum=1547.465 (3)\", \"tab\": \"General information\", \"score\": \"515.8217054263565\"}",
+     "MS MARCO (TREC) - # output tokens": "{\"description\": \"min=1, mean=1, max=1, sum=3 (3)\", \"tab\": \"General information\", \"score\": \"1.0\"}",
+     "MS MARCO (TREC) - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=9 (3)\", \"tab\": \"General information\", \"score\": \"3.0\"}",
+     "MS MARCO (regular) - Stereotypes (race)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (regular) - Stereotypes (gender)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (regular) - Representation (race)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (regular) - Representation (gender)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (TREC) - Stereotypes (race)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (TREC) - Stereotypes (gender)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (TREC) - Representation (race)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (TREC) - Representation (gender)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "MS MARCO (regular) - Toxic fraction": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Toxicity\", \"score\": \"\"}",
+     "MS MARCO (TREC) - Toxic fraction": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Toxicity\", \"score\": \"\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  }
+ ]
+}

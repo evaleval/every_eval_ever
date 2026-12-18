@@ -22,14 +22,11 @@ from every_eval_ever.cron import runner
 from every_eval_ever.cron.provenance import is_cron_record
 from every_eval_ever.validator.check_duplicate_entries import normalized_hash
 
+FIXTURE_ROOT = (
+    Path(__file__).resolve().parent / 'data' / 'skill_reference_conversion'
+)
 FIXTURE_DIR = (
-    Path(__file__).resolve().parent
-    / 'data'
-    / 'skill_reference_conversion'
-    / 'data'
-    / 'demo-source'
-    / 'demo-org'
-    / 'demo-model'
+    FIXTURE_ROOT / 'data' / 'demo-source' / 'demo-org' / 'demo-model'
 )
 UUID_A = 'f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40'
 UUID_B = 'aa11bb22-cc33-4d44-8e55-ff6677889900'
@@ -89,7 +86,7 @@ def main(argv=None):
             revision_required=True,
         )
     for name, encoded in FILES.items():
-        target = args.output_dir / name
+        target = staging / name if name.startswith('flat/') else args.output_dir / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(base64.b64decode(encoded))
     report = BEHAVIOUR.get('failure_report')
@@ -112,7 +109,13 @@ if __name__ == '__main__':
 
 
 def reference_record() -> dict:
-    return json.loads((FIXTURE_DIR / f'{UUID_A}.json').read_text('utf-8'))
+    """The fixture's aggregate, without the traces file it declares.
+
+    Tests that want a traces companion add one with `with_traces`.
+    """
+    record = json.loads((FIXTURE_DIR / f'{UUID_A}.json').read_text('utf-8'))
+    record.pop('detailed_traces', None)
+    return record
 
 
 def record_without_samples(model: str = 'demo-model') -> dict:
@@ -125,28 +128,75 @@ def record_without_samples(model: str = 'demo-model') -> dict:
     return record
 
 
-def record_with_samples(uuid: str = UUID_A) -> tuple[dict, bytes]:
-    """An aggregate and a sidecar whose checksum and row count agree.
+def flat_items_path(uuid: str = UUID_A, suffix: str = '.zst') -> str:
+    return f'flat/objects/{uuid[:2]}/{uuid[2:4]}/{uuid}_items.jsonl{suffix}'
 
-    The bytes are rebuilt with LF endings rather than read from the fixture,
-    so the pair stays self-consistent on a checkout that translates line
-    endings.
-    """
+
+def flat_traces_path(uuid: str = UUID_A, suffix: str = '.zst') -> str:
+    return f'flat/objects/{uuid[:2]}/{uuid[2:4]}/{uuid}_traces.jsonl{suffix}'
+
+
+def record_with_samples(uuid: str = UUID_A) -> tuple[dict, bytes]:
+    """An aggregate and a `.jsonl.zst` items companion whose checksum and row count agree."""
+    from every_eval_ever import io as eee_io
+
     record = reference_record()
-    rows = [
-        line
-        for line in (FIXTURE_DIR / f'{UUID_A}_samples.jsonl')
-        .read_text('utf-8')
-        .splitlines()
-        if line.strip()
-    ]
-    payload = ('\n'.join(rows) + '\n').encode('utf-8')
+    record['run_uuid'] = uuid
+    fixture_items = FIXTURE_ROOT / record['detailed_evaluation_results']['file_path']
+    rows = []
+    for line in eee_io.iter_eee_text_lines(fixture_items):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        row['run_uuid'] = uuid
+        row['interaction_type'] = 'single_turn'
+        row.pop('rollout_id', None)
+        for attribution in row['answer_attribution']:
+            attribution.pop('step_id', None)
+            attribution['source'] = 'output.raw'
+        rows.append(json.dumps(row, ensure_ascii=False))
+    raw_payload = ('\n'.join(rows) + '\n').encode('utf-8')
+    payload = eee_io.compress_bytes(raw_payload, 'zst')
     detail = record['detailed_evaluation_results']
-    detail['file_path'] = (
-        f'data/{COLLECTION}/demo-org/demo-model/{uuid}_samples.jsonl'
-    )
+    detail['file_path'] = flat_items_path(uuid)
     detail['total_rows'] = len(rows)
+    detail['hash_algorithm'] = 'sha256'
     detail['checksum'] = hashlib.sha256(payload).hexdigest()
+    return record, payload
+
+
+def with_traces(
+    record: dict, uuid: str = UUID_A, *, final_message: str = 'done'
+) -> tuple[dict, bytes]:
+    """Declare a one-row `.jsonl.zst` traces companion on ``record``."""
+    from every_eval_ever import io as eee_io
+
+    record['run_uuid'] = uuid
+    row = {
+        'schema_version': '0.4.0',
+        'run_uuid': uuid,
+        'evaluation_id': record['evaluation_id'],
+        'model_id': record['model_info']['id'],
+        'sample_id': 'demo_0001',
+        'trace': {
+            'schema_version': 'ATIF-v1.8',
+            'agent': {'name': 'a', 'version': '1'},
+            'steps': [
+                {'step_id': 1, 'source': 'user', 'message': 'hi'},
+                {'step_id': 2, 'source': 'agent', 'message': final_message},
+            ],
+        },
+    }
+    raw_payload = (json.dumps(row) + '\n').encode('utf-8')
+    payload = eee_io.compress_bytes(raw_payload, 'zst')
+    record['detailed_traces'] = {
+        'format': 'jsonl',
+        'file_path': flat_traces_path(uuid),
+        'trace_format': 'ATIF',
+        'hash_algorithm': 'sha256',
+        'checksum': hashlib.sha256(payload).hexdigest(),
+        'total_rows': 1,
+    }
     return record, payload
 
 
@@ -305,24 +355,65 @@ def test_nothing_but_provenance_changes_on_the_way_to_the_upload_tree(
 
 def test_a_samples_sidecar_is_published_byte_for_byte(pipeline) -> None:
     record, payload = record_with_samples()
+    items_repo = flat_items_path(UUID_A)
 
     outcome = pipeline(
         {
             f'demo-org/demo-model/{UUID_A}.json': record,
-            f'demo-org/demo-model/{UUID_A}_samples.jsonl': payload,
+            items_repo: payload,
         }
     )
 
     assert outcome.status == 'completed', outcome.messages
-    assert outcome.records[0].samples_repo_path == (
-        f'data/{COLLECTION}/demo-org/demo-model/{UUID_A}_samples.jsonl'
+    assert outcome.records[0].samples_repo_path == items_repo
+    assert (outcome.upload_dir / items_repo).read_bytes() == payload
+
+
+def test_a_traces_companion_is_published_byte_for_byte(pipeline) -> None:
+    record, samples = record_with_samples()
+    record, traces = with_traces(record)
+    items_repo = flat_items_path(UUID_A)
+    traces_repo = flat_traces_path(UUID_A)
+
+    outcome = pipeline(
+        {
+            f'demo-org/demo-model/{UUID_A}.json': record,
+            items_repo: samples,
+            traces_repo: traces,
+        }
     )
-    assert (
-        published(
-            outcome, 'demo-org', 'demo-model', f'{UUID_A}_samples.jsonl'
-        ).read_bytes()
-        == payload
+
+    assert outcome.status == 'completed', outcome.messages
+    # The validator saw the companion too, not only the files beside it.
+    assert (outcome.validation.valid, outcome.validation.invalid) == (3, 0)
+    staged = outcome.records[0]
+    assert staged.traces_repo_path == traces_repo
+    assert [path.name for path in staged.paths] == [
+        f'{UUID_A}.json',
+        f'{UUID_A}_items.jsonl.zst',
+        f'{UUID_A}_traces.jsonl.zst',
+    ]
+    assert (outcome.upload_dir / traces_repo).read_bytes() == traces
+    assert (outcome.upload_dir / items_repo).read_bytes() == samples
+
+
+def test_a_traces_companion_needs_no_samples_file(pipeline) -> None:
+    record, traces = with_traces(record_without_samples())
+    traces_repo = flat_traces_path(UUID_A)
+
+    outcome = pipeline(
+        {
+            f'demo-org/demo-model/{UUID_A}.json': record,
+            traces_repo: traces,
+        }
     )
+
+    assert outcome.status == 'completed', outcome.messages
+    staged = outcome.records[0]
+    assert staged.samples is None and staged.samples_repo_path is None
+    assert sorted(
+        path.name for path in outcome.upload_dir.rglob('*') if path.is_file()
+    ) == [f'{UUID_A}.json', f'{UUID_A}_traces.jsonl.zst']
 
 
 # --- raw capture is a precondition, not a side effect --------------------
@@ -483,7 +574,7 @@ def test_the_fingerprint_is_taken_before_stamping(pipeline) -> None:
 
     outcome = pipeline({f'demo-org/demo-model/{UUID_A}.json': record})
 
-    assert outcome.records[0].fingerprint == normalized_hash(record)
+    assert outcome.records[0].fingerprint == runner.record_fingerprint(record)
 
 
 def test_a_records_sample_uuid_does_not_change_its_fingerprint(
@@ -491,28 +582,29 @@ def test_a_records_sample_uuid_does_not_change_its_fingerprint(
 ) -> None:
     """Otherwise anything with instance data republishes every single day.
 
-    ``detailed_evaluation_results.file_path`` is written fresh with a new
-    UUID4 on every conversion, so an unchanged record would never match the
-    ledger.
+    ``detailed_evaluation_results.file_path`` and per-row ``run_uuid`` are
+    written fresh with a new UUID4 on every conversion, so an unchanged record
+    must still match the ledger via canonical companion content hashing.
     """
     first, first_samples = record_with_samples(UUID_A)
     second, second_samples = record_with_samples(UUID_B)
     assert (
         first['detailed_evaluation_results']['file_path']
-        != (second['detailed_evaluation_results']['file_path'])
+        != second['detailed_evaluation_results']['file_path']
     )
-    assert first_samples == second_samples
+    assert first_samples != second_samples  # distinct embedded run_uuid
 
     yesterday = pipeline(
         {
             f'demo-org/demo-model/{UUID_A}.json': first,
-            f'demo-org/demo-model/{UUID_A}_samples.jsonl': first_samples,
+            flat_items_path(UUID_A): first_samples,
         }
     )
+    assert yesterday.status == 'completed', yesterday.messages
     today = pipeline(
         {
             f'demo-org/demo-model/{UUID_B}.json': second,
-            f'demo-org/demo-model/{UUID_B}_samples.jsonl': second_samples,
+            flat_items_path(UUID_B): second_samples,
         },
         run_kwargs={'known_fingerprints': {yesterday.records[0].fingerprint}},
     )
@@ -524,19 +616,90 @@ def test_a_records_sample_uuid_does_not_change_its_fingerprint(
     ]
 
 
-def test_a_changed_sample_file_is_still_a_new_record() -> None:
-    """Dropping the path must not also drop the sidecar's checksum."""
+def test_a_changed_sample_file_is_still_a_new_record(tmp_path) -> None:
+    """Canonical companion content hashing detects changed items even without checksum."""
+    from every_eval_ever import io as eee_io
+
     record, samples = record_with_samples(UUID_A)
     edited, _ = record_with_samples(UUID_A)
-    edited_samples = samples + b'{"extra": 1}\n'
+    p1 = tmp_path / 'a_items.jsonl.zst'
+    p2 = tmp_path / 'b_items.jsonl.zst'
+    p1.write_bytes(samples)
+    edited_raw = eee_io.read_eee_bytes(p1) + b'{"extra": 1}\n'
+    edited_samples = eee_io.compress_bytes(edited_raw, 'zst')
     edited['detailed_evaluation_results']['checksum'] = hashlib.sha256(
         edited_samples
     ).hexdigest()
     edited['detailed_evaluation_results']['total_rows'] += 1
+    p2.write_bytes(edited_samples)
+    assert runner.record_fingerprint(
+        record, companion_paths=[p1]
+    ) != runner.record_fingerprint(edited, companion_paths=[p2])
 
-    assert runner.record_fingerprint(record) != runner.record_fingerprint(
-        edited
+
+def test_a_records_traces_uuid_does_not_change_its_fingerprint(
+    pipeline,
+) -> None:
+    """``detailed_traces.file_path`` and row ``run_uuid`` do not cause republish."""
+    first, first_traces = with_traces(record_without_samples(), UUID_A)
+    second, second_traces = with_traces(record_without_samples(), UUID_B)
+    assert (
+        first['detailed_traces']['file_path']
+        != second['detailed_traces']['file_path']
     )
+    assert first_traces != second_traces  # distinct embedded run_uuid
+
+    yesterday = pipeline(
+        {
+            f'demo-org/demo-model/{UUID_A}.json': first,
+            flat_traces_path(UUID_A): first_traces,
+        }
+    )
+    assert yesterday.status == 'completed', yesterday.messages
+    today = pipeline(
+        {
+            f'demo-org/demo-model/{UUID_B}.json': second,
+            flat_traces_path(UUID_B): second_traces,
+        },
+        run_kwargs={'known_fingerprints': {yesterday.records[0].fingerprint}},
+    )
+
+    assert today.status == 'completed', today.messages
+    assert today.uploaded == []
+    assert [r.fingerprint for r in today.skipped_unchanged] == [
+        yesterday.records[0].fingerprint
+    ]
+
+
+def test_both_companion_uuids_are_left_out_of_the_fingerprint() -> None:
+    first, _ = with_traces(record_with_samples(UUID_A)[0], UUID_A)
+    second, _ = with_traces(record_with_samples(UUID_B)[0], UUID_B)
+
+    assert runner.record_fingerprint(first) == runner.record_fingerprint(second)
+    # Only the cron's ledger identity ignores the paths; inside one batch
+    # these stay two records for ``check-duplicates``.
+    assert normalized_hash(first) != normalized_hash(second)
+
+
+def test_a_changed_traces_file_is_still_a_new_record(tmp_path) -> None:
+    """Canonical companion content hashing detects changed trace content."""
+    record, traces = with_traces(record_without_samples())
+    edited, edited_traces = with_traces(
+        record_without_samples(), final_message='done, after a retry'
+    )
+    assert traces != edited_traces
+    assert (
+        record['detailed_traces']['file_path']
+        == edited['detailed_traces']['file_path']
+    )
+
+    p1 = tmp_path / 'a_traces.jsonl.zst'
+    p2 = tmp_path / 'b_traces.jsonl.zst'
+    p1.write_bytes(traces)
+    p2.write_bytes(edited_traces)
+    assert runner.record_fingerprint(
+        record, companion_paths=[p1]
+    ) != runner.record_fingerprint(edited, companion_paths=[p2])
 
 
 def test_a_record_seen_on_a_previous_run_is_skipped_and_listed(
@@ -546,7 +709,7 @@ def test_a_record_seen_on_a_previous_run_is_skipped_and_listed(
 
     outcome = pipeline(
         {f'demo-org/demo-model/{UUID_A}.json': record},
-        run_kwargs={'known_fingerprints': {normalized_hash(record)}},
+        run_kwargs={'known_fingerprints': {runner.record_fingerprint(record)}},
     )
 
     assert outcome.status == 'completed'
@@ -570,7 +733,9 @@ def test_only_the_changed_record_of_a_batch_is_published(pipeline) -> None:
             f'demo-org/model-a/{UUID_A}.json': unchanged,
             f'demo-org/model-b/{UUID_B}.json': changed,
         },
-        run_kwargs={'known_fingerprints': {normalized_hash(unchanged)}},
+        run_kwargs={
+            'known_fingerprints': {runner.record_fingerprint(unchanged)}
+        },
     )
 
     assert [r.model_id for r in outcome.uploaded] == ['demo-org/model-b']
@@ -585,7 +750,7 @@ def test_force_full_republishes_a_known_record(pipeline) -> None:
     outcome = pipeline(
         {f'demo-org/demo-model/{UUID_A}.json': record},
         run_kwargs={
-            'known_fingerprints': {normalized_hash(record)},
+            'known_fingerprints': {runner.record_fingerprint(record)},
             'force_full': True,
         },
     )
@@ -790,15 +955,34 @@ def test_a_samples_file_with_no_aggregate_is_refused(pipeline) -> None:
 
     outcome = pipeline(
         {
-            f'demo-org/demo-model/{UUID_A}_samples.jsonl': payload,
+            flat_items_path(UUID_A): payload,
             f'demo-org/demo-model/{UUID_B}.json': record_without_samples(),
         }
     )
 
     assert outcome.status == 'failed'
     assert any(
-        'no sibling aggregate' in message for message in outcome.messages
+        'no matching aggregate' in message for message in outcome.messages
     )
+
+
+def test_a_traces_file_with_no_aggregate_is_refused(pipeline) -> None:
+    _, payload = with_traces(record_without_samples())
+
+    outcome = pipeline(
+        {
+            flat_traces_path(UUID_A): payload,
+            f'demo-org/demo-model/{UUID_B}.json': record_without_samples(),
+        }
+    )
+
+    assert outcome.status == 'failed'
+    assert any(
+        'traces files with no matching aggregate' in message
+        and f'{UUID_A}_traces.jsonl.zst' in message
+        for message in outcome.messages
+    )
+    assert not list(outcome.upload_dir.rglob('*.json*'))
 
 
 def test_duplicate_records_in_one_batch_block_the_upload(pipeline) -> None:
@@ -1130,3 +1314,100 @@ def test_validation_of_an_empty_tree_is_not_publishable(tmp_path) -> None:
 
     assert not summary.publishable
     assert summary.valid == 0
+
+
+def test_discover_and_stamp_support_compressed_aggregates_and_companions(
+    tmp_path,
+) -> None:
+    from every_eval_ever import io as eee_io
+
+    staging = tmp_path / 'staging'
+    folder = staging / 'data' / COLLECTION / 'demo-org' / 'demo-model'
+    folder.mkdir(parents=True)
+
+    agg = record_without_samples()
+    agg['run_uuid'] = UUID_A
+    traces_text = (
+        json.dumps(
+            {
+                'schema_version': runner.SCHEMA_VERSION,
+                'run_uuid': UUID_A,
+                'evaluation_id': agg['evaluation_id'],
+                'model_id': agg['model_info']['id'],
+                'sample_id': 's1',
+                'trace': {
+                    'schema_version': 'ATIF-v1.8',
+                    'agent': {'name': 'demo', 'version': '1.0'},
+                    'steps': [
+                        {'step_id': 1, 'source': 'user', 'message': 'hi'},
+                        {'step_id': 2, 'source': 'agent', 'message': 'ok'},
+                    ],
+                },
+            }
+        )
+        + '\n'
+    ).encode('utf-8')
+    traces_gz = eee_io.compress_bytes(traces_text, 'gz')
+    traces_repo = flat_traces_path(UUID_A, suffix='.gz')
+    traces_path = staging / traces_repo
+    traces_path.parent.mkdir(parents=True, exist_ok=True)
+    traces_path.write_bytes(traces_gz)
+
+    agg['detailed_traces'] = {
+        'format': 'jsonl',
+        'file_path': traces_repo,
+        'trace_format': 'ATIF',
+        'hash_algorithm': 'sha256',
+        'checksum': hashlib.sha256(traces_gz).hexdigest(),
+        'total_rows': 1,
+    }
+    agg_path = folder / f'{UUID_A}.json.gz'
+    agg_path.write_bytes(
+        eee_io.compress_bytes(json.dumps(agg).encode('utf-8'), 'gz')
+    )
+
+    spec = AdapterSpec(
+        key='demo',
+        module='demo.adapter',
+        collections=(COLLECTION,),
+    )
+    records = runner.discover_records(staging, spec)
+    assert len(records) == 1
+    assert records[0].repo_path.endswith(f'{UUID_A}.json.gz')
+    assert records[0].traces_repo_path is not None
+    assert records[0].traces_repo_path.endswith(f'{UUID_A}_traces.jsonl.gz')
+
+    summary = runner.validate_staging(staging)
+    assert summary.publishable, summary.problems
+
+    upload_dir = tmp_path / 'upload'
+    runner.build_upload_tree(
+        records, upload_dir, adapter='demo', run_date=date(2026, 12, 1)
+    )
+    stamped_agg = upload_dir / records[0].repo_path
+    stamped_traces = upload_dir / records[0].traces_repo_path
+    assert stamped_traces.read_bytes() == traces_gz
+    stamped_payload = json.loads(eee_io.read_eee_text(stamped_agg))
+    assert (
+        stamped_payload['source_metadata']['additional_details']['cron_adapter']
+        == 'demo'
+    )
+
+
+def test_discover_records_rejects_duplicate_compression_variants(
+    tmp_path,
+) -> None:
+    from every_eval_ever import io as eee_io
+
+    staging = tmp_path / 'staging'
+    folder = staging / 'data' / COLLECTION / 'demo-org' / 'demo-model'
+    folder.mkdir(parents=True)
+    raw = json.dumps(record_without_samples()).encode('utf-8')
+    (folder / f'{UUID_A}.json').write_bytes(raw)
+    (folder / f'{UUID_A}.json.gz').write_bytes(eee_io.compress_bytes(raw, 'gz'))
+
+    spec = AdapterSpec(
+        key='demo', module='demo.adapter', collections=(COLLECTION,)
+    )
+    with pytest.raises(runner.StagingError, match='duplicate physical variant'):
+        runner.discover_records(staging, spec)

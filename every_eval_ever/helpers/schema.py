@@ -1,16 +1,16 @@
 """Schema construction helpers for building evaluation logs."""
 
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional, cast
 
 from every_eval_ever.schema import get_schema_version
 
 
-def _load_schema_version() -> str:
-    return get_schema_version()
+def _load_schema_version() -> Literal['0.4.0']:
+    return cast(Literal['0.4.0'], get_schema_version())
 
 
-SCHEMA_VERSION = _load_schema_version()
+SCHEMA_VERSION: Literal['0.4.0'] = _load_schema_version()
 
 from every_eval_ever.eval_types import (
     EvaluationLog,
@@ -110,7 +110,7 @@ def make_evaluation_result(
         ),
         score_details=ScoreDetails(
             score=round(score, 4) if score is not None else -1,
-            details=details,
+            additional_details=details,
         ),
         generation_config=generation_config,
     )

@@ -1,0 +1,88 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "livebench/Starling-LM-7B-beta/1777649819.489959",
+  "retrieved_timestamp": "1777649819.489959",
+  "source_metadata": {
+    "source_name": "LiveBench",
+    "source_type": "documentation",
+    "source_organization_name": "LiveBench",
+    "source_organization_url": "https://livebench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "livebench_hf_repo": "livebench/live_bench"
+    }
+  },
+  "model_info": {
+    "name": "Starling-LM-7B-beta",
+    "id": "Starling-LM-7B-beta",
+    "developer": "Unknown",
+    "inference_platform": "unknown",
+    "additional_details": {
+      "deployment_type": "unknown",
+      "model_availability": "open_weights"
+    }
+  },
+  "eval_library": {
+    "name": "livebench",
+    "version": "unknown",
+    "additional_details": {
+      "github": "https://github.com/LiveBench/LiveBench"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "livebench/coding/LCB_generation",
+      "source_data": {
+        "dataset_name": "LiveBench",
+        "source_type": "url",
+        "url": [
+          "https://livebench.ai"
+        ]
+      },
+      "metric_config": {
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "metric_name": "Accuracy",
+        "metric_id": "accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent"
+      },
+      "score_details": {
+        "score": 26.9231,
+        "uncertainty": {
+          "num_samples": 78
+        }
+      },
+      "evaluation_result_id": "3762ac5b-2117-4d64-a4ed-d0b7c836cfee/coding/LCB_generation"
+    },
+    {
+      "evaluation_name": "livebench/coding/coding_completion",
+      "source_data": {
+        "dataset_name": "LiveBench",
+        "source_type": "url",
+        "url": [
+          "https://livebench.ai"
+        ]
+      },
+      "metric_config": {
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "metric_name": "Accuracy",
+        "metric_id": "accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent"
+      },
+      "score_details": {
+        "score": 10.0,
+        "uncertainty": {
+          "num_samples": 50
+        }
+      },
+      "evaluation_result_id": "3762ac5b-2117-4d64-a4ed-d0b7c836cfee/coding/coding_completion"
+    }
+  ]
+}

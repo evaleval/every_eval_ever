@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.converters.helm import adapter as helm_adapter_module
 from every_eval_ever.converters.helm.adapter import HELMAdapter
 from every_eval_ever.eval_types import (
@@ -78,6 +79,10 @@ def test_mmlu_eval():
 
     assert converted_eval.evaluation_timestamp is not None
     assert converted_eval.retrieved_timestamp is not None
+    assert {
+        result.evaluation_results_timestamp
+        for result in converted_eval.evaluation_results
+    } == {converted_eval.evaluation_timestamp}
 
     assert (
         converted_eval.evaluation_results[0].source_data.dataset_name == 'mmlu'
@@ -223,7 +228,7 @@ def test_evaluation_name_is_the_benchmark_and_the_metric_is_named():
         for result in results
     )
     assert {
-        result.score_details.details['perturbation'] for result in results
+        result.score_details.additional_details['perturbation'] for result in results
     } == {'', 'robustness', 'fairness'}
 
 
@@ -265,7 +270,7 @@ def test_num_samples_counts_instances_not_train_trials():
         result.score_details.uncertainty.num_samples for result in results
     } == {10}
     assert {
-        result.score_details.details['num_train_trials'] for result in results
+        result.score_details.additional_details['num_train_trials'] for result in results
     } == {'1'}
 
 
@@ -289,7 +294,7 @@ def test_num_samples_follows_the_split_a_score_was_computed_on():
 
     by_split = {}
     for result in converted_eval.evaluation_results:
-        details = result.score_details.details
+        details = result.score_details.additional_details
         by_split.setdefault(
             (details['split'], bool(details['perturbation'])), set()
         ).add(result.score_details.uncertainty.num_samples)
@@ -328,7 +333,7 @@ def test_helm_spread_is_not_the_schemas_standard_deviation():
         for result in converted_eval.evaluation_results
     )
     assert {
-        result.score_details.details['stddev_across_train_trials']
+        result.score_details.additional_details['stddev_across_train_trials']
         for result in converted_eval.evaluation_results
     } == {'0.0'}
 
@@ -357,7 +362,7 @@ def test_multi_trial_spread_is_still_reported_as_a_trial_spread():
 
     for result in converted_eval.evaluation_results:
         assert result.score_details.uncertainty.standard_deviation is None
-        details = result.score_details.details
+        details = result.score_details.additional_details
         assert details['num_train_trials'] == '3'
         assert details['stddev_across_train_trials'] == '0.05'
         # The samples behind the score are unaffected by how many trials it took.
@@ -398,7 +403,7 @@ def test_sample_count_survives_a_run_without_per_instance_stats():
 
     by_split = {}
     for result in converted_eval.evaluation_results:
-        by_split.setdefault(result.score_details.details['split'], set()).add(
+        by_split.setdefault(result.score_details.additional_details['split'], set()).add(
             result.score_details.uncertainty.num_samples
         )
 
@@ -499,12 +504,12 @@ def test_instance_rows_join_the_aggregate_results_they_belong_to():
                 'parent_eval_output_dir': tmpdir,
             },
         )[0]
-        sidecars = list(Path(tmpdir).rglob('*_samples.jsonl'))
+        sidecars = list(Path(tmpdir).rglob('*_items.jsonl*'))
         assert len(sidecars) == 1
         rows = [
             json.loads(line)
-            for line in sidecars[0].read_text(encoding='utf-8').splitlines()
-            if line
+            for line in eee_io.iter_eee_text_lines(sidecars[0])
+            if line.strip()
         ]
 
     assert rows
@@ -551,3 +556,42 @@ def test_missing_model_deployment_falls_back_to_model():
     assert converted_eval.model_info.id == 'openai/gpt2'
     assert converted_eval.model_info.developer == 'openai'
     assert converted_eval.model_info.inference_platform == 'unknown'
+
+
+def test_a_thinking_budget_is_a_run_setting_not_a_model():
+    """A ``-thinking-<N>k`` model name is the model under a thinking budget."""
+    import json
+    import shutil
+
+    src = Path(
+        'tests/data/helm/'
+        'mmlu-subject=philosophy,method=multiple_choice_joint,model=openai_gpt2'
+    )
+    with tempfile.TemporaryDirectory() as tmpdir:
+        dst = Path(tmpdir) / src.name
+        shutil.copytree(src, dst)
+        run_spec_fpath = dst / 'run_spec.json'
+        run_spec = json.loads(run_spec_fpath.read_text())
+        run_spec['adapter_spec'].pop('model_deployment', None)
+        run_spec['adapter_spec']['model'] = (
+            'anthropic/claude-3-7-sonnet-20250219-thinking-10k'
+        )
+        run_spec_fpath.write_text(json.dumps(run_spec))
+
+        converted_eval = _load_eval(
+            HELMAdapter(),
+            dst,
+            {
+                'source_organization_name': 'TestOrg',
+                'evaluator_relationship': EvaluatorRelationship.first_party,
+            },
+        )
+
+    info = converted_eval.model_info
+    assert info.id == 'anthropic/claude-3-7-sonnet-20250219'
+    assert info.name == 'anthropic/claude-3-7-sonnet-20250219-thinking-10k'
+    assert info.additional_details['thinking_budget'] == '10k'
+    assert info.additional_details['reasoning'] == 'true'
+    assert info.additional_details['raw_model_id'] == info.name
+    # The evaluation id stays keyed on HELM's own name.
+    assert 'thinking-10k' in converted_eval.evaluation_id

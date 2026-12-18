@@ -1,0 +1,158 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "paperswithcode/claude-opus-4.7-w_claude-opus-4.7-w-tools/20261108_031502",
+  "retrieved_timestamp": "1794096000.0",
+  "source_metadata": {
+    "source_name": "Papers with Code",
+    "source_type": "documentation",
+    "source_organization_name": "Papers with Code",
+    "source_organization_url": "https://paperswithcode.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "source_role": "aggregator",
+      "dump_version": "20261108_031502",
+      "note": "Scores aggregated by Papers with Code from papers and external leaderboards; not re-run by this adapter.",
+      "source_bucket": "huggingface/paperswithcode-backups",
+      "source_dump_file": "paperswithcode_hf_20261108_031502.dump",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-08",
+      "cron_adapter": "paperswithcode",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/42470466690",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Claude Opus 4.7 (w/ tools)",
+    "id": "claude-opus-4.7-w/claude-opus-4.7-w-tools",
+    "developer": "claude-opus-4.7-w",
+    "additional_details": {
+      "raw_model_name": "Claude Opus 4.7 (w/ tools)",
+      "model_availability": "closed_weights",
+      "deployment_type": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "paperswithcode.8146.accuracy",
+      "evaluation_name": "paperswithcode.world_knowledge.humanitys_last_exam_hle",
+      "source_data": {
+        "dataset_name": "Humanity's Last Exam (HLE)",
+        "source_type": "hf_dataset",
+        "hf_repo": "cais/hle",
+        "additional_details": {
+          "raw_dataset_id": "82",
+          "pwc_dataset_slug": "humanitys-last-exam-hle",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/humanitys-last-exam-hle",
+          "introduced_year": "2025",
+          "paper_url": "https://paperswithcode.co/paper/2501.14249"
+        }
+      },
+      "evaluation_timestamp": "2026-06-08",
+      "metric_config": {
+        "evaluation_description": "Classification accuracy",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "bound_source": "registry",
+          "canonical_metric_id": "accuracy",
+          "match_tier": "exact",
+          "bound_registry_revision": "8b83e9ca532dafebf6c4c251a75713ebf0818f81",
+          "canonical_review_status": "reviewed",
+          "direction_source": "registry",
+          "observed_min": "0.0",
+          "observed_max": "100.0",
+          "pwc_metric_full_name": "Accuracy",
+          "pwc_scale": "0-100"
+        }
+      },
+      "score_details": {
+        "score": 0.547,
+        "details": {
+          "canonical_rescale_factor": "0.01",
+          "rescale_basis": "group_uniform",
+          "scale_group_mode": "uniform",
+          "scale_group_n": "127",
+          "raw_value": "54.7",
+          "pwc_evaluation_id": "8146",
+          "best_rank": "24",
+          "best_metric": "Accuracy",
+          "uses_additional_data": "false",
+          "external": "false",
+          "external_source_url": "https://www.anthropic.com/news/claude-opus-4-7",
+          "source_url": "https://www.anthropic.com/news/claude-opus-4-7",
+          "paper_title": "Introducing Claude Opus 4.7",
+          "paper_source_url": "https://www.anthropic.com/news/claude-opus-4-7"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "paperswithcode.8149.accuracy",
+      "evaluation_name": "paperswithcode.computer_use_agents.screenspot_pro",
+      "source_data": {
+        "dataset_name": "ScreenSpot-Pro",
+        "source_type": "hf_dataset",
+        "hf_repo": "likaixin/ScreenSpot-Pro",
+        "additional_details": {
+          "raw_dataset_id": "28",
+          "pwc_dataset_slug": "screenspot-pro",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/screenspot-pro",
+          "introduced_year": "2025",
+          "paper_url": "https://paperswithcode.co/paper/2504.07981"
+        }
+      },
+      "evaluation_timestamp": "2026-06-08",
+      "metric_config": {
+        "evaluation_description": "Classification accuracy",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "bound_source": "registry",
+          "canonical_metric_id": "accuracy",
+          "match_tier": "exact",
+          "bound_registry_revision": "8b83e9ca532dafebf6c4c251a75713ebf0818f81",
+          "canonical_review_status": "reviewed",
+          "direction_source": "registry",
+          "observed_min": "0.0",
+          "observed_max": "100.0",
+          "pwc_metric_full_name": "Accuracy",
+          "pwc_scale": "0-100"
+        }
+      },
+      "score_details": {
+        "score": 0.876,
+        "details": {
+          "canonical_rescale_factor": "0.01",
+          "rescale_basis": "group_uniform",
+          "scale_group_mode": "uniform",
+          "scale_group_n": "80",
+          "raw_value": "87.6",
+          "pwc_evaluation_id": "8149",
+          "best_rank": "5",
+          "best_metric": "Accuracy",
+          "uses_additional_data": "false",
+          "external": "false",
+          "external_source_url": "https://www.anthropic.com/news/claude-opus-4-7",
+          "source_url": "https://www.anthropic.com/news/claude-opus-4-7",
+          "paper_title": "Introducing Claude Opus 4.7",
+          "paper_source_url": "https://www.anthropic.com/news/claude-opus-4-7"
+        }
+      }
+    }
+  ]
+}

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.converters.deepeval.adapter import DeepEvalAdapter
 from every_eval_ever.converters.deepeval.instance_level_adapter import (
     DeepEvalInstanceLevelAdapter,
@@ -24,7 +25,7 @@ from every_eval_ever.converters.deepeval.utils import (
     metric_key,
     parse_run_timestamp,
 )
-from every_eval_ever.eval_types import EvaluatorRelationship
+from every_eval_ever.eval_types import EvaluatorRelationship, ItemScoreType
 from every_eval_ever.helpers.io import SourceRecordsError
 
 DATA_DIR = Path('tests/data/deepeval')
@@ -122,7 +123,7 @@ def test_fixture_maps_one_result_per_metric():
         == 'Exact Match'
     )
     assert exact.score_details.score == pytest.approx(2 / 3)
-    assert exact.score_details.details == {
+    assert exact.score_details.additional_details == {
         'passes': '2',
         'fails': '1',
         'errors': '0',
@@ -141,8 +142,8 @@ def test_fixture_maps_one_result_per_metric():
     assert tool.metric_config.metric_id == 'deepeval.tool_correctness'
     assert tool.score_details.score == pytest.approx(0.5)
     # The run file names the judge model but carries no judge prompt, so
-    # the judge lands in additional_details, not the typed llm_scoring.
-    assert tool.metric_config.llm_scoring is None
+    # the judge is named in additional_details without an llm_scoring entry.
+    assert 'llm_scoring' not in tool.metric_config.additional_details
     assert (
         tool.metric_config.additional_details['evaluation_model'] == 'fake-llm'
     )
@@ -165,9 +166,7 @@ def test_fixture_instance_rows_join_to_results():
     assert len(rows) == 7
     by_pair = {(row.sample_id, row.evaluation_result_id): row for row in rows}
     assert by_pair[('0', 'exact_match')].evaluation.score == 1.0
-    assert by_pair[('0', 'exact_match')].evaluation.is_correct is True
     assert by_pair[('1', 'exact_match')].evaluation.score == 0.0
-    assert by_pair[('1', 'exact_match')].evaluation.is_correct is False
     assert by_pair[('4', 'pattern_match')].evaluation.score == 1.0
     assert by_pair[('4', 'exact_match')].evaluation.score == 1.0
 
@@ -244,6 +243,15 @@ def test_model_name_defaults_to_id_and_can_be_overridden(tmp_path):
     assert log.model_info.name == 'Support Agent 7B (display)'
     assert log.model_info.id == MODEL_ID
     assert log.model_info.developer == 'example'
+
+
+def test_a_run_naming_no_evaluation_fails_instead_of_naming_the_harness(
+    tmp_path,
+):
+    payload = _run_payload()
+    payload.pop('testFile')
+    with pytest.raises(ValueError, match='datasetAlias'):
+        _convert_payload(payload, tmp_path)
 
 
 def test_dataset_alias_wins_over_test_file_stem(tmp_path):
@@ -611,7 +619,7 @@ def test_converter_module_entrypoint_converts(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert len(list(output_dir.rglob('*.json'))) == 1
-    assert len(list(output_dir.rglob('*.jsonl'))) == 1
+    assert len(list((tmp_path / 'flat' / 'objects').rglob('*_items.jsonl.zst'))) == 1
 
 
 def test_cli_directory_mode_publishes_good_and_reports_bad(tmp_path):
@@ -648,9 +656,14 @@ def test_cli_directory_mode_publishes_good_and_reports_bad(tmp_path):
         )
 
     published = sorted(output_dir.rglob('*.json'))
-    sidecars = sorted(output_dir.rglob('*.jsonl'))
+    sidecars = sorted((tmp_path / 'flat' / 'objects').rglob('*_items.jsonl.zst'))
     assert len(published) == 1
     assert len(sidecars) == 1
+    record = json.loads(published[0].read_text(encoding='utf-8'))
+    # tool_correctness and pattern_match are not known binary item metrics.
+    assert (
+        record['detailed_evaluation_results']['item_score_type'] == 'continuous'
+    )
     reports = list((tmp_path / 'adapter_reports').glob('*deepeval_inputs*'))
     assert len(reports) == 1
 
@@ -700,7 +713,10 @@ def test_nan_score_excluded_from_aggregate_and_counted(tmp_path):
     result = log.evaluation_results[0]
     assert result.score_details.score == 0.8
     assert result.score_details.uncertainty.num_samples == 1
-    assert result.score_details.details['nonfinite_scores_excluded'] == '1'
+    assert (
+        result.score_details.additional_details['nonfinite_scores_excluded']
+        == '1'
+    )
     details = log.source_metadata.additional_details
     assert details['metrics_with_nonfinite_scores'] == '1'
     assert details['nonfinite_scores_excluded'] == '1'
@@ -927,7 +943,15 @@ def test_nan_instance_score_publishes_no_row():
     assert [row.evaluation_result_id for row in rows] == ['exact_match']
 
 
-# ── The v0.3.0 is_correct rule on graded metrics ──────────────────────
+# ── Graded metrics make the samples file continuous ──────────────────
+
+
+def _item_score_type(rows):
+    """What the DeepEval converter declares on the aggregate for these rows."""
+    return infer_item_score_type(
+        (row.evaluation.score for row in rows),
+        (row.evaluation_result_id for row in rows),
+    )
 
 
 def test_graded_metric_pass_is_not_marked_correct():
@@ -944,10 +968,10 @@ def test_graded_metric_pass_is_not_marked_correct():
     by_id = {row.evaluation_result_id: row for row in rows}
     graded = by_id['geval']
     # GEval scores on a graded scale rather than a strict 0 or 1
-    # verdict, so a passing case still records is_correct as False;
-    # the producer pass itself is preserved in the row metadata.
+    # verdict, so a passing case does not make the run binary; the
+    # producer pass itself is preserved in the row metadata.
     assert graded.evaluation.score == pytest.approx(0.8)
-    assert graded.evaluation.is_correct is False
+    assert _item_score_type(rows) is ItemScoreType.continuous
     assert graded.metadata['deepeval_success'] == 'True'
 
 
@@ -965,9 +989,9 @@ def test_graded_metric_at_full_score_is_not_marked_correct():
     by_id = {row.evaluation_result_id: row for row in rows}
     graded = by_id['geval']
     # A graded metric at the top of its scale is still not a binary
-    # verdict: the score alone never makes is_correct True.
+    # verdict: a score of 1.0 alone never makes the run binary.
     assert graded.evaluation.score == 1.0
-    assert graded.evaluation.is_correct is False
+    assert _item_score_type(rows) is ItemScoreType.continuous
     assert graded.metadata['deepeval_success'] == 'True'
 
 
@@ -985,5 +1009,5 @@ def test_graded_metric_failure_records_the_false_verdict():
     by_id = {row.evaluation_result_id: row for row in rows}
     graded = by_id['geval']
     assert graded.evaluation.score == pytest.approx(0.3)
-    assert graded.evaluation.is_correct is False
+    assert _item_score_type(rows) is ItemScoreType.continuous
     assert graded.metadata['deepeval_success'] == 'False'

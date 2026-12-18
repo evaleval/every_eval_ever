@@ -819,7 +819,6 @@ class RagasAdapter(BaseEvaluationAdapter):
         )
         metric_config = MetricConfig(
             metric_name=metric_name,
-            llm_scoring=None,
             **fields,
         )
         return EvaluationResult(

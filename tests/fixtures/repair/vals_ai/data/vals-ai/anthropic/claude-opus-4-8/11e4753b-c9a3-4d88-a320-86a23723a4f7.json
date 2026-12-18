@@ -1,0 +1,110 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "vals-ai/medscribe/anthropic_claude-opus-4-8/1787370964.3172727",
+  "retrieved_timestamp": "1787370964.3172727",
+  "source_metadata": {
+    "source_name": "Vals.ai Leaderboard - MedScribe",
+    "source_type": "documentation",
+    "source_organization_name": "Vals.ai",
+    "source_organization_url": "https://www.vals.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "benchmark_slug": "medscribe",
+      "benchmark_name": "MedScribe",
+      "benchmark_updated": "2026-08-20",
+      "dataset_type": "private",
+      "industry": "healthcare",
+      "leaderboard_page_url": "https://www.vals.ai/benchmarks/medscribe",
+      "extraction_method": "static_astro_benchmark_view_props",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-08-22",
+      "cron_adapter": "vals_ai",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/32550225080",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "Vals.ai",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "claude-opus-4-8",
+    "id": "anthropic/claude-opus-4-8",
+    "developer": "anthropic",
+    "inference_platform": "Anthropic",
+    "additional_details": {
+      "vals_model_id": "anthropic/claude-opus-4-8",
+      "vals_provider": "Anthropic",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "medscribe:overall:anthropic/claude-opus-4-8:score",
+      "evaluation_name": "vals_ai.medscribe.overall",
+      "source_data": {
+        "dataset_name": "MedScribe - Overall",
+        "source_type": "other",
+        "additional_details": {
+          "benchmark_slug": "medscribe",
+          "task_key": "overall",
+          "dataset_type": "private",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/medscribe"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy reported by Vals.ai for MedScribe (Overall).",
+        "metric_id": "vals_ai.medscribe.overall.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "score_scale": "percent_0_to_100",
+          "max_score_source": "fixed_percentage_bound",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/medscribe"
+        }
+      },
+      "score_details": {
+        "score": 85.755,
+        "details": {
+          "benchmark_slug": "medscribe",
+          "benchmark_name": "MedScribe",
+          "benchmark_updated": "2026-08-20",
+          "task_key": "overall",
+          "task_name": "Overall",
+          "dataset_type": "private",
+          "industry": "healthcare",
+          "raw_score": "85.755",
+          "raw_stderr": "1.928",
+          "latency": "82.364",
+          "cost_per_test": "0.259121",
+          "temperature": "1",
+          "max_output_tokens": "30000",
+          "compute_effort": "max",
+          "provider": "Anthropic"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 1.928,
+            "method": "vals_reported"
+          }
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 1.0,
+          "max_tokens": 30000,
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "compute_effort": "max"
+        }
+      }
+    }
+  ]
+}

@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import re
 import sys
-from collections.abc import Callable, Container
+from collections.abc import Callable, Container, Iterator, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -17,12 +18,20 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from every_eval_ever import io as eee_io
+from every_eval_ever.io import (
+    ITEMS_SUFFIX,
+    LEGACY_SAMPLES_SUFFIX,
+    TRACES_SUFFIX,
+)
 from every_eval_ever.validator.json_utils import (
     StrictJSONError,
     strict_json_loads,
 )
 from every_eval_ever.validator.validation_core import (
     DEFAULT_MAX_ERRORS,
+    InstanceFileSummary,
+    TraceFileSummary,
     ValidationReport,
     check_path_structure,
     get_schema_fingerprint,
@@ -45,12 +54,21 @@ class LocalRepositoryFiles(Container[str]):
     def __contains__(self, repo_path: object) -> bool:
         return isinstance(repo_path, str) and repo_path in self.files
 
-    def read_text(self, repo_path: str) -> str:
+    def _lookup(self, repo_path: str) -> Path:
         try:
-            path = self.files[repo_path]
+            return self.files[repo_path]
         except KeyError as exc:
             raise OSError(f'local file is not available: {repo_path}') from exc
-        return path.read_text(encoding='utf-8')
+
+    def read_text(self, repo_path: str) -> str:
+        return eee_io.read_eee_text(self._lookup(repo_path))
+
+    def iter_lines(self, repo_path: str) -> Iterator[str]:
+        return eee_io.iter_eee_text_lines(self._lookup(repo_path))
+
+    def sha256_file(self, repo_path: str) -> str:
+        with self._lookup(repo_path).open('rb') as handle:
+            return hashlib.file_digest(handle, 'sha256').hexdigest()
 
 
 def expand_directory(directory: Path) -> list[Path]:
@@ -66,11 +84,12 @@ def expand_directory(directory: Path) -> list[Path]:
         directories[:] = [
             name for name in directories if not name.startswith('.')
         ]
-        files.extend(
-            Path(parent) / name
-            for name in names
-            if name.endswith(DATA_SUFFIXES) and not name.startswith('.')
-        )
+        for name in names:
+            if name.startswith('.'):
+                continue
+            candidate = Path(parent) / name
+            if eee_io.is_eee_result(candidate) is not None:
+                files.append(candidate)
     files.sort()
     if not files:
         suffixes = ' or '.join(DATA_SUFFIXES)
@@ -115,42 +134,68 @@ def expand_inputs(
     return result
 
 
-def _repo_path_under_data(path: Path) -> str | None:
+def _repo_root_and_path(path: Path) -> tuple[Path | None, str | None]:
+    """Return ``(repo_root, repo_path)`` if ``path`` sits under ``data/`` or ``flat/objects/``."""
     absolute = path.absolute()
-    data_dir = next(
-        (ancestor for ancestor in absolute.parents if ancestor.name == 'data'),
-        None,
-    )
-    if data_dir is None:
-        return None
-    return absolute.relative_to(data_dir.parent).as_posix()
+    for ancestor in absolute.parents:
+        if ancestor.name == 'data':
+            root = ancestor.parent
+            return root, absolute.relative_to(root).as_posix()
+        if ancestor.name == 'objects' and ancestor.parent.name == 'flat':
+            root = ancestor.parent.parent
+            return root, absolute.relative_to(root).as_posix()
+    return None, None
+
+
+def _repo_path_under_data(path: Path) -> str | None:
+    _, repo_path = _repo_root_and_path(path)
+    return repo_path
 
 
 def _load_object(path: Path) -> dict[str, Any] | None:
     try:
-        loaded = strict_json_loads(path.read_text(encoding='utf-8'))
-    except (OSError, json.JSONDecodeError, StrictJSONError):
+        loaded = strict_json_loads(eee_io.read_eee_text(path))
+    except (
+        OSError,
+        UnicodeError,
+        eee_io.CodecUnavailableError,
+        eee_io.CompressedReadError,
+        json.JSONDecodeError,
+        StrictJSONError,
+    ):
         return None
     return loaded if isinstance(loaded, dict) else None
 
 
-def _declared_companion(data: dict[str, Any] | None) -> str | None:
+def _declared_companions(data: dict[str, Any] | None) -> list[str]:
+    """Return the items/samples and traces paths an aggregate declares."""
     if data is None:
-        return None
-    detail = data.get('detailed_evaluation_results')
-    if not isinstance(detail, dict):
-        return None
-    reference = detail.get('file_path')
-    if not isinstance(reference, str) or not reference.strip():
-        return None
-    return reference.strip()
+        return []
+    references: list[str] = []
+    for field in ('detailed_evaluation_results', 'detailed_traces'):
+        detail = data.get(field)
+        if not isinstance(detail, dict):
+            continue
+        reference = detail.get('file_path')
+        if isinstance(reference, str) and reference.strip():
+            references.append(reference.strip())
+    return references
 
 
-def _aggregate_sibling(sample_path: Path) -> Path | None:
-    suffix = '_samples.jsonl'
-    if not sample_path.name.endswith(suffix):
-        return None
-    return sample_path.with_name(f'{sample_path.name[: -len(suffix)]}.json')
+def _aggregate_sibling(companion_path: Path) -> Path | None:
+    """Return where a co-located samples/items or traces file's aggregate would be."""
+    logical_name = eee_io.strip_compression_suffix(companion_path).name
+    for suffix in (ITEMS_SUFFIX, LEGACY_SAMPLES_SUFFIX, TRACES_SUFFIX):
+        if logical_name.endswith(suffix):
+            stem = logical_name[: -len(suffix)]
+            for codec in eee_io.COMPRESSION_CHOICES:
+                candidate = companion_path.with_name(
+                    f'{stem}.json{eee_io.compression_suffix(codec)}'
+                )
+                if candidate.is_file():
+                    return candidate
+            return companion_path.with_name(f'{stem}.json')
+    return None
 
 
 def _logical_parent(path: Path, actual_repo_path: str | None) -> PurePosixPath:
@@ -158,23 +203,57 @@ def _logical_parent(path: Path, actual_repo_path: str | None) -> PurePosixPath:
         return PurePosixPath(actual_repo_path).parent
 
     aggregate_data: dict[str, Any] | None = None
-    if path.suffix == '.json':
+    kind = eee_io.is_eee_result(path)
+    if kind == 'aggregate':
         aggregate_data = _load_object(path)
-    elif path.suffix == '.jsonl':
+    elif kind in ('samples', 'traces'):
         aggregate_path = _aggregate_sibling(path)
         if aggregate_path is not None and aggregate_path.is_file():
             aggregate_data = _load_object(aggregate_path)
 
-    reference = _declared_companion(aggregate_data)
-    if reference is not None:
-        return PurePosixPath(reference).parent
+    for reference in _declared_companions(aggregate_data):
+        if reference.startswith('flat/objects/'):
+            continue
+        if reference.startswith('data/'):
+            return PurePosixPath(reference).parent
     return _LOCAL_PARENT
+
+
+def _resolve_companion_on_disk(
+    reference: str,
+    *,
+    path: Path,
+    repo_root: Path | None,
+    search_roots: Sequence[Path],
+) -> Path | None:
+    rel = Path(reference)
+    if rel.is_absolute():
+        return None
+    candidates: list[Path] = []
+    if repo_root is not None:
+        candidates.append(repo_root)
+    candidates.extend(search_roots)
+    candidates.append(path.parent)
+    candidates.extend(path.absolute().parents)
+    seen: set[Path] = set()
+    for base in candidates:
+        resolved_base = base.absolute()
+        if resolved_base in seen:
+            continue
+        seen.add(resolved_base)
+        candidate = resolved_base / rel
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _repository_context(
     path: Path,
+    *,
+    search_roots: Sequence[Path] = (),
+    batch_files: Mapping[str, Path] | None = None,
 ) -> tuple[str, LocalRepositoryFiles, str]:
-    actual_repo_path = _repo_path_under_data(path)
+    repo_root, actual_repo_path = _repo_root_and_path(path)
     parent = _logical_parent(path, actual_repo_path)
     repo_path = (
         actual_repo_path
@@ -186,22 +265,43 @@ def _repository_context(
         siblings = [
             sibling
             for sibling in path.parent.iterdir()
-            if sibling.is_file() and sibling.suffix in DATA_SUFFIXES
+            if sibling.is_file() and eee_io.is_eee_result(sibling) is not None
         ]
     except OSError:
         siblings = [path]
-    files = {
-        (parent / sibling.name).as_posix(): sibling for sibling in siblings
-    }
+    files: dict[str, Path] = {}
+    if batch_files:
+        files.update(batch_files)
+    for sibling in siblings:
+        files[(parent / sibling.name).as_posix()] = sibling
+    files[repo_path] = path
+
+    if eee_io.is_eee_result(path) == 'aggregate':
+        aggregate_data = _load_object(path)
+        for reference in _declared_companions(aggregate_data):
+            if reference in files:
+                continue
+            found = _resolve_companion_on_disk(
+                reference,
+                path=path,
+                repo_root=repo_root,
+                search_roots=search_roots,
+            )
+            if found is not None:
+                files[reference] = found
+
     display_path = actual_repo_path or path.as_posix()
     return repo_path, LocalRepositoryFiles(files), display_path
 
 
 def _declared_path_findings(path: Path) -> list[str]:
-    if path.suffix != '.json':
+    if eee_io.is_eee_result(path) != 'aggregate':
         return []
-    reference = _declared_companion(_load_object(path))
-    return check_path_structure(reference) if reference is not None else []
+    return [
+        finding
+        for reference in _declared_companions(_load_object(path))
+        for finding in check_path_structure(reference)
+    ]
 
 
 def _path_warning(message: str, *, location: str = '(path)') -> dict[str, Any]:
@@ -229,11 +329,79 @@ def _deduplicate_findings(
     return result
 
 
+def _build_batch_context(
+    paths: Sequence[Path],
+    *,
+    search_roots: Sequence[Path] = (),
+) -> tuple[dict[str, Path], dict[str, list[str]]]:
+    """Build shared ``repo_path -> Path`` and ``run_uuid -> [agg_repo_path]`` maps."""
+    batch_files: dict[str, Path] = {}
+    aggregates_by_run_uuid: dict[str, list[str]] = {}
+    for file_path in paths:
+        repo_root, actual_repo_path = _repo_root_and_path(file_path)
+        parent = _logical_parent(file_path, actual_repo_path)
+        repo_path = (
+            actual_repo_path
+            if actual_repo_path is not None
+            else (parent / file_path.name).as_posix()
+        )
+        batch_files[repo_path] = file_path
+        if eee_io.is_eee_result(file_path) == 'aggregate':
+            data = _load_object(file_path)
+            if isinstance(data, dict):
+                run_uuid = data.get('run_uuid')
+                if isinstance(run_uuid, str) and run_uuid.strip():
+                    aggregates_by_run_uuid.setdefault(
+                        run_uuid.strip(), []
+                    ).append(repo_path)
+                for ref in _declared_companions(data):
+                    if ref not in batch_files:
+                        found = _resolve_companion_on_disk(
+                            ref,
+                            path=file_path,
+                            repo_root=repo_root,
+                            search_roots=search_roots,
+                        )
+                        if found is not None:
+                            batch_files[ref] = found
+    return batch_files, aggregates_by_run_uuid
+
+
 def validate_local_file(
-    path: Path, *, max_errors: int = DEFAULT_MAX_ERRORS
+    path: Path,
+    *,
+    max_errors: int = DEFAULT_MAX_ERRORS,
+    search_roots: Sequence[Path] = (),
+    batch_files: Mapping[str, Path] | None = None,
+    aggregates_by_run_uuid: Mapping[str, Sequence[str]] | None = None,
+    summary_cache: (
+        dict[str, InstanceFileSummary | TraceFileSummary] | None
+    ) = None,
 ) -> ValidationReport:
     """Validate one physical file while treating datastore paths as advisory."""
-    repo_path, repository, display_path = _repository_context(path)
+    effective_batch_files = batch_files
+    effective_aggregates = aggregates_by_run_uuid
+    repo_root, actual_repo_path = _repo_root_and_path(path)
+    if (
+        effective_aggregates is None
+        and actual_repo_path is not None
+        and actual_repo_path.startswith('flat/objects/')
+        and repo_root is not None
+        and (repo_root / 'data').is_dir()
+    ):
+        discovered_files, discovered_aggs = _build_batch_context(
+            sorted(eee_io.iter_eee_results([repo_root / 'data'])),
+            search_roots=search_roots,
+        )
+        merged = dict(discovered_files)
+        if effective_batch_files:
+            merged.update(effective_batch_files)
+        effective_batch_files = merged
+        effective_aggregates = discovered_aggs
+
+    repo_path, repository, display_path = _repository_context(
+        path, search_roots=search_roots, batch_files=effective_batch_files
+    )
     report = validate_file(
         path,
         max_errors=max_errors,
@@ -241,6 +409,10 @@ def validate_local_file(
         available_files=repository,
         read_repo_file=repository.read_text,
         run_semantic_checks=True,
+        iter_repo_file_lines=repository.iter_lines,
+        hash_repo_file=repository.sha256_file,
+        aggregates_by_run_uuid=effective_aggregates,
+        summary_cache=summary_cache,
     )
 
     logical_findings = check_path_structure(repo_path)
@@ -288,7 +460,11 @@ def _normalise_finding(finding: dict[str, Any]) -> dict[str, Any]:
         'type': finding.get('type', ''),
         'location': finding.get('loc', ''),
         'message': finding.get('msg', ''),
-        'input': finding.get('input'),
+        'input': (
+            None
+            if finding.get('type') == 'secret_detected'
+            else finding.get('input')
+        ),
     }
 
 
@@ -541,7 +717,25 @@ def main(argv: list[str] | None = None) -> int:
             print(str(exc), file=sys.stderr)
         return 1
 
-    reports = [validate_local_file(path) for path in paths]
+    search_roots = [
+        Path(value).absolute()
+        for value in args.paths
+        if not glob.has_magic(value) and Path(value).is_dir()
+    ]
+    batch_files, aggregates_by_run_uuid = _build_batch_context(
+        paths, search_roots=search_roots
+    )
+    summary_cache: dict[str, InstanceFileSummary | TraceFileSummary] = {}
+    reports = [
+        validate_local_file(
+            path,
+            search_roots=search_roots,
+            batch_files=batch_files,
+            aggregates_by_run_uuid=aggregates_by_run_uuid,
+            summary_cache=summary_cache,
+        )
+        for path in paths
+    ]
     log_error: dict[str, Any] | None = None
     if args.json_log is not None:
         try:

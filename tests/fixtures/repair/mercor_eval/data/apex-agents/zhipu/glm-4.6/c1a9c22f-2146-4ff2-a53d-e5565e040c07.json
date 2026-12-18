@@ -1,0 +1,50 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "apex-agents/zhipu_glm-4.6/1773260200",
+  "retrieved_timestamp": "1773260200",
+  "source_metadata": {
+    "source_name": "Mercor APEX-Agents Leaderboard",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Mercor",
+    "source_organization_url": "https://www.mercor.com",
+    "evaluator_relationship": "first_party"
+  },
+  "model_info": {
+    "name": "GLM 4.6",
+    "developer": "zhipu",
+    "id": "zhipu/GLM 4.6",
+    "inference_platform": "unknown"
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Corporate Lawyer",
+      "source_data": {
+        "dataset_name": "apex-agents",
+        "source_type": "hf_dataset",
+        "hf_repo": "mercor/apex-agents"
+      },
+      "metric_config": {
+        "evaluation_description": "Corporate lawyer world mean score.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0,
+        "max_score": 1,
+        "additional_details": {
+          "raw_evaluation_name": "Corporate Lawyer Mean Score"
+        },
+        "metric_id": "mean_score",
+        "metric_name": "Mean Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.196
+      },
+      "evaluation_result_id": "apex-agents/zhipu_glm-4.6/1773260200#corporate_lawyer#mean_score"
+    }
+  ],
+  "eval_library": {
+    "name": "archipelago",
+    "version": "1.0.0"
+  }
+}

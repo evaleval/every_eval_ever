@@ -27,10 +27,11 @@ def get_schema_version() -> str:
 
 
 def get_schema_fingerprint() -> str:
-    """Return one fingerprint for the aggregate and instance schemas."""
+    """Return one fingerprint for the aggregate, instance and trace schemas."""
     hasher = hashlib.sha256()
     hasher.update(schema_text('eval.schema.json').encode())
     hasher.update(schema_text('instance_level_eval.schema.json').encode())
+    hasher.update(schema_text('trace.schema.json').encode())
     return hasher.hexdigest()
 
 

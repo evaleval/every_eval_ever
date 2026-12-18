@@ -271,6 +271,28 @@ def test_records_land_under_the_model_ids_own_developer_directory(payload, tmp_p
     assert got == {'Qwen/Qwen2.5-7B-Instruct', 'openai-community/gpt2'}
 
 
+def test_developer_is_the_registry_org_and_the_id_keeps_the_namespace(
+    payload, tmp_path
+):
+    result, _, _ = _convert(payload, tmp_path)
+    by_id = {
+        o.eval_log.model_info.id: o.eval_log.model_info.developer
+        for o in result.records
+    }
+    assert by_id['Qwen/Qwen2.5-7B-Instruct'] == 'alibaba'
+
+
+def test_a_model_without_a_namespace_goes_to_the_failure_report(tmp_path):
+    data = _payload()
+    for block in ('direct_eval', 'train_before_test'):
+        data[block]['sciq']['flat-model'] = 0.5
+    result, _, _ = _convert(data, tmp_path)
+    ids = {o.eval_log.model_info.id for o in result.records}
+    assert 'flat-model' not in ids
+    [failure] = [f for f in result.failures if 'flat-model' in f.source_ref]
+    assert 'namespace' in failure.reason
+
+
 def test_resolved_model_id_controls_output_directory(payload, tmp_path, monkeypatch):
     def fake_resolve(raw, entity_type, *, enabled=True):
         if entity_type == 'model' and raw == 'openai-community/gpt2':

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from every_eval_ever.adapters.hle import adapter
 from every_eval_ever.eval_types import EvaluationLog
 
@@ -81,7 +83,7 @@ def test_make_logs_validate_against_schema():
 def test_accuracy_confidence_interval_is_score_plus_minus_half_width():
     bundles = adapter.make_logs(sample_rows(), retrieved_timestamp='123.0')
     by_id = {b[0].model_info.id: b[0] for b in bundles}
-    gemini = by_id['google/gemini-3.1-pro-preview-thinking-high']
+    gemini = by_id['google/gemini-3.1-pro-preview']
     accuracy = next(
         r
         for r in gemini.evaluation_results
@@ -138,7 +140,7 @@ def test_duplicate_canonical_id_raises():
     try:
         adapter.make_logs(rows, retrieved_timestamp='123.0')
     except ValueError as exc:
-        assert 'Duplicate model id' in str(exc)
+        assert 'Duplicate model' in str(exc)
     else:
         raise AssertionError('expected duplicate-model-id failure')
 
@@ -155,27 +157,123 @@ def test_metric_config_uses_percent_scale_with_judge():
     assert accuracy.metric_config.max_score == 100.0
     assert accuracy.metric_config.metric_unit == 'percent'
     assert accuracy.metric_config.lower_is_better is False
-    judge = accuracy.metric_config.llm_scoring.judges[0]
-    assert judge.model_info.id == adapter.JUDGE_MODEL_ID
+    llm_scoring = json.loads(
+        accuracy.metric_config.additional_details['llm_scoring']
+    )
+    judge = llm_scoring['judges'][0]
+    assert judge['model_info']['id'] == adapter.JUDGE_MODEL_ID
 
 
-def test_generation_config_carries_model_temperature():
-    """Per reviewer feedback on HF datastore PR #125: model-under-eval
-    temperature belongs on generation_config.generation_args.temperature
-    (schema L400), not in source/metric additional_details.
-    """
+def test_temperature_is_recorded_only_where_the_row_states_one():
+    rows = sample_rows()
+    rows[1]['contaminationMessage'] = (
+        'Sampled at temperature = 1.0, top_p = 0.95.'
+    )
+    rows[2]['contaminationMessage'] = (
+        'Sampled at 32K Tokens, temp = null (default temp)'
+    )
+    bundles = adapter.make_logs(rows, retrieved_timestamp='123.0')
+    by_id = {b[0].model_info.id: b[0] for b in bundles}
+    stated = by_id['anthropic/claude-opus-4-7'].evaluation_results[0]
+    args = stated.generation_config.generation_args
+    assert (args.temperature, args.top_p) == (1.0, 0.95)
+    for model_id in ('google/gemini-3.1-pro-preview', 'moonshotai/kimi-k2'):
+        for result in by_id[model_id].evaluation_results:
+            assert result.generation_config is None
+    methodology = bundles[0][0].source_metadata.additional_details[
+        'sampling_methodology'
+    ]
+    assert 'temperature 0.0 when configurable' in methodology
+
+
+def test_run_settings_leave_the_model_id():
     bundles = adapter.make_logs(sample_rows(), retrieved_timestamp='123.0')
-    for log, _, _ in bundles:
-        for result in log.evaluation_results:
-            assert result.generation_config is not None
-            assert result.generation_config.generation_args is not None
-            assert result.generation_config.generation_args.temperature == 0.0
+    gemini = bundles[0][0]
+    assert gemini.model_info.id == 'google/gemini-3.1-pro-preview'
+    assert gemini.model_info.name == 'gemini-3.1-pro-preview'
+    details = gemini.model_info.additional_details
+    assert details['reasoning'] == 'true'
+    assert details['reasoning_effort'] == 'high'
+    assert details['raw_model_id'] == (
+        'google/gemini-3.1-pro-preview-thinking-high'
+    )
+    assert details['raw_model_display_name'] == (
+        'gemini-3.1-pro-preview (thinking high)'
+    )
+
+
+def test_display_names_split_settings_and_keep_shipped_names():
+    cases = {
+        'claude-opus-4-6 (Non-Thinking)': (
+            'claude-opus-4-6',
+            {'reasoning': 'false'},
+        ),
+        'claude-opus-4-6-thinking-max': (
+            'claude-opus-4-6',
+            {'reasoning': 'true', 'reasoning_effort': 'max'},
+        ),
+        'gpt-5.4-2026-03-05 (xhigh thinking)': (
+            'gpt-5.4-2026-03-05',
+            {'reasoning': 'true', 'reasoning_effort': 'xhigh'},
+        ),
+        'o3 (high) (April 2025)': (
+            'o3 (April 2025)',
+            {'reasoning_effort': 'high'},
+        ),
+        'Gemini 2.0 Flash Thinking (January 2025)': (
+            'Gemini 2.0 Flash Thinking (January 2025)',
+            {},
+        ),
+        'Claude 3.5 Sonnet (October 2024)': (
+            'Claude 3.5 Sonnet (October 2024)',
+            {},
+        ),
+        'gpt-5.1-thinking': ('gpt-5.1-thinking', {}),
+        'Mistral Medium 3': ('Mistral Medium 3', {}),
+    }
+    for display, expected in cases.items():
+        assert adapter.split_display_name(display) == expected, display
+
+
+def test_two_settings_of_one_model_share_its_id():
+    rows = sample_rows() + [
+        {
+            'model': 'claude-opus-4-7-thinking',
+            'company': 'anthropic',
+            'score': 40.0,
+            'rank': 3,
+        }
+    ]
+    bundles = adapter.make_logs(rows, retrieved_timestamp='123.0')
+    claude = [b for b in bundles if b[0].model_info.id.startswith('anthropic')]
+    assert {b[0].model_info.id for b in claude} == {'anthropic/claude-opus-4-7'}
+    assert len({b[0].evaluation_id for b in claude}) == 2
+
+
+def test_developer_is_the_registry_org():
+    rows = sample_rows() + [
+        {'model': 'glm-4p5', 'company': 'zai', 'score': 8.0, 'rank': 40}
+    ]
+    bundles = adapter.make_logs(rows, retrieved_timestamp='123.0')
+    glm = next(b[0] for b in bundles if b[0].model_info.name == 'glm-4p5')
+    assert glm.model_info.developer == 'zai'
+    assert glm.model_info.id == 'zai/glm-4p5'
+
+
+def test_evaluation_name_is_the_benchmark_and_metric_is_in_metric_id():
+    bundles = adapter.make_logs(sample_rows(), retrieved_timestamp='123.0')
+    results = bundles[0][0].evaluation_results
+    assert {r.evaluation_name for r in results} == {'hle'}
+    assert {r.metric_config.metric_id for r in results} == {
+        'hle.accuracy',
+        'hle.calibration_error',
+    }
 
 
 def test_judge_and_temperature_not_duplicated_in_additional_details():
     """The same reviewer asked us not to scatter judge_model/temperature
     across multiple additional_details fields. Judge info now lives only
-    in metric_config.llm_scoring.judges; temperature lives only in
+    in metric_config.additional_details['llm_scoring']; temperature lives only in
     generation_config.generation_args.
     """
     bundles = adapter.make_logs(sample_rows(), retrieved_timestamp='123.0')

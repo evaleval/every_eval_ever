@@ -1,0 +1,154 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "paperswithcode/qwen_qwen3-8b/20261018_031501",
+  "retrieved_timestamp": "1792281600.0",
+  "source_metadata": {
+    "source_name": "Papers with Code",
+    "source_type": "documentation",
+    "source_organization_name": "Papers with Code",
+    "source_organization_url": "https://paperswithcode.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "source_role": "aggregator",
+      "dump_version": "20261018_031501",
+      "note": "Scores aggregated by Papers with Code from papers and external leaderboards; not re-run by this adapter.",
+      "source_bucket": "huggingface/paperswithcode-backups",
+      "source_dump_file": "paperswithcode_hf_20261018_031501.dump",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-10-18",
+      "cron_adapter": "paperswithcode",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/39109635429",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen3-8B",
+    "id": "qwen/qwen3-8b",
+    "developer": "qwen",
+    "additional_details": {
+      "raw_model_name": "Qwen3-8B",
+      "model_availability": "open_weights",
+      "deployment_type": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "paperswithcode.33239.pass_1",
+      "evaluation_name": "paperswithcode.coding_agents.humaneval",
+      "source_data": {
+        "dataset_name": "HumanEval",
+        "source_type": "hf_dataset",
+        "hf_repo": "openai/openai_humaneval",
+        "additional_details": {
+          "raw_dataset_id": "42",
+          "pwc_dataset_slug": "humaneval",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/humaneval",
+          "introduced_year": "2021",
+          "paper_url": "https://paperswithcode.co/paper/2107.03374"
+        }
+      },
+      "evaluation_timestamp": "2026-10-02",
+      "metric_config": {
+        "evaluation_description": "Source-defined pass rate for a single generated recommendation answer.",
+        "metric_id": "pass-at-1",
+        "metric_name": "Pass@1",
+        "metric_kind": "pass-at-1",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "bound_source": "registry",
+          "canonical_metric_id": "pass-at-1",
+          "match_tier": "exact",
+          "bound_registry_revision": "8b83e9ca532dafebf6c4c251a75713ebf0818f81",
+          "canonical_review_status": "reviewed",
+          "direction_source": "registry",
+          "observed_min": "0.0064",
+          "observed_max": "93.5",
+          "pwc_metric_full_name": "Exact-match pass rate at 1",
+          "pwc_scale": "0-1"
+        }
+      },
+      "score_details": {
+        "score": 0.949,
+        "details": {
+          "raw_value": "0.949",
+          "pwc_evaluation_id": "33239",
+          "best_rank": "11",
+          "best_metric": "Pass@1",
+          "uses_additional_data": "false",
+          "external": "false",
+          "external_source_url": "https://paperswithcode.co/paper/2609.38104",
+          "source_url": "https://paperswithcode.co/paper/2609.38104",
+          "paper_arxiv_url": "https://arxiv.org/abs/2609.38104",
+          "paper_title": "Explore Broadly, Reason Sharply: Push Small Models toward the Frontier via Sampling"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "paperswithcode.33240.accuracy",
+      "evaluation_name": "paperswithcode.math.gsm8k",
+      "source_data": {
+        "dataset_name": "GSM8k",
+        "source_type": "hf_dataset",
+        "hf_repo": "openai/gsm8k",
+        "additional_details": {
+          "raw_dataset_id": "45",
+          "pwc_dataset_slug": "gsm8k",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/gsm8k",
+          "introduced_year": "2021",
+          "paper_url": "https://paperswithcode.co/paper/2110.14168"
+        }
+      },
+      "evaluation_timestamp": "2026-10-02",
+      "metric_config": {
+        "evaluation_description": "Classification accuracy",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "bound_source": "registry",
+          "canonical_metric_id": "accuracy",
+          "match_tier": "exact",
+          "bound_registry_revision": "8b83e9ca532dafebf6c4c251a75713ebf0818f81",
+          "canonical_review_status": "reviewed",
+          "direction_source": "registry",
+          "observed_min": "0.0",
+          "observed_max": "100.0",
+          "pwc_metric_full_name": "Accuracy",
+          "pwc_scale": "0-100"
+        }
+      },
+      "score_details": {
+        "score": 0.9550000000000001,
+        "details": {
+          "canonical_rescale_factor": "0.01",
+          "rescale_basis": "group_uniform",
+          "scale_group_mode": "uniform",
+          "scale_group_n": "313",
+          "raw_value": "95.5",
+          "pwc_evaluation_id": "33240",
+          "best_rank": "24",
+          "best_metric": "Accuracy",
+          "uses_additional_data": "false",
+          "external": "false",
+          "external_source_url": "https://paperswithcode.co/paper/2609.38104",
+          "source_url": "https://paperswithcode.co/paper/2609.38104",
+          "paper_arxiv_url": "https://arxiv.org/abs/2609.38104",
+          "paper_title": "Explore Broadly, Reason Sharply: Push Small Models toward the Frontier via Sampling"
+        }
+      }
+    }
+  ]
+}
