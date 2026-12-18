@@ -114,6 +114,7 @@ re-hosting bytes that are already durably stored.
 | `last_translation_benchmark` | Local release snapshot (`zouhar/last-translation-benchmark`, `data/v1.json`) | Converts the Last Translation Benchmark (LTBv1) into `data/last-translation-benchmark/`: overall (`LTBv1`), subset (`LTBv1-eval`), rule-level, and per-language-pair pass rates plus companion `*_samples.jsonl` sidecars with per-rule verdicts. Local snapshot only — not scheduled. |
 | `workgrade` | Workgrade Wave 1 | Converts a fixed catalog into 23 records for 12 models. Each measured tool condition has its own record and four component scores. See [Workgrade](workgrade/README.md). |
 | `toolsandbox` | ToolSandbox paper (`arXiv:2408.04682v2`) | Converts Apple ML Research's ToolSandbox Tables 5, 9, and 11 (Average Milestone Similarity Score and Average Turn Count across 13 models and 16 slices, plus 4 ReAct prompting runs) into `data/toolsandbox/`. Static paper tables — not scheduled. |
+| `healthbench` | HealthBench paper (`arXiv:2505.08775v1`) + `openai/simple-evals` | Converts OpenAI's HealthBench Tables 6 (Meta-Eval MF1), 7 (Overall 16-run mean), and 8 (Consensus overall + 34 criteria) across 12 models with verbatim GPT-4.1 judge prompt into `data/healthbench/`. Static paper tables — not scheduled. |
 
 ### Artificial Analysis
 
