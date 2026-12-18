@@ -445,6 +445,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='mle_bench',
+        module='every_eval_ever.adapters.mle_bench.adapter',
+        collections=('mle-bench',),
+        notes=(
+            'Reads the leaderboard tables in openai/mle-bench README.md at the '
+            'commit that last changed it. --emit-source-version digests the '
+            'table rows.'
+        ),
+    ),
+    AdapterSpec(
         key='mteb',
         module='every_eval_ever.adapters.mteb.adapter',
         collections=('mteb',),
