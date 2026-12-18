@@ -17,6 +17,7 @@ can go once no adapter's state names a pull request.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -70,6 +71,45 @@ class PartialSubmissionError(SubmissionError):
         super().__init__(message)
         self.committed_paths = tuple(committed_paths)
         self.unresolved_paths = tuple(unresolved_paths)
+
+
+class ProductionDatastoreGuardError(SubmissionError):
+    """Raised when an attempt is made to commit directly to the production datastore outside CI."""
+
+
+def check_production_guard(
+    repo_id: str,
+    *,
+    allow_production: bool = False,
+) -> None:
+    """Verify that commits to the production datastore are authorized.
+
+    Direct commits to ``DEFAULT_DATASTORE_REPO`` are permitted only when:
+    - Running in CI under GitHub Actions (``GITHUB_ACTIONS == 'true'``);
+    - Explicitly enabled via ``allow_production=True``; or
+    - Enabled via environment variable ``EEE_ALLOW_PRODUCTION == 'true'``.
+    """
+    clean_repo = repo_id.strip().rstrip('/')
+    lowered = clean_repo.lower()
+    for prefix in ('https://huggingface.co/datasets/', 'https://huggingface.co/'):
+        if lowered.startswith(prefix):
+            clean_repo = clean_repo[len(prefix):]
+            break
+
+    if clean_repo.lower() != DEFAULT_DATASTORE_REPO.lower():
+        return
+
+    in_ci = os.environ.get('GITHUB_ACTIONS') == 'true'
+    env_override = os.environ.get('EEE_ALLOW_PRODUCTION') == 'true'
+
+    if not (in_ci or allow_production or env_override):
+        raise ProductionDatastoreGuardError(
+            f'Direct commits to the production datastore ({DEFAULT_DATASTORE_REPO}) '
+            'are restricted to GitHub Actions (GITHUB_ACTIONS=true). '
+            'When testing locally, use --dry-run to validate without publishing, '
+            'target a personal repository via --datastore-repo, or pass '
+            '--allow-production to explicitly authorize a local commit.'
+        )
 
 
 def marker(adapter: str) -> str:
@@ -151,12 +191,14 @@ class DatastoreSubmitter:
         *,
         repo_id: str = DEFAULT_DATASTORE_REPO,
         batch_size: int = DEFAULT_BATCH_SIZE,
+        allow_production: bool = False,
     ) -> None:
         if not repo_id:
             raise SubmissionError('a datastore repository id is required')
         self.api = api
         self.repo_id = repo_id
         self.batch_size = batch_size
+        self.allow_production = allow_production
         self._identity: dict[str, Any] | None = None
 
     @property
@@ -205,6 +247,7 @@ class DatastoreSubmitter:
         commit proves a fine-grained token's scopes, so an uninterpretable
         role passes here and fails later if it has to.
         """
+        check_production_guard(self.repo_id, allow_production=self.allow_production)
         identity = self._resolve_identity()
         auth = identity.get('auth')
         token = auth.get('accessToken') if isinstance(auth, dict) else None
@@ -250,6 +293,7 @@ class DatastoreSubmitter:
         :class:`PartialSubmissionError` carrying what did, so the caller can
         record it and retry the remainder instead of publishing it twice.
         """
+        check_production_guard(self.repo_id, allow_production=self.allow_production)
         batches = _batches(operations, self.batch_size)
         committed: list[str] = []
         total = len(batches)
@@ -616,6 +660,8 @@ __all__ = [
     'AmbiguousPullRequestError',
     'DatastoreSubmitter',
     'PartialSubmissionError',
+    'ProductionDatastoreGuardError',
+    'check_production_guard',
     'PullRequest',
     'Submission',
     'SubmissionError',
