@@ -827,11 +827,6 @@ def run(args: argparse.Namespace) -> list[Path]:
         str(time.time()),
         resolve=not args.no_registry_resolve,
     )
-    paths = save_evaluation_logs(result.records)
-    print(
-        f'{result.source_name}: {result.total_records} models, '
-        f'{len(paths)} records, {len(result.failures)} failures'
-    )
     if result.failures:
         report = save_failure_report(
             result,
@@ -839,6 +834,19 @@ def run(args: argparse.Namespace) -> list[Path]:
         )
         print(f'failure report: {report}')
         result.raise_if_incomplete()
+    total_results = sum(
+        len(out.eval_log.evaluation_results) for out in result.records
+    )
+    if len(result.records) != 19 or total_results != 550:
+        raise ValueError(
+            f'AgentBoard count check failed: expected 19 models / 550 results '
+            f'for {ARXIV_ID}, got {len(result.records)} models / {total_results} results'
+        )
+    paths = save_evaluation_logs(result.records)
+    print(
+        f'{result.source_name}: {result.total_records} models, '
+        f'{len(paths)} records, {len(result.failures)} failures'
+    )
     return paths
 
 
