@@ -549,6 +549,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='skillsbench',
+        module='every_eval_ever.adapters.skillsbench.adapter',
+        collections=('skillsbench',),
+        notes=(
+            'Reads website/src/data/leaderboard-data.ts from '
+            'benchflow-ai/skillsbench at the commit that last changed it, '
+            'parsing the data literal without evaluating any code.'
+        ),
+    ),
+    AdapterSpec(
         key='swe_bench_verified',
         module='every_eval_ever.adapters.swe_bench_verified.adapter',
         collections=('swe-bench-verified-leaderboard',),
