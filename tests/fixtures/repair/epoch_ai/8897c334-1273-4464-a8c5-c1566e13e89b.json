@@ -1,0 +1,96 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "epoch-ai/otis-mock-aime-2024-2025/gemma-4-31b-it_minimal/jFJucVunfLgoQqoFvPVQWP",
+  "retrieved_timestamp": "1795967901.1051354",
+  "source_metadata": {
+    "source_name": "Epoch AI Benchmarking Hub",
+    "source_type": "documentation",
+    "source_organization_name": "Epoch AI",
+    "source_organization_url": "https://epoch.ai/benchmarks",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "epoch_score_origin": "epoch_run",
+      "epoch_source_file": "otis_mock_aime_2024_2025.csv",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_terms_url": "https://epoch.ai/benchmarks/use-this-data#licensing",
+      "attribution": "Epoch AI, 'Capabilities & benchmarking'. Published online at epoch.ai. Retrieved from 'https://epoch.ai/benchmarks' [online resource].",
+      "dataset_url": "https://epoch.ai/data/benchmark_data.zip",
+      "retrieved_from": "https://epoch.ai/data/benchmark_data.zip",
+      "epoch_log_viewer": "https://logs.epoch.ai/inspect-viewer/36231d6d/viewer.html?log_file=https%3A%2F%2Flogs.epoch.ai%2Finspect_ai_logs%2FjFJucVunfLgoQqoFvPVQWP.eval",
+      "epoch_logs": "https://epoch-benchmarks-production-public.s3.us-east-2.amazonaws.com/inspect_ai_logs/jFJucVunfLgoQqoFvPVQWP.eval",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-29",
+      "cron_adapter": "epoch_ai",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46281308418",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "inspect_ai",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "gemma-4-31b-it",
+    "id": "google-deepmind/gemma-4-31b-it",
+    "developer": "google-deepmind",
+    "additional_details": {
+      "deployment_type": "unknown",
+      "model_availability": "open_weights",
+      "epoch_model_version": "gemma-4-31b-it_minimal",
+      "epoch_organization": "Google DeepMind",
+      "org_registry_id": "google-deepmind",
+      "org_registry_strategy": "snapshot_alias_identifier",
+      "org_registry_review_status": "reviewed",
+      "epoch_accessibility": "Open weights (restricted use)",
+      "epoch_model_group": "Gemma 4 31B IT",
+      "epoch_release_date": "2026-04-02",
+      "epoch_country": "United States of America",
+      "model_id_strategy": "organization_namespace",
+      "epoch_variant_suffix": "minimal",
+      "reasoning_effort": "minimal"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "otis-mock-aime-2024-2025",
+      "evaluation_name": "epoch-ai.otis-mock-aime-2024-2025",
+      "source_data": {
+        "dataset_name": "OTIS Mock AIME 2024-2025",
+        "source_type": "url",
+        "url": [
+          "https://epoch.ai/benchmarks"
+        ],
+        "additional_details": {
+          "epoch_in_eci": "True",
+          "epoch_random_baseline": "0.001",
+          "epoch_score_ceiling": "1.0",
+          "epoch_benchmark_release_date": "2024-12-19"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "OTIS Mock AIME 2024-2025: Epoch AI headline score, column 'Best score (across scorers)' of otis_mock_aime_2024_2025.csv.",
+        "metric_id": "epoch-ai.otis-mock-aime-2024-2025.score",
+        "metric_name": "Best score (across scorers)",
+        "metric_kind": "score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "epoch_scale": "1.0",
+          "epoch_source_file": "otis_mock_aime_2024_2025.csv"
+        }
+      },
+      "score_details": {
+        "score": 0.7333333333333333,
+        "details": {
+          "mean_score": "0.7333333333333333",
+          "stderr": "0.06666666666666667",
+          "Started at": "2026-08-06T23:59:45.000Z"
+        }
+      }
+    }
+  ]
+}

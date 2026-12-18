@@ -1,0 +1,113 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "llm-stats/third_party/anthropic_claude-opus-4-8/1790152484.859481",
+  "retrieved_timestamp": "1790152484.859481",
+  "source_metadata": {
+    "source_name": "LLM Stats API: third_party scores",
+    "source_type": "documentation",
+    "source_organization_name": "LLM Stats",
+    "source_organization_url": "https://llm-stats.com/",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "models_endpoint": "https://api.llm-stats.com/v1/models",
+      "benchmarks_endpoint": "https://api.llm-stats.com/leaderboard/benchmarks",
+      "scores_endpoint": "https://api.llm-stats.com/v1/scores",
+      "scores_endpoint_fallback": "https://api.llm-stats.com/leaderboard/benchmarks/{benchmark_id}",
+      "developer_page_url": "https://llm-stats.com/developer",
+      "attribution_url": "https://llm-stats.com/",
+      "attribution_required": "true",
+      "source_role": "aggregator",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-23",
+      "cron_adapter": "llm_stats",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/35837541896",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "LLM Stats",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "claude-opus-4-8",
+    "id": "anthropic/claude-opus-4-8",
+    "developer": "anthropic",
+    "additional_details": {
+      "raw_id": "claude-opus-4-8",
+      "raw_model_name": "claude-opus-4-8",
+      "raw_display_name": "Claude Opus 4.8",
+      "raw_organization_id": "anthropic",
+      "raw_organization_name": "Anthropic",
+      "raw_context_length": "1000000",
+      "raw_input_modalities": "[\"image\",\"text\"]",
+      "raw_output_modalities": "[\"text\"]",
+      "raw_input_price": "5.0",
+      "raw_output_price": "25.0",
+      "raw_release_date": "2026-05-28",
+      "raw_model_id": "claude-opus-4-8",
+      "raw_provider_slug": "anthropic",
+      "raw_provider_name": "ZeroEval",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "finance-agent-v2::finance-agent-v2-claude-opus-4-8",
+      "evaluation_name": "llm_stats.finance-agent-v2",
+      "source_data": {
+        "dataset_name": "Finance Agent v2",
+        "source_type": "url",
+        "url": [
+          "https://llm-stats.com/models/claude-opus-4-8",
+          "https://llm-stats.com/benchmarks/finance-agent-v2",
+          "https://api.llm-stats.com/leaderboard/benchmarks/finance-agent-v2"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "finance-agent-v2",
+          "raw_model_id": "claude-opus-4-8",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Finance Agent v2 is an agentic financial-analysis benchmark from Vals that evaluates models on real-world finance workflows, measuring their ability to retrieve and reason over financial documents, perform multi-step calculations, and produce accurate analyses.",
+        "metric_id": "llm_stats.finance-agent-v2.score",
+        "metric_name": "Finance Agent v2 score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_benchmark_id": "finance-agent-v2",
+          "raw_score_field": "score",
+          "bound_strategy": "benchmark_max_with_zero_min",
+          "raw_max_score": "1.0",
+          "raw_name": "Finance Agent v2",
+          "raw_categories": "[\"reasoning\",\"finance\",\"agents\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "27"
+        }
+      },
+      "score_details": {
+        "score": 0.5392,
+        "details": {
+          "raw_score": "0.5392",
+          "raw_score_field": "score",
+          "raw_model_id": "claude-opus-4-8",
+          "raw_benchmark_id": "finance-agent-v2",
+          "source_urls_json": "[\"https://llm-stats.com/models/claude-opus-4-8\",\"https://llm-stats.com/benchmarks/finance-agent-v2\",\"https://api.llm-stats.com/leaderboard/benchmarks/finance-agent-v2\"]",
+          "raw_score_id": "finance-agent-v2::claude-opus-4-8",
+          "raw_self_reported": "false",
+          "raw_self_reported_source": "Vals",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "third_party",
+          "relationship_inference_reason": "self_reported_false"
+        }
+      }
+    }
+  ]
+}

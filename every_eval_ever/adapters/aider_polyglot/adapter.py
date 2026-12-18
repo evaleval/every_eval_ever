@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -36,11 +37,13 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.eval_card_registry import Registry
 from every_eval_ever.helpers.io import (
     datastore_path_components,
     default_failure_report_path,
 )
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 COLLECTION = 'aider-polyglot'
 YAML_URL = (
@@ -48,10 +51,18 @@ YAML_URL = (
     'aider/website/_data/polyglot_leaderboard.yml'
 )
 LEADERBOARD_URL = 'https://aider.chat/docs/leaderboards/'
+REGISTRY_URL = 'https://evaleval-entity-registry.hf.space/api/v1/resolve'
+#: Thinking parentheticals ``split_run_settings`` does not read:
+#: ``(24k think)``, ``(32k thinking tokens)``, ``(default think)``, ``(default)``.
+_THINK_PAREN = re.compile(
+    r'\s*\((?:(?P<budget>\d+k)|(?P<default>default))'
+    r'(?P<think>\s+think(?:ing)?(?:\s+tokens)?)?\)$',
+    re.IGNORECASE,
+)
 # Aider reports pass rates as percentages.
 METRICS = (
-    ('pass_rate_1', 'Pass rate (first attempt)', 'pass_rate_1'),
-    ('pass_rate_2', 'Pass rate (after one retry)', 'pass_rate_2'),
+    ('pass_rate_1', 'Pass rate (first attempt)', f'{COLLECTION}.pass_rate_1'),
+    ('pass_rate_2', 'Pass rate (after one retry)', f'{COLLECTION}.pass_rate_2'),
 )
 
 
@@ -87,6 +98,62 @@ def _detail(value: Any) -> str:
     return str(value)
 
 
+def split_model_settings(model: str) -> tuple[str, dict[str, str]]:
+    """Return ``(model name, run settings)`` for an Aider ``model`` cell."""
+    match = _THINK_PAREN.search(model)
+    if match and (match.group('think') or match.group('default')):
+        settings: dict[str, str] = {}
+        if match.group('budget'):
+            if not match.group('think'):
+                return split_run_settings(model)
+            settings = {
+                'reasoning': 'true',
+                'thinking_budget': match.group('budget').lower(),
+            }
+        else:
+            settings = {'config_label': 'default'}
+            if match.group('think'):
+                settings['reasoning'] = 'true'
+        return model[: match.start()].strip(), settings
+    return split_run_settings(model)
+
+
+def run_settings(row: dict[str, Any], model: str) -> tuple[str, dict[str, str]]:
+    """Model name and run settings; the YAML's own fields win over the label."""
+    name, settings = split_model_settings(model)
+    if row.get('reasoning_effort') is not None:
+        settings['reasoning_effort'] = _detail(row['reasoning_effort'])
+    if row.get('thinking_tokens') is not None:
+        settings['thinking_budget'] = _detail(row['thinking_tokens'])
+    return name, settings
+
+
+def model_resolution(name: str, enabled: bool) -> tuple[str, dict[str, str]]:
+    """Resolve without creating registry entries; retain the raw name on failure."""
+    if not enabled:
+        return name, {'model_registry_strategy': 'registry_disabled'}
+    try:
+        response = requests.post(
+            REGISTRY_URL,
+            json={'raw_value': name, 'entity_type': 'model', 'mode': 'exact'},
+            timeout=5,
+        )
+        response.raise_for_status()
+        data = response.json()
+        if data.get('canonical_id') and not data.get('created_new'):
+            return data['canonical_id'], {
+                'model_registry_strategy': str(
+                    data.get('strategy') or 'live_exact'
+                ),
+                'model_registry_review_status': str(
+                    data.get('review_status') or 'unknown'
+                ),
+            }
+        return name, {'model_registry_strategy': 'no_canonical'}
+    except (requests.RequestException, ValueError, TypeError):
+        return name, {'model_registry_strategy': 'registry_unavailable'}
+
+
 def convert_rows(
     rows: list[Any],
     output_dir: Path,
@@ -99,6 +166,7 @@ def convert_rows(
     registry = Registry(enabled=resolve)
     benchmark = registry.benchmark('aider-polyglot')
     seen: set[str] = set()
+    cache: dict[str, tuple[str, dict[str, str]]] = {}
     for index, row in enumerate(rows, 1):
         try:
             if not isinstance(row, dict):
@@ -109,9 +177,22 @@ def convert_rows(
             seen.add(run_id)
             model = _required_str(row, 'model')
             edit_format = _required_str(row, 'edit_format')
-            # A flat source name has no known developer.
+            if ' + ' in model or row.get('editor_model'):
+                raise ValueError(
+                    f'architect run {model!r} pairs two models '
+                    f'(editor {row.get("editor_model")!r})'
+                )
+            name, settings = run_settings(row, model)
+            if name not in cache:
+                cache[name] = model_resolution(name, resolve)
+            model_id, provenance = cache[name]
+            if '/' not in model_id:
+                raise ValueError(
+                    f'no developer is known for {name!r}: the registry did not resolve it'
+                )
+            developer = developer_for(model_id.split('/', 1)[0])
             _, dev_dir, model_dir = datastore_path_components(
-                COLLECTION, model, 'unattributed'
+                COLLECTION, model_id, developer
             )
             test_cases = row.get('test_cases')
             source_data = SourceDataUrl(
@@ -188,11 +269,14 @@ def convert_rows(
                 eval_library=EvalLibrary(name='aider', version='unknown'),
                 model_info=ModelInfo(
                     name=model,
-                    id=model,
-                    developer='unattributed',
+                    id=model_id,
+                    developer=developer,
                     additional_details={
                         'deployment_type': 'unknown',
                         'model_availability': 'unknown',
+                        **({'raw_model_id': model} if name != model else {}),
+                        **settings,
+                        **provenance,
                     },
                 ),
                 evaluation_results=results,

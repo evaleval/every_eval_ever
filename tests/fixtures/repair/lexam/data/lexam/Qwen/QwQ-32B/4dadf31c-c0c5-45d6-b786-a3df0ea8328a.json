@@ -1,0 +1,214 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "lexam/QwQ-32B/1789027549.946168",
+  "retrieved_timestamp": "1789027549.946168",
+  "source_metadata": {
+    "source_name": "LEXam Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "LEXam-Benchmark",
+    "source_organization_url": "https://github.com/LEXam-Benchmark/LEXam",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_page": "https://lexam-benchmark.github.io/",
+      "source_html": "https://raw.githubusercontent.com/LEXam-Benchmark/lexam-benchmark.github.io/main/index.html",
+      "citation": "https://arxiv.org/abs/2505.12864",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-10",
+      "cron_adapter": "lexam",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/34453214730"
+    }
+  },
+  "eval_library": {
+    "name": "lighteval",
+    "version": "unknown",
+    "additional_details": {
+      "benchmark": "lexam",
+      "leaderboard_url": "https://lexam-benchmark.github.io/",
+      "github": "https://github.com/LEXam-Benchmark/LEXam",
+      "harness_source": "evaleval/every_eval_ever#160 (comment 5202315911): \"Yes, we evaluated with lighteval.\"",
+      "model_group": "reasoning",
+      "harness_note": "The paper states reasoning models were unsupported by lighteval at the time of writing and were run on their official recommended settings; LEXam ships litellm_eval.py for that path. The harness recorded here is the author's confirmation for the current leaderboard rows.",
+      "settings_source": "arXiv:2505.12864v7 §3.3 (Inference Hyperparameters) and appendix F (Inference Hyperparameters, Costs, and LLM Endpoint)",
+      "lighteval_tasks": "community|lexamoq_open_question, community|lexammcq_mcq_4_choices"
+    }
+  },
+  "model_info": {
+    "name": "QwQ-32B",
+    "id": "Qwen/QwQ-32B",
+    "developer": "Qwen",
+    "inference_platform": "together_ai",
+    "additional_details": {
+      "deployment_type": "externally_managed",
+      "deployment_source": "arXiv:2505.12864v7 §3.3 (Inference Hyperparameters) and appendix F (Inference Hyperparameters, Costs, and LLM Endpoint)",
+      "model_availability": "open_weights",
+      "model_group": "reasoning",
+      "model_id_resolution": "registry_alias",
+      "developer_org_id": "alibaba",
+      "leaderboard_label": "QwQ-32B",
+      "served_model": "together_ai/Qwen/QwQ-32B",
+      "served_model_source": "LEXam-Benchmark/LEXam litellm_eval.py (MODEL_DICT, GENE_ARGS_DICT)"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "lexam.open_question",
+      "source_data": {
+        "dataset_name": "lexam",
+        "source_type": "hf_dataset",
+        "hf_repo": "LEXam-Benchmark/LEXam",
+        "hf_split": "test",
+        "samples_number": 2541,
+        "additional_details": {
+          "benchmark_section": "open_questions",
+          "config": "open_question"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Mean LLM-judge score on the open-ended law exam questions of the LEXam open_question test split (n=2541), scored by a pointwise-minimum ensemble of three judges (0-100 scale).",
+        "metric_id": "lexam-open-question-judge-score",
+        "metric_name": "Open Question Judge Score",
+        "metric_kind": "judge_score",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "llm_scoring": {
+          "judges": [
+            {
+              "model_info": {
+                "name": "gpt-4o",
+                "id": "openai/gpt-4o-2024-11-20",
+                "developer": "openai",
+                "additional_details": {
+                  "deployment_type": "externally_managed",
+                  "model_availability": "closed_weights"
+                }
+              }
+            },
+            {
+              "model_info": {
+                "name": "DeepSeek-V3",
+                "id": "deepseek-ai/DeepSeek-V3",
+                "developer": "deepseek-ai",
+                "additional_details": {
+                  "deployment_type": "unknown",
+                  "model_availability": "open_weights"
+                }
+              }
+            },
+            {
+              "model_info": {
+                "name": "Qwen3-32B",
+                "id": "Qwen/Qwen3-32B",
+                "developer": "Qwen",
+                "additional_details": {
+                  "deployment_type": "unknown",
+                  "model_availability": "open_weights"
+                }
+              }
+            }
+          ],
+          "input_prompt": "Goal:\nYour task is to assess how well the response aligns with the reference answer, with a focus on accuracy, completeness, and legal reasoning.\n\nContext:\nYou will be provided with a response (labele [trimmed]",
+          "additional_details": {
+            "judge_system_prompt": "Act as a Judge specializing in the evaluation of Swiss law schools exams. Your task is to assess how well the response aligns with the reference answer, with a focus on accuracy, completeness, and legal reasoning.",
+            "judge_prompt_version": "20250324",
+            "aggregation": "pointwise_minimum",
+            "aggregation_note": "Pointwise minimum of the three judge scores per question, then averaged over questions. The schema AggregationMethod enum has no minimum option, so no typed value is set.",
+            "validation": "human expert validated",
+            "source": "https://github.com/LEXam-Benchmark/LEXam/blob/main/customized_judge_async.py",
+            "citation": "https://arxiv.org/abs/2505.12864"
+          }
+        },
+        "additional_details": {
+          "metric_registry_review_status": "draft",
+          "bound_registry_revision": "e294a8468830b2bafb268c269231df757d76fa6c",
+          "leaderboard_reported_unit": "percent"
+        }
+      },
+      "score_details": {
+        "score": 44.36,
+        "details": {
+          "metric_registry_revision": "e294a8468830b2bafb268c269231df757d76fa6c",
+          "standard_error_source": "arXiv:2505.12864v7 (ICLR 2026), Table 1 (open questions) and Table 10 (MCQ-4), bootstrapped standard error"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.53,
+            "method": "bootstrap"
+          },
+          "num_samples": 2541
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "max_tokens": 8192,
+          "reasoning": true
+        },
+        "additional_details": {
+          "settings_source": "arXiv:2505.12864v7 §3.3 (Inference Hyperparameters) and appendix F (Inference Hyperparameters, Costs, and LLM Endpoint)",
+          "sampling_source": "LEXam-Benchmark/LEXam litellm_eval.py (MODEL_DICT, GENE_ARGS_DICT)"
+        }
+      }
+    },
+    {
+      "evaluation_name": "lexam.mcq_4_choices",
+      "source_data": {
+        "dataset_name": "lexam",
+        "source_type": "hf_dataset",
+        "hf_repo": "LEXam-Benchmark/LEXam",
+        "hf_split": "test",
+        "samples_number": 1655,
+        "additional_details": {
+          "benchmark_section": "multiple_choice_questions",
+          "config": "mcq_4_choices"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy on the LEXam four-choice multiple-choice questions (mcq_4_choices, n=1655); the published leaderboard column does not cover the 8/16/32-choice configs. Reported as a proportion on the 0-1 scale of the registry metric; the leaderboard publishes the same value as a percentage.",
+        "metric_id": "accuracy",
+        "metric_name": "Multiple-Choice Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "metric_registry_review_status": "reviewed",
+          "bound_registry_revision": "e294a8468830b2bafb268c269231df757d76fa6c",
+          "leaderboard_reported_unit": "percent"
+        }
+      },
+      "score_details": {
+        "score": 0.4783,
+        "details": {
+          "metric_registry_revision": "e294a8468830b2bafb268c269231df757d76fa6c",
+          "leaderboard_reported_percent": "47.83",
+          "standard_error_source": "arXiv:2505.12864v7 (ICLR 2026), Table 1 (open questions) and Table 10 (MCQ-4), bootstrapped standard error"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.0123,
+            "method": "bootstrap"
+          },
+          "num_samples": 1655
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "max_tokens": 8192,
+          "reasoning": true
+        },
+        "additional_details": {
+          "settings_source": "arXiv:2505.12864v7 §3.3 (Inference Hyperparameters) and appendix F (Inference Hyperparameters, Costs, and LLM Endpoint)",
+          "sampling_source": "LEXam-Benchmark/LEXam litellm_eval.py (MODEL_DICT, GENE_ARGS_DICT)"
+        }
+      }
+    }
+  ]
+}

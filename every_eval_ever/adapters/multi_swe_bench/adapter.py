@@ -27,11 +27,12 @@ from pathlib import Path
 
 from every_eval_ever.adapters.swe_helpers import (
     parse_date_from_dir,
-    parse_model_from_dir,
+    resolve_model_identity,
+    resolved_rate_metric_fields,
+    split_agent_and_model,
 )
 from every_eval_ever.eval_types import (
     AgenticEvalConfig,
-    AvailableTool,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
@@ -51,8 +52,6 @@ from every_eval_ever.helpers import (
     SourceConversionResult,
     SourceRecordFailure,
     default_failure_report_path,
-    get_developer,
-    get_model_id,
     raw_capture,
     save_evaluation_logs,
     save_failure_report,
@@ -60,6 +59,7 @@ from every_eval_ever.helpers import (
 from every_eval_ever.helpers.io import require_identity
 
 MULTI_SWE_REPO = 'https://github.com/multi-swe-bench/experiments'
+METRIC_ID = 'multi_swe_bench.resolved_rate'
 LANGUAGES = ['c', 'c++', 'go', 'java', 'javascript', 'rust', 'typescript']
 OUTPUT_BASE = 'data/multi-swe-bench-leaderboard'
 
@@ -105,13 +105,21 @@ def convert_submission(
         )
     score = len(resolved) / total_instances
 
-    agent, primary_model = parse_model_from_dir(dir_name)
-    primary_model = require_identity(primary_model, 'Multi-SWE-bench model')
-    developer = require_identity(
-        get_developer(primary_model),
-        'Multi-SWE-bench model developer',
-    )
-    model_id = get_model_id(primary_model, developer)
+    submission_name = str(metadata.get('name', ''))
+    agent_and_model = split_agent_and_model(submission_name)
+    if agent_and_model is None:
+        raise ValueError(
+            f'submission name {submission_name!r} for {dir_name} does not '
+            'state one model as "<agent> + <model>"'
+        )
+    agent, primary_model = agent_and_model
+    identity = resolve_model_identity(primary_model)
+    if identity is None:
+        raise ValueError(
+            f'no developer could be attributed to model {primary_model!r} '
+            f'of {dir_name}'
+        )
+    model_id, developer, run_settings = identity
 
     sanitized_id = re.sub(r'[^a-zA-Z0-9_.-]', '_', model_id.replace('/', '_'))
     submission_slug = re.sub(r'[^a-zA-Z0-9_.-]', '_', dir_name)
@@ -120,14 +128,16 @@ def convert_submission(
     evaluation_timestamp = parse_date_from_dir(dir_name)
 
     additional_details: dict[str, str] = {
-        'submission_name': str(metadata.get('name', '')),
+        'submission_name': submission_name,
         'language': lang,
         'oss': str(metadata.get('oss', '')),
         'site': str(metadata.get('site', '')),
         'verified': str(metadata.get('verified', '')),
         'submission_dir': dir_name,
-        'agent': agent,
     }
+    if run_settings:
+        additional_details['raw_model_id'] = primary_model
+        additional_details.update(run_settings)
 
     score_details: dict[str, str] = {
         'resolved_count': str(len(resolved)),
@@ -155,6 +165,7 @@ def convert_submission(
         evaluation_timestamp=evaluation_timestamp,
         metric_config=MetricConfig(
             evaluation_description=f'Fraction of {lang} GitHub issues resolved (0.0–1.0)',
+            **resolved_rate_metric_fields(METRIC_ID),
             lower_is_better=False,
             score_type=ScoreType.continuous,
             min_score=0.0,
@@ -167,7 +178,7 @@ def convert_submission(
         generation_config=GenerationConfig(
             generation_args=GenerationArgs(
                 agentic_eval_config=AgenticEvalConfig(
-                    available_tools=[AvailableTool(name='bash')],
+                    additional_details={'agent': agent},
                 ),
             ),
         ),

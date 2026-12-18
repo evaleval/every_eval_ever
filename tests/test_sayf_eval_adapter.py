@@ -2,6 +2,8 @@ import json
 import uuid
 from pathlib import Path
 
+import pytest
+
 from every_eval_ever.converters.common.publication import (
     publish_evaluation_logs,
 )
@@ -88,6 +90,12 @@ def test_ate_has_micro_f1():
     assert kinds == {'accuracy', 'f1'}
 
 
+def test_micro_f1_is_not_published_as_f1():
+    ate = _logs_by_task()['ate']
+    ids = {r.metric_config.metric_id for r in ate.evaluation_results}
+    assert ids == {'accuracy', 'sayf_eval.f1_micro'}
+
+
 # ── judge (llm_scoring) ──────────────────────────────────────────────────
 
 
@@ -158,10 +166,66 @@ def test_local_vllm_model_info():
     )
     mi = log.model_info
     assert mi.id == 'Qwen/Qwen3-8B'  # transport prefix stripped
-    assert mi.developer == 'Qwen'
+    assert mi.developer == 'alibaba'  # the registry org; the id keeps Qwen/
     assert mi.inference_engine and mi.inference_engine.name == 'vllm'
     assert mi.additional_details['deployment_type'] == 'self_deployed'
     assert mi.additional_details['model_availability'] == 'open_weights'
+
+
+@pytest.mark.parametrize(
+    'model,model_id,developer,platform',
+    [
+        (
+            {'name': 'gemini/gemini-2.5-pro', 'provider': 'gemini'},
+            'google/gemini-2.5-pro',
+            'google',
+            'gemini',
+        ),
+        (
+            {'name': 'azure/gpt-4o', 'provider': 'azure'},
+            'openai/gpt-4o',
+            'openai',
+            'azure',
+        ),
+        (
+            {
+                'name': 'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+                'provider': 'openrouter',
+            },
+            'meta-llama/llama-3.3-70b-instruct',
+            'meta',
+            'openrouter',
+        ),
+    ],
+)
+def test_the_provider_is_the_platform_not_the_developer(
+    model, model_id, developer, platform
+):
+    mi = SayfEvalAdapter()._build_model_info(model)
+    assert (mi.id, mi.developer, mi.inference_platform) == (
+        model_id,
+        developer,
+        platform,
+    )
+
+
+def test_a_routing_tag_is_kept_as_a_setting():
+    mi = SayfEvalAdapter()._build_model_info(
+        {
+            'name': 'openrouter/meta-llama/llama-3.3-70b-instruct:free',
+            'provider': 'openrouter',
+        }
+    )
+    assert mi.additional_details['routing'] == 'free'
+
+
+def test_an_unattributable_model_fails_instead_of_naming_itself():
+    record = json.loads(FIXTURE.read_text())
+    record['model'] = {'name': 'mystery-model', 'provider': 'openrouter'}
+    with pytest.raises(ValueError, match='developer'):
+        SayfEvalAdapter()._transform_single(
+            record, {**_meta(), 'task_name': 'mcq'}
+        )
 
 
 # ── aggregate-only security posture + publish round-trip ─────────────────

@@ -1,0 +1,99 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "vals-ai/medqa/meta-llama_Meta-Llama-3.1-8B-Instruct-Turbo/1777395187.3170502",
+  "retrieved_timestamp": "1777395187.3170502",
+  "source_metadata": {
+    "source_name": "Vals.ai Leaderboard - MedQA",
+    "source_type": "documentation",
+    "source_organization_name": "Vals.ai",
+    "source_organization_url": "https://www.vals.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "benchmark_slug": "medqa",
+      "benchmark_name": "MedQA",
+      "benchmark_updated": "2026-04-16",
+      "dataset_type": "public",
+      "industry": "healthcare",
+      "leaderboard_page_url": "https://www.vals.ai/benchmarks/medqa",
+      "extraction_method": "static_astro_benchmark_view_props"
+    }
+  },
+  "eval_library": {
+    "name": "Vals.ai",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Meta-Llama-3.1-8B-Instruct-Turbo",
+    "id": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+    "developer": "meta-llama",
+    "additional_details": {
+      "vals_model_id": "together/meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+      "vals_provider": "Together AI"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "medqa:asian:together/meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo:score",
+      "evaluation_name": "vals_ai.medqa.asian",
+      "source_data": {
+        "dataset_name": "MedQA - Asian",
+        "source_type": "url",
+        "url": [
+          "https://www.vals.ai/benchmarks/medqa"
+        ],
+        "additional_details": {
+          "benchmark_slug": "medqa",
+          "task_key": "asian",
+          "dataset_type": "public",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/medqa"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy reported by Vals.ai for MedQA (Asian).",
+        "metric_id": "vals_ai.medqa.asian.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "score_scale": "percent_0_to_100",
+          "max_score_source": "fixed_percentage_bound",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/medqa"
+        }
+      },
+      "score_details": {
+        "score": 62.3,
+        "details": {
+          "benchmark_slug": "medqa",
+          "benchmark_name": "MedQA",
+          "benchmark_updated": "2026-04-16",
+          "task_key": "asian",
+          "task_name": "Asian",
+          "dataset_type": "public",
+          "industry": "healthcare",
+          "raw_score": "62.3",
+          "raw_stderr": "2.122",
+          "latency": "1.878",
+          "cost_per_test": "0.000122",
+          "max_output_tokens": "4096",
+          "provider": "Together AI"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 2.122,
+            "method": "vals_reported"
+          }
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "max_tokens": 4096,
+          "max_attempts": 1
+        }
+      }
+    }
+  ]
+}

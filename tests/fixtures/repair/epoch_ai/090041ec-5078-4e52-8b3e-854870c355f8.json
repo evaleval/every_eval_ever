@@ -1,0 +1,96 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "epoch-ai/dtbench/DeepSeek-V3.1_thinking/4fa37619df03f181",
+  "retrieved_timestamp": "1795967901.1051354",
+  "source_metadata": {
+    "source_name": "Epoch AI Benchmarking Hub",
+    "source_type": "documentation",
+    "source_organization_name": "Epoch AI",
+    "source_organization_url": "https://epoch.ai/benchmarks",
+    "evaluator_relationship": "other",
+    "additional_details": {
+      "epoch_score_origin": "external",
+      "epoch_source_file": "dtbench_external.csv",
+      "license_note": "Compiled by Epoch AI from the external source named in epoch_source; external data retains its original licensing. Epoch AI's own contribution is CC BY 4.0.",
+      "epoch_contribution_license": "CC-BY-4.0",
+      "license_terms_url": "https://epoch.ai/benchmarks/use-this-data#licensing",
+      "attribution": "Epoch AI, 'Capabilities & benchmarking'. Published online at epoch.ai. Retrieved from 'https://epoch.ai/benchmarks' [online resource].",
+      "dataset_url": "https://epoch.ai/data/benchmark_data.zip",
+      "retrieved_from": "https://epoch.ai/data/benchmark_data.zip",
+      "epoch_source": "https://conceptualreasoning.ai/dtbench",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-29",
+      "cron_adapter": "epoch_ai",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46281308418",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "DeepSeek-V3.1_thinking",
+    "id": "deepseek-ai/DeepSeek-V3.1_thinking",
+    "developer": "deepseek",
+    "additional_details": {
+      "deployment_type": "unknown",
+      "model_availability": "open_weights",
+      "epoch_model_version": "DeepSeek-V3.1_thinking",
+      "epoch_organization": "DeepSeek",
+      "org_registry_id": "deepseek",
+      "org_registry_strategy": "snapshot_identifier",
+      "org_registry_review_status": "reviewed",
+      "epoch_accessibility": "Open weights (unrestricted)",
+      "epoch_model_group": "DeepSeek-V3.1",
+      "epoch_release_date": "2025-08-21",
+      "epoch_country": "China",
+      "epoch_training_compute_flop": "3.594058e+24",
+      "epoch_training_compute_notes": "This was based on V3 which was trained on 14.8T tokens for a total of 14.8T + 840B = 15.64T pretraining tokens. Adding the FLOPs from continued pretraining onto our estimate for V3, which is 3.4e24 FLOPs, we get 3.4e24 + 1.9e23 = 3.59e24",
+      "model_id_strategy": "organization_namespace"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "dtbench",
+      "evaluation_name": "epoch-ai.dtbench",
+      "source_data": {
+        "dataset_name": "DTBench",
+        "source_type": "url",
+        "url": [
+          "https://epoch.ai/benchmarks"
+        ],
+        "additional_details": {
+          "epoch_in_eci": "True",
+          "epoch_random_baseline": "0.4",
+          "epoch_score_ceiling": "1.0",
+          "epoch_benchmark_release_date": "2026-08-12"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "DTBench: Epoch AI headline score, column 'Accuracy' of dtbench_external.csv.",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "epoch_scale": "1.0",
+          "epoch_source_file": "dtbench_external.csv"
+        }
+      },
+      "score_details": {
+        "score": 0.8267,
+        "details": {
+          "CRI-rescaled score": "71.1167",
+          "CRI-rescaled score 95% CI (±)": "6.4025",
+          "EDT answer preference": "0.7286",
+          "Name": "DeepSeek Chat V3.1"
+        }
+      }
+    }
+  ]
+}

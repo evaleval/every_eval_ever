@@ -19,6 +19,7 @@ from every_eval_ever.eval_types import (
     MetricConfig,
     ModelInfo,
 )
+from every_eval_ever.helpers.developer import developer_for, get_developer
 
 logger = logging.getLogger(__name__)
 
@@ -35,22 +36,60 @@ class ModelPathHandler:
         raise NotImplementedError
 
 
+#: Bedrock cross-region inference profile prefixes (``us.anthropic.claude-...``).
+_BEDROCK_REGION = re.compile(r'^(?:us|eu|apac|global|us-gov|ca|jp|au)\.')
+#: Bedrock model version suffixes: ``-v2:0``, ``-v1``, ``:0``.
+_BEDROCK_VERSION = re.compile(r'(?:-v\d+(?:\.\d+)?)?(?::\d+)?$')
+#: A provider routing tag on a hosted model (``:free``, ``:nitro``, ``:cerebras``).
+_ROUTING_TAG = re.compile(r'^(?P<model>.+?):(?P<tag>[A-Za-z][A-Za-z0-9._-]*)$')
+
+
+def split_bedrock_model_id(model_id: str) -> tuple:
+    """``(vendor or None, model)`` of a Bedrock model id.
+
+    Drops the cross-region prefix and the version suffix:
+    ``us.anthropic.claude-3-5-sonnet-20241022-v2:0`` ->
+    ``('anthropic', 'claude-3-5-sonnet-20241022')``.
+    """
+    name = _BEDROCK_REGION.sub('', model_id)
+    vendor, _, model = name.partition('.')
+    if not model:
+        vendor, model = None, name
+    return vendor, _BEDROCK_VERSION.sub('', model) or model
+
+
 def normalize_claude_model_name(model_str: str) -> str:
+    """Normalize a dated Claude identifier to ``claude-3-5-sonnet@YYYYMMDD``.
+
+    A Bedrock id is unwrapped first. A name that states no date, or whose
+    family is not ``claude-<n>-<n>-<tier>``, is returned as stated.
     """
-    Normalizes any Claude model identifier to the canonical format:
-    'claude-3-5-sonnet@YYYYMMDD'
-    """
+    if '.' in model_str and 'claude' in model_str.split('.', 1)[1]:
+        _, model_str = split_bedrock_model_id(model_str)
     base_match = re.search(r'(claude-\d+-\d+-[a-z]+)', model_str)
-    if not base_match:
-        # Return the original string if the base model name is not found
-        return model_str
-    base = base_match.group(1)
-
-    # Use '00000000' as a default date if not found
     date_match = re.search(r'@?(\d{8})', model_str)
-    date = date_match.group(1) if date_match else '00000000'
+    if not base_match or not date_match:
+        return model_str
+    return f'{base_match.group(1)}@{date_match.group(1)}'
 
-    return f'{base}@{date}'
+
+def _developer_from_name(model_name: str, model_path: str) -> str:
+    """The namespace a bare model name publishes under; raises when none is known."""
+    developer = get_developer(model_name)
+    if developer == 'unknown':
+        raise ValueError(
+            f'Cannot determine the model developer from {model_path!r}; '
+            'provide a developer/model path'
+        )
+    return developer
+
+
+def _split_routing_tag(model_name: str) -> tuple:
+    """``(model, routing tag or None)`` for ``llama-3.3-70b-instruct:free``."""
+    match = _ROUTING_TAG.match(model_name)
+    if not match:
+        return model_name, None
+    return match.group('model'), match.group('tag')
 
 
 class ClosedApiHandler(ModelPathHandler):
@@ -92,16 +131,9 @@ class ClosedApiHandler(ModelPathHandler):
 class BedrockParser:
     @staticmethod
     def parse(model_path: str) -> ModelInfo:
-        # Remove any variant suffix after a colon (e.g. ':2')
-        base_model = model_path.split('/')[1]
-
-        # Split into developer and model parts
-        parts = base_model.split('.', 1)
-        developer = parts[0] if len(parts) > 1 else None
-        model = parts[1] if len(parts) > 1 else parts[0]
-
-        # Strip trailing version tags like '-v0', '-v1.2'
-        model = re.sub(r'-v\d+(\.\d+)?$', '', model)
+        developer, model = split_bedrock_model_id(model_path.split('/')[1])
+        if developer is None:
+            developer = _developer_from_name(model, model_path)
 
         return ModelInfo(
             name=model_path,
@@ -117,11 +149,16 @@ class AzureAiParser:
         parts = model_name.split('/')
         inference_platform = parts[0]
         base_model_name = parts[-1]
+        developer = (
+            parts[1]
+            if len(parts) >= 3
+            else _developer_from_name(base_model_name, model_name)
+        )
 
         return ModelInfo(
             name=model_name,
-            id=f'{inference_platform}/{base_model_name}',
-            developer=inference_platform,
+            id=f'{developer}/{base_model_name}',
+            developer=developer,
             inference_platform=inference_platform,
         )
 
@@ -133,7 +170,7 @@ class CloudApiHandler(ModelPathHandler):
         if self.model_path.startswith('bedrock'):
             return BedrockParser.parse(self.model_path)
 
-        elif self.model_path.startswith('azureai'):
+        elif self.model_path.startswith(('azureai', 'azure-ai')):
             return AzureAiParser.parse(self.model_path)
 
         raise ValueError(f'Unsupported cloud model path: {self.model_path}')
@@ -142,27 +179,25 @@ class CloudApiHandler(ModelPathHandler):
 class HostedOpenHandler(ModelPathHandler):
     """Handles paths for hosted open models (Together, Groq, Fireworks, etc.)."""
 
-    # Model name to developer map for Sambanova
-    SAMBANOVA_DEV_MAP = {
-        'llama': 'meta-llama',
-        'gpt': 'openai',
-        'qwen': 'qwen',
+    #: Sambanova-hosted finetune families ``get_developer`` does not know,
+    #: matched as a whole token anywhere in the name.
+    SAMBANOVA_FINETUNES = {
         'swallow': 'tokyotech-llm',
         'allam': 'humain-ai',
-        'mistral': 'mistral',
-        'deepseek': 'deepseek-ai',
     }
-    MODEL_NAME_DEV_MAP = {
-        'deepseek': 'deepseek-ai',
-        'llama': 'meta-llama',
-        'mistral': 'mistral',
-        'qwen': 'qwen',
-    }
+
+    def _sambanova_developer(self, model_name: str) -> str:
+        tokens = re.split(r'[^a-z0-9]+', model_name.lower())
+        for marker, developer in self.SAMBANOVA_FINETUNES.items():
+            if marker in tokens:
+                return developer
+        return _developer_from_name(model_name, self.model_path)
 
     def handle(self) -> ModelInfo:
         inference_platform = self.parts[0]
         model_id = self.model_path
         developer = 'unknown'
+        routing = None
 
         path_lower = self.model_path.lower()
 
@@ -175,64 +210,44 @@ class HostedOpenHandler(ModelPathHandler):
             'hf-inference-providers',
         ]
         if any(path_lower.startswith(p) for p in platforms):
+            model_name, routing = _split_routing_tag(self.parts[-1])
             if len(self.parts) >= 3:
                 developer = self.parts[1]
-                model_id = f'{developer}/{self.parts[2]}'
             else:
-                developer = inference_platform  # Fallback
+                developer = _developer_from_name(model_name, self.model_path)
+            model_id = f'{developer}/{model_name}'
 
         # Group 2: Groq specific logic
         elif path_lower.startswith('groq'):
             if len(self.parts) >= 2:
                 model_name = self.parts[1]
-                is_llama = 'llama' in model_name.lower()
-                developer = 'meta-llama' if is_llama else inference_platform
+                developer = _developer_from_name(model_name, self.model_path)
                 model_id = f'{developer}/{model_name}'
 
         # Group 3: Sambanova specific logic
         elif path_lower.startswith('sambanova'):
             if len(self.parts) >= 2:
-                model_name_part = self.parts[-1].lower()
-
-                for key, dev in self.SAMBANOVA_DEV_MAP.items():
-                    if key in model_name_part:
-                        developer = dev
-                        break
+                developer = self._sambanova_developer(self.parts[-1])
                 model_id = f'{developer}/{self.parts[-1]}'
 
         # Group 4: Fireworks specific logic
         elif path_lower.startswith('fireworks'):
             # e.g. fireworks/accounts/fireworks/models/deepseek-r1-0528
             model_name = self.parts[-1]
-            developer = next(
-                (
-                    known_developer
-                    for marker, known_developer in self.MODEL_NAME_DEV_MAP.items()
-                    if marker in model_name.lower()
-                ),
-                None,
-            )
-            if developer is None:
-                raise ValueError(
-                    'Cannot determine the model developer from Fireworks path '
-                    f'{self.model_path!r}; provide a developer/model path'
-                )
+            developer = _developer_from_name(model_name, self.model_path)
             model_id = f'{developer}/{model_name}'
 
         if developer == 'unknown':
-            if len(self.parts) >= 2:
-                developer = self.parts[1]
-                model_id = f'{developer}/{self.parts[-1]}'
-            else:
-                raise ValueError(
-                    f'Cannot determine model developer from {self.model_path!r}'
-                )
+            raise ValueError(
+                f'Cannot determine model developer from {self.model_path!r}'
+            )
 
         return ModelInfo(
             name=self.model_path,
             id=model_id,
             developer=developer,
             inference_platform=inference_platform,
+            additional_details={'routing': routing} if routing else None,
         )
 
 
@@ -249,18 +264,25 @@ class InferenceEngineHandler(ModelPathHandler):
             if len(self.parts) >= 3:
                 developer = self.parts[1]
                 model_id = f'{self.parts[1]}/{self.parts[2]}'
-            else:
-                developer = inference_engine
+            elif len(self.parts) == 2:
+                developer = _developer_from_name(self.parts[1], self.model_path)
+                model_id = f'{developer}/{self.parts[1]}'
 
-        # Group 2: Ollama and Llama-cpp-python format (e.g., ollama/llama2:7b)
+        # Group 2: Ollama and Llama-cpp-python format (e.g., ollama/llama2:7b).
+        # An Ollama tag names a size or quantization, so it stays in the id.
         elif any(
             self.model_path.startswith(e)
             for e in ['ollama', 'llama-cpp-python']
         ):
             if len(self.parts) >= 2:
-                developer = self.parts[0]
                 model_name = self.parts[1].replace(':', '-')
-                model_id = f'{self.parts[0]}/{model_name}'
+                developer = _developer_from_name(model_name, self.model_path)
+                model_id = f'{developer}/{model_name}'
+
+        if developer == 'unknown':
+            raise ValueError(
+                f'Cannot determine model developer from {self.model_path!r}'
+            )
 
         return ModelInfo(
             name=self.model_path,
@@ -325,7 +347,12 @@ def extract_model_info_from_model_path(model_path: str) -> ModelInfo:
             f'Cannot determine model developer from model path {model_path!r}'
         )
 
-    return handler_class(model_path).handle()
+    model_info = handler_class(model_path).handle()
+    # The id keeps the publishing namespace; the developer is the registry org.
+    model_info.developer = (
+        developer_for(model_info.developer) or model_info.developer
+    )
+    return model_info
 
 
 # The slug that namespaces the metric ids Inspect reports which the registry does

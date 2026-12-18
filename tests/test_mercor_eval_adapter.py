@@ -50,26 +50,28 @@ def test_make_bundles_maps_all_metrics_and_validates():
             and result.metric_config.metric_parameters == metric_parameters
         )
 
-    pass_at_1 = find_result('Overall', 'pass_at_k', {'k': 1})
+    pass_at_1 = find_result('apex-agents', 'pass_at_k', {'k': 1})
     assert pass_at_1.score_details.score == 0.24
     assert pass_at_1.score_details.uncertainty.num_samples == 480
     assert (
         pass_at_1.score_details.uncertainty.confidence_interval.lower == 0.208
     )
-    pass_at_8 = find_result('Overall', 'pass_at_k', {'k': 8})
+    pass_at_8 = find_result('apex-agents', 'pass_at_k', {'k': 8})
     assert pass_at_8.score_details.score == 0.367
     assert (
         find_result(
-            'Overall',
+            'apex-agents',
             'pass_hat_k',
             {'k': 8, 'estimator': 'naive'},
         ).score_details.score
         == 0.134
     )
-    assert find_result('Overall', 'mean_score').score_details.score == 0.422
+    mean_score = find_result('apex-agents', 'apex-agents.mean_score')
+    assert mean_score.score_details.score == 0.422
+    assert mean_score.metric_config.additional_details['raw_scope'] == 'Overall'
     assert (
         find_result(
-            'Investment Banking',
+            'apex-agents-investment-banking',
             'pass_at_k',
             {'k': 1},
         ).score_details.score
@@ -135,10 +137,38 @@ def test_source_and_evaluation_metadata_are_preserved():
     )
 
 
-def test_provider_namespace_falls_back_to_sanitized_provider():
-    assert adapter.canonical_developer('Mystery Provider') == 'mystery-provider'
-    assert adapter.canonical_developer('gemini') == 'google'
-    assert adapter.canonical_developer('moonshotai') == 'moonshot'
+def test_a_bare_name_resolves_through_the_registry_or_a_known_provider():
+    assert adapter.resolve_model_identity('Kimi K2 Thinking', 'baseten') == (
+        'moonshotai/Kimi-K2-Thinking',
+        'moonshotai',
+        {},
+    )
+    assert adapter.resolve_model_identity(
+        'Applied Compute: Small', 'openai'
+    ) == (
+        'openai/applied-compute-small',
+        'openai',
+        {'developer_source': 'inference_provider'},
+    )
+    with pytest.raises(ValueError, match='no developer'):
+        adapter.resolve_model_identity('Mystery Model', 'Mystery Provider')
+
+
+def test_an_unattributable_row_goes_to_the_failure_report():
+    payload = fixture_payload()
+    model = payload['leaderboards']['rows'][0]['model']
+    model['name'] = 'Mystery Model'
+    model['config']['model'] = 'Mystery Model'
+    model['config']['provider'] = 'Mystery Provider'
+
+    failures = []
+    bundles = adapter.make_bundles(
+        payload, retrieved_timestamp='123', failures=failures
+    )
+
+    assert bundles == []
+    assert len(failures) == 1
+    assert 'Mystery Model' in failures[0]['reason']
 
 
 def test_namespaced_model_uses_model_developer_not_inference_provider():
@@ -175,11 +205,11 @@ def test_namespaced_moonshot_model_uses_datastore_slug():
     )[0]
 
     assert bundle.log.model_info.name == 'moonshotai/Kimi-K2-Thinking'
-    assert bundle.log.model_info.id == 'moonshot/Kimi-K2-Thinking'
-    assert bundle.log.model_info.developer == 'moonshot'
+    assert bundle.log.model_info.id == 'moonshotai/Kimi-K2-Thinking'
+    assert bundle.log.model_info.developer == 'moonshotai'
     assert bundle.log.model_info.inference_platform == 'baseten'
-    assert bundle.developer == 'moonshot'
-    assert bundle.model == 'kimi-k2-thinking'
+    assert bundle.developer == 'moonshotai'
+    assert bundle.model == 'Kimi-K2-Thinking'
 
 
 def test_unknown_benchmark_reference_fails():

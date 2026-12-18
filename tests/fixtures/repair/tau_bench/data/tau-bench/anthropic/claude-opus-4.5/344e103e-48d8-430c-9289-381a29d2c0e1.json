@@ -1,0 +1,357 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "tau-bench/anthropic_claude-opus-4.5/claude-opus-4-5_sierra_2026-02-26/1788594059.7010403",
+  "evaluation_timestamp": "2026-05-05",
+  "retrieved_timestamp": "1788594059.7010403",
+  "source_metadata": {
+    "source_name": "tau-bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "Sierra",
+    "source_organization_url": "https://taubench.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions",
+      "submission_source_url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/672227c6b6676edc20d57ea53b7000262aae77b9/web/leaderboard/public/submissions/claude-opus-4-5_sierra_2026-02-26/submission.json",
+      "submission_sha256": "bf7c3bedc143e5d27dd8395105ea5e49abe8974b55cfb617ce09245fc7d455f0",
+      "submission_commit": "672227c6b6676edc20d57ea53b7000262aae77b9",
+      "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+      "manifest_section": "submissions",
+      "submission_date": "2026-02-26",
+      "submission_type": "standard",
+      "modality": "text",
+      "submitting_organization": "Sierra",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-05",
+      "cron_adapter": "tau_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/33953064844",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "tau2-bench",
+    "version": "1.0.1",
+    "additional_details": {
+      "leaderboard_url": "https://taubench.com",
+      "submissions_tree_url": "https://github.com/sierra-research/tau2-bench/tree/main/web/leaderboard/public/submissions"
+    }
+  },
+  "model_info": {
+    "name": "Claude Opus 4.5",
+    "id": "anthropic/claude-opus-4.5",
+    "developer": "anthropic",
+    "additional_details": {
+      "raw_model_organization": "Anthropic",
+      "submitting_organization": "Sierra",
+      "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+      "submission_date": "2026-02-26",
+      "submission_type": "standard",
+      "modality": "text",
+      "is_new": "false",
+      "trajectories_available": "true",
+      "reasoning_effort": "high",
+      "model_release_date": "2025-11-24",
+      "model_release_announcement_url": "https://www.anthropic.com/news/claude-opus-4-5",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "tau_bench:claude-opus-4-5_sierra_2026-02-26:retail:pass_1",
+      "evaluation_name": "tau_bench.text.retail.pass_1",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/672227c6b6676edc20d57ea53b7000262aae77b9/web/leaderboard/public/submissions/claude-opus-4-5_sierra_2026-02-26/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "manifest_section": "submissions",
+          "submission_sha256": "bf7c3bedc143e5d27dd8395105ea5e49abe8974b55cfb617ce09245fc7d455f0",
+          "submission_commit": "672227c6b6676edc20d57ea53b7000262aae77b9",
+          "trajectory_file": "claude-opus-4-5_high_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-05-05",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^1 success rate reported on the public leaderboard: the share of tasks solved in all 1 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^1",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 1.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 1 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 79.61,
+        "details": {
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "model_id": "anthropic/claude-opus-4.5",
+          "domain": "retail",
+          "metric": "pass_1",
+          "raw_score": "79.61"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "evaluation_date": "2026-05-05",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using AllTools retrieval (BM25 + dense OpenAI text-embedding-3-large + sandboxed shell). User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Banking_knowledge domain only — other domains intentionally excluded from this comparison; the AllTools setting standardizes retrieval across models. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Verified evaluation with full trajectory data available. Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "high"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:claude-opus-4-5_sierra_2026-02-26:retail:pass_2",
+      "evaluation_name": "tau_bench.text.retail.pass_2",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/672227c6b6676edc20d57ea53b7000262aae77b9/web/leaderboard/public/submissions/claude-opus-4-5_sierra_2026-02-26/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "manifest_section": "submissions",
+          "submission_sha256": "bf7c3bedc143e5d27dd8395105ea5e49abe8974b55cfb617ce09245fc7d455f0",
+          "submission_commit": "672227c6b6676edc20d57ea53b7000262aae77b9",
+          "trajectory_file": "claude-opus-4-5_high_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-05-05",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^2 success rate reported on the public leaderboard: the share of tasks solved in all 2 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^2",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 2.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 2 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 67.4,
+        "details": {
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "model_id": "anthropic/claude-opus-4.5",
+          "domain": "retail",
+          "metric": "pass_2",
+          "raw_score": "67.4"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "evaluation_date": "2026-05-05",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using AllTools retrieval (BM25 + dense OpenAI text-embedding-3-large + sandboxed shell). User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Banking_knowledge domain only — other domains intentionally excluded from this comparison; the AllTools setting standardizes retrieval across models. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Verified evaluation with full trajectory data available. Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "high"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:claude-opus-4-5_sierra_2026-02-26:retail:pass_3",
+      "evaluation_name": "tau_bench.text.retail.pass_3",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/672227c6b6676edc20d57ea53b7000262aae77b9/web/leaderboard/public/submissions/claude-opus-4-5_sierra_2026-02-26/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "manifest_section": "submissions",
+          "submission_sha256": "bf7c3bedc143e5d27dd8395105ea5e49abe8974b55cfb617ce09245fc7d455f0",
+          "submission_commit": "672227c6b6676edc20d57ea53b7000262aae77b9",
+          "trajectory_file": "claude-opus-4-5_high_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-05-05",
+      "metric_config": {
+        "evaluation_description": "tau-bench retail Pass^3 success rate reported on the public leaderboard: the share of tasks solved in all 3 independent trials.",
+        "metric_id": "tau_bench.pass_hat_k",
+        "metric_name": "Pass^3",
+        "metric_kind": "pass_rate",
+        "metric_unit": "percent",
+        "metric_parameters": {
+          "k": 3.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "domain": "retail",
+          "score_scale": "percent_0_to_100",
+          "metric_semantics": "pass_hat_k: all 3 trials succeed. Not pass@k, which counts a task solved when at least one of k trials succeeds."
+        }
+      },
+      "score_details": {
+        "score": 58.77,
+        "details": {
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "model_id": "anthropic/claude-opus-4.5",
+          "domain": "retail",
+          "metric": "pass_3",
+          "raw_score": "58.77"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "evaluation_date": "2026-05-05",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using AllTools retrieval (BM25 + dense OpenAI text-embedding-3-large + sandboxed shell). User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Banking_knowledge domain only — other domains intentionally excluded from this comparison; the AllTools setting standardizes retrieval across models. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Verified evaluation with full trajectory data available. Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "high"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "tau_bench:claude-opus-4-5_sierra_2026-02-26:retail:cost",
+      "evaluation_name": "tau_bench.text.retail.cost",
+      "source_data": {
+        "dataset_name": "tau-bench retail",
+        "source_type": "url",
+        "url": [
+          "https://taubench.com",
+          "https://raw.githubusercontent.com/sierra-research/tau2-bench/672227c6b6676edc20d57ea53b7000262aae77b9/web/leaderboard/public/submissions/claude-opus-4-5_sierra_2026-02-26/submission.json"
+        ],
+        "additional_details": {
+          "domain": "retail",
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "manifest_section": "submissions",
+          "submission_sha256": "bf7c3bedc143e5d27dd8395105ea5e49abe8974b55cfb617ce09245fc7d455f0",
+          "submission_commit": "672227c6b6676edc20d57ea53b7000262aae77b9",
+          "trajectory_file": "claude-opus-4-5_high_retail_gpt-5.2_4trials.json"
+        }
+      },
+      "evaluation_timestamp": "2026-05-05",
+      "metric_config": {
+        "evaluation_description": "Average tau-bench cost per trajectory for retail, in USD, when reported by the submission.",
+        "metric_id": "tau_bench.cost_per_trajectory",
+        "metric_name": "Cost per trajectory",
+        "metric_kind": "cost",
+        "metric_unit": "usd_per_trajectory",
+        "lower_is_better": true,
+        "additional_details": {
+          "domain": "retail"
+        }
+      },
+      "score_details": {
+        "score": 0.38695,
+        "details": {
+          "submission_id": "claude-opus-4-5_sierra_2026-02-26",
+          "model_id": "anthropic/claude-opus-4.5",
+          "domain": "retail",
+          "metric": "cost",
+          "raw_score": "0.38695"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "tau-bench retail tools",
+                "description": "Domain-specific customer service tools exposed by the tau-bench environment."
+              }
+            ],
+            "additional_details": {
+              "domain": "retail"
+            }
+          },
+          "max_attempts": 1
+        },
+        "additional_details": {
+          "evaluation_date": "2026-05-05",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2",
+          "methodology_notes": "Evaluated using AllTools retrieval (BM25 + dense OpenAI text-embedding-3-large + sandboxed shell). User simulator: gpt-5.2 with reasoning_effort: low. 4 trials. Seed: 300. Banking_knowledge domain only — other domains intentionally excluded from this comparison; the AllTools setting standardizes retrieval across models. banking_knowledge re-graded under tau2-bench v1.0.1 grading fixes on 2026-07-15 (extra-read logging #329, numeric-argument normalization #397, T077-T086 gold trajectories #402); scores prior to v1.0.1 are not comparable.",
+          "verification": "{\"details\": \"Verified evaluation with full trajectory data available. Standard tau-bench scaffold.\", \"modified_prompts\": false, \"omitted_questions\": false}",
+          "submission_type": "standard",
+          "modality": "text",
+          "reasoning_effort": "high"
+        }
+      }
+    }
+  ]
+}

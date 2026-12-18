@@ -177,11 +177,15 @@ class DeepEvalAdapter(BaseEvaluationAdapter):
         )
 
         retrieved_timestamp = str(int(time.time()))
-        evaluation_name = (
-            raw_data.get('datasetAlias')
-            or self._test_file_stem(raw_data.get('testFile'))
-            or 'deepeval'
+        evaluation_name = raw_data.get('datasetAlias') or self._test_file_stem(
+            raw_data.get('testFile')
         )
+        if not evaluation_name:
+            raise ValueError(
+                'DeepEval test run names neither a dataset (datasetAlias) nor '
+                'a test file (testFile), so it does not say which evaluation '
+                'it is; the harness name is not an evaluation name'
+            )
         # Key the record on the run's own timestamp when the export file
         # name carries one, so re-converting the same export is
         # idempotent; the rolling snapshot falls back to its file stem.

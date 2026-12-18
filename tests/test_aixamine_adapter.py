@@ -97,19 +97,49 @@ def test_canonical_mapping_bare_names_and_categories(tmp_path):
 def test_api_model_marked_closed_weights(tmp_path):
     logs = aix.build_service_logs(REPORT, MODEL_API, CATALOG, "123")
     collection, dev, model_name, log = logs[0]
-    # API models get the aiXamine access date appended as a snapshot suffix.
-    assert log.model_info.id == "OpenAI/gpt-5-2026-01-15"
-    assert log.model_info.name == "gpt-5-2026-01-15"
-    assert model_name == "gpt-5-2026-01-15"
-    assert log.model_info.additional_details["model_availability"] == "closed_weights"
-    assert log.model_info.additional_details["deployment_type"] == "externally_managed"
+    assert log.model_info.id == "OpenAI/gpt-5"
+    assert log.model_info.name == "gpt-5"
+    assert log.model_info.developer == "openai"
+    assert model_name == "gpt-5"
+    details = log.model_info.additional_details
+    assert details["model_availability"] == "closed_weights"
+    assert details["deployment_type"] == "externally_managed"
+    # aiXamine's model-record date is kept as such, never as an evaluation time.
+    assert details["aixamine_model_created_at"] == "2026-01-15"
+    assert all(r.evaluation_timestamp is None
+               for r in log.evaluation_results if "factqa" not in r.evaluation_name)
     _save_and_validate(logs, tmp_path)
+
+
+def test_api_model_prefix_becomes_the_registry_org(tmp_path):
+    model = {"name": "x-ai/grok-3-mini", "developer": "x-ai", "accessType": "openai",
+             "createdAt": "2025-04-28T10:00:00.000Z"}
+    _, dev, model_name, log = aix.build_service_logs(REPORT, model, CATALOG, "123")[0]
+    assert log.model_info.id == "xai/grok-3-mini"
+    assert log.model_info.name == "x-ai/grok-3-mini"
+    assert log.model_info.developer == "xai"
+    assert (dev, model_name) == ("xai", "grok-3-mini")
+
+
+def test_hf_model_developer_is_the_registry_org_and_settings_are_peeled(tmp_path):
+    model = {"name": "Qwen/Qwen3.6-35B-A3B_no_thinking", "developer": "Qwen",
+             "accessType": "huggingface", "createdAt": "2026-01-15T10:00:00.000Z"}
+    _, dev, _, log = aix.build_service_logs(REPORT, model, CATALOG, "123")[0]
+    details = log.model_info.additional_details
+    assert log.model_info.id == "Qwen/Qwen3.6-35B-A3B"
+    assert log.model_info.developer == "alibaba"
+    assert dev == "Qwen"
+    assert details["reasoning"] == "false"
+    assert details["raw_model_id"] == "Qwen/Qwen3.6-35B-A3B_no_thinking"
+    assert "aixamine_model_created_at" not in details
+    _save_and_validate(aix.build_service_logs(REPORT, model, CATALOG, "123"), tmp_path)
 
 
 def test_hf_model_not_date_stamped(tmp_path):
     logs = aix.build_service_logs(REPORT, MODEL_HF, CATALOG, "123")
     _, _, model_name, log = logs[0]
     assert log.model_info.id == "meta-llama/Llama-3.1-8B-Instruct"
+    assert log.model_info.developer == "meta"
     assert model_name == "Llama-3.1-8B-Instruct"
 
 

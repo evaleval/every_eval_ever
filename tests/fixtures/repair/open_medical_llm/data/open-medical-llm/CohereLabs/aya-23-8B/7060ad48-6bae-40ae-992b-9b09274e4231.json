@@ -1,0 +1,155 @@
+{
+ "schema_version": "0.3.0",
+ "evaluation_id": "open-medical-llm-leaderboard/CohereForAI_aya-23-8B/1716533717.038404",
+ "evaluation_timestamp": "2024-05-24T06:55:17.038404+00:00",
+ "retrieved_timestamp": "1787839702.3047993",
+ "source_metadata": {
+  "source_name": "Open Medical-LLM Leaderboard",
+  "source_type": "documentation",
+  "source_organization_name": "Open Life Science AI",
+  "source_organization_url": "https://huggingface.co/spaces/openlifescienceai/open_medical_llm_leaderboard",
+  "evaluator_relationship": "third_party",
+  "additional_details": {
+   "source_role": "aggregator",
+   "results_dataset": "openlifescienceai/results",
+   "source_result_file": "CohereForAI/aya-23-8B/results_2024-05-24 06:55:17.038404.json",
+   "type_of_addition": "cron",
+   "cron_run_date": "2026-08-27",
+   "cron_adapter": "open_medical_llm",
+   "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/33080415898"
+  }
+ },
+ "eval_library": {
+  "name": "lm-evaluation-harness",
+  "version": "unknown",
+  "additional_details": {
+   "inferred_from": "result format (acc,none / acc_stderr,none / bootstrap_iters / fewshot_seed)"
+  }
+ },
+ "model_info": {
+  "name": "CohereForAI/aya-23-8B",
+  "id": "CohereLabs/aya-23-8B",
+  "developer": "CohereForAI",
+  "additional_details": {
+   "deployment_type": "self_deployed",
+   "model_availability": "open_weights",
+   "model_sha": "main",
+   "model_dtype": "float16",
+   "model_args": "pretrained=CohereForAI/aya-23-8B,revision=main,dtype=float16",
+   "model_num_parameters": "8028033024",
+   "model_revision": "main",
+   "model_identity_source": "dataset_path",
+   "model_id_resolution": "registry",
+   "model_id_resolution_strategy": "exact",
+   "model_id_resolution_confidence": "1.0",
+   "model_id_created_new": "false",
+   "model_id_review_status": "reviewed",
+   "source_model_repo": "CohereForAI/aya-23-8B"
+  }
+ },
+ "evaluation_results": [
+  {
+   "evaluation_result_id": "open-medical-llm-leaderboard.medmcqa",
+   "evaluation_name": "open-medical-llm-leaderboard.medmcqa",
+   "source_data": {
+    "dataset_name": "MedMCQA",
+    "source_type": "hf_dataset",
+    "hf_repo": "openlifescienceai/medmcqa"
+   },
+   "evaluation_timestamp": "2024-05-24T06:55:17.038404+00:00",
+   "metric_config": {
+    "evaluation_description": "Accuracy on the MedMCQA medical QA benchmark as reported by the Open Medical-LLM Leaderboard.",
+    "metric_id": "accuracy",
+    "metric_name": "accuracy",
+    "metric_kind": "accuracy",
+    "metric_unit": "proportion",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.3923021754721492,
+    "details": {
+     "raw_metric_key": "acc,none",
+     "acc_norm": "0.3923021754721492",
+     "acc_norm_stderr": "0.007550264826213149",
+     "harness_alias": "medmcqa"
+    },
+    "uncertainty": {
+     "standard_error": {
+      "value": 0.007550264826213149
+     }
+    }
+   }
+  },
+  {
+   "evaluation_result_id": "open-medical-llm-leaderboard.medqa_4options",
+   "evaluation_name": "open-medical-llm-leaderboard.medqa_4options",
+   "source_data": {
+    "dataset_name": "MedQA (USMLE, 4 options)",
+    "source_type": "hf_dataset",
+    "hf_repo": "openlifescienceai/MedQA-USMLE-4-options-hf"
+   },
+   "evaluation_timestamp": "2024-05-24T06:55:17.038404+00:00",
+   "metric_config": {
+    "evaluation_description": "Accuracy on the MedQA (USMLE, 4 options) medical QA benchmark as reported by the Open Medical-LLM Leaderboard.",
+    "metric_id": "accuracy",
+    "metric_name": "accuracy",
+    "metric_kind": "accuracy",
+    "metric_unit": "proportion",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.4147682639434407,
+    "details": {
+     "raw_metric_key": "acc,none",
+     "acc_norm": "0.4147682639434407",
+     "acc_norm_stderr": "0.013814117265483025",
+     "harness_alias": "medqa_4options"
+    },
+    "uncertainty": {
+     "standard_error": {
+      "value": 0.013814117265483025
+     }
+    }
+   }
+  },
+  {
+   "evaluation_result_id": "open-medical-llm-leaderboard.mmlu_anatomy",
+   "evaluation_name": "open-medical-llm-leaderboard.mmlu_anatomy",
+   "source_data": {
+    "dataset_name": "MMLU: Anatomy",
+    "source_type": "hf_dataset",
+    "hf_repo": "openlifescienceai/mmlu_anatomy"
+   },
+   "evaluation_timestamp": "2024-05-24T06:55:17.038404+00:00",
+   "metric_config": {
+    "evaluation_description": "Accuracy on the MMLU: Anatomy medical QA benchmark as reported by the Open Medical-LLM Leaderboard.",
+    "metric_id": "accuracy",
+    "metric_name": "accuracy",
+    "metric_kind": "accuracy",
+    "metric_unit": "proportion",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.4444444444444444,
+    "details": {
+     "raw_metric_key": "acc,none",
+     "harness_alias": "anatomy"
+    },
+    "uncertainty": {
+     "standard_error": {
+      "value": 0.04292596718256981
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,215 @@
+{
+ "schema_version": "0.2.2",
+ "evaluation_id": "mt-bench/openai_gpt-4/1777673093.1771054",
+ "evaluation_timestamp": "1687224297.2153785",
+ "retrieved_timestamp": "1777673093.1771054",
+ "source_metadata": {
+  "source_name": "MT-Bench",
+  "source_type": "documentation",
+  "source_organization_name": "LMSYS",
+  "source_organization_url": "https://lmsys.org",
+  "evaluator_relationship": "third_party",
+  "additional_details": {
+   "judgment_url": "https://huggingface.co/spaces/lmsys/mt-bench/resolve/main/data/mt_bench/model_judgment/gpt-4_single.jsonl",
+   "github_url": "https://github.com/lm-sys/FastChat",
+   "paper_url": "https://arxiv.org/abs/2306.05685",
+   "distinct_questions": "80",
+   "earliest_judgment_tstamp": "1687221695.7632473",
+   "latest_judgment_tstamp": "1687224297.2153785"
+  }
+ },
+ "eval_library": {
+  "name": "FastChat (llm_judge)",
+  "version": "unknown"
+ },
+ "model_info": {
+  "name": "gpt-4",
+  "id": "openai/gpt-4",
+  "developer": "openai",
+  "additional_details": {
+   "raw_model_name": "gpt-4"
+  }
+ },
+ "evaluation_results": [
+  {
+   "evaluation_result_id": "mt_bench/overall",
+   "evaluation_name": "MT-Bench (overall)",
+   "source_data": {
+    "dataset_name": "MT-Bench (single-answer GPT-4 judgments)",
+    "source_type": "url",
+    "url": [
+     "https://huggingface.co/spaces/lmsys/mt-bench/resolve/main/data/mt_bench/model_judgment/gpt-4_single.jsonl",
+     "https://github.com/lm-sys/FastChat",
+     "https://arxiv.org/abs/2306.05685"
+    ],
+    "additional_details": {
+     "paper_url": "https://arxiv.org/abs/2306.05685"
+    }
+   },
+   "metric_config": {
+    "evaluation_description": "Mean GPT-4 single-answer rating across both turns of the 80 MT-Bench questions (1-10 scale).",
+    "metric_id": "mt_bench/overall",
+    "metric_name": "MT-Bench (overall)",
+    "metric_kind": "judge_score",
+    "metric_unit": "points",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 1.0,
+    "max_score": 10.0,
+    "llm_scoring": {
+     "judges": [
+      {
+       "model_info": {
+        "name": "gpt-4",
+        "id": "openai/gpt-4",
+        "developer": "openai"
+       }
+      }
+     ],
+     "input_prompt": "MT-Bench single-answer grading prompt. The judge is asked to rate the assistant's answer on a scale of 1 to 10 using the format '[[rating]]'. Turn-2 uses a multi-turn variant that shows the full two-turn dialogue. Templates: see https://github.com/lm-sys/FastChat/blob/main/fastchat/llm_judge/data/judge_prompts.jsonl"
+    },
+    "additional_details": {
+     "aggregation": "mean",
+     "judge_prompt_templates_json": "[\"single-math-v1\", \"single-math-v1-multi-turn\", \"single-v1\", \"single-v1-multi-turn\"]",
+     "judgment_count": "160"
+    }
+   },
+   "score_details": {
+    "score": 8.9906,
+    "details": {
+     "min_judgment_score": "1.0",
+     "max_judgment_score": "10.0",
+     "judgment_count": "160"
+    },
+    "uncertainty": {
+     "standard_error": {
+      "value": 0.1626766018471065,
+      "method": "analytic"
+     },
+     "standard_deviation": 2.057714335412844,
+     "num_samples": 160
+    }
+   }
+  },
+  {
+   "evaluation_result_id": "mt_bench/turn_1",
+   "evaluation_name": "MT-Bench (turn 1)",
+   "source_data": {
+    "dataset_name": "MT-Bench (single-answer GPT-4 judgments)",
+    "source_type": "url",
+    "url": [
+     "https://huggingface.co/spaces/lmsys/mt-bench/resolve/main/data/mt_bench/model_judgment/gpt-4_single.jsonl",
+     "https://github.com/lm-sys/FastChat",
+     "https://arxiv.org/abs/2306.05685"
+    ],
+    "additional_details": {
+     "paper_url": "https://arxiv.org/abs/2306.05685"
+    }
+   },
+   "metric_config": {
+    "evaluation_description": "Mean GPT-4 single-answer rating for the first-turn response on the 80 MT-Bench questions (1-10 scale).",
+    "metric_id": "mt_bench/turn_1",
+    "metric_name": "MT-Bench (turn 1)",
+    "metric_kind": "judge_score",
+    "metric_unit": "points",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 1.0,
+    "max_score": 10.0,
+    "llm_scoring": {
+     "judges": [
+      {
+       "model_info": {
+        "name": "gpt-4",
+        "id": "openai/gpt-4",
+        "developer": "openai"
+       }
+      }
+     ],
+     "input_prompt": "MT-Bench single-answer grading prompt. The judge is asked to rate the assistant's answer on a scale of 1 to 10 using the format '[[rating]]'. Turn-2 uses a multi-turn variant that shows the full two-turn dialogue. Templates: see https://github.com/lm-sys/FastChat/blob/main/fastchat/llm_judge/data/judge_prompts.jsonl"
+    },
+    "additional_details": {
+     "aggregation": "mean",
+     "judge_prompt_templates_json": "[\"single-math-v1\", \"single-math-v1-multi-turn\", \"single-v1\", \"single-v1-multi-turn\"]",
+     "judgment_count": "80"
+    }
+   },
+   "score_details": {
+    "score": 8.9563,
+    "details": {
+     "min_judgment_score": "2.0",
+     "max_judgment_score": "10.0",
+     "judgment_count": "80"
+    },
+    "uncertainty": {
+     "standard_error": {
+      "value": 0.23569748196858,
+      "method": "analytic"
+     },
+     "standard_deviation": 2.1081423672291035,
+     "num_samples": 80
+    }
+   }
+  },
+  {
+   "evaluation_result_id": "mt_bench/turn_2",
+   "evaluation_name": "MT-Bench (turn 2)",
+   "source_data": {
+    "dataset_name": "MT-Bench (single-answer GPT-4 judgments)",
+    "source_type": "url",
+    "url": [
+     "https://huggingface.co/spaces/lmsys/mt-bench/resolve/main/data/mt_bench/model_judgment/gpt-4_single.jsonl",
+     "https://github.com/lm-sys/FastChat",
+     "https://arxiv.org/abs/2306.05685"
+    ],
+    "additional_details": {
+     "paper_url": "https://arxiv.org/abs/2306.05685"
+    }
+   },
+   "metric_config": {
+    "evaluation_description": "Mean GPT-4 single-answer rating for the second-turn response on the 80 MT-Bench questions (1-10 scale).",
+    "metric_id": "mt_bench/turn_2",
+    "metric_name": "MT-Bench (turn 2)",
+    "metric_kind": "judge_score",
+    "metric_unit": "points",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 1.0,
+    "max_score": 10.0,
+    "llm_scoring": {
+     "judges": [
+      {
+       "model_info": {
+        "name": "gpt-4",
+        "id": "openai/gpt-4",
+        "developer": "openai"
+       }
+      }
+     ],
+     "input_prompt": "MT-Bench single-answer grading prompt. The judge is asked to rate the assistant's answer on a scale of 1 to 10 using the format '[[rating]]'. Turn-2 uses a multi-turn variant that shows the full two-turn dialogue. Templates: see https://github.com/lm-sys/FastChat/blob/main/fastchat/llm_judge/data/judge_prompts.jsonl"
+    },
+    "additional_details": {
+     "aggregation": "mean",
+     "judge_prompt_templates_json": "[\"single-math-v1\", \"single-math-v1-multi-turn\", \"single-v1\", \"single-v1-multi-turn\"]",
+     "judgment_count": "80"
+    }
+   },
+   "score_details": {
+    "score": 9.025,
+    "details": {
+     "min_judgment_score": "1.0",
+     "max_judgment_score": "10.0",
+     "judgment_count": "80"
+    },
+    "uncertainty": {
+     "standard_error": {
+      "value": 0.22570213932571073,
+      "method": "analytic"
+     },
+     "standard_deviation": 2.018741304797671,
+     "num_samples": 80
+    }
+   }
+  }
+ ]
+}

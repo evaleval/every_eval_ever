@@ -13,7 +13,7 @@ Usage:
 """
 
 import json
-import math
+import re
 import time
 from argparse import ArgumentParser, Namespace
 from collections import defaultdict
@@ -46,11 +46,76 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.eval_card_registry import Registry
 from every_eval_ever.helpers.io import require_identity
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 HELM_PROJECT_METADATA_URL = (
     'https://crfm.stanford.edu/helm/project_metadata.json'
 )
+
+#: Model families the shared developer patterns do not know, for HELM rows
+#: that carry only a display name.
+HELM_FAMILIES = {'anthropic-lm': 'anthropic'}
+
+#: Scale each HELM metric is defined on, by lowercased metric name (or by the
+#: column name for the leaderboard's mean rows). A metric not listed here is
+#: published without bounds and with ``bounds_status: unknown``.
+HELM_METRIC_SCALES: Dict[str, Tuple[float, float]] = {
+    **{
+        name: (0.0, 1.0)
+        for name in (
+            'acc',
+            'accuracy',
+            'bbq accuracy',
+            'bleu-4',
+            'cot correct',
+            'em',
+            'equivalent',
+            'equivalent (cot)',
+            'exact match',
+            'f1',
+            'ifeval strict acc',
+            'lm evaluated safety score',
+            'mean score',
+            'mean win rate',
+            'ndcg@10',
+            'quasi-exact match',
+            'refusal rate',
+            'rouge-2',
+            'rr@10',
+            'wb score',
+        )
+    },
+    # Times and counts are open-ended.
+    **{
+        name: (0.0, float('inf'))
+        for name in (
+            '# eval',
+            '# output tokens',
+            '# prompt tokens',
+            '# train',
+            'denoised inference time (s)',
+            'idealized inference time (s)',
+            'observed inference time (s)',
+            'truncated',
+        )
+    },
+    # HELM Instruct's human/LM-judge ratings are on a 1-5 scale.
+    **{
+        name: (1.0, 5.0)
+        for name in (
+            'completeness',
+            'conciseness',
+            'harmlessness',
+            'helpfulness',
+            'understandability',
+        )
+    },
+}
+
+_THINKING_KEYS = {'thinking_budget', 'reasoning'}
 
 
 def parse_args(argv: List[str] | None = None) -> Namespace:
@@ -123,10 +188,36 @@ def extract_generation_config(run_specs: List[str]) -> Dict[str, Any]:
     return dict(generation_config)
 
 
+def display_name_namespace(model_name: str) -> str:
+    """The publisher a HELM display name (``Palmyra X 43B``) belongs to, or ``unknown``."""
+    lowered = model_name.lower()
+    for family, namespace in HELM_FAMILIES.items():
+        if lowered.startswith(family):
+            return namespace
+    return get_developer(model_name)
+
+
+def split_thinking_settings(model_id: str) -> Tuple[str, Dict[str, str]]:
+    """Peel a thinking mode/budget (``-thinking-10k``) off a HELM model name.
+
+    Only thinking settings are peeled: HELM's other suffixes (``:0`` Bedrock
+    versions, ``-safety-block-none``) name the deployment HELM evaluated.
+    """
+    base, settings = split_run_settings(model_id)
+    if settings and set(settings) <= _THINKING_KEYS:
+        return base, settings
+    return model_id, {}
+
+
 def extract_model_info_from_row(
     row: List[Dict[str, Any]], model_name: str
-) -> Tuple[ModelInfo, str]:
-    """Extract model metadata from leaderboard row."""
+) -> ModelInfo:
+    """Extract model metadata from leaderboard row.
+
+    A row with run specs is identified by HELM's own model name; a row with
+    only a display name is filed under the registry org of the family it
+    names, and an unrecognised family raises ``ValueError``.
+    """
     run_spec_names = next(
         (cell['run_spec_names'] for cell in row if 'run_spec_names' in cell),
         None,
@@ -135,12 +226,15 @@ def extract_model_info_from_row(
     if '(' in model_name and ')' in model_name:
         model_name = clean_model_name(model_name)
 
+    details: Dict[str, str] = {}
     if not run_spec_names:
-        developer = get_developer(model_name)
-        if developer == 'unknown':
-            model_id = model_name.replace(' ', '-')
-        else:
-            model_id = f'{developer}/{model_name.replace(" ", "-")}'
+        namespace = display_name_namespace(model_name)
+        if namespace == 'unknown':
+            raise ValueError(
+                f'cannot attribute HELM model {model_name!r} to a developer'
+            )
+        developer = developer_for(namespace) or namespace
+        model_id = f'{developer}/{model_name.replace(" ", "-")}'
     else:
         spec = run_spec_names[0]
         args = spec.split(':', 1)[1].split(',')
@@ -150,48 +244,65 @@ def extract_model_info_from_row(
             '',
         )
 
-        developer = model_details.split('_')[0]
-        model_id = model_details.replace('_', '/')
-
-    if developer == 'unknown':
-        developer = get_developer(model_name)
+        namespace = model_details.split('_')[0]
+        if namespace == 'unknown':
+            namespace = get_developer(model_name)
+        developer = developer_for(namespace) or namespace
+        raw_model_id = model_details.replace('_', '/')
+        model_id, settings = split_thinking_settings(raw_model_id)
+        if settings:
+            details = {'raw_model_id': raw_model_id, **settings}
 
     model_info = make_model_info(
         model_name=model_name,
         developer=developer,
         inference_platform='unknown',
+        additional_details=details or None,
     )
     model_info.id = model_id
 
     return model_info
 
 
-def find_column_ranges(
-    tab_rows: List[List[Dict[str, Any]]], num_columns: int | None = None
-):
-    """Determine min/max values for each metric column."""
-    if num_columns is None:
-        num_columns = max(
-            (len(row) - 1 for row in tab_rows if isinstance(row, list)),
-            default=0,
-        )
-    mins = [0.0] * num_columns
-    maxs = [0.0] * num_columns
+def metric_id_for(metric_label: str) -> str:
+    """The registry metric id for a HELM metric label, else ``helm.<slug>``."""
+    resolution = Registry().metric(metric_label)
+    if resolution.resolved:
+        return resolution.canonical_id
+    slug = re.sub(
+        r'[^a-z0-9]+', '-', metric_label.lower().replace('@', '-at-')
+    ).strip('-')
+    return f'helm.{slug}'
 
-    for row in tab_rows:
-        if not isinstance(row, list):
-            continue
-        for idx, cell in enumerate(row[1 : num_columns + 1]):
-            if not isinstance(cell, dict) or cell.get('value') is None:
-                continue
-            try:
-                value = require_finite_number(cell['value'], 'HELM score')
-            except ValueError:
-                continue
-            mins[idx] = min(mins[idx], value)
-            maxs[idx] = max(maxs[idx], value)
 
-    return mins, maxs
+def canonical_evaluation_name(name: str) -> str:
+    """The registry benchmark id for a HELM column name, else the name."""
+    resolution = Registry().benchmark(name)
+    return resolution.canonical_id if resolution.resolved else name
+
+
+def metric_scale(metric_label: str) -> Tuple[float, float] | None:
+    """The ``(min, max)`` a HELM metric is defined on, or None when unknown."""
+    resolution = Registry().metric(metric_label)
+    record = resolution.record if resolution.resolved else {}
+    if (
+        record.get('min_score') is not None
+        and record.get('max_score') is not None
+    ):
+        return float(record['min_score']), float(record['max_score'])
+    return HELM_METRIC_SCALES.get(metric_label.strip().lower())
+
+
+def bounds_fields(metric_label: str) -> Dict[str, Any]:
+    """``MetricConfig`` bound fields for a HELM metric label."""
+    scale = metric_scale(metric_label)
+    if scale is None:
+        return {'additional_details': {'bounds_status': 'unknown'}}
+    return {
+        'score_type': ScoreType.continuous,
+        'min_score': scale[0],
+        'max_score': scale[1],
+    }
 
 
 def convert(
@@ -241,8 +352,6 @@ def convert(
                 )
             )
             continue
-
-        mins, maxs = find_column_ranges(rows, len(headers) - 1)
 
         for row_index, row in enumerate(rows, start=1):
             total_rows += 1
@@ -362,23 +471,15 @@ def convert(
                         else header.get('description', '')
                     )
                     if is_new_metric:
+                        metric_label = metric_name or evaluation_name
                         metric_config = MetricConfig(
                             evaluation_description=evaluation_description,
+                            metric_id=metric_id_for(metric_label),
                             metric_name=metric_name,
                             lower_is_better=header.get(
                                 'lower_is_better', False
                             ),
-                            min_score=(
-                                0.0
-                                if mins[col_idx] >= 0
-                                else math.floor(mins[col_idx])
-                            ),
-                            max_score=(
-                                1.0
-                                if maxs[col_idx] <= 1
-                                else math.ceil(maxs[col_idx])
-                            ),
-                            score_type=ScoreType.continuous,
+                            **bounds_fields(metric_label),
                         )
                         source_dataset_name = (
                             leaderboard_name
@@ -400,7 +501,9 @@ def convert(
                         )
                         model_results[model_name][short_name] = (
                             EvaluationResult(
-                                evaluation_name=evaluation_name,
+                                evaluation_name=canonical_evaluation_name(
+                                    evaluation_name
+                                ),
                                 source_data=source_data,
                                 metric_config=metric_config,
                                 score_details=ScoreDetails(

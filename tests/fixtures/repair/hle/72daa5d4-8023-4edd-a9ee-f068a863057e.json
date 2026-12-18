@@ -1,0 +1,160 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "hle/openai_o3-high-april-2025/1796158598.4368193",
+  "evaluation_timestamp": "2025-04-16T23:13:17.000Z",
+  "retrieved_timestamp": "1796158598.4368193",
+  "source_metadata": {
+    "source_name": "Scale SEAL Humanity's Last Exam Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "Scale",
+    "source_organization_url": "https://labs.scale.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_url": "https://labs.scale.com/leaderboard/humanitys_last_exam",
+      "hle_home_url": "https://agi.safe.ai/",
+      "hle_dataset_hf_url": "https://huggingface.co/datasets/cais/hle",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-12-01",
+      "cron_adapter": "hle",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/46743072879",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "Scale SEAL HLE leaderboard",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "o3 (high) (April 2025)",
+    "id": "openai/o3-high-april-2025",
+    "developer": "openai",
+    "additional_details": {
+      "leaderboard_company": "openai",
+      "raw_model_display_name": "o3 (high) (April 2025)",
+      "rank": "20",
+      "contamination_message": "Potential contamination warning: This model was evaluated after the public release of HLE, allowing model builder access to the prompts and solutions.",
+      "deprecated": "false",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "hle/accuracy",
+      "evaluation_name": "Humanity's Last Exam (accuracy)",
+      "source_data": {
+        "dataset_name": "Humanity's Last Exam (Scale SEAL leaderboard)",
+        "source_type": "url",
+        "url": [
+          "https://labs.scale.com/leaderboard/humanitys_last_exam",
+          "https://agi.safe.ai/",
+          "https://huggingface.co/datasets/cais/hle"
+        ],
+        "additional_details": {
+          "dataset_total_questions": "2500"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy on the 2,500-question Humanity's Last Exam multimodal benchmark, as reported on the Scale SEAL leaderboard. Reported as a percentage with 95% confidence interval (Wilson interval, computed by Scale).",
+        "metric_id": "hle.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "llm_scoring": {
+          "judges": [
+            {
+              "model_info": {
+                "name": "o3-mini-2025-01-31",
+                "id": "openai/o3-mini-2025-01-31",
+                "developer": "openai",
+                "additional_details": {
+                  "deployment_type": "unknown",
+                  "model_availability": "unknown"
+                }
+              }
+            }
+          ],
+          "input_prompt": "Scale SEAL evaluates Humanity's Last Exam at temperature 0.0. The judge model o3-mini-2025-01-31 acts as an automatic answer extractor and grader against ground-truth solutions for each of the 2,500 frozen questions."
+        },
+        "additional_details": {
+          "aggregation": "accuracy_over_full_dataset"
+        }
+      },
+      "score_details": {
+        "score": 20.32,
+        "details": {
+          "rank": "20",
+          "max_score_observed": "100"
+        },
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": 18.740000000000002,
+            "upper": 21.9,
+            "confidence_level": 0.95,
+            "method": "reported_by_source"
+          }
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "hle/calibration_error",
+      "evaluation_name": "Humanity's Last Exam (calibration error)",
+      "source_data": {
+        "dataset_name": "Humanity's Last Exam (Scale SEAL leaderboard)",
+        "source_type": "url",
+        "url": [
+          "https://labs.scale.com/leaderboard/humanitys_last_exam",
+          "https://agi.safe.ai/",
+          "https://huggingface.co/datasets/cais/hle"
+        ],
+        "additional_details": {
+          "dataset_total_questions": "2500"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Calibration error: the extent to which the model is over- or under-confident in its answers. Models supply 0–100 confidence scores alongside answers; calibration error measures the deviation from perfect calibration.",
+        "metric_id": "hle.calibration_error",
+        "metric_name": "Calibration Error",
+        "metric_kind": "calibration_error",
+        "metric_unit": "percent",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "llm_scoring": {
+          "judges": [
+            {
+              "model_info": {
+                "name": "o3-mini-2025-01-31",
+                "id": "openai/o3-mini-2025-01-31",
+                "developer": "openai",
+                "additional_details": {
+                  "deployment_type": "unknown",
+                  "model_availability": "unknown"
+                }
+              }
+            }
+          ],
+          "input_prompt": "Scale SEAL evaluates Humanity's Last Exam at temperature 0.0. The judge model o3-mini-2025-01-31 acts as an automatic answer extractor and grader against ground-truth solutions for each of the 2,500 frozen questions."
+        }
+      },
+      "score_details": {
+        "score": 34.0
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 0.0
+        }
+      }
+    }
+  ]
+}

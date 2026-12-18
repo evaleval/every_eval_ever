@@ -1,0 +1,84 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "terminal-bench-2.0/615d408e-c438-4fcc-ba6d-04b7cdb04653",
+  "evaluation_timestamp": "2025-11-11",
+  "retrieved_timestamp": "1790516335.6590235",
+  "source_metadata": {
+    "source_name": "Terminal-Bench 2.0",
+    "source_type": "documentation",
+    "source_organization_name": "Terminal-Bench",
+    "source_organization_url": "https://www.tbench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-27",
+      "cron_adapter": "terminal_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/36322973712",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "harbor",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Multiple",
+    "id": "multiple/multiple",
+    "developer": "Multiple",
+    "additional_details": {
+      "agent_name": "Warp",
+      "agent_organization": "Warp",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "terminal-bench-2.0/615d408e-c438-4fcc-ba6d-04b7cdb04653#accuracy",
+      "evaluation_name": "terminal-bench-2.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.0"
+        ]
+      },
+      "evaluation_timestamp": "2025-11-11",
+      "metric_config": {
+        "evaluation_description": "Task resolution accuracy across 87 terminal tasks with 5 trials each",
+        "metric_id": "terminal-bench-2.0.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 50.1123595506,
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": 47.4513741452,
+            "upper": 52.773344956,
+            "confidence_level": 0.95
+          },
+          "num_samples": 435
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "execution_command": "harbor run -d terminal-bench/terminal-bench-2 -a \"Warp\" -m \"Multiple\" -k 5",
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "terminal",
+                "description": "Full terminal/shell access"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -12,7 +12,9 @@ Usage:
 """
 
 import argparse
+import re
 import time
+from decimal import Decimal
 from pathlib import Path
 
 from every_eval_ever.eval_types import (
@@ -22,6 +24,7 @@ from every_eval_ever.eval_types import (
     EvaluationResult,
     EvaluatorRelationship,
     MetricConfig,
+    ModelInfo,
     ScoreDetails,
     ScoreType,
     SourceDataUrl,
@@ -35,12 +38,13 @@ from every_eval_ever.helpers import (
     default_failure_report_path,
     fetch_json,
     get_developer,
-    make_model_info,
     make_source_metadata,
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import require_identity
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 # Data source URL
 KAGGLE_API_URL = (
@@ -55,6 +59,64 @@ SOURCE_DATA = SourceDataUrl(
     source_type="url",
     url=["https://www.kaggle.com/datasets/cohere-labs/global-mmlu-lite"],
 )
+
+BENCHMARK_ID = "global-mmlu-lite"
+METRIC_ID = "accuracy"
+
+#: Kaggle task names for the whole benchmark rather than one subset.
+OVERALL_TASKS = {"Average", "Global MMLU Lite"}
+
+#: Kaggle task names whose ``global-mmlu-lite-<slug>`` id the eval-card-registry
+#: resolves (checked against the live registry in exact mode, 2026-12-04).
+REGISTRY_TASKS = {
+    "Arabic", "Bengali", "Burmese", "Chinese", "Culturally Agnostic",
+    "Culturally Sensitive", "English", "French", "German", "Hindi",
+    "Indonesian", "Italian", "Japanese", "Korean", "Portuguese", "Spanish",
+    "Swahili", "Yoruba",
+}
+
+
+def task_evaluation_name(task_name: str) -> str:
+    """The canonical benchmark id for a Kaggle task, else the task name as served."""
+    if task_name in OVERALL_TASKS:
+        return BENCHMARK_ID
+    if task_name in REGISTRY_TASKS:
+        slug = re.sub(r"[^a-z0-9]+", "-", task_name.lower()).strip("-")
+        return f"{BENCHMARK_ID}-{slug}"
+    return task_name
+
+
+def absolute_interval(score: float, half_width: float) -> tuple[float, float]:
+    """``score -/+ half_width`` computed in decimal, so no float noise is added."""
+    center, width = Decimal(repr(score)), Decimal(repr(half_width))
+    return float(center - width), float(center + width)
+
+
+def model_identity(
+    model_slug: str, display_name: str | None
+) -> tuple[str, str, dict[str, str]]:
+    """Return ``(model_info.id, developer, additional_details)`` for one Kaggle row.
+
+    Run settings in the slug (``-default``) or in a display-name parenthetical
+    (``(high)``) go to the details, and the slug they were peeled from is kept
+    as ``raw_model_id``.
+    """
+    namespace = get_developer(model_slug)
+    if namespace == "unknown":
+        raise ValueError(f"no developer is known for {model_slug!r}")
+    developer = developer_for(namespace)
+    raw_id = f"{namespace}/{model_slug}"
+    model_id, settings = split_run_settings(raw_id)
+    details: dict[str, str] = {}
+    if display_name and display_name != model_slug:
+        details["display_name"] = display_name
+        _, display_settings = split_run_settings(display_name)
+        for key, value in display_settings.items():
+            settings.setdefault(key, value)
+    if model_id != raw_id:
+        details["raw_model_id"] = raw_id
+    details.update({key: str(value) for key, value in settings.items()})
+    return model_id, developer, details
 
 
 def parse_score(value) -> float:
@@ -77,34 +139,40 @@ def make_eval_result(
     confidence_interval: float | None = None,
     stddev: float | None = None,
 ) -> EvaluationResult:
-    """Create an EvaluationResult with hardcoded source_data for global-mmlu-lite."""
+    """Create an EvaluationResult with hardcoded source_data for global-mmlu-lite.
+
+    Kaggle serves the confidence interval as a half-width, so the bounds are
+    written as ``score -/+ confidence_interval``.
+    """
     uncertainty = None
     if confidence_interval is not None or stddev is not None:
         ci = None
-        if confidence_interval is not None and score is not None and score >= 0:
-            ci = ConfidenceInterval(
-                lower=round(-confidence_interval, 4),
-                upper=round(confidence_interval, 4),
-                method="unknown",
-            )
+        if confidence_interval is not None:
+            lower, upper = absolute_interval(score, float(confidence_interval))
+            ci = ConfidenceInterval(lower=lower, upper=upper, method="unknown")
         uncertainty = Uncertainty(
             confidence_interval=ci,
             standard_deviation=stddev,
         )
+    evaluation_name = task_evaluation_name(name)
     return EvaluationResult(
-        evaluation_name=name,
+        evaluation_name=evaluation_name,
         source_data=SOURCE_DATA,
         metric_config=MetricConfig(
             evaluation_description=description,
+            metric_id=METRIC_ID,
+            metric_name="Accuracy",
+            metric_kind="accuracy",
+            metric_unit="proportion",
             lower_is_better=False,
             score_type=ScoreType.continuous,
             min_score=0.0,
             max_score=1.0,
+            additional_details={"raw_evaluation_name": name}
+            if evaluation_name != name
+            else None,
         ),
-        score_details=ScoreDetails(
-            score=round(score, 4) if score is not None else -1,
-            uncertainty=uncertainty,
-        ),
+        score_details=ScoreDetails(score=score, uncertainty=uncertainty),
     )
 
 
@@ -126,9 +194,8 @@ def convert_rows(
                 "Global MMLU Lite model version slug",
             )
             model_display_name = row.get("modelVersionName", "")
-            developer = require_identity(
-                get_developer(model_slug),
-                "Global MMLU Lite model developer",
+            model_id, developer, model_details = model_identity(
+                model_slug, model_display_name
             )
 
             eval_results: list[EvaluationResult] = []
@@ -181,16 +248,12 @@ def convert_rows(
             if not eval_results:
                 raise ValueError("model has no usable task results")
 
-            model_info = make_model_info(
-                model_name=model_slug,
+            model_info = ModelInfo(
+                name=model_slug,
+                id=model_id,
                 developer=developer,
-                additional_details={"display_name": model_display_name}
-                if model_display_name and model_display_name != model_slug
-                else None,
-            )
-            model_id = require_identity(
-                model_info.id,
-                "Global MMLU Lite model id",
+                inference_platform="unknown",
+                additional_details=model_details or None,
             )
             if "/" not in model_id:
                 raise ValueError(

@@ -850,3 +850,123 @@ def test_export_paths_validate(tmp_path: Path):
         assert path.parent.parent.parent == output_dir
         report = validate_file(path)
         assert report.valid, report.errors
+
+
+def _single_row_logs(raw_id: str, row: dict) -> adapter.SourceConversionResult:
+    payload = sample_payload()
+    payload['benchmarks'][0]['tasks']['overall'][raw_id] = row
+    result = adapter.convert_logs(payload, retrieved_timestamp='1234567890.0')
+    return result
+
+
+def _log_for(result, raw_id: str):
+    return next(
+        bundle.log
+        for bundle in result.records
+        if bundle.log.model_info.additional_details['vals_model_id'] == raw_id
+    )
+
+
+def test_hosted_route_without_baseline_resolves_the_model_developer():
+    raw_id = 'fireworks/deepseek-v3p2-thinking'
+    result = _single_row_logs(
+        raw_id,
+        {
+            'accuracy': 60.0,
+            'provider': 'Fireworks AI',
+            'reasoning_effort': 'high',
+        },
+    )
+    info = _log_for(result, raw_id).model_info
+    assert info.id == 'deepseek/deepseek-v3p2'
+    assert info.developer == 'deepseek'
+    assert info.inference_platform == 'Fireworks AI'
+    assert info.additional_details['vals_route'] == 'fireworks'
+    assert info.additional_details['reasoning'] == 'true'
+    assert info.additional_details['raw_model_id'] == (
+        'deepseek/deepseek-v3p2-thinking'
+    )
+
+
+def test_host_own_namespace_is_not_the_developer(tmp_path: Path):
+    raw_id = 'together/togethercomputer/llama-2-7b'
+    result = _single_row_logs(
+        raw_id, {'accuracy': 40.0, 'provider': 'Together AI'}
+    )
+    log = _log_for(result, raw_id)
+    assert log.model_info.id == 'meta/llama-2-7b'
+    assert log.model_info.developer == 'meta'
+    assert log.model_info.inference_platform == 'Together AI'
+    paths = adapter.export_logs(result.records, tmp_path / 'data' / 'vals-ai')
+    assert (tmp_path / 'data' / 'vals-ai' / 'meta' / 'llama-2-7b').is_dir()
+    assert all(validate_file(path).valid for path in paths)
+
+
+def test_unattributable_hosted_route_goes_to_the_failure_report():
+    raw_id = 'fireworks/ember-1'
+    result = _single_row_logs(
+        raw_id, {'accuracy': 80.0, 'provider': 'Fireworks'}
+    )
+    assert any(raw_id in failure.source_ref for failure in result.failures)
+    assert all(
+        bundle.log.model_info.additional_details['vals_model_id'] != raw_id
+        for bundle in result.records
+    )
+
+
+def test_hf_namespace_prefix_keeps_its_spelling_with_the_org_as_developer():
+    raw_id = 'together/meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'
+    result = _single_row_logs(
+        raw_id, {'accuracy': 40.0, 'provider': 'Together AI'}
+    )
+    info = _log_for(result, raw_id).model_info
+    assert info.id == 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'
+    assert info.developer == 'meta'
+
+
+def test_harness_tail_is_a_setting_and_does_not_collide_with_the_model():
+    payload = sample_payload()
+    overall = payload['benchmarks'][0]['tasks']['overall']
+    overall['anthropic/claude-opus-4-8'] = {
+        'accuracy': 70.0,
+        'provider': 'Anthropic',
+    }
+    overall['anthropic/claude-opus-4-8-claude-code'] = {
+        'accuracy': 75.0,
+        'provider': 'Anthropic',
+    }
+    result = adapter.convert_logs(payload, retrieved_timestamp='1234567890.0')
+    assert result.failures == []
+    plain = _log_for(result, 'anthropic/claude-opus-4-8')
+    harness = _log_for(result, 'anthropic/claude-opus-4-8-claude-code')
+    assert plain.model_info.id == harness.model_info.id
+    assert harness.model_info.additional_details['harness'] == 'claude-code'
+    assert plain.evaluation_id != harness.evaluation_id
+
+
+def test_effort_tail_is_peeled_only_when_the_rows_state_it():
+    stated = adapter.stated_route_settings([{'reasoning_effort': 'high'}])
+    assert adapter.split_route_settings(
+        'grok-3-mini-fast-high-reasoning', stated
+    ) == (
+        'grok-3-mini-fast',
+        {'reasoning_effort': 'high'},
+    )
+    unstated = adapter.stated_route_settings([{'harness': 'rctbench'}])
+    assert adapter.split_route_settings('drex-max', unstated) == (
+        'drex-max',
+        {},
+    )
+    conflicting = adapter.stated_route_settings([{'reasoning': False}])
+    assert adapter.split_route_settings('glm-5-thinking', conflicting) == (
+        'glm-5-thinking',
+        {},
+    )
+
+
+def test_route_namespace_resolves_through_the_registry():
+    raw_id = 'mistral/voxtral-mini-2602'
+    result = _single_row_logs(raw_id, {'accuracy': 80.0, 'provider': 'Mistral'})
+    info = _log_for(result, raw_id).model_info
+    assert info.id == 'mistralai/voxtral-mini-2602'
+    assert info.developer == 'mistralai'

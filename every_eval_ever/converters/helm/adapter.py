@@ -89,6 +89,7 @@ from every_eval_ever.helpers.io import (
     require_identity,
     require_uuid4,
 )
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 
 def _instance_counts_by_result_id(per_instance_stats: List) -> Dict[str, int]:
@@ -210,8 +211,35 @@ class HELMAdapter(BaseEvaluationAdapter):
             require_identity(name, 'HELM model name'),
         )
 
+    @staticmethod
+    def _peel_thinking_budget(model_info: ModelInfo) -> ModelInfo:
+        """Move a ``-thinking-<N>k`` tail of ``model_info.id`` into ``additional_details``.
+
+        HELM names a thinking-budget run of a model as a model of its own
+        (``claude-3-7-sonnet-20250219-thinking-10k``). The id keeps the model;
+        ``thinking_budget``, ``reasoning`` and ``raw_model_id`` record the run.
+        """
+        base, settings = split_run_settings(model_info.id)
+        if 'thinking_budget' not in settings or set(settings) - {
+            'thinking_budget',
+            'reasoning',
+        }:
+            return model_info
+        details = dict(model_info.additional_details or {})
+        details.setdefault('raw_model_id', model_info.id)
+        details.update(settings)
+        model_info.id = base
+        model_info.additional_details = details
+        return model_info
+
     def _extract_model_info(self, adapter_spec: AdapterSpec) -> ModelInfo:
         """Extracts model metadata from HELM, tolerating missing deployments."""
+        return self._peel_thinking_budget(
+            self._extract_raw_model_info(adapter_spec)
+        )
+
+    def _extract_raw_model_info(self, adapter_spec: AdapterSpec) -> ModelInfo:
+        """Model metadata as HELM names it."""
         fallback_model_name = getattr(adapter_spec, 'model', None)
         model_deployment_name = (
             getattr(adapter_spec, 'model_deployment', None) or ''
@@ -542,7 +570,12 @@ class HELMAdapter(BaseEvaluationAdapter):
             },
         )
 
-        evaluation_id = f'{source_data.dataset_name}/{model_info.id.replace("/", "_")}/{evaluation_timestamp}'
+        # Keyed on HELM's own model name, so a run's id does not move with
+        # how the model id is normalized.
+        raw_model_id = (model_info.additional_details or {}).get(
+            'raw_model_id', model_info.id
+        )
+        evaluation_id = f'{source_data.dataset_name}/{raw_model_id.replace("/", "_")}/{evaluation_timestamp}'
 
         # Build aggregate results from core HELM stats themselves, not
         # only from run_spec.metric_specs. The instance-level converter emits

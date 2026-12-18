@@ -90,6 +90,7 @@ from every_eval_ever.helpers.eval_card_registry import (
     hf_namespace_of,
 )
 from every_eval_ever.helpers.io import datastore_path_components
+from every_eval_ever.helpers.run_settings import is_product_name
 
 SRC = 'epoch-ai'
 COLLECTION = 'epoch-ai-benchmarking'
@@ -172,6 +173,17 @@ EFFORT_SUFFIXES = frozenset(
     {'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'unknown'}
 )
 _BUDGET_SUFFIX = re.compile(r'^\d+[Kk]$')
+# ``gemini-2.5-flash-preview-04-17 (16K thinking)``
+_THINKING_BUDGET_PAREN = re.compile(
+    r'^(?P<base>.*\S)\s*\((?P<suffix>\d+[Kk] thinking)\)$'
+)
+# ``gemini-2.5-flash-lite-preview-06-17-thinking``; shipped names such as
+# ``kimi-k2-thinking`` are excluded by ``is_product_name``.
+_THINKING_TAIL = re.compile(r'^(?P<base>.+)-thinking$')
+
+# Model-id prefixes replaced after organization resolution. Google DeepMind's
+# models (Gemini, Gemma) are published under ``google/`` everywhere else.
+ID_PREFIX_OVERRIDES = {'google-deepmind': 'google'}
 
 # model_metadata.csv `accessibility` -> (model_availability, deployment_type).
 # Open weights say nothing about how Epoch served them, hence `unknown`.
@@ -235,13 +247,47 @@ def fetch_zip(url: str = DATA_URL) -> bytes:
 
 
 def split_variant(model_version: str) -> tuple[str, str | None]:
-    """Return (base model, reasoning-setting suffix or None)."""
+    """Return (base model, reasoning-setting suffix or None).
+
+    Suffixes: ``_<effort>``, ``_<NN>K``, ``_thinking``, ``-thinking`` (unless
+    the whole name is a shipped product) and `` (<NN>K thinking)``. The suffix
+    comes back as Epoch spelled it, without the separator or parentheses.
+    """
     base, sep, suffix = model_version.rpartition('_')
     if sep and base and (
-        suffix in EFFORT_SUFFIXES or _BUDGET_SUFFIX.fullmatch(suffix)
+        suffix in EFFORT_SUFFIXES
+        or _BUDGET_SUFFIX.fullmatch(suffix)
+        or suffix == 'thinking'
     ):
         return base, suffix
+    if m := _THINKING_BUDGET_PAREN.match(model_version):
+        return m.group('base'), m.group('suffix')
+    if (m := _THINKING_TAIL.match(model_version)) and not is_product_name(
+        model_version
+    ):
+        return m.group('base'), 'thinking'
     return model_version, None
+
+
+def variant_settings(suffix: str) -> dict[str, str]:
+    """The run settings a :func:`split_variant` suffix states."""
+    if suffix in EFFORT_SUFFIXES:
+        return {'reasoning_effort': suffix}
+    if _BUDGET_SUFFIX.fullmatch(suffix):
+        return {'thinking_budget': suffix}
+    if suffix == 'thinking':
+        return {'reasoning': 'true'}
+    budget, _, rest = suffix.partition(' ')
+    if rest == 'thinking' and _BUDGET_SUFFIX.fullmatch(budget):
+        return {'thinking_budget': budget, 'reasoning': 'true'}
+    return {}
+
+
+def display_name_slug(name: str) -> str:
+    """``PaLM 540B`` -> ``palm-540b``; a name without spaces or brackets is kept."""
+    if not re.search(r'[\s()]', name):
+        return name
+    return re.sub(r'[^a-z0-9.]+', '-', name.lower()).strip('-')
 
 
 def _alias_key(name: str) -> str:
@@ -365,6 +411,11 @@ def build_model_info(
     base, name_details = canonical_model_name(
         raw_base, (groups or {}).get(meta.get('model_group', ''), set())
     )
+    slug = display_name_slug(base)
+    if slug != base:
+        name_details['epoch_display_name'] = base
+        name_details['model_name_resolution'] = 'display_name_slug'
+        base = slug
     availability, deployment = ACCESSIBILITY.get(
         meta.get('accessibility', ''), ('unknown', 'unknown')
     )
@@ -380,6 +431,7 @@ def build_model_info(
     prefix = org_id
     if availability == 'open_weights':
         prefix = hf_namespace_of(org_id) or org_id
+    prefix = ID_PREFIX_OVERRIDES.get(prefix, prefix)
     if namespace is not None:
         prefix = namespace
     datastore_path_components(COLLECTION, f'{prefix}/{base}')  # raises on an unusable identity
@@ -409,8 +461,7 @@ def build_model_info(
         details['epoch_organizations'] = json.dumps(organizations)
     if variant is not None:
         details['epoch_variant_suffix'] = variant
-        key = 'reasoning_effort' if variant in EFFORT_SUFFIXES else 'thinking_budget'
-        details[key] = variant
+        details.update(variant_settings(variant))
     info = ModelInfo(
         name=base,
         id=f'{prefix}/{base}',

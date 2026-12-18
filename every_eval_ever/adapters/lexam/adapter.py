@@ -52,7 +52,7 @@ from every_eval_ever.eval_types import (
     Uncertainty,
 )
 from every_eval_ever.helpers import raw_capture
-from every_eval_ever.helpers.developer import get_developer
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import (
     SourceConversionResult,
     SourceRecordFailure,
@@ -329,8 +329,8 @@ class ModelIdentity:
 
     @property
     def developer(self) -> str:
-        """Developer, from the repo-wide helper: the id's org prefix."""
-        return get_developer(self.model_id)
+        """Developer: the registry's company org (`developer_org_id`)."""
+        return self.developer_org_id
 
 
 _MODEL_IDENTITIES = {
@@ -844,7 +844,7 @@ def _judge_model_info(
     return ModelInfo(
         name=name,
         id=model_id,
-        developer=model_id.split('/')[0],
+        developer=developer_for(model_id.split('/')[0]),
         additional_details={
             'deployment_type': deployment,
             'model_availability': availability,

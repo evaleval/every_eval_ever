@@ -55,9 +55,16 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
 from every_eval_ever.helpers.io import (
     require_identity,
 )
+from every_eval_ever.helpers.provenance import (
+    canonical_org,
+    publisher_org_from_url,
+    relationship_from_cited_urls,
+)
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 DEFAULT_BASE_URL = 'https://api.llm-stats.com'
 ATTRIBUTION_URL = 'https://llm-stats.com/'
@@ -68,6 +75,8 @@ AA_OMNISCIENCE_MIN_SCORE = -100.0
 AA_OMNISCIENCE_MAX_SCORE = 100.0
 VENDING_BENCH_2_BENCHMARK_ID = 'vending-bench-2'
 VENDING_BENCH_2_SCALE_URL = 'https://andonlabs.com/evals/vending-bench-2'
+#: Benchmarks whose score is a Codeforces Elo-style rating: unbounded.
+ELO_BENCHMARK_IDS = frozenset({'codeforces', 'cfeval'})
 COMMUNITY_LEADERBOARD_EXCLUSION_REASON = (
     'community dataset leaderboard requires the separate '
     '/v1/dataset-leaderboards API and is not supported by this adapter yet'
@@ -1027,7 +1036,44 @@ def split_model_id(value: str) -> tuple[str | None, str | None]:
     return developer or None, model or None
 
 
-def normalize_model_info(model: dict[str, Any]) -> tuple[ModelInfo, str, str]:
+def stated_reasoning_effort(
+    model_slug: str, display_name: str | None
+) -> tuple[str, str | None]:
+    """Return ``(slug without effort tier, tier)`` when the display name states the tier.
+
+    Only a trailing effort tier (``-high``, ``-max``) that ``split_run_settings``
+    recognises is peeled, and only when the same tier is a word of
+    *display_name* (``GPT OSS 120B High``, ``DeepSeek-V4-Pro-Max``). Otherwise
+    the slug comes back unchanged with ``None``.
+    """
+    base, settings = split_run_settings(model_slug)
+    tier = settings.get('reasoning_effort')
+    if set(settings) != {'reasoning_effort'} or not display_name:
+        return model_slug, None
+    if tier not in re.split(r'[\s_\-]+', display_name.strip().lower()):
+        return model_slug, None
+    return base, tier
+
+
+def model_developer(raw_developer: str) -> str:
+    """``model_info.developer``: the registry org for an LLM Stats provider slug."""
+    developer = developer_for(raw_developer)
+    if not developer or developer == 'unknown':
+        raise ValueError(
+            f'LLM Stats model has no attributable developer: {raw_developer!r}'
+        )
+    return developer
+
+
+def normalize_model_info(
+    model: dict[str, Any],
+) -> tuple[ModelInfo, str, str, str]:
+    """Return the model info, its id prefix and model part, and the raw record key.
+
+    The raw key (``<provider slug>_<source slug>``) identifies the source row
+    and keys ``evaluation_id``; it does not move when the developer or the id
+    is canonicalised.
+    """
     raw_id = model_source_id(model)
     raw_developer_from_id, raw_model_from_id = split_model_id(raw_id)
     provider_slug, provider_name = provider_value(model)
@@ -1036,14 +1082,22 @@ def normalize_model_info(model: dict[str, Any]) -> tuple[ModelInfo, str, str]:
     developer_hint = (
         provider_slug or raw_developer_from_id or get_developer(name)
     )
-    developer = normalize_slug(
+    raw_developer = normalize_slug(
         require_identity(developer_hint, 'LLM Stats model developer'),
         name,
     )
+    developer = model_developer(raw_developer)
 
     raw_slug = first_present(model, ('slug', 'model_slug', 'modelSlug'))
     model_hint = raw_slug or raw_model_from_id or raw_id or name
-    model_slug = normalize_slug(model_hint, name)
+    raw_model_slug = normalize_slug(model_hint, name)
+    display_name = first_present(
+        model,
+        ('display_name', 'displayName', 'name', 'model_name', 'modelName'),
+    )
+    model_slug, effort = stated_reasoning_effort(
+        raw_model_slug, str(display_name) if display_name else None
+    )
 
     additional_details = make_model_details(model)
     additional_details.update(
@@ -1053,6 +1107,7 @@ def normalize_model_info(model: dict[str, Any]) -> tuple[ModelInfo, str, str]:
                 'raw_model_name': name,
                 'raw_provider_slug': provider_slug,
                 'raw_provider_name': provider_name,
+                'reasoning_effort': effort,
             }
         )
     )
@@ -1066,6 +1121,7 @@ def normalize_model_info(model: dict[str, Any]) -> tuple[ModelInfo, str, str]:
         ),
         developer,
         model_slug,
+        f'{raw_developer}_{raw_model_slug}',
     )
 
 
@@ -1104,57 +1160,11 @@ def source_domain_from_url(url: Any) -> str | None:
 
 def source_organization_from_url(url: Any) -> str | None:
     urls = extract_urls(url)
-    if not urls:
-        return None
-
-    parsed = urlparse(urls[0])
-    host = (parsed.hostname or '').removeprefix('www.')
-    path_parts = [part for part in parsed.path.split('/') if part]
-    if host in {'x.com', 'twitter.com'} and path_parts:
-        return normalize_slug(path_parts[0])
-
-    # On hosting platforms the organization is the account that owns the
-    # content, not the platform, so read it from the URL instead of the
-    # domain. Editorial and paper URLs carry no account, so infer nothing.
-    if host in {'github.com', 'gist.github.com', 'raw.githubusercontent.com'}:
-        return normalize_slug(path_parts[0]) if path_parts else None
-    if host == 'huggingface.co':
-        if not path_parts or path_parts[0] in {
-            'blog',
-            'papers',
-            'posts',
-            'collections',
-            'docs',
-        }:
-            return None
-        if path_parts[0] in {'datasets', 'spaces'}:
-            if len(path_parts) > 1:
-                return normalize_slug(path_parts[1])
-            return None
-        return normalize_slug(path_parts[0])
-    if host.endswith('.github.io'):
-        owner = host.removesuffix('.github.io')
-        return normalize_slug(owner) if owner else None
-    if host == 'arxiv.org':
-        return None
-
-    domain_overrides = {
-        'openai.com': 'openai',
-        'anthropic.com': 'anthropic',
-        'google.com': 'google',
-        'blog.google': 'google',
-        'deepmind.google': 'google',
-        'ai.google.dev': 'google',
-        'x.ai': 'xai',
-        'artificialanalysis.ai': 'artificial-analysis',
-    }
-    if host in domain_overrides:
-        return domain_overrides[host]
-
-    parts = host.split('.')
-    if len(parts) >= 2:
-        return normalize_slug(parts[-2])
-    return normalize_slug(host) if host else None
+    for candidate in urls:
+        org = publisher_org_from_url(candidate)
+        if org:
+            return org
+    return None
 
 
 def explicit_score_source_organization(score: dict[str, Any]) -> str | None:
@@ -1218,7 +1228,15 @@ def model_organization_candidates(
         if raw_developer:
             candidates.add(normalize_slug(raw_developer))
 
-    return {candidate for candidate in candidates if candidate != 'unknown'}
+    expanded: set[str] = set()
+    for candidate in candidates:
+        if candidate == 'unknown':
+            continue
+        expanded.add(candidate)
+        canon = canonical_org(candidate)
+        if canon:
+            expanded.add(canon)
+    return expanded
 
 
 def bool_value(value: Any) -> bool | None:
@@ -1256,80 +1274,36 @@ def relationship_inference(
         if isinstance(explicit, str) and explicit in RELATIONSHIP_VALUES:
             return explicit, f'explicit_{key}'
 
-    source_organization = explicit_score_source_organization(score)
     model_organizations = model_organization_candidates(score, model)
-    if source_organization and source_organization in model_organizations:
-        return (
-            EvaluatorRelationship.first_party.value,
-            'explicit_source_matches_model_developer',
-        )
+    source_organization = explicit_score_source_organization(score)
     if source_organization:
-        return (
-            EvaluatorRelationship.third_party.value,
-            'explicit_source_differs_from_model_developer',
+        canon_src = canonical_org(source_organization) or source_organization
+        if canon_src in model_organizations or source_organization in model_organizations:
+            return (
+                EvaluatorRelationship.first_party.value,
+                'explicit_source_matches_model_developer',
+            )
+        if model_organizations:
+            return (
+                EvaluatorRelationship.third_party.value,
+                'explicit_source_differs_from_model_developer',
+            )
+
+    # Derive relationship from the original cited publisher URL relative to the
+    # model developer, falling back to `other` when no original publisher URL
+    # resolves (rather than trusting LLM Stats's unverified `self_reported`
+    # flag without a publisher citation).
+    cited_urls: list[str] = []
+    for key in URL_KEYS:
+        cited_urls.extend(extract_urls(first_present(score, (key,))))
+    if cited_urls:
+        url_rel, url_reason = relationship_from_cited_urls(
+            model_organizations, cited_urls
         )
+        if url_rel != EvaluatorRelationship.other.value:
+            return url_rel, url_reason
 
-    url_source_organization = url_score_source_organization(score)
-    if (
-        url_source_organization
-        and url_source_organization in model_organizations
-    ):
-        return (
-            EvaluatorRelationship.first_party.value,
-            'source_matches_model_developer',
-        )
-
-    self_reported = score_self_reported(score)
-    if self_reported is True:
-        return EvaluatorRelationship.first_party.value, 'self_reported_true'
-    if self_reported is False:
-        return EvaluatorRelationship.third_party.value, 'self_reported_false'
-
-    if url_source_organization:
-        return (
-            EvaluatorRelationship.third_party.value,
-            'source_differs_from_model_developer',
-        )
-
-    labels = []
-    for key in PROVENANCE_KEYS:
-        value = first_present(score, (key,))
-        if value not in (None, '') and not isinstance(value, (dict, list)):
-            labels.append(str(value))
-
-    text = ' '.join(labels).lower().replace('-', '_').replace(' ', '_')
-    if not text:
-        return EvaluatorRelationship.other.value, 'no_provenance_signal'
-
-    if any(
-        marker in text
-        for marker in (
-            'first_party',
-            'model_developer',
-            'provider',
-            'official',
-            'model_card',
-            'system_card',
-            'self_reported',
-            'selfreported',
-        )
-    ):
-        return EvaluatorRelationship.first_party.value, 'provenance_text'
-    if any(
-        marker in text
-        for marker in (
-            'third_party',
-            'independent',
-            'external',
-            'benchmark_runner',
-            'thirdparty',
-        )
-    ):
-        return EvaluatorRelationship.third_party.value, 'provenance_text'
-    if 'collaborative' in text or 'joint' in text:
-        return EvaluatorRelationship.collaborative.value, 'provenance_text'
-
-    return EvaluatorRelationship.other.value, 'unrecognized_provenance_text'
+    return EvaluatorRelationship.other.value, 'no_original_publisher_url'
 
 
 def relationship_from_score(
@@ -1500,7 +1474,13 @@ def metric_bounds_and_unit(
     score_value: float,
     raw_unit: str | None,
     benchmark: dict[str, Any],
-) -> tuple[float, float, str, str]:
+) -> tuple[float | None, float | None, str | None, str]:
+    """Return ``(min, max, unit, bound_strategy)`` for one score.
+
+    Bounds are ``None`` when neither the source nor the metric's definition
+    fixes the range (``bound_strategy`` ``undocumented``). Elo-style ratings
+    are unbounded both ways.
+    """
     min_raw = first_present(
         benchmark,
         ('min_score', 'minScore', 'minimum_score', 'minimumScore', 'min'),
@@ -1513,6 +1493,12 @@ def metric_bounds_and_unit(
     max_score = parse_float(max_raw)
 
     normalized_unit = normalize_metric_unit(raw_unit)
+    if normalize_slug(benchmark_source_id(benchmark)) in ELO_BENCHMARK_IDS:
+        if score_value <= 1.0:
+            # Not a rating (LLM Stats does not say what it is): no scale claimed.
+            return None, None, None, 'undocumented'
+        return float('-inf'), float('inf'), 'elo', 'elo_unbounded'
+
     if normalize_slug(benchmark_source_id(benchmark)) == (
         AA_OMNISCIENCE_BENCHMARK_ID
     ):
@@ -1583,17 +1569,16 @@ def metric_bounds_and_unit(
             normalized_unit = 'proportion' if max_score == 1.0 else 'points'
         return 0.0, max_score, normalized_unit, 'benchmark_max_with_zero_min'
 
-    if normalized_unit == 'percent' or (1.0 < score_value <= 100.0):
-        return 0.0, 100.0, 'percent', 'inferred_percent'
+    if normalized_unit == 'percent':
+        if score_value > 100.0:
+            raise ValueError(
+                f'score {score_value} exceeds its stated percent unit'
+            )
+        return 0.0, 100.0, 'percent', 'source_unit_percent'
     if 0.0 <= score_value <= 1.0:
         return 0.0, 1.0, normalized_unit or 'proportion', 'inferred_proportion'
 
-    return (
-        0.0,
-        max(1.0, score_value),
-        normalized_unit or 'points',
-        'observed_value',
-    )
+    return None, None, normalized_unit, 'undocumented'
 
 
 def normalize_metric_unit(raw_unit: str | None) -> str | None:
@@ -1689,6 +1674,8 @@ def make_metric_details(
         VENDING_BENCH_2_BENCHMARK_ID
     ):
         details['canonical_scale_source_url'] = VENDING_BENCH_2_SCALE_URL
+    if bound_strategy == 'undocumented':
+        details['bounds_status'] = 'unknown'
     return stringify_details(details)
 
 
@@ -1841,7 +1828,9 @@ def make_evaluation_result(
             metric_kind=benchmark_metric_kind(benchmark),
             metric_unit=metric_unit,
             lower_is_better=lower_is_better(benchmark),
-            score_type=ScoreType.continuous,
+            score_type=(
+                ScoreType.continuous if max_score is not None else None
+            ),
             min_score=min_score,
             max_score=max_score,
             additional_details=make_metric_details(
@@ -1917,49 +1906,49 @@ def convert_logs(
     benchmark_index = build_index(benchmarks, BENCHMARK_ID_KEYS)
     timestamp = retrieved_timestamp or str(time.time())
 
-    groups: dict[tuple[str, str, str], list[EvaluationResult]] = defaultdict(
-        list
-    )
-    model_infos: dict[tuple[str, str, str], ModelInfo] = {}
+    groups: dict[tuple[str, str], list[EvaluationResult]] = defaultdict(list)
+    model_infos: dict[tuple[str, str], tuple[ModelInfo, str, str]] = {}
 
     score_failures: list[SourceRecordFailure] = []
     for index, score in enumerate(scores):
+        score_id = first_present(score, ('id', 'score_id', 'scoreId'))
+        source_ref = (
+            f'score {score_id!r}'
+            if score_id is not None
+            else f'score row {index}'
+        )
         try:
             model = resolve_model(score, model_index)
             benchmark = resolve_benchmark(score, benchmark_index)
-            model_info, developer, model_slug = normalize_model_info(model)
+            model_info, developer, model_slug, record_key = (
+                normalize_model_info(model)
+            )
             relationship = relationship_from_score(score, model)
             result = make_evaluation_result(score, model, benchmark, base_url)
             if result is None:
                 raise ValueError('missing or invalid score value')
 
-            key = (developer, model_slug, relationship)
+            key = (record_key, relationship)
             groups[key].append(result)
-            model_infos[key] = model_info
+            model_infos[key] = (model_info, developer, model_slug)
         except Exception as exc:
-            score_id = first_present(score, ('id', 'score_id', 'scoreId'))
             score_failures.append(
                 SourceRecordFailure(
-                    source_ref=(
-                        f'score {score_id!r}'
-                        if score_id is not None
-                        else f'score row {index}'
-                    ),
+                    source_ref=source_ref,
                     reason=str(exc),
                     source_record=score,
                 )
             )
 
     bundles: list[LogBundle] = []
-    for (developer, model_slug, relationship), results in sorted(
-        groups.items()
-    ):
-        model_info = model_infos[(developer, model_slug, relationship)]
-        sanitized_model_id = model_info.id.replace('/', '_')
+    for (record_key, relationship), results in sorted(groups.items()):
+        model_info, developer, model_slug = model_infos[
+            (record_key, relationship)
+        ]
         log = EvaluationLog(
             schema_version=SCHEMA_VERSION,
             evaluation_id=(
-                f'llm-stats/{relationship}/{sanitized_model_id}/{timestamp}'
+                f'llm-stats/{relationship}/{record_key}/{timestamp}'
             ),
             retrieved_timestamp=timestamp,
             source_metadata=source_metadata(relationship, base_url),

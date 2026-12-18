@@ -1,0 +1,78 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "swe-polybench/pb-verified/Java/openai_gpt-5/20251130_prometheus_gpt-5/1776704436.089462",
+  "evaluation_timestamp": "2025-11-30",
+  "retrieved_timestamp": "1776704436.089462",
+  "source_metadata": {
+    "source_name": "SWE-PolyBench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "AmazonScience",
+    "source_organization_url": "https://github.com/amazon-science/SWE-PolyBench",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "swe-polybench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "gpt-5",
+    "id": "openai/gpt-5",
+    "developer": "openai",
+    "additional_details": {
+      "submission_name": "Prometheus-v1.2 + GPT-5",
+      "language": "Java",
+      "dataset": "pb-verified",
+      "oss": "True",
+      "site": "https://euni.ai/",
+      "pass_rate": "",
+      "submission_dir": "20251130_prometheus_gpt-5",
+      "agent": "prometheus"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "SWE-PolyBench Verified (Java)",
+      "source_data": {
+        "dataset_name": "SWE-PolyBench Verified (Java)",
+        "source_type": "hf_dataset",
+        "hf_repo": "AmazonScience/SWE-PolyBench_Verified",
+        "hf_split": "test",
+        "samples_number": 69
+      },
+      "evaluation_timestamp": "2025-11-30",
+      "metric_config": {
+        "evaluation_description": "Fraction of Java GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "metric_id": "swe_polybench_leaderboard.score",
+        "metric_name": "Score",
+        "metric_kind": "score",
+        "metric_unit": "proportion"
+      },
+      "score_details": {
+        "score": 0.3333333333333333,
+        "details": {
+          "resolved_count": "23",
+          "total_instances_for_language": "69",
+          "patch_applied_count": "61",
+          "no_p2p_failed_count": "60"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      },
+      "evaluation_result_id": "swe-polybench/pb-verified/Java/openai_gpt-5/20251130_prometheus_gpt-5/1776704436.089462#swe_polybench_verified_java#swe_polybench_leaderboard_score"
+    }
+  ]
+}

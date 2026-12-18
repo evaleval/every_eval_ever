@@ -1,0 +1,54 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "alpaca_eval_v2/meta-llama/openbuddy-llama2-70b-v10.1/1776272218.029713",
+  "retrieved_timestamp": "1776272218.029713",
+  "source_metadata": {
+    "source_name": "AlpacaEval 2.0",
+    "source_type": "documentation",
+    "source_organization_name": "Stanford CRFM / Tatsu Lab",
+    "source_organization_url": "https://github.com/tatsu-lab/alpaca_eval",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "alpaca_eval",
+    "version": "2.0",
+    "additional_details": {
+      "annotator": "weighted_alpaca_eval_gpt4_turbo",
+      "baseline_model": "gpt4_turbo",
+      "github": "https://github.com/tatsu-lab/alpaca_eval"
+    }
+  },
+  "model_info": {
+    "name": "openbuddy-llama2-70b-v10.1",
+    "id": "meta-llama/openbuddy-llama2-70b-v10.1",
+    "developer": "meta-llama"
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Win Rate",
+      "source_data": {
+        "dataset_name": "AlpacaEval 2.0",
+        "source_type": "url",
+        "url": [
+          "https://github.com/tatsu-lab/alpaca_eval"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Fraction of outputs preferred over the gpt4_turbo baseline by the weighted_alpaca_eval_gpt4_turbo judge.",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.080964,
+        "uncertainty": {
+          "standard_error": {
+            "value": 0.008498,
+            "method": "bootstrap"
+          }
+        }
+      }
+    }
+  ]
+}
