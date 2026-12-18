@@ -434,6 +434,27 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='matharena',
+        module='every_eval_ever.adapters.matharena.adapter',
+        collections=('matharena',),
+        notes=(
+            'Aggregates every MathArena/<competition>_outputs dataset on the '
+            'Hub, reading only the score columns, and model configs from '
+            'eth-sri/matharena. --emit-source-version digests the dataset '
+            'revisions and the repository commit.'
+        ),
+    ),
+    AdapterSpec(
+        key='mle_bench',
+        module='every_eval_ever.adapters.mle_bench.adapter',
+        collections=('mle-bench',),
+        notes=(
+            'Reads the leaderboard tables in openai/mle-bench README.md at the '
+            'commit that last changed it. --emit-source-version digests the '
+            'table rows.'
+        ),
+    ),
+    AdapterSpec(
         key='mteb',
         module='every_eval_ever.adapters.mteb.adapter',
         collections=('mteb',),
@@ -579,13 +600,13 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         output_scope='data_root',
     ),
     AdapterSpec(
-        key='mle_bench',
-        module='every_eval_ever.adapters.mle_bench.adapter',
-        collections=('mle-bench',),
+        key='autorlbench',
+        module='every_eval_ever.adapters.autorlbench.adapter',
+        collections=('autorlbench',),
         notes=(
-            'Reads the leaderboard tables in openai/mle-bench README.md at the '
-            'commit that last changed it. --emit-source-version digests the '
-            'table rows.'
+            'Reads page/latest-results.json from Thinking-Space/AutoRLBench '
+            'at the commit that last changed it. --emit-source-version '
+            "reuses the file's own protocol, date and source_sha256."
         ),
     ),
     AdapterSpec(
@@ -674,6 +695,14 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='judgesense',
+        module='every_eval_ever.adapters.judgesense.adapter',
+        collections=('judgesense',),
+        runnable=False,
+        unrunnable_reason='requires a local --raw-dir of JudgeSense results; no live fetch path',
+        captures_raw=False,
+    ),
+    AdapterSpec(
         key='cocoabench',
         module='every_eval_ever.adapters.cocoabench.adapter',
         collections=('cocoabench',),
@@ -731,6 +760,48 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         notes=(
             'Reads the results object embedded in the public results page. '
             'A manual run needs no credentials and no extras.'
+        ),
+    ),
+    AdapterSpec(
+        key='cwe_bench',
+        module='every_eval_ever.adapters.cwe_bench.adapter',
+        collections=('cwe-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'reads the leaderboard results.json at one pinned Space revision '
+            '(SPACE_REVISION), and some display names still have no registry '
+            'canonical or alias, so a scheduled run would publish records '
+            'whose model_info.id is rewritten once they resolve'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A leaderboard '
+            'update is a bump of SPACE_REVISION and a refresh of '
+            'registry_snapshot.json (refresh_registry_snapshot.py). The '
+            'adapter does not call raw_capture yet; add it before '
+            'flipping runnable on.'
+        ),
+    ),
+    AdapterSpec(
+        key='workgrade',
+        module='every_eval_ever.adapters.workgrade.adapter',
+        collections=('workgrade',),
+        output_scope='data_root',
+        runnable=False,
+        unrunnable_reason='single pinned Wave 1 release for one-time submission',
+    ),
+    AdapterSpec(
+        key='toolsandbox',
+        module='every_eval_ever.adapters.toolsandbox.adapter',
+        collections=('toolsandbox',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static paper Tables 5, 9, and 11 from arXiv:2408.04682v2; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2408.04682v2) and emits Average Milestone '
+            'Similarity Score and Average Turn Count across 13 models (plus 4 '
+            'ReAct prompting runs).'
         ),
     ),
 )
