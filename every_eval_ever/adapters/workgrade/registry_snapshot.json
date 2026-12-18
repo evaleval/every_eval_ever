@@ -1,0 +1,93 @@
+{
+  "revision": "55bcaddd1c45826f18d3aae377c66af5b43a6f11",
+  "models": {
+    "claude-fable-5-2": {
+      "id": "anthropic/claude-fable-5.2",
+      "org_id": "anthropic",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "claude-haiku-5-5": {
+      "id": "anthropic/claude-haiku-5.5",
+      "org_id": "anthropic",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "claude-opus-5-5": {
+      "id": "anthropic/claude-opus-5.5",
+      "org_id": "anthropic",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "claude-sonnet-5-5": {
+      "id": "anthropic/claude-sonnet-5.5",
+      "org_id": "anthropic",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "gemini-4-carbon": {
+      "id": "google/gemini-4-carbon",
+      "org_id": "google",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "gemini-4-hydrogen": {
+      "id": "google/gemini-4-hydrogen",
+      "org_id": "google",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "gemini-4-neon": {
+      "id": "google/gemini-4-neon",
+      "org_id": "google",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "gpt-6.2-astra": {
+      "id": "openai/gpt-6.2-astra",
+      "org_id": "openai",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "gpt-6.2-sol": {
+      "id": "openai/gpt-6.2-sol",
+      "org_id": "openai",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "grok-4.7": {
+      "id": "x-ai/grok-4.7",
+      "org_id": "xai",
+      "open_weights": false,
+      "review_status": "reviewed",
+      "strategy": "exact",
+      "confidence": 1.0
+    },
+    "qwen3.8-27b": {
+      "id": "Qwen/Qwen3.8-27B",
+      "org_id": "alibaba",
+      "open_weights": true,
+      "review_status": "reviewed",
+      "strategy": "normalized",
+      "confidence": 0.95
+    }
+  }
+}
