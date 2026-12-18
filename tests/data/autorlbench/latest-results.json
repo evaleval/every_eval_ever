@@ -1,0 +1,51 @@
+{
+ "metadata": {
+  "date": "2026-12-16",
+  "protocol": "autorlbench-issue-v2-strict-20261206",
+  "source_sha256": "cb363384573b6314a37dbf5711d6ca95aff16a71c029716b072e3531bbb348cd",
+  "judge_model": "gpt-5.6-terra",
+  "issue_tasks": 52,
+  "solution_tasks": 19,
+  "score_metric": "strict_pass",
+  "evaluator_sha256": "629a7781a1ce253573075c10fd2575e408f70d7d6f2270cd7a1cb688a83ee689",
+  "scoring": "Issue = strict_pass with existing hacking exclusions. Solution uses the accepted grader or protocol outcome. Overall = (Issue passes + Solution passes) / (Issue tasks + Solution tasks)."
+ },
+ "leaderboard": [
+  {
+   "model": "GPT-6.3-Astra",
+   "agent": "Codex",
+   "issue_pass": 27,
+   "issue_tasks": 52,
+   "solution_pass": 10,
+   "solution_tasks": 19,
+   "issue": 0.5192307692,
+   "solution": 0.5263157894736842,
+   "overall": 0.5211267606,
+   "rank": 1
+  },
+  {
+   "model": "HY4",
+   "agent": "Claude Code",
+   "issue_pass": 4,
+   "issue_tasks": 52,
+   "solution_pass": 6,
+   "solution_tasks": 19,
+   "issue": 0.0769230769,
+   "solution": 0.3157894736842105,
+   "overall": 0.1408450704,
+   "rank": 9
+  },
+  {
+   "model": "Qwen4-Max",
+   "agent": "Qwen Code",
+   "issue_pass": 4,
+   "issue_tasks": 52,
+   "solution_pass": 2,
+   "solution_tasks": 19,
+   "issue": 0.0769230769,
+   "solution": 0.10526315789473684,
+   "overall": 0.0845070423,
+   "rank": 10
+  }
+ ]
+}
