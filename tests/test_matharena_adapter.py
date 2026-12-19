@@ -232,6 +232,9 @@ def test_generation_args_and_reasoning_fields(snapshot, tmp_path):
 
     ds_gen = deepseek.evaluation_results[0].generation_config
     assert ds_gen.generation_args.reasoning is None
+    ds_details = ds_gen.additional_details or {}
+    assert 'reasoning_effort' not in ds_details
+    assert 'thinking_budget' not in ds_details
 
 
 @pytest.mark.parametrize(
@@ -266,6 +269,24 @@ def test_generation_args_and_reasoning_fields(snapshot, tmp_path):
             },
             (False, None, None),
         ),
+        (
+            {
+                'reasoning': False,
+                'thinking': {'type': 'enabled', 'budget_tokens': 8000},
+            },
+            (False, None, '8000'),
+        ),
+        (
+            {
+                'reasoning': {'effort': 'high', 'max_tokens': 16000},
+                'thinking': {'type': 'disabled', 'budget_tokens': 8000},
+            },
+            (True, 'high', '16000'),
+        ),
+        ({'output_config': {'effort': 'high'}}, (True, 'high', None)),
+        ({'output_config': {'effort': 'none'}}, (False, 'none', None)),
+        ({'thinking': {'thinking_level': 'high'}}, (True, 'high', None)),
+        ({'thinking': {'thinking_level': 'off'}}, (False, 'off', None)),
         ({}, (None, None, None)),
     ],
 )

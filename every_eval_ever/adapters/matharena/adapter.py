@@ -434,22 +434,28 @@ def _reasoning_fields(
         reasoning = val
     elif isinstance(val, dict):
         kind = val.get('type')
-        if isinstance(kind, str):
+        if isinstance(kind, str) and reasoning is None:
             lower_kind = kind.strip().lower()
             if lower_kind in ('enabled', 'adaptive'):
                 reasoning = True
             elif lower_kind == 'disabled':
                 reasoning = False
-        if val.get('budget_tokens') is not None:
-            budget = str(val['budget_tokens'])
-        elif val.get('thinking_budget') is not None:
-            budget = str(val['thinking_budget'])
-        if val.get('thinking_level') is not None and effort is None:
-            effort = str(val['thinking_level'])
+        if budget is None:
+            if val.get('budget_tokens') is not None:
+                budget = str(val['budget_tokens'])
+            elif val.get('thinking_budget') is not None:
+                budget = str(val['thinking_budget'])
+        if val.get('thinking_level') is not None:
+            level = str(val['thinking_level'])
+            if effort is None:
+                effort = level
+            if reasoning is None:
+                reasoning = level.strip().lower() not in _DISABLED_REASONING
 
     val = config.get('reasoning_effort')
     if val is not None:
-        effort = str(val)
+        if effort is None:
+            effort = str(val)
         if reasoning is None:
             reasoning = str(val).strip().lower() not in _DISABLED_REASONING
 
@@ -461,12 +467,12 @@ def _reasoning_fields(
             reasoning = str(val).strip().lower() not in _DISABLED_REASONING
 
     val = config.get('output_config')
-    if (
-        isinstance(val, dict)
-        and val.get('effort') is not None
-        and effort is None
-    ):
-        effort = str(val['effort'])
+    if isinstance(val, dict) and val.get('effort') is not None:
+        out_effort = str(val['effort'])
+        if effort is None:
+            effort = out_effort
+        if reasoning is None:
+            reasoning = out_effort.strip().lower() not in _DISABLED_REASONING
 
     extra = config.get('extra_body')
     if isinstance(extra, dict):
