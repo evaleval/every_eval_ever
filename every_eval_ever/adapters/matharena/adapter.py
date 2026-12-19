@@ -403,6 +403,99 @@ def _metric_config(kind: str) -> MetricConfig:
     )
 
 
+_DISABLED_REASONING = frozenset({'none', 'off', 'false', '0'})
+
+
+def _reasoning_fields(
+    config: dict[str, Any],
+) -> tuple[bool | None, str | None, str | None]:
+    """Extract (reasoning, reasoning_effort, thinking_budget) from model config."""
+    reasoning: bool | None = None
+    effort: str | None = None
+    budget: str | None = None
+
+    val = config.get('reasoning')
+    if isinstance(val, bool):
+        reasoning = val
+    elif isinstance(val, dict):
+        if isinstance(val.get('enabled'), bool):
+            reasoning = val['enabled']
+        elif isinstance(val.get('effort'), str):
+            reasoning = val['effort'].strip().lower() not in _DISABLED_REASONING
+        elif val:
+            reasoning = True
+        if val.get('effort') is not None:
+            effort = str(val['effort'])
+        if val.get('max_tokens') is not None:
+            budget = str(val['max_tokens'])
+
+    val = config.get('thinking')
+    if isinstance(val, bool) and reasoning is None:
+        reasoning = val
+    elif isinstance(val, dict):
+        kind = val.get('type')
+        if isinstance(kind, str) and reasoning is None:
+            lower_kind = kind.strip().lower()
+            if lower_kind in ('enabled', 'adaptive'):
+                reasoning = True
+            elif lower_kind == 'disabled':
+                reasoning = False
+        if budget is None:
+            if val.get('budget_tokens') is not None:
+                budget = str(val['budget_tokens'])
+            elif val.get('thinking_budget') is not None:
+                budget = str(val['thinking_budget'])
+        if val.get('thinking_level') is not None:
+            level = str(val['thinking_level'])
+            if effort is None:
+                effort = level
+            if reasoning is None:
+                reasoning = level.strip().lower() not in _DISABLED_REASONING
+
+    val = config.get('reasoning_effort')
+    if val is not None:
+        if effort is None:
+            effort = str(val)
+        if reasoning is None:
+            reasoning = str(val).strip().lower() not in _DISABLED_REASONING
+
+    val = config.get('model_reasoning_effort')
+    if val is not None:
+        if effort is None:
+            effort = str(val)
+        if reasoning is None:
+            reasoning = str(val).strip().lower() not in _DISABLED_REASONING
+
+    val = config.get('output_config')
+    if isinstance(val, dict) and val.get('effort') is not None:
+        out_effort = str(val['effort'])
+        if effort is None:
+            effort = out_effort
+        if reasoning is None:
+            reasoning = out_effort.strip().lower() not in _DISABLED_REASONING
+
+    extra = config.get('extra_body')
+    if isinstance(extra, dict):
+        extra_reasoning, extra_effort, extra_budget = _reasoning_fields(
+            {k: v for k, v in extra.items() if k != 'extra_body'}
+        )
+        if reasoning is None:
+            reasoning = extra_reasoning
+        if effort is None:
+            effort = extra_effort
+        if budget is None:
+            budget = extra_budget
+        kwargs = extra.get('chat_template_kwargs')
+        if (
+            isinstance(kwargs, dict)
+            and isinstance(kwargs.get('enable_thinking'), bool)
+            and reasoning is None
+        ):
+            reasoning = kwargs['enable_thinking']
+
+    return reasoning, effort, budget
+
+
 def convert_model(
     dataset: dict[str, Any],
     competition: str,
@@ -465,10 +558,12 @@ def convert_model(
             }
         ),
     )
+    reasoning, reasoning_effort, thinking_budget = _reasoning_fields(config)
     generation_args = GenerationArgs(
         temperature=config.get('temperature'),
         top_p=config.get('top_p'),
         max_tokens=config.get('max_tokens'),
+        reasoning=reasoning,
     )
     generation_config = GenerationConfig(
         generation_args=generation_args,
@@ -477,6 +572,8 @@ def convert_model(
                 'model_config': model_config,
                 'model_setting': setting,
                 'api': config.get('api'),
+                'reasoning_effort': reasoning_effort,
+                'thinking_budget': thinking_budget,
             }
         ),
     )
