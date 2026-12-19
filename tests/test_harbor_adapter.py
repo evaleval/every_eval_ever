@@ -376,15 +376,19 @@ def test_out_of_bounds_score_rejected(tmp_path: Path) -> None:
         HarborAdapter().transform_from_file(f, _meta())
 
 
-def test_non_mean_aggregator_omits_analytic_stderr(tmp_path: Path) -> None:
+def test_non_mean_or_custom_metric_omits_analytic_stderr(
+    tmp_path: Path,
+) -> None:
     payload = _load_fixture_job()
     payload['stats']['evals'] = {
         'claude-code__anthropic/claude-sonnet-4-5__terminal-bench': {
             'n_trials': 4,
             'n_errors': 0,
-            'metrics': [{'sum': 3.0}],
+            'metrics': [{'sum': 3.0, 'median': 1.0, 'custom_agg': 0.8}],
             'pass_at_k': {},
-            'reward_stats': {'reward': {'1.0': ['a', 'b', 'c'], '0.0': ['d']}},
+            'reward_stats': {
+                'reward': {'1.0': ['a', 'b', 'c'], '0.0': ['d']},
+            },
             'exception_stats': {},
         }
     }
@@ -392,10 +396,92 @@ def test_non_mean_aggregator_omits_analytic_stderr(tmp_path: Path) -> None:
     f.write_text(json.dumps(payload), encoding='utf-8')
 
     logs = HarborAdapter().transform_from_file(f, _meta())
-    unc = logs[0].evaluation_results[0].score_details.uncertainty
-    assert unc.num_samples == 4
-    assert unc.standard_error is None
-    assert unc.standard_deviation is None
+    for res in logs[0].evaluation_results:
+        unc = res.score_details.uncertainty
+        assert unc.num_samples == 4
+        assert unc.standard_error is None
+        assert unc.standard_deviation is None
+
+
+def test_aggregate_only_pass_at_k_omits_uncertainty_instead_of_using_n_trials(
+    tmp_path: Path,
+) -> None:
+    payload = _load_fixture_job()
+    payload['stats']['evals'] = {
+        'claude-code__anthropic/claude-sonnet-4-5__terminal-bench': payload[
+            'stats'
+        ]['evals']['claude-code__claude-sonnet-4-5__terminal-bench']
+    }
+    f = tmp_path / 'result.json'
+    f.write_text(json.dumps(payload), encoding='utf-8')
+
+    logs = HarborAdapter().transform_from_file(f, _meta())
+    pak_res = next(
+        r
+        for r in logs[0].evaluation_results
+        if r.evaluation_result_id == 'pass_at_2'
+    )
+    assert pak_res.score_details.uncertainty is None
+
+
+def test_prefixed_evals_key_matches_flat_trial_model_name(
+    tmp_path: Path,
+) -> None:
+    payload = _load_fixture_job()
+    eval_stats = payload['stats']['evals'][
+        'claude-code__claude-sonnet-4-5__terminal-bench'
+    ]
+    # stats.evals uses provider/name while TrialResult records flat name + provider.
+    payload['stats']['evals'] = {
+        'claude-code__anthropic/claude-sonnet-4-5__terminal-bench': eval_stats
+    }
+    payload['trial_results'] = _load_fixture_trials()
+    f = tmp_path / 'result.json'
+    f.write_text(json.dumps(payload), encoding='utf-8')
+
+    adapter = HarborAdapter()
+    logs = adapter.transform_from_file(f, _meta())
+    assert len(logs) == 1
+    ctx = adapter.context_by_evaluation_id[logs[0].evaluation_id]
+    assert len(ctx.trials) == 4
+    rows = HarborInstanceLevelAdapter().transform_samples(
+        ctx, logs[0].evaluation_id, logs[0].model_info.id
+    )
+    assert len(rows) == 8
+    pak_res = next(
+        r
+        for r in logs[0].evaluation_results
+        if r.evaluation_result_id == 'pass_at_2'
+    )
+    assert pak_res.score_details.uncertainty.num_samples == 2
+
+
+def test_malformed_trajectory_falls_back_with_metadata_note(
+    tmp_path: Path,
+) -> None:
+    job_dir = tmp_path / 'job'
+    job_dir.mkdir()
+    payload = _load_fixture_job()
+    (job_dir / 'result.json').write_text(json.dumps(payload), encoding='utf-8')
+
+    trials = _load_fixture_trials()[:1]
+    t_dir = job_dir / trials[0]['trial_name']
+    agent_dir = t_dir / 'agent'
+    agent_dir.mkdir(parents=True)
+    (t_dir / 'result.json').write_text(json.dumps(trials[0]), encoding='utf-8')
+    (agent_dir / 'trajectory.json').write_text('{bad json', encoding='utf-8')
+
+    adapter = HarborAdapter()
+    logs = adapter.transform_from_file(job_dir / 'result.json', _meta())
+    ctx = adapter.context_by_evaluation_id[logs[0].evaluation_id]
+    rows = HarborInstanceLevelAdapter().transform_samples(
+        ctx, logs[0].evaluation_id, logs[0].model_info.id
+    )
+    assert rows
+    for row in rows:
+        assert row.interaction_type == InteractionType.single_turn
+        assert row.messages is None
+        assert 'invalid JSON' in row.metadata['trajectory_load_error']
 
 
 def test_git_task_source_data_uses_url_variant(tmp_path: Path) -> None:

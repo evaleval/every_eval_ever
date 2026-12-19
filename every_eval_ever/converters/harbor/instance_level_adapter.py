@@ -120,12 +120,13 @@ class HarborInstanceLevelAdapter:
                 continue
             trial_name = str(trial['trial_name'])
             trial_dir = context.trial_dirs.get(trial_name)
-            trajectory = self._load_trajectory(trial_dir)
+            trajectory, trajectory_error = self._load_trajectory(trial_dir)
             rows.extend(
                 self._transform_trial(
                     trial=trial,
                     rewards=rewards,
                     trajectory=trajectory,
+                    trajectory_error=trajectory_error,
                     bindings=context.metric_bindings,
                     evaluation_id=evaluation_id,
                     model_id=model_id,
@@ -193,22 +194,25 @@ class HarborInstanceLevelAdapter:
         )
 
     @staticmethod
-    def _load_trajectory(trial_dir: Path | None) -> dict[str, Any] | None:
+    def _load_trajectory(
+        trial_dir: Path | None,
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Load an ATIF trajectory file, returning ``(payload, error_note)``."""
         if trial_dir is None:
-            return None
+            return None, None
         traj_path = trial_dir / 'agent' / 'trajectory.json'
         if not traj_path.is_file():
-            return None
+            return None, None
         try:
             loaded = json.loads(traj_path.read_text(encoding='utf-8'))
-        except Exception:
-            return None
+        except Exception as exc:
+            return None, f'invalid JSON: {exc}'
         if not isinstance(loaded, dict):
-            return None
+            return None, 'trajectory root must be a JSON object'
         steps = loaded.get('steps')
         if not isinstance(steps, list) or not steps:
-            return None
-        return loaded
+            return None, 'missing or empty steps list'
+        return loaded, None
 
     @staticmethod
     def _flatten_content(content: Any) -> str:
@@ -324,6 +328,7 @@ class HarborInstanceLevelAdapter:
         trial: dict[str, Any],
         rewards: dict[str, float],
         trajectory: dict[str, Any] | None,
+        trajectory_error: str | None = None,
         bindings: list[HarborMetricBinding],
         evaluation_id: str,
         model_id: str,
@@ -354,6 +359,10 @@ class HarborInstanceLevelAdapter:
                 )
                 messages = converted_msgs
             else:
+                if trajectory_error is None:
+                    trajectory_error = (
+                        'trajectory contained no valid step objects'
+                    )
                 interaction_type = InteractionType.single_turn
                 output = Output(raw=[''])
         else:
@@ -369,6 +378,8 @@ class HarborInstanceLevelAdapter:
         performance = self._performance(trial)
         error_text = self._error_text(trial)
         base_metadata = self._trial_metadata(trial)
+        if trajectory_error is not None:
+            base_metadata['trajectory_load_error'] = trajectory_error
 
         sole_key = next(iter(rewards)) if len(rewards) == 1 else None
         rows: list[InstanceLevelEvaluationLog] = []

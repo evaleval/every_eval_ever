@@ -71,8 +71,6 @@ HARBOR_METRIC_BOUNDS: dict[str, tuple[float, float]] = {
     'pass_at_k': (0.0, 1.0),
 }
 
-_NON_MEAN_AGGREGATORS: frozenset[str] = frozenset({'min', 'max', 'sum'})
-
 
 @dataclass
 class HarborMetricBinding:
@@ -307,24 +305,63 @@ class HarborAdapter(BaseEvaluationAdapter):
         trials = inline if inline else disk_trials
         return trials, trial_dirs
 
-    def _group_trials_by_eval_key(
-        self, trials: list[dict[str, Any]]
+    def _match_trials_to_evals(
+        self, evals: dict[str, Any], trials: list[dict[str, Any]]
     ) -> dict[str, list[dict[str, Any]]]:
-        grouped: dict[str, list[dict[str, Any]]] = {}
-        for trial in trials:
+        """Group trials by their matching key in ``JobStats.evals``.
+
+        Matches Harbor's exact ``format_agent_evals_key(agent, model, dataset)``
+        first, then falls back to ``provider/model`` when ``stats.evals``
+        carries a provider-prefixed model name alongside flat trial
+        ``model_info.name`` entries.
+        """
+        exact_by_key: dict[str, list[int]] = {}
+        prefixed_by_key: dict[str, list[int]] = {}
+        for idx, trial in enumerate(trials):
             agent_info = trial.get('agent_info') or {}
             agent_name = str(agent_info.get('name') or 'unknown')
             model_info = agent_info.get('model_info')
             model_name = (
-                str(model_info['name'])
+                str(model_info['name']).strip()
                 if isinstance(model_info, dict) and model_info.get('name')
+                else None
+            )
+            provider = (
+                str(model_info['provider']).strip()
+                if isinstance(model_info, dict) and model_info.get('provider')
                 else None
             )
             source = trial.get('source')
             dataset_name = str(source) if source else 'adhoc'
-            key = format_agent_evals_key(agent_name, model_name, dataset_name)
-            grouped.setdefault(key, []).append(trial)
-        return grouped
+            exact_key = format_agent_evals_key(
+                agent_name, model_name, dataset_name
+            )
+            exact_by_key.setdefault(exact_key, []).append(idx)
+            if model_name and provider and '/' not in model_name:
+                prefixed_key = format_agent_evals_key(
+                    agent_name, f'{provider}/{model_name}', dataset_name
+                )
+                prefixed_by_key.setdefault(prefixed_key, []).append(idx)
+
+        matched: dict[str, list[dict[str, Any]]] = {}
+        claimed: set[int] = set()
+        for evals_key in evals:
+            indices = exact_by_key.get(evals_key)
+            if indices:
+                matched[evals_key] = [trials[i] for i in indices]
+                claimed.update(indices)
+        for evals_key in evals:
+            if evals_key in matched:
+                continue
+            indices = [
+                i
+                for i in prefixed_by_key.get(evals_key, [])
+                if i not in claimed
+            ]
+            if indices:
+                matched[evals_key] = [trials[i] for i in indices]
+                claimed.update(indices)
+        return matched
 
     def _transform_job(
         self,
@@ -353,7 +390,7 @@ class HarborAdapter(BaseEvaluationAdapter):
         run_timestamp = int(started_dt.timestamp())
         retrieved_timestamp = str(int(time.time()))
 
-        trials_by_key = self._group_trials_by_eval_key(trials)
+        trials_by_key = self._match_trials_to_evals(evals, trials)
         explicit_model_id = metadata_args.get('model_id')
         if explicit_model_id:
             distinct_source_models = self._distinct_source_models(
@@ -866,10 +903,13 @@ class HarborAdapter(BaseEvaluationAdapter):
                     bound_reward_key = sole_reward_key
                     sample_values = rewards_by_key[sole_reward_key]
 
+                # Analytic standard error and standard deviation apply only to
+                # Harbor's explicit mean aggregate; non-mean or custom metrics
+                # record num_samples only.
                 uncertainty = self._build_uncertainty(
                     sample_values=sample_values,
                     fallback_n=n_trials,
-                    include_spread=(key not in _NON_MEAN_AGGREGATORS),
+                    include_spread=(key == 'mean'),
                 )
 
                 results.append(
@@ -918,7 +958,11 @@ class HarborAdapter(BaseEvaluationAdapter):
                 parsed_k_entries.append((k_int, score_raw))
             parsed_k_entries.sort(key=lambda pair: pair[0])
 
-            n_tasks = self._count_pass_at_k_tasks(group_trials) or n_trials
+            # Count distinct eligible tasks only when per-trial records are
+            # present; aggregate-only logs do not record distinct task counts,
+            # and falling back to n_trials would overstate tasks when attempts
+            # repeat a task.
+            n_tasks = self._count_pass_at_k_tasks(group_trials)
             for k_int, raw_score in parsed_k_entries:
                 label = f'pass@{k_int}'
                 if is_nonfinite_number(raw_score):
