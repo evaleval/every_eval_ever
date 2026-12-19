@@ -8,7 +8,7 @@
 
 - 📋 **A metadata schema** ([`eval.schema.json`](every_eval_ever/schemas/eval.schema.json)) that defines the information needed for meaningful comparison of evaluation results, including [instance-level data](every_eval_ever/schemas/instance_level_eval.schema.json)
 - 🔧 **Validation** that checks data against the schema before it enters the repository
-- 🔌 **Converters** for [Inspect AI](every_eval_ever/converters/inspect/), [HELM](every_eval_ever/converters/helm/), [lm-eval-harness](every_eval_ever/converters/lm_eval/), [DeepEval](every_eval_ever/converters/deepeval/), and [RAGAS](every_eval_ever/converters/ragas/), so you can transform your existing evaluation logs into the standard format
+- 🔌 **Converters** for [Inspect AI](every_eval_ever/converters/inspect/), [HELM](every_eval_ever/converters/helm/), [lm-eval-harness](every_eval_ever/converters/lm_eval/), [DeepEval](every_eval_ever/converters/deepeval/), [RAGAS](every_eval_ever/converters/ragas/), and [Harbor](every_eval_ever/converters/harbor/), so you can transform your existing evaluation logs into the standard format
 
 Add the package to your project:
 
@@ -306,7 +306,7 @@ quietly telling the next contributor something untrue.
 
 ## 🔌 Eval Converters
 
-We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness`, `DeepEval` and `RAGAS` into our unified schema. Each converter produces aggregate JSON; the table below says which of them also produce JSONL output at the level of single samples.
+We have prepared converters to make adapting to our schema as easy as possible. At the moment, we support converting local evaluation harness logs from `Inspect AI`, `HELM`, `lm-evaluation-harness`, `DeepEval`, `RAGAS` and `Harbor` into our unified schema. Each converter produces aggregate JSON; the table below says which of them also produce JSONL output at the level of single samples.
 
 | Framework | Command | Instance-Level JSONL |
 |---|---|---|
@@ -315,6 +315,7 @@ We have prepared converters to make adapting to our schema as easy as possible. 
 | [lm-evaluation-harness](every_eval_ever/converters/lm_eval/) | `every_eval_ever convert lm_eval --log_path <path> --include_samples` | With `--include_samples` |
 | [DeepEval](every_eval_ever/converters/deepeval/) | `every_eval_ever convert deepeval --log_path <path> --model_id <developer/model>` | Always |
 | [RAGAS](every_eval_ever/converters/ragas/) | `every_eval_ever convert ragas --log_path <path> --model_id <developer/model>` | Never |
+| [Harbor](every_eval_ever/converters/harbor/) | `every_eval_ever convert harbor --log_path <path>` | Yes, if trial results present |
 
 For full CLI usage and required input files, see the [Eval Converters README](every_eval_ever/converters/README.md).
 
