@@ -1,0 +1,1 @@
+"""GeneTuring revisited adapter."""

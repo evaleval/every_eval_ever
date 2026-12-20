@@ -333,6 +333,22 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         collections=('global-mmlu-lite',),
     ),
     AdapterSpec(
+        key='geneturing_revisited',
+        module='every_eval_ever.adapters.geneturing_revisited.adapter',
+        collections=('geneturing-revisited',),
+        runnable=False,
+        unrunnable_reason=(
+            'reads the result tables of a published study pinned to commit '
+            '2c57d58 of rustlab1/genomic-hallucinations-revisited; no live '
+            'leaderboard'
+        ),
+        notes=(
+            'GeneTuring score, accuracy and confident-wrong rate for 24 models '
+            'on the 450 GeneTuring questions, 9 tasks, 150 NCBI questions and '
+            'a 255-question extended set.'
+        ),
+    ),
+    AdapterSpec(
         key='hal',
         module='every_eval_ever.adapters.hal.adapter',
         collections=(

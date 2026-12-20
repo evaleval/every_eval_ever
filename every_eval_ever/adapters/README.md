@@ -82,6 +82,7 @@ re-hosting bytes that are already durably stored.
 | `critpt` | CritPt GitHub README leaderboards | Converts the pinned historical v1 and live v2 challenge-accuracy tables separately. |
 | `sciarena` | SciArena leaderboard API | Converts SciArena leaderboard results. |
 | `global_mmlu_lite` | Kaggle API | Fetches Global MMLU Lite leaderboard results from Kaggle. |
+| `geneturing_revisited` | GitHub (`rustlab1/genomic-hallucinations-revisited`, pinned commit) | Converts Ruslan Rust's GeneTuring re-run (24 models via OpenRouter, Nov 2026) into `data/geneturing-revisited/`: GeneTuring score, accuracy and confident-wrong rate on the 450 published questions and 9 tasks, plus 150 NCBI questions and a 255-question extended set. CC BY 4.0, credited in every record. Static study tables — not scheduled. See [`geneturing_revisited/README.md`](geneturing_revisited/README.md). |
 | `hfopenllm_v2` | HuggingFace Spaces API | Fetches the Open LLM Leaderboard v2 (4576+ models). The leaderboard is no longer maintained upstream, so this converts a frozen archive and is not scheduled. |
 | `helm` | HELM leaderboard | Converts HELM leaderboard data. Supports `--leaderboard_name` for Capabilities/Lite/Classic/Instruct/MMLU. |
 | `llm_stats` | LLM Stats API | Converts LLM Stats model, benchmark, and score API results into `data/llm-stats/`. |
