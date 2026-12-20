@@ -1,0 +1,1 @@
+"""CellGemma model-card adapter."""
