@@ -105,6 +105,8 @@ class FakeHub:
         self.whoami_error: Exception | None = None
         self.repo_info_error: Exception | None = None
         self.discussion_queries: list[dict[str, Any]] = []
+        self.paths_info_calls: list[dict[str, Any]] = []
+        self.repo_files: dict[str, dict[str, bytes]] = {}
         self.next_pr = 41
 
     # -- reads ----------------------------------------------------------
@@ -181,7 +183,53 @@ class FakeHub:
     def list_repo_files(self, repo_id=None, **kwargs):
         if self.list_files_error is not None:
             raise self.list_files_error
+        if repo_id and repo_id in self.repo_files:
+            return sorted(self.repo_files[repo_id])
         return sorted(self.files)
+
+    def get_paths_info(self, *, repo_id=None, paths=(), **kwargs):
+        import hashlib
+
+        self.paths_info_calls.append(
+            {'repo_id': repo_id, 'paths': list(paths), **kwargs}
+        )
+        if self.list_files_error is not None:
+            raise self.list_files_error
+        entries = []
+        if repo_id and repo_id in self.repo_files:
+            store_map = self.repo_files[repo_id]
+            for path in paths:
+                if path in store_map:
+                    raw = store_map[path]
+                    lfs = type(
+                        'Lfs',
+                        (),
+                        {'sha256': hashlib.sha256(raw).hexdigest()},
+                    )()
+                    entries.append(
+                        type(
+                            'PathInfo',
+                            (),
+                            {'path': path, 'size': len(raw), 'lfs': lfs},
+                        )()
+                    )
+        else:
+            for path in paths:
+                if path in self.files:
+                    raw = self.files[path].encode('utf-8')
+                    lfs = type(
+                        'Lfs',
+                        (),
+                        {'sha256': hashlib.sha256(raw).hexdigest()},
+                    )()
+                    entries.append(
+                        type(
+                            'PathInfo',
+                            (),
+                            {'path': path, 'size': len(raw), 'lfs': lfs},
+                        )()
+                    )
+        return entries
 
     # -- writes ---------------------------------------------------------
 
@@ -195,14 +243,18 @@ class FakeHub:
         if self.commit_error is not None:
             raise self.commit_error
         self.commits.append(kwargs)
+        repo_id = kwargs.get('repo_id')
         for operation in kwargs['operations']:
             payload = operation.path_or_fileobj
-            if isinstance(payload, bytes):
-                self.files[operation.path_in_repo] = payload.decode('utf-8')
+            raw = (
+                bytes(payload)
+                if isinstance(payload, (bytes, bytearray))
+                else Path(payload).read_bytes()
+            )
+            if repo_id and repo_id in self.repo_files:
+                self.repo_files[repo_id][operation.path_in_repo] = raw
             else:
-                self.files[operation.path_in_repo] = Path(payload).read_text(
-                    'utf-8'
-                )
+                self.files[operation.path_in_repo] = raw.decode('utf-8')
         if kwargs.get('create_pr'):
             self.next_pr += 1
             number = self.next_pr
@@ -1136,6 +1188,60 @@ def test_a_record_and_its_sidecar_are_never_split_across_commits(
     assert len(hub.commits) == 4
 
 
+def test_a_traces_companion_stays_in_its_records_commit(
+    tmp_path,
+) -> None:
+    """A record with both companions is three files, and still one commit."""
+    upload = tmp_path / 'upload' / 'data' / 'hle' / 'org' / 'model'
+    upload.mkdir(parents=True)
+    for index in range(4):
+        (upload / f'{index}.json').write_text('{}', encoding='utf-8')
+        (upload / f'{index}_samples.jsonl').write_text('{}\n', encoding='utf-8')
+        (upload / f'{index}_traces.jsonl').write_text(
+            '{}\n', encoding='utf-8'
+        )
+    hub = FakeHub()
+    sub = submit.DatastoreSubmitter(hub, batch_size=4)
+
+    sub.publish(
+        operations=submit.upload_operations(tmp_path / 'upload'),
+        description='body',
+        message='hle 2026-08-10',
+    )
+
+    # Three files per record and a cap of four means one record per commit;
+    # chunking the flat list would have split every record after the first.
+    assert [
+        sorted(
+            operation.path_in_repo.rsplit('/', 1)[-1]
+            for operation in commit['operations']
+        )
+        for commit in hub.commits
+    ] == [
+        [
+            f'{index}.json',
+            f'{index}_samples.jsonl',
+            f'{index}_traces.jsonl',
+        ]
+        for index in range(4)
+    ]
+
+
+@pytest.mark.parametrize(
+    'path',
+    [
+        'data/hle/org/model/abc.json',
+        'data/hle/org/model/abc.json.gz',
+        'data/hle/org/model/abc_samples.jsonl',
+        'data/hle/org/model/abc_samples.jsonl.gz',
+        'data/hle/org/model/abc_traces.jsonl',
+        'data/hle/org/model/abc_traces.jsonl.zst',
+    ],
+)
+def test_every_file_of_a_record_is_keyed_on_its_aggregate(path) -> None:
+    assert submit._record_key(path) == 'data/hle/org/model/abc.json'
+
+
 def test_a_failure_before_anything_landed_reports_nothing_committed(
     tmp_path,
 ) -> None:
@@ -1408,3 +1514,126 @@ def test_is_commit_conflict_detects_precondition_failed_messages() -> None:
     assert store.is_commit_conflict(exc1)
     assert store.is_commit_conflict(exc2)
     assert store.is_commit_conflict(exc3)
+
+
+# --- multi-repo leaves-first publish, chunked paths_info & inflight --------
+
+
+def test_paths_present_chunks_get_paths_info() -> None:
+    hub = FakeHub({f'p/{i}.json': '{}' for i in range(1100)})
+    sub = submit.DatastoreSubmitter(hub)
+    wanted = [f'p/{i}.json' for i in range(1100)]
+
+    present = sub.paths_present(wanted)
+
+    assert present == set(wanted)
+    assert [len(call['paths']) for call in hub.paths_info_calls] == [
+        500,
+        500,
+        100,
+    ]
+
+
+def test_publish_records_leaves_first_and_write_once_collision(
+    tmp_path: Path,
+) -> None:
+    from huggingface_hub import CommitOperationAdd
+
+    hub = FakeHub()
+    hub.repo_files = {
+        'org/agg': {},
+        'org/items': {
+            # Identical bytes -> idempotent retry (skipped, aggregate still lands)
+            'flat/objects/00/00/same_items.jsonl.zst': b'same-bytes',
+            # Different bytes -> write-once collision (excluded, aggregate withheld)
+            'flat/objects/11/11/bad_items.jsonl.zst': b'existing-bytes',
+        },
+        'org/traces': {},
+    }
+
+    def op(name: str, body: bytes) -> CommitOperationAdd:
+        p = tmp_path / name.replace('/', '_')
+        p.write_bytes(body)
+        return CommitOperationAdd(path_in_repo=name, path_or_fileobj=str(p))
+
+    records = [
+        submit.RecordUpload(
+            aggregate=op('data/c/d/m/same.json', b'{"ok":1}'),
+            items=op('flat/objects/00/00/same_items.jsonl.zst', b'same-bytes'),
+            traces=op('flat/objects/00/00/same_traces.jsonl.zst', b'trace-1'),
+        ),
+        submit.RecordUpload(
+            aggregate=op('data/c/d/m/bad.json', b'{"ok":2}'),
+            items=op('flat/objects/11/11/bad_items.jsonl.zst', b'new-bytes'),
+            traces=op('flat/objects/11/11/bad_traces.jsonl.zst', b'trace-2'),
+        ),
+        submit.RecordUpload(
+            aggregate=op('data/c/d/m/fresh.json', b'{"ok":3}'),
+            items=op('flat/objects/22/22/fresh_items.jsonl.zst', b'fresh-i'),
+            traces=op('flat/objects/22/22/fresh_traces.jsonl.zst', b'fresh-t'),
+        ),
+    ]
+    sub = submit.DatastoreSubmitter(
+        hub,
+        repo_id='org/agg',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+    )
+    sub.ensure_writable()
+
+    with pytest.raises(submit.PartialSubmissionError) as caught:
+        sub.publish_records(
+            records=records,
+            description='desc',
+            message='msg',
+        )
+
+    # Commit order was leaves-first: traces -> items -> aggregates!
+    assert [c['repo_id'] for c in hub.commits] == [
+        'org/traces',
+        'org/items',
+        'org/agg',
+    ]
+    # Colliding record was completely excluded from traces, items, AND agg.
+    assert 'data/c/d/m/bad.json' not in hub.repo_files['org/agg']
+    assert 'flat/objects/11/11/bad_traces.jsonl.zst' not in hub.repo_files['org/traces']
+    assert hub.repo_files['org/items']['flat/objects/11/11/bad_items.jsonl.zst'] == b'existing-bytes'
+    # Non-colliding & idempotent records landed cleanly!
+    assert 'data/c/d/m/same.json' in hub.repo_files['org/agg']
+    assert 'data/c/d/m/fresh.json' in hub.repo_files['org/agg']
+    assert ('org/items', 'flat/objects/00/00/same_items.jsonl.zst') in caught.value.committed_targets
+    assert len(caught.value.collisions) == 1
+
+
+def test_inflight_multi_repo_round_trip_and_legacy_normalization() -> None:
+    hub = FakeHub()
+    raw_store = store.RawStore(hub)
+    batch = store.InflightBatch(
+        adapter='hle',
+        destination=store.DIRECT_DESTINATION,
+        records=[
+            {
+                'fingerprint': 'fp-1',
+                'paths': [
+                    ('org/agg', 'data/hle/a.json'),
+                    ('org/items', 'flat/objects/aa/bb/u_items.jsonl.zst'),
+                ],
+            },
+            {
+                'fingerprint': 'fp-legacy',
+                'paths': ['data/hle/legacy.json'],
+            },
+        ],
+    )
+    raw_store.commit([store.inflight_operation(batch)], message='inflight')
+
+    reloaded = raw_store.read_inflight('hle', default_repo_id='org/agg')
+    assert reloaded.records[0]['paths'] == [
+        ('org/agg', 'data/hle/a.json'),
+        ('org/items', 'flat/objects/aa/bb/u_items.jsonl.zst'),
+    ]
+    assert reloaded.records[1]['paths'] == [('org/agg', 'data/hle/legacy.json')]
+    assert reloaded.paths_by_repo(default_repo_id='org/agg') == {
+        'org/agg': ['data/hle/a.json', 'data/hle/legacy.json'],
+        'org/items': ['flat/objects/aa/bb/u_items.jsonl.zst'],
+    }

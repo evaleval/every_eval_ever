@@ -1,0 +1,171 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "llm-stats/first_party/xai_grok-4.1-thinking-2025-11-17/1778955884.529089",
+  "retrieved_timestamp": "1778955884.529089",
+  "source_metadata": {
+    "source_name": "LLM Stats API: first_party scores",
+    "source_type": "documentation",
+    "source_organization_name": "LLM Stats",
+    "source_organization_url": "https://llm-stats.com/",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "models_endpoint": "https://api.llm-stats.com/v1/models",
+      "benchmarks_endpoint": "https://api.llm-stats.com/leaderboard/benchmarks",
+      "scores_endpoint": "https://api.llm-stats.com/v1/scores",
+      "scores_endpoint_fallback": "https://api.llm-stats.com/leaderboard/benchmarks/{benchmark_id}",
+      "developer_page_url": "https://llm-stats.com/developer",
+      "attribution_url": "https://llm-stats.com/",
+      "attribution_required": "true",
+      "source_role": "aggregator"
+    }
+  },
+  "eval_library": {
+    "name": "LLM Stats",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Grok-4.1 Thinking",
+    "id": "xai/grok-4.1-thinking-2025-11-17",
+    "developer": "xai",
+    "additional_details": {
+      "raw_id": "grok-4.1-thinking-2025-11-17",
+      "raw_name": "Grok-4.1 Thinking",
+      "raw_model_id": "grok-4.1-thinking-2025-11-17",
+      "raw_model_name": "Grok-4.1 Thinking",
+      "raw_organization_id": "xai",
+      "raw_organization_name": "xAI",
+      "raw_release_date": "2025-11-17",
+      "raw_announcement_date": "2025-11-17",
+      "raw_multimodal": "true",
+      "raw_provider_slug": "xai",
+      "raw_provider_name": "xAI",
+      "deployment_type": "externally_managed",
+      "model_availability": "closed_weights"
+    },
+    "inference_platform": "xai",
+    "inference_engine": {
+      "name": "unknown",
+      "version": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "lmarena-text::lmarena-text-grok-4.1-thinking-2025-11-17",
+      "evaluation_name": "llm_stats.lmarena-text",
+      "source_data": {
+        "dataset_name": "LMArena Text Leaderboard",
+        "source_type": "url",
+        "url": [
+          "https://x.ai/news/grok-4.1",
+          "https://llm-stats.com/models/grok-4.1-thinking-2025-11-17",
+          "https://llm-stats.com/benchmarks/lmarena-text",
+          "https://api.llm-stats.com/leaderboard/benchmarks/lmarena-text"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "lmarena-text",
+          "raw_model_id": "grok-4.1-thinking-2025-11-17",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "LMArena Text Leaderboard is a blind human preference evaluation benchmark that ranks models based on pairwise comparisons in real-world conversations. The leaderboard uses Elo ratings computed from user preferences in head-to-head model battles, providing a comprehensive measure of overall model capability and style.",
+        "metric_id": "llm_stats.lmarena-text.score",
+        "metric_name": "LMArena Text Leaderboard score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "points",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1483.0,
+        "additional_details": {
+          "raw_benchmark_id": "lmarena-text",
+          "raw_score_field": "score",
+          "bound_strategy": "observed_value",
+          "raw_name": "LMArena Text Leaderboard",
+          "raw_categories": "[\"general\",\"reasoning\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "2"
+        }
+      },
+      "score_details": {
+        "score": 1483.0,
+        "details": {
+          "raw_score": "1483.0",
+          "raw_score_field": "score",
+          "raw_model_id": "grok-4.1-thinking-2025-11-17",
+          "raw_benchmark_id": "lmarena-text",
+          "source_urls_json": "[\"https://x.ai/news/grok-4.1\",\"https://llm-stats.com/models/grok-4.1-thinking-2025-11-17\",\"https://llm-stats.com/benchmarks/lmarena-text\",\"https://api.llm-stats.com/leaderboard/benchmarks/lmarena-text\"]",
+          "raw_score_id": "lmarena-text::grok-4.1-thinking-2025-11-17",
+          "raw_self_reported": "true",
+          "raw_self_reported_source": "https://x.ai/news/grok-4.1",
+          "raw_source_organization": "xai",
+          "raw_source_domain": "x.ai",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "first_party",
+          "relationship_inference_reason": "source_matches_model_developer"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "biolp-bench::biolp-bench-grok-4.1-thinking-2025-11-17",
+      "evaluation_name": "llm_stats.biolp-bench",
+      "source_data": {
+        "dataset_name": "BioLP-Bench",
+        "source_type": "url",
+        "url": [
+          "https://x.ai/news/grok-4.1",
+          "https://llm-stats.com/models/grok-4.1-thinking-2025-11-17",
+          "https://llm-stats.com/benchmarks/biolp-bench",
+          "https://api.llm-stats.com/leaderboard/benchmarks/biolp-bench"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "biolp-bench",
+          "raw_model_id": "grok-4.1-thinking-2025-11-17",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "BioLP-Bench is a model-graded evaluation measuring ability to find and correct mistakes in common biological laboratory protocols. It evaluates dual-use biological knowledge relevant to bioweapons development.",
+        "metric_id": "llm_stats.biolp-bench.score",
+        "metric_name": "BioLP-Bench score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_benchmark_id": "biolp-bench",
+          "raw_score_field": "score",
+          "bound_strategy": "inferred_proportion",
+          "raw_name": "BioLP-Bench",
+          "raw_categories": "[\"healthcare\",\"safety\",\"biology\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "1"
+        }
+      },
+      "score_details": {
+        "score": 0.37,
+        "details": {
+          "raw_score": "0.37",
+          "raw_score_field": "score",
+          "raw_model_id": "grok-4.1-thinking-2025-11-17",
+          "raw_benchmark_id": "biolp-bench",
+          "source_urls_json": "[\"https://x.ai/news/grok-4.1\",\"https://llm-stats.com/models/grok-4.1-thinking-2025-11-17\",\"https://llm-stats.com/benchmarks/biolp-bench\",\"https://api.llm-stats.com/leaderboard/benchmarks/biolp-bench\"]",
+          "raw_score_id": "biolp-bench::grok-4.1-thinking-2025-11-17",
+          "raw_self_reported": "true",
+          "raw_self_reported_source": "https://x.ai/news/grok-4.1",
+          "raw_source_organization": "xai",
+          "raw_source_domain": "x.ai",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "first_party",
+          "relationship_inference_reason": "source_matches_model_developer"
+        }
+      }
+    }
+  ]
+}

@@ -89,7 +89,7 @@ def test_settings_and_exclusions(catalog):
     second = equipped.evaluation_results[0]
     assert first.score_details.score == 86.5
     assert second.score_details.score == 93.75
-    assert len(first.score_details.details) == 4
+    assert len(first.score_details.additional_details) == 4
     assert first.generation_config.additional_details == {
         'tool_condition': 'bare',
         'effort_tier': 'xhigh',
@@ -101,7 +101,7 @@ def test_settings_and_exclusions(catalog):
     assert first.metric_config.max_score == 100
     assert first.metric_config.min_score == 0
     assert not first.metric_config.lower_is_better
-    assert first.metric_config.llm_scoring is None
+    assert 'llm_scoring' not in (first.metric_config.additional_details or {})
     assert bare.detailed_evaluation_results is None
     assert {log.evaluation_id for log in result.records} == {
         log.evaluation_id

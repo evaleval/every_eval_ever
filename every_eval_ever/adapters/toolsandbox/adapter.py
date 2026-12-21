@@ -569,7 +569,7 @@ def convert_html(
                     EvaluationResult(
                         evaluation_name=f'toolsandbox.{slug}',
                         source_data=source_data,
-                        evaluation_timestamp=PAPER_UPDATED_EPOCH,
+                        evaluation_results_timestamp=PAPER_UPDATED_EPOCH,
                         metric_config=MetricConfig(
                             evaluation_description=(
                                 'Average Milestone Similarity Score (0-100) from '
@@ -593,7 +593,7 @@ def convert_html(
                         score_details=ScoreDetails(
                             score=sim_val,
                             uncertainty=uncertainty,
-                            details={
+                            additional_details={
                                 'aggregation_level': agg_level,
                                 'paper_table': 'Table 5',
                             },
@@ -610,7 +610,7 @@ def convert_html(
                     EvaluationResult(
                         evaluation_name=f'toolsandbox.{slug}',
                         source_data=source_data,
-                        evaluation_timestamp=PAPER_UPDATED_EPOCH,
+                        evaluation_results_timestamp=PAPER_UPDATED_EPOCH,
                         metric_config=MetricConfig(
                             evaluation_description=(
                                 'Average conversational turn count per trajectory '
@@ -633,7 +633,7 @@ def convert_html(
                         score_details=ScoreDetails(
                             score=turns_val,
                             uncertainty=uncertainty,
-                            details={
+                            additional_details={
                                 'aggregation_level': agg_level,
                                 'paper_table': 'Table 11',
                             },
@@ -736,7 +736,7 @@ def convert_html(
                 EvaluationResult(
                     evaluation_name='toolsandbox.overall',
                     source_data=source_data,
-                    evaluation_timestamp=PAPER_UPDATED_EPOCH,
+                    evaluation_results_timestamp=PAPER_UPDATED_EPOCH,
                     metric_config=MetricConfig(
                         evaluation_description=(
                             'Average Milestone Similarity Score (0-100) with ReAct '
@@ -760,7 +760,7 @@ def convert_html(
                     score_details=ScoreDetails(
                         score=react_val,
                         uncertainty=Uncertainty(num_samples=1032),
-                        details={
+                        additional_details={
                             'aggregation_level': 'overall',
                             'prompting_strategy': 'react',
                             'paper_table': 'Table 9',

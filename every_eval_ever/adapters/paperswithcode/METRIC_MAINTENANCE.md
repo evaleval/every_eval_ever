@@ -144,7 +144,7 @@ default; you must read its defining paper. This is the part that needs judgment.
 ### 4.1 Find the paper
 
 Each metric's paper URL travels with the data. In the emitted logs it is under
-`score_details.details.paper_arxiv_url` / `source_url` /
+`score_details.additional_details.paper_arxiv_url` / `source_url` /
 `external_source_url`, and `source_data.additional_details.paper_url`. In the raw
 dump it is on the evaluation/result row. A PwC `/paper/<id>` slug maps to
 `arxiv.org/abs/<id>`; numeric PwC ids may need a PwC-page or title search.

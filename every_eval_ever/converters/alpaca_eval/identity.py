@@ -29,6 +29,10 @@ Rungs, in order:
 Unresolvable rows return ``None`` so the caller can record a failure instead of
 inventing an identity.
 
+A ``-best-of-N`` slug names a sampling setting, not a model: rungs that build
+the id from the slug build it from the slug without that tail, and ``N`` is
+returned as :attr:`ModelIdentity.best_of`.
+
 Two canonicalization steps then correct a repo id the source spells in a way
 HuggingFace does not — casing (:func:`canonical_repo_casing`) and renames
 (:data:`HF_CANONICAL_NAME`, refreshed by ``refresh_hf_canonical_ids.py``). Both
@@ -50,6 +54,7 @@ from urllib.parse import urlparse
 
 from every_eval_ever.helpers.developer import get_developer, get_model_id
 from every_eval_ever.helpers.eval_card_registry import hf_namespace_of
+from every_eval_ever.helpers.run_settings import split_run_settings
 
 # ---------------------------------------------------------------------------
 # Evidence vocabularies
@@ -205,6 +210,8 @@ class ModelIdentity:
     model_id_as_referenced: Optional[str] = None
     #: See :func:`local_generate_evidence`.
     deployment_evidence: Optional[str] = None
+    #: ``N`` of a ``-best-of-N`` slug, as a string; see :func:`peel_best_of`.
+    best_of: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -348,6 +355,17 @@ def _is_repo_id(value: str) -> bool:
         return False
     parts = value.split('/')
     return len(parts) == 2 and all(parts)
+
+
+def peel_best_of(slug: str) -> tuple:
+    """``(slug without a trailing -best-of-N, N)``, or ``(slug, None)``.
+
+    Only a slug whose sole run setting is ``best_of`` is split.
+    """
+    base, settings = split_run_settings(slug)
+    if set(settings) == {'best_of'}:
+        return base, settings['best_of']
+    return slug, None
 
 
 def _norm(value: str) -> str:
@@ -535,6 +553,7 @@ def resolve_identity(
     slug = (slug or '').strip()
     if not slug:
         return None
+    model_slug, best_of = peel_best_of(slug)
     config = _mapping(config)
     model_name = upstream_model_name(config)
     fn = completions_fn(config)
@@ -617,6 +636,7 @@ def resolve_identity(
             link_evidence=link_evidence,
             model_id_as_referenced=referenced,
             deployment_evidence=deployment_evidence,
+            best_of=best_of,
         )
 
     # 0. A hosting provider's namespace and spelling are not the model's
@@ -648,7 +668,7 @@ def resolve_identity(
     vendor = _vendor_from_fn(fn, custom_base_url)
     if vendor:
         return _identity(
-            get_model_id(model_name or slug, vendor), vendor, 'vendor_api'
+            get_model_id(model_name or model_slug, vendor), vendor, 'vendor_api'
         )
 
     # 3./4. HuggingFace model page.
@@ -656,24 +676,30 @@ def resolve_identity(
         org = hf_repo.split('/')[0]
         if _repo_matches_slug(hf_repo, slug):
             return _identity(hf_repo, org, 'hf_model_link')
-        return _identity(get_model_id(slug, org), org, 'hf_link_org')
+        return _identity(get_model_id(model_slug, org), org, 'hf_link_org')
 
     # 5. Project repository.
     owner = github_owner_from_link(link)
     if owner:
         developer = owner.lower()
-        return _identity(get_model_id(slug, developer), developer, 'github_link')
+        return _identity(
+            get_model_id(model_slug, developer), developer, 'github_link'
+        )
 
     # 6. Vendor website.
     site_developer = site_developer_from_link(link)
     if site_developer:
         return _identity(
-            get_model_id(slug, site_developer), site_developer, 'vendor_site'
+            get_model_id(model_slug, site_developer),
+            site_developer,
+            'vendor_site',
         )
 
     # 7. Repo-wide developer patterns. Local checkout paths ("./evo-7b") carry
     # no organization, so pattern-match the slug instead of the path.
-    plain_name = model_name if model_name and '/' not in model_name else slug
+    plain_name = (
+        model_name if model_name and '/' not in model_name else model_slug
+    )
     developer = get_developer(plain_name)
     if developer != 'unknown':
         return _identity(

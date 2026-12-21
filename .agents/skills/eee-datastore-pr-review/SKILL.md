@@ -4,9 +4,11 @@ description: >-
   Review and repair pull requests on the evaleval/EEE_datastore Hugging Face
   dataset. Use when given an EEE_datastore discussion or PR URL, asked to run
   or reproduce `/eee validate changed`, resolve EEE validator errors or
-  warnings, research model deployment_type or model_availability, edit the
-  changed datastore records, rerun the bot, or prepare canonical-registry
-  follow-ups.
+  warnings, research model deployment_type or model_availability, review
+  submitted `_items.jsonl.zst` (legacy `_samples.jsonl`) or `_traces.jsonl.zst`
+  (conversation and agent transcript) files across the three EEE datastores,
+  migrate stored 0.3.0 records to 0.4.0, edit the changed datastore records,
+  rerun the bot, or prepare canonical-registry follow-ups.
 ---
 
 # Review and repair an EEE datastore PR
@@ -46,7 +48,9 @@ Before editing, read these sibling references:
 - `../eee-dataset-conversion/reference/verification.md`
 
 Read `reference/model-deployment.md` whenever either model deployment axis is
-missing, stale, invalid, or suspicious. Read
+missing, stale, invalid, or suspicious. Read `reference/traces.md` whenever
+the PR adds or changes a `_traces.jsonl` file, and
+`../eee-dataset-conversion/reference/traces.md` for what such a row is. Read
 `../eee-dataset-conversion/reference/registry.md` when an id is unresolved or a
 registry update is requested. Load the full `eee-dataset-conversion` skill when the
 repair also changes an adapter or regenerated output.
@@ -68,8 +72,12 @@ and old bot comments may use obsolete vocabularies.
 4. Check out `refs/pr/<number>` in a dedicated datastore worktree or temporary clone.
    Preserve the contributor's branch and unrelated changes.
 5. Diff the PR head from its merge base with `main`. Inventory added, modified,
-   renamed, and deleted paths; include aggregate/instance companions even if only one
-   side appears in the diff.
+   renamed, and deleted paths. In v0.4.0+, one evaluation run is up to three files
+   linked by `run_uuid`: `data/<collection>/<dev>/<model>/<uuid>.json` in
+   `EEE_datastore`, plus optional `flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst`
+   in `EEE_datastore_items` and `flat/objects/<aa>/<bb>/<uuid>_traces.jsonl.zst`
+   in `EEE_datastore_traces` (legacy pre-0.4.0 `_samples.jsonl` may sit beside the
+   aggregate or in `EEE_datastore_items`). Include every companion in the review.
 
 Record the PR head commit and bot schema/compatibility version in the review notes.
 If the bot and local schema differ, label their disagreement as version skew and
@@ -77,14 +85,15 @@ investigate it explicitly.
 
 ### 2. Reproduce the gate locally
 
-Run the current EEE CLI against changed `.json` and `.jsonl` files at their final
-`data/<collection>/<developer>/<model>/...` paths. Pass files or a quoted glob, never
-a directory. Include companion files required by semantic validation.
+Run the current EEE CLI against changed aggregate, items, and traces files using
+`--repo-root` and the matching `--mode` (`staging` for local combined trees,
+`companion` for standalone companion repos, or `aggregate-only` to verify remote
+Hub companion metadata).
 
 Use:
 
 ```text
-uv run python -m every_eval_ever validate <changed files>
+uv run python -m every_eval_ever validate --repo-root <checkout> --mode staging
 uv run python -m every_eval_ever.check_duplicate_entries <relevant files>
 ```
 
@@ -112,6 +121,91 @@ not cap, clamp, or round it into validity.
 Inspect the raw JSON before constructing an `EvaluationLog`. The model layer may
 auto-fill absent deployment keys with `unknown`, hiding whether the contributor
 actually supplied `additional_details`, supplied only one axis, or supplied neither.
+
+**Check which schema version the record claims.** On a record stamped `0.4.0` or
+later the gate rejects the keys 0.4.0 removed (`score_details.details`, an object
+`metric_config.llm_scoring`, a per-result `evaluation_timestamp`). It does not look for
+them on a record stamped with an older `schema_version`, so new data arriving at an old
+version should be regenerated rather than reviewed field by field. Records that are
+already stored at an older version are rewritten with the migration tool, not by hand —
+see "Migrating 0.3.0 records" below. Where things live now:
+
+| Information | Where it belongs |
+|---|---|
+| Per-score extra details | `score_details.additional_details` |
+| LLM judge configuration | `metric_config.additional_details['llm_scoring']` (a JSON string) |
+| Per-result run time | `evaluation_results[].evaluation_results_timestamp` |
+| Agent tools / plan / limits | `generation_config.additional_details` keys `agentic_eval_config`, `eval_plan`, `eval_limits` (JSON strings) |
+
+Decode the JSON-string entries and read them: the gate checks only a judge's
+deployment metadata inside them. For a
+judge, confirm the model identity and that `input_prompt` is the source's real template
+rather than a paraphrase. A samples file must come with
+`detailed_evaluation_results.item_score_type`; confirm it matches how the source scores
+items — the validator rejects `binary` over a score that is not 0 or 1, but accepts
+`continuous` over a file of nothing but 0s and 1s.
+
+**Read the samples rows of multi-call samples.** A samples row says what was graded
+and holds no transcript. For `multi_turn` and `agentic` rows the validator settles the
+shape and the join to the traces file; check by reading that `output`, where set, is
+the final answer of the row's trace, and that each `answer_attribution[].step_id`
+names a step containing the extracted value.
+
+**Read the traces.** A `_traces.jsonl` file holds the transcript of one rollout — one
+attempt at one sample — per row, for samples that took more than one model call and
+whose transcript the source kept.
+It is the most likely place in a PR for leaked secrets and mismatched data. The
+validator checks its shape and its joins, not its content — apply
+`reference/traces.md` to a sample of rows from every changed file.
+
+#### Migrating 0.3.0 records
+
+`every_eval_ever.tools.migrate_v040` rewrites results stored at an older schema version
+(`0.3.0`, usually) to the bundled one in place. It takes aggregate files or quoted
+globs in the datastore layout (not directories) and reports what it would change unless
+`--write` is given; `--report` also saves that account as JSON:
+
+```text
+uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json'
+uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --report report.json
+uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json' --write
+```
+
+For each result it renames the fields in the table above, stamps `run_uuid` on the
+aggregate and companion rows, drops `evaluation.is_correct` from samples rows,
+rewrites legacy sibling `_samples.jsonl` to `flat/objects/<aa>/<bb>/<uuid>_items.jsonl.zst`
+with `hash_algorithm: "sha256"` and recomputed stored-bytes `checksum` and `total_rows`,
+adds a missing `item_score_type`, and moves the `messages` of every `multi_turn` and
+`agentic` samples row into `flat/objects/<aa>/<bb>/<uuid>_traces.jsonl.zst`, restating
+each `answer_attribution[].turn_idx` as the `step_id` of the trace step that holds that
+message. Every rewritten result is validated with the semantic checks before any file
+is replaced; one that fails, or that could not be migrated without losing part of a
+transcript, is reported `FAILED` with the reasons and left untouched, and the command
+exits `1`. `every_eval_ever/tools/README.md` lists every change and every failure case.
+
+Review a migration PR for what the tool had to decide, not for the renames:
+
+- **`item_score_type`.** The tool writes `binary` only when every score is 0 or 1 *and*
+  the result's metric name is one the library recognises as a binary item metric;
+  anything else becomes `continuous`. Check the value against how the source scores
+  items.
+- **Derived traces.** They are built from stored messages, so they carry no
+  timestamps, token metrics or per-rollout `scores`, give `unknown` as the agent's name
+  and version, and are marked `additional_details.derived_from`. A rollout is a
+  `sample_id` plus the samples row's `metadata.epoch`, which those samples rows gain
+  as `rollout_id`; rows without that key collapse to one rollout per sample. Compare a
+  few traces with the pre-migration `messages` (the base revision of the PR): same
+  turns, in order, with each tool result on the step that made the call.
+- **Restated attributions.** Where a row had `answer_attribution[].turn_idx`, open
+  the trace step its `step_id` now names and confirm it holds `extracted_value`.
+- **Nothing left behind.** No migrated samples row carries `messages` or `turn_idx`,
+  and the samples file shrank by about the size of the new traces file.
+- **`FAILED` results.** A result whose rollout rows held different `messages`, or
+  whose `turn_idx` named no single message, is left as stored. Those need a human
+  decision, not a hand edit that picks one transcript.
+- **Notes in the tool's output.** A line mentioning a dropped `details` key or a
+  checksum that did not match before migration names a stored value that was already
+  inconsistent. Carry it into the review report.
 
 ### 4. Research ambiguous metadata
 
@@ -199,7 +293,8 @@ Return:
 - PR URL, starting head, final head, and matching bot run/version;
 - files changed, grouped by root cause;
 - local validation and duplicate-check results;
-- content spot-checks performed;
+- content spot-checks performed, including which traces rows were read and
+  what was searched for;
 - deployment/availability evidence table, including researched `unknown` values;
 - registry and adapter follow-ups with cross-links or candidate tables;
 - decision log and any unresolved blocker.

@@ -1,0 +1,211 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "terminal-bench-4.0/f4782170-0b0f-4ca1-9c44-c1c6086cfb6c",
+  "evaluation_timestamp": "2026-10-24",
+  "retrieved_timestamp": "1794394302.7566113",
+  "source_metadata": {
+    "source_name": "Terminal-Bench 4.0",
+    "source_type": "documentation",
+    "source_organization_name": "Terminal-Bench",
+    "source_organization_url": "https://www.tbench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-11",
+      "cron_adapter": "terminal_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/43006789908",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "harbor",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Kimi K3.1 Pro",
+    "id": "moonshot-ai/kimi-k3.1-pro",
+    "developer": "Moonshot AI",
+    "additional_details": {
+      "agent_name": "Claude Code",
+      "agent_organization": "Anthropic",
+      "reasoning_effort": "max",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "terminal-bench-4.0/f4782170-0b0f-4ca1-9c44-c1c6086cfb6c#accuracy",
+      "evaluation_name": "terminal-bench-4.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-4.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/4.0"
+        ]
+      },
+      "evaluation_timestamp": "2026-10-24",
+      "metric_config": {
+        "evaluation_description": "Share of trials whose task verifier accepted the result on Terminal-Bench 4.0",
+        "metric_id": "terminal-bench-4.0.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 60.91,
+        "details": {
+          "n_trials": "330",
+          "successes": "201",
+          "total_cost_usd": "1086.66",
+          "total_tokens": "3163165614",
+          "uncached_input_tokens": "3136449984",
+          "cached_input_tokens": "3029666334",
+          "output_tokens": "26715630",
+          "avg_trial_duration_sec": "4047.2"
+        },
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": 56.8,
+            "upper": 65.02,
+            "confidence_level": 0.95
+          },
+          "num_samples": 330
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "execution_command": "harbor run -d terminal-bench/terminal-bench@4.0.0 -a \"Claude Code\" -m \"Kimi K3.1 Pro\"",
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "terminal",
+                "description": "Full terminal/shell access"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-4.0/f4782170-0b0f-4ca1-9c44-c1c6086cfb6c#pass_at_2",
+      "evaluation_name": "terminal-bench-4.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-4.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/4.0"
+        ]
+      },
+      "evaluation_timestamp": "2026-10-24",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 2 trials on Terminal-Bench 4.0",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@2",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 2.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.7545
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-4.0/f4782170-0b0f-4ca1-9c44-c1c6086cfb6c#pass_at_3",
+      "evaluation_name": "terminal-bench-4.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-4.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/4.0"
+        ]
+      },
+      "evaluation_timestamp": "2026-10-24",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 3 trials on Terminal-Bench 4.0",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@3",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 3.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.8106
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-4.0/f4782170-0b0f-4ca1-9c44-c1c6086cfb6c#pass_at_4",
+      "evaluation_name": "terminal-bench-4.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-4.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/4.0"
+        ]
+      },
+      "evaluation_timestamp": "2026-10-24",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 4 trials on Terminal-Bench 4.0",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@4",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 4.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.8364
+      }
+    },
+    {
+      "evaluation_result_id": "terminal-bench-4.0/f4782170-0b0f-4ca1-9c44-c1c6086cfb6c#pass_at_5",
+      "evaluation_name": "terminal-bench-4.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-4.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/4.0"
+        ]
+      },
+      "evaluation_timestamp": "2026-10-24",
+      "metric_config": {
+        "evaluation_description": "Share of tasks solved in at least one of 5 trials on Terminal-Bench 4.0",
+        "metric_id": "pass_at_k",
+        "metric_name": "Pass@5",
+        "metric_kind": "pass_rate",
+        "metric_unit": "proportion",
+        "metric_parameters": {
+          "k": 5.0
+        },
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.8485
+      }
+    }
+  ]
+}

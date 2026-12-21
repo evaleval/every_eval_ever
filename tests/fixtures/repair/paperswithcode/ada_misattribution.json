@@ -1,0 +1,96 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "paperswithcode/openai_ada-track/20261009_031502",
+  "retrieved_timestamp": "1791504000.0",
+  "source_metadata": {
+    "source_name": "Papers with Code",
+    "source_type": "documentation",
+    "source_organization_name": "Papers with Code",
+    "source_organization_url": "https://paperswithcode.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "source_role": "aggregator",
+      "dump_version": "20261009_031502",
+      "note": "Scores aggregated by Papers with Code from papers and external leaderboards; not re-run by this adapter.",
+      "source_bucket": "huggingface/paperswithcode-backups",
+      "source_dump_file": "paperswithcode_hf_20261009_031502.dump",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-10-11",
+      "cron_adapter": "paperswithcode",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/38130119977",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "ADA-Track",
+    "id": "openai/ada-track",
+    "developer": "openai",
+    "additional_details": {
+      "raw_model_name": "ADA-Track",
+      "model_availability": "open_weights",
+      "deployment_type": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "paperswithcode.33745.amota",
+      "evaluation_name": "paperswithcode.3d_tracking.nuscenes_3d_tracking_official_test",
+      "source_data": {
+        "dataset_name": "nuScenes 3D Tracking (Official Test)",
+        "source_type": "url",
+        "url": [
+          "https://www.nuscenes.org/tracking",
+          "https://paperswithcode.co/paper/1903.11027",
+          "https://paperswithcode.com/dataset/nuscenes-3d-tracking-official-test"
+        ],
+        "additional_details": {
+          "raw_dataset_id": "2042",
+          "pwc_dataset_slug": "nuscenes-3d-tracking-official-test",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/nuscenes-3d-tracking-official-test",
+          "introduced_year": "2019",
+          "paper_url": "https://paperswithcode.co/paper/1903.11027"
+        }
+      },
+      "evaluation_timestamp": "2026-10-07",
+      "metric_config": {
+        "evaluation_description": "Multi-object tracking accuracy averaged across recall thresholds under the official nuScenes tracking evaluator.",
+        "metric_id": "paperswithcode.amota",
+        "metric_name": "AMOTA",
+        "metric_kind": "amota",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 0.71,
+        "additional_details": {
+          "bound_source": "observed_unresolved",
+          "match_tier": "unknown",
+          "pwc_metric_direction": "higher_is_better",
+          "direction_source": "pwc_source",
+          "observed_min": "0.41",
+          "observed_max": "0.71",
+          "pwc_metric_full_name": "Average Multi-Object Tracking Accuracy",
+          "pwc_scale": "0-1"
+        }
+      },
+      "score_details": {
+        "score": 0.456,
+        "details": {
+          "raw_value": "0.456",
+          "pwc_evaluation_id": "33745",
+          "best_rank": "3",
+          "best_metric": "AMOTA",
+          "uses_additional_data": "false",
+          "external": "false",
+          "external_source_url": "https://paperswithcode.co/paper/2405.08909",
+          "source_url": "https://paperswithcode.co/paper/2405.08909",
+          "paper_arxiv_url": "https://arxiv.org/abs/2405.08909",
+          "paper_title": "ADA-Track: End-to-End Multi-Camera 3D Multi-Object Tracking with Alternating Detection and Association"
+        }
+      }
+    }
+  ]
+}

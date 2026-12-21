@@ -29,12 +29,10 @@ import time
 from pathlib import Path
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
-    GenerationArgs,
     GenerationConfig,
     MetricConfig,
     ModelInfo,
@@ -54,47 +52,49 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details
+from every_eval_ever.helpers.developer import developer_for, get_developer
 from every_eval_ever.helpers.io import require_identity
 
 OUTPUT_DIR = 'data/exgentic'
 HF_DATASET = 'Exgentic/results'
 
-# Map model name prefixes to developer organizations
-MODEL_DEVELOPER_MAP = {
-    'claude': ('Anthropic', 'anthropic'),
-    'gpt': ('OpenAI', 'openai'),
-    'gemini': ('Google', 'google'),
-    'deepseek': ('DeepSeek', 'deepseek'),
-    'kimi': ('Moonshot AI', 'moonshot'),
+#: ``benchmark_score``, the source's "Primary success rate (0-1)".
+SUCCESS_RATE_METRIC = {
+    'metric_id': 'exgentic.success_rate',
+    'metric_name': 'Success rate',
+    'metric_kind': 'success_rate',
+    'metric_unit': 'proportion',
+}
+#: ``average_score``, the source's "Average score across sessions", used only
+#: when a row has no ``benchmark_score``.
+AVERAGE_SCORE_METRIC = {
+    'metric_id': 'exgentic.average_score',
+    'metric_name': 'Average score',
+    'metric_kind': 'score',
+    'metric_unit': 'proportion',
 }
 
 
 def parse_model_info(model_name: str) -> tuple[str, str, str]:
-    """Extract developer display name, developer slug, and model slug from exgentic model_name.
+    """Return ``(developer, namespace, model slug)`` for an exgentic model name.
 
     Exgentic model names follow the pattern: provider/platform/model-name
-    e.g. 'openai/aws/claude-opus-4-5', 'openai/Azure/gpt-5.2-2025-12-11'
-
-    Returns:
-        (developer_display, developer_slug, model_slug)
+    e.g. 'openai/aws/claude-opus-4-5', 'openai/Azure/gpt-5.2-2025-12-11'.
+    The namespace is the model family's publishing namespace (``moonshotai``
+    for Kimi, ``deepseek-ai`` for DeepSeek), which prefixes ``model_info.id``;
+    the developer is its registry org.
     """
     parts = model_name.split('/')
     raw_model = parts[-1] if parts else model_name
 
-    developer_display = None
-    developer_slug = None
-    lower = raw_model.lower()
-    for prefix, (display, slug) in MODEL_DEVELOPER_MAP.items():
-        if lower.startswith(prefix):
-            developer_display = display
-            developer_slug = slug
-            break
-
-    if developer_display is None or developer_slug is None:
+    namespace = get_developer(raw_model)
+    developer = developer_for(namespace) if namespace != 'unknown' else None
+    if not developer:
         raise ValueError(
             f'Cannot determine Exgentic model developer from {model_name!r}'
         )
-    return developer_display, developer_slug, raw_model
+    return developer, namespace, raw_model
 
 
 def make_agent_slug(agent_name: str) -> str:
@@ -107,10 +107,8 @@ def convert_result(result: dict, retrieved_timestamp: str) -> EvaluationLog:
     model_name_raw = require_identity(
         result.get('model_name'), 'Exgentic model name'
     )
-    developer_display, developer_slug, model_slug = parse_model_info(
-        model_name_raw
-    )
-    model_id = f'{developer_slug}/{model_slug}'
+    developer, namespace, model_slug = parse_model_info(model_name_raw)
+    model_id = f'{namespace}/{model_slug}'
 
     benchmark = require_identity(
         result.get('benchmark_name') or result.get('benchmark'),
@@ -129,8 +127,10 @@ def convert_result(result: dict, retrieved_timestamp: str) -> EvaluationLog:
         eval_name = f'{eval_name}/{subset}'
 
     score = result.get('benchmark_score')
+    metric = SUCCESS_RATE_METRIC
     if score is None:
         score = result.get('average_score')
+        metric = AVERAGE_SCORE_METRIC
     if score is None:
         raise ValueError('Exgentic benchmark score is required')
 
@@ -165,12 +165,13 @@ def convert_result(result: dict, retrieved_timestamp: str) -> EvaluationLog:
             source_type='url',
             url=['https://github.com/Exgentic/exgentic'],
         ),
-        evaluation_timestamp=(
+        evaluation_results_timestamp=(
             str(source_eval_ts) if source_eval_ts not in (None, '') else None
         ),
         metric_config=MetricConfig(
             evaluation_description=f'{benchmark} benchmark evaluation'
             + (f' ({subset} subset)' if subset else ''),
+            **metric,
             lower_is_better=False,
             score_type=ScoreType.continuous,
             min_score=0.0,
@@ -179,16 +180,14 @@ def convert_result(result: dict, retrieved_timestamp: str) -> EvaluationLog:
         score_details=ScoreDetails(
             score=round(float(score), 4) if score is not None else 0.0,
             uncertainty=uncertainty,
-            details=details if details else None,
+            additional_details=details if details else None,
         ),
         generation_config=GenerationConfig(
-            generation_args=GenerationArgs(
-                agentic_eval_config=AgenticEvalConfig(
-                    additional_details={
-                        'agent_name': agent_name,
-                        'agent_framework': agent_framework,
-                    },
-                ),
+            additional_details=agentic_eval_details(
+                agentic_additional_details={
+                    'agent_name': agent_name,
+                    'agent_framework': agent_framework,
+                },
             ),
         ),
     )
@@ -216,7 +215,7 @@ def convert_result(result: dict, retrieved_timestamp: str) -> EvaluationLog:
         model_info=ModelInfo(
             name=model_slug,
             id=model_id,
-            developer=developer_display,
+            developer=developer,
             additional_details={
                 'agent_name': agent_name,
                 'agent_framework': agent_framework,

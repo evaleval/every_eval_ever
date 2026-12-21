@@ -6,7 +6,9 @@ from every_eval_ever.adapters.hal.adapter import (
     build_eee_record,
     get_model_id,
     parse_table_result,
+    split_effort,
 )
+from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.validator.validation_core import (
     check_model_identity_path,
 )
@@ -81,6 +83,7 @@ def test_record_directory_matches_its_model_identity():
     record, developer, model = build_eee_record(benchmark, row, '1.0')
 
     assert (developer, model) == ('openai', 'gpt-4.1')
+    EvaluationLog.model_validate(record)
     path = (
         f'data/{benchmark.output_name}/{developer}/{model}/'
         '00000000-0000-4000-8000-000000000000.json'
@@ -101,3 +104,43 @@ def test_model_directory_keeps_the_dots_the_model_id_uses():
 
 def test_an_anthropic_release_is_addressed_the_way_anthropic_spells_it():
     assert get_model_id('Claude Haiku 4.5') == 'anthropic/claude-haiku-4-5'
+
+
+def test_only_a_trailing_effort_is_peeled_from_the_name():
+    assert split_effort('o4-mini High (April 2025)') == ('o4-mini', 'high')
+    assert split_effort('GPT-5 Medium (August 2025)') == ('gpt-5', 'medium')
+    # A product whose name ends in a tier keeps it.
+    assert split_effort('Mistral Medium (May 2025)') == ('mistral medium', None)
+    # A tier word inside the name is not an effort.
+    assert split_effort('High Model 2 (May 2025)') == ('high model 2', None)
+    assert (
+        get_model_id('Mistral Medium (May 2025)') == 'mistralai/mistral-medium'
+    )
+
+
+def test_effort_goes_in_details_and_developer_is_the_registry_org():
+    benchmark = BENCHMARK_BY_SLUG['gaia']
+    html = (
+        '<table><tbody>'
+        + _row(1, 'DeepSeek R1 High (January 2025)', '50%')
+        + '</tbody></table>'
+    )
+    row = parse_table_result(html, benchmark).records[0]
+    record, developer_dir, _ = build_eee_record(benchmark, row, '0')
+
+    info = record['model_info']
+    assert info['id'] == 'deepseek-ai/deepseek-r1'
+    assert info['developer'] == 'deepseek'
+    assert developer_dir == 'deepseek-ai'
+    assert info['additional_details']['reasoning_effort'] == 'high'
+    assert 'inference_effort' not in info['additional_details']
+
+
+def test_every_result_names_its_metric():
+    benchmark = BENCHMARK_BY_SLUG['gaia']
+    html = '<table><tbody>' + _row(1, 'gpt-4.1', '50%') + '</tbody></table>'
+    row = parse_table_result(html, benchmark).records[0]
+    record, _, _ = build_eee_record(benchmark, row, '0')
+    for result in record['evaluation_results']:
+        assert result['metric_config']['metric_id'] == 'accuracy'
+        assert result['metric_config']['metric_name'] == 'Accuracy'

@@ -1,0 +1,99 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "paperswithcode/qwen_qwen-3-4b-with-t3rl/20260906_031500",
+  "retrieved_timestamp": "1788652800.0",
+  "source_metadata": {
+    "source_name": "Papers with Code",
+    "source_type": "documentation",
+    "source_organization_name": "Papers with Code",
+    "source_organization_url": "https://paperswithcode.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "source_role": "aggregator",
+      "dump_version": "20260906_031500",
+      "note": "Scores aggregated by Papers with Code from papers and external leaderboards; not re-run by this adapter.",
+      "source_bucket": "huggingface/paperswithcode-backups",
+      "source_dump_file": "paperswithcode_hf_20260906_031500.dump",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-06",
+      "cron_adapter": "paperswithcode",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/34020262957",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen-3-4B with T3RL",
+    "id": "qwen/qwen-3-4b-with-t3rl",
+    "developer": "qwen",
+    "additional_details": {
+      "raw_model_name": "Qwen-3-4B with T3RL",
+      "model_availability": "open_weights",
+      "deployment_type": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "paperswithcode.22065.accuracy",
+      "evaluation_name": "paperswithcode.math.math_500",
+      "source_data": {
+        "dataset_name": "MATH 500",
+        "source_type": "hf_dataset",
+        "hf_repo": "HuggingFaceH4/MATH-500",
+        "additional_details": {
+          "raw_dataset_id": "125",
+          "pwc_dataset_slug": "math-500",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/math-500",
+          "introduced_year": "2023",
+          "paper_url": "https://paperswithcode.co/paper/2305.20050"
+        }
+      },
+      "evaluation_timestamp": "2026-08-12",
+      "metric_config": {
+        "evaluation_description": "Classification accuracy",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "bound_source": "registry",
+          "canonical_metric_id": "accuracy",
+          "match_tier": "exact",
+          "bound_registry_revision": "8b83e9ca532dafebf6c4c251a75713ebf0818f81",
+          "canonical_review_status": "reviewed",
+          "direction_source": "registry",
+          "observed_min": "0.0",
+          "observed_max": "100.0",
+          "pwc_metric_full_name": "Accuracy",
+          "pwc_scale": "0-100"
+        }
+      },
+      "score_details": {
+        "score": 0.895,
+        "details": {
+          "canonical_rescale_factor": "0.01",
+          "rescale_basis": "group_uniform",
+          "scale_group_mode": "uniform",
+          "scale_group_n": "172",
+          "raw_value": "89.5",
+          "pwc_evaluation_id": "22065",
+          "best_rank": "61",
+          "best_metric": "Accuracy",
+          "uses_additional_data": "false",
+          "external": "false",
+          "external_source_url": "https://arxiv.org/abs/2603.02203",
+          "source_url": "https://arxiv.org/abs/2603.02203",
+          "paper_arxiv_url": "https://arxiv.org/abs/2603.02203",
+          "paper_title": "Tool Verification for Test-Time Reinforcement Learning"
+        }
+      }
+    }
+  ]
+}

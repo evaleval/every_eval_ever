@@ -1,0 +1,172 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "llm-stats/first_party/qwen_qwen3-235b-a22b-thinking-2507/1778955884.529089",
+  "retrieved_timestamp": "1778955884.529089",
+  "source_metadata": {
+    "source_name": "LLM Stats API: first_party scores",
+    "source_type": "documentation",
+    "source_organization_name": "LLM Stats",
+    "source_organization_url": "https://llm-stats.com/",
+    "evaluator_relationship": "first_party",
+    "additional_details": {
+      "models_endpoint": "https://api.llm-stats.com/v1/models",
+      "benchmarks_endpoint": "https://api.llm-stats.com/leaderboard/benchmarks",
+      "scores_endpoint": "https://api.llm-stats.com/v1/scores",
+      "scores_endpoint_fallback": "https://api.llm-stats.com/leaderboard/benchmarks/{benchmark_id}",
+      "developer_page_url": "https://llm-stats.com/developer",
+      "attribution_url": "https://llm-stats.com/",
+      "attribution_required": "true",
+      "source_role": "aggregator"
+    }
+  },
+  "eval_library": {
+    "name": "LLM Stats",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen3-235B-A22B-Thinking-2507",
+    "id": "qwen/qwen3-235b-a22b-thinking-2507",
+    "developer": "qwen",
+    "additional_details": {
+      "raw_id": "qwen3-235b-a22b-thinking-2507",
+      "raw_name": "Qwen3-235B-A22B-Thinking-2507",
+      "raw_model_id": "qwen3-235b-a22b-thinking-2507",
+      "raw_model_name": "Qwen3-235B-A22B-Thinking-2507",
+      "raw_organization_id": "qwen",
+      "raw_organization_name": "Alibaba Cloud / Qwen Team",
+      "raw_release_date": "2025-07-25",
+      "raw_announcement_date": "2025-07-25",
+      "raw_multimodal": "false",
+      "raw_param_count": "235000000000",
+      "raw_provider_slug": "qwen",
+      "raw_provider_name": "Alibaba Cloud / Qwen Team",
+      "deployment_type": "unknown",
+      "model_availability": "open_weights"
+    },
+    "inference_platform": "unknown",
+    "inference_engine": {
+      "name": "unknown",
+      "version": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "cfeval::cfeval-qwen3-235b-a22b-thinking-2507",
+      "evaluation_name": "llm_stats.cfeval",
+      "source_data": {
+        "dataset_name": "CFEval",
+        "source_type": "url",
+        "url": [
+          "https://qwenlm.github.io/blog/qwen3-thinking/",
+          "https://llm-stats.com/models/qwen3-235b-a22b-thinking-2507",
+          "https://llm-stats.com/benchmarks/cfeval",
+          "https://api.llm-stats.com/leaderboard/benchmarks/cfeval"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "cfeval",
+          "raw_model_id": "qwen3-235b-a22b-thinking-2507",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "CFEval benchmark for evaluating code generation and problem-solving capabilities",
+        "metric_id": "llm_stats.cfeval.score",
+        "metric_name": "CFEval score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "points",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 2134.0,
+        "additional_details": {
+          "raw_benchmark_id": "cfeval",
+          "raw_score_field": "score",
+          "bound_strategy": "observed_value",
+          "raw_name": "CFEval",
+          "raw_categories": "[\"code\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "2"
+        }
+      },
+      "score_details": {
+        "score": 2134.0,
+        "details": {
+          "raw_score": "2134.0",
+          "raw_score_field": "score",
+          "raw_model_id": "qwen3-235b-a22b-thinking-2507",
+          "raw_benchmark_id": "cfeval",
+          "source_urls_json": "[\"https://qwenlm.github.io/blog/qwen3-thinking/\",\"https://llm-stats.com/models/qwen3-235b-a22b-thinking-2507\",\"https://llm-stats.com/benchmarks/cfeval\",\"https://api.llm-stats.com/leaderboard/benchmarks/cfeval\"]",
+          "raw_score_id": "cfeval::qwen3-235b-a22b-thinking-2507",
+          "raw_self_reported": "true",
+          "raw_self_reported_source": "https://qwenlm.github.io/blog/qwen3-thinking/",
+          "raw_source_organization": "github",
+          "raw_source_domain": "qwenlm.github.io",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "first_party",
+          "relationship_inference_reason": "self_reported_true"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "arena-hard-v2::arena-hard-v2-qwen3-235b-a22b-thinking-2507",
+      "evaluation_name": "llm_stats.arena-hard-v2",
+      "source_data": {
+        "dataset_name": "Arena-Hard v2",
+        "source_type": "url",
+        "url": [
+          "https://qwenlm.github.io/blog/qwen3-thinking/",
+          "https://llm-stats.com/models/qwen3-235b-a22b-thinking-2507",
+          "https://llm-stats.com/benchmarks/arena-hard-v2",
+          "https://api.llm-stats.com/leaderboard/benchmarks/arena-hard-v2"
+        ],
+        "additional_details": {
+          "raw_benchmark_id": "arena-hard-v2",
+          "raw_model_id": "qwen3-235b-a22b-thinking-2507",
+          "source_role": "aggregator"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Arena-Hard-Auto v2 is a challenging benchmark consisting of 500 carefully curated prompts sourced from Chatbot Arena and WildChat-1M, designed to evaluate large language models on real-world user queries. The benchmark covers diverse domains including open-ended software engineering problems, mathematics, creative writing, and technical problem-solving. It uses LLM-as-a-Judge for automatic evaluation, achieving 98.6% correlation with human preference rankings while providing 3x higher separation of model performances compared to MT-Bench. The benchmark emphasizes prompt specificity, complexity, and domain knowledge to better distinguish between model capabilities.",
+        "metric_id": "llm_stats.arena-hard-v2.score",
+        "metric_name": "Arena-Hard v2 score",
+        "metric_kind": "benchmark_score",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "raw_benchmark_id": "arena-hard-v2",
+          "raw_score_field": "score",
+          "bound_strategy": "inferred_proportion",
+          "raw_name": "Arena-Hard v2",
+          "raw_categories": "[\"general\",\"reasoning\",\"writing\",\"creativity\"]",
+          "raw_modality": "text",
+          "raw_verified": "false",
+          "raw_model_count": "16"
+        }
+      },
+      "score_details": {
+        "score": 0.797,
+        "details": {
+          "raw_score": "0.797",
+          "raw_score_field": "score",
+          "raw_model_id": "qwen3-235b-a22b-thinking-2507",
+          "raw_benchmark_id": "arena-hard-v2",
+          "source_urls_json": "[\"https://qwenlm.github.io/blog/qwen3-thinking/\",\"https://llm-stats.com/models/qwen3-235b-a22b-thinking-2507\",\"https://llm-stats.com/benchmarks/arena-hard-v2\",\"https://api.llm-stats.com/leaderboard/benchmarks/arena-hard-v2\"]",
+          "raw_score_id": "arena-hard-v2::qwen3-235b-a22b-thinking-2507",
+          "raw_self_reported": "true",
+          "raw_self_reported_source": "https://qwenlm.github.io/blog/qwen3-thinking/",
+          "raw_source_organization": "github",
+          "raw_source_domain": "qwenlm.github.io",
+          "raw_provenance_label": "unknown",
+          "raw_verified": "false",
+          "inferred_evaluator_relationship": "first_party",
+          "relationship_inference_reason": "self_reported_true"
+        }
+      }
+    }
+  ]
+}

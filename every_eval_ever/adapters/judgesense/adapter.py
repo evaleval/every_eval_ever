@@ -449,7 +449,7 @@ def _cell_results(
                 evaluation_result_id=f'{judge}#judgesense.{task}#{metric_id}',
                 evaluation_name=f'judgesense.{task}',
                 source_data=source_data,
-                evaluation_timestamp=timestamp,
+                evaluation_results_timestamp=timestamp,
                 metric_config=MetricConfig(
                     evaluation_description=f'{text} Task: {task}, {task_format}.',
                     metric_id=f'judgesense.{metric_id}',
@@ -463,7 +463,7 @@ def _cell_results(
                     additional_details=_details(_pick(summary, 'cluster_unit')) if strict else None,
                 ),
                 score_details=ScoreDetails(
-                    score=value, details=_details(details) or None, uncertainty=uncertainty
+                    score=value, additional_details=_details(details) or None, uncertainty=uncertainty
                 ),
                 generation_config=config,
             )

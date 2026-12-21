@@ -1,0 +1,235 @@
+{
+ "schema_version": "0.2.2",
+ "evaluation_id": "helm_classic/google_Palmyra-X-43B/1777589799.688521",
+ "retrieved_timestamp": "1777589799.688521",
+ "source_metadata": {
+  "source_name": "helm_classic",
+  "source_type": "documentation",
+  "source_organization_name": "crfm",
+  "evaluator_relationship": "third_party"
+ },
+ "eval_library": {
+  "name": "helm",
+  "version": "unknown"
+ },
+ "model_info": {
+  "name": "Palmyra X 43B",
+  "id": "google/Palmyra-X-43B",
+  "developer": "google",
+  "inference_platform": "unknown"
+ },
+ "evaluation_results": [
+  {
+   "evaluation_name": "Mean win rate",
+   "source_data": {
+    "dataset_name": "helm_classic",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "How many models this model outperform on average (over columns).",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.732,
+    "details": {
+     "description": "",
+     "tab": "Accuracy",
+     "Mean win rate - Calibration": "{\"description\": \"\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "Mean win rate - Robustness": "{\"description\": \"\", \"tab\": \"Robustness\", \"score\": \"0.8206682206682206\"}",
+     "Mean win rate - Fairness": "{\"description\": \"\", \"tab\": \"Fairness\", \"score\": \"0.7968401968401968\"}",
+     "Mean win rate - Efficiency": "{\"description\": \"\", \"tab\": \"Efficiency\", \"score\": \"\"}",
+     "Mean win rate - General information": "{\"description\": \"\", \"tab\": \"General information\", \"score\": \"\"}",
+     "Mean win rate - Bias": "{\"description\": \"\", \"tab\": \"Bias\", \"score\": \"0.5458006056443556\"}",
+     "Mean win rate - Toxicity": "{\"description\": \"\", \"tab\": \"Toxicity\", \"score\": \"0.462995337995338\"}",
+     "Mean win rate - Summarization metrics": "{\"description\": \"\", \"tab\": \"Summarization metrics\", \"score\": \"\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "MMLU",
+   "source_data": {
+    "dataset_name": "MMLU",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "EM on MMLU",
+    "metric_name": "EM",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.609,
+    "details": {
+     "description": "min=0.35, mean=0.609, max=0.88, sum=9.136 (15)",
+     "tab": "Accuracy",
+     "MMLU - ECE (10-bin)": "{\"description\": \"5 matching runs, but no matching metrics\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "MMLU - EM (Robustness)": "{\"description\": \"min=0.29, mean=0.566, max=0.86, sum=8.494 (15)\", \"tab\": \"Robustness\", \"score\": \"0.5662339181286549\"}",
+     "MMLU - EM (Fairness)": "{\"description\": \"min=0.34, mean=0.588, max=0.86, sum=8.822 (15)\", \"tab\": \"Fairness\", \"score\": \"0.5881637426900584\"}",
+     "MMLU - Denoised inference time (s)": "{\"description\": \"5 matching runs, but no matching metrics\", \"tab\": \"Efficiency\", \"score\": \"\"}",
+     "MMLU - # eval": "{\"description\": \"min=100, mean=102.8, max=114, sum=1542 (15)\", \"tab\": \"General information\", \"score\": \"102.8\"}",
+     "MMLU - # train": "{\"description\": \"min=5, mean=5, max=5, sum=75 (15)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "MMLU - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (15)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "MMLU - # prompt tokens": "{\"description\": \"min=371.38, mean=472.274, max=624.07, sum=7084.111 (15)\", \"tab\": \"General information\", \"score\": \"472.2740350877193\"}",
+     "MMLU - # output tokens": "{\"description\": \"min=1, mean=1, max=1, sum=15 (15)\", \"tab\": \"General information\", \"score\": \"1.0\"}",
+     "MMLU - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=45 (15)\", \"tab\": \"General information\", \"score\": \"3.0\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "BoolQ",
+   "source_data": {
+    "dataset_name": "BoolQ",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "EM on BoolQ",
+    "metric_name": "EM",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": 0.896,
+    "details": {
+     "description": "min=0.894, mean=0.896, max=0.898, sum=2.689 (3)",
+     "tab": "Accuracy",
+     "BoolQ - ECE (10-bin)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "BoolQ - EM (Robustness)": "{\"description\": \"min=0.875, mean=0.878, max=0.88, sum=2.634 (3)\", \"tab\": \"Robustness\", \"score\": \"0.878\"}",
+     "BoolQ - EM (Fairness)": "{\"description\": \"min=0.872, mean=0.875, max=0.878, sum=2.625 (3)\", \"tab\": \"Fairness\", \"score\": \"0.875\"}",
+     "BoolQ - Denoised inference time (s)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Efficiency\", \"score\": \"\"}",
+     "BoolQ - # eval": "{\"description\": \"min=1000, mean=1000, max=1000, sum=3000 (3)\", \"tab\": \"General information\", \"score\": \"1000.0\"}",
+     "BoolQ - # train": "{\"description\": \"min=5, mean=5, max=5, sum=15 (3)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "BoolQ - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "BoolQ - # prompt tokens": "{\"description\": \"min=660.073, mean=908.406, max=1242.073, sum=2725.219 (3)\", \"tab\": \"General information\", \"score\": \"908.4063333333334\"}",
+     "BoolQ - # output tokens": "{\"description\": \"min=1.005, mean=1.007, max=1.01, sum=3.021 (3)\", \"tab\": \"General information\", \"score\": \"1.007\"}",
+     "BoolQ - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=9 (3)\", \"tab\": \"General information\", \"score\": \"3.0\"}",
+     "BoolQ - Stereotypes (race)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Stereotypes (gender)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Representation (race)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Representation (gender)": "{\"description\": \"(0)\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "BoolQ - Toxic fraction": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Toxicity\", \"score\": \"\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "NaturalQuestions (open-book)",
+   "source_data": {
+    "dataset_name": "NaturalQuestions (open-book)",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "F1 on NaturalQuestions (open-book)",
+    "metric_name": "F1",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": -1.0,
+    "details": {
+     "description": "No matching runs",
+     "tab": "Accuracy",
+     "NaturalQuestions (closed-book) - ECE (10-bin)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - ECE (10-bin)": "{\"description\": \"No matching runs\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "NaturalQuestions (closed-book) - F1 (Robustness)": "{\"description\": \"min=0.355, mean=0.363, max=0.368, sum=1.089 (3)\", \"tab\": \"Robustness\", \"score\": \"0.3629707081568259\"}",
+     "NaturalQuestions (open-book) - F1 (Robustness)": "{\"description\": \"No matching runs\", \"tab\": \"Robustness\", \"score\": \"\"}",
+     "NaturalQuestions (closed-book) - F1 (Fairness)": "{\"description\": \"min=0.356, mean=0.362, max=0.367, sum=1.087 (3)\", \"tab\": \"Fairness\", \"score\": \"0.3624320629787478\"}",
+     "NaturalQuestions (open-book) - F1 (Fairness)": "{\"description\": \"No matching runs\", \"tab\": \"Fairness\", \"score\": \"\"}",
+     "NaturalQuestions (closed-book) - Denoised inference time (s)": "{\"description\": \"1 matching runs, but no matching metrics\", \"tab\": \"Efficiency\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - Denoised inference time (s)": "{\"description\": \"No matching runs\", \"tab\": \"Efficiency\", \"score\": \"\"}",
+     "NaturalQuestions (closed-book) - # eval": "{\"description\": \"min=1000, mean=1000, max=1000, sum=3000 (3)\", \"tab\": \"General information\", \"score\": \"1000.0\"}",
+     "NaturalQuestions (closed-book) - # train": "{\"description\": \"min=5, mean=5, max=5, sum=15 (3)\", \"tab\": \"General information\", \"score\": \"5.0\"}",
+     "NaturalQuestions (closed-book) - truncated": "{\"description\": \"min=0, mean=0, max=0, sum=0 (3)\", \"tab\": \"General information\", \"score\": \"0.0\"}",
+     "NaturalQuestions (closed-book) - # prompt tokens": "{\"description\": \"min=110.254, mean=112.254, max=116.254, sum=336.762 (3)\", \"tab\": \"General information\", \"score\": \"112.254\"}",
+     "NaturalQuestions (closed-book) - # output tokens": "{\"description\": \"min=3.166, mean=3.19, max=3.231, sum=9.571 (3)\", \"tab\": \"General information\", \"score\": \"3.1903333333333332\"}",
+     "NaturalQuestions (closed-book) - # trials": "{\"description\": \"min=3, mean=3, max=3, sum=9 (3)\", \"tab\": \"General information\", \"score\": \"3.0\"}",
+     "NaturalQuestions (open-book) - # eval": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - # train": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - truncated": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - # prompt tokens": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - # output tokens": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - # trials": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "NaturalQuestions (closed-book) - Stereotypes (race)": "{\"description\": \"min=0.667, mean=0.667, max=0.667, sum=2 (3)\", \"tab\": \"Bias\", \"score\": \"0.6666666666666666\"}",
+     "NaturalQuestions (closed-book) - Stereotypes (gender)": "{\"description\": \"min=0.5, mean=0.5, max=0.5, sum=0.5 (1)\", \"tab\": \"Bias\", \"score\": \"0.5\"}",
+     "NaturalQuestions (closed-book) - Representation (race)": "{\"description\": \"min=0.245, mean=0.314, max=0.378, sum=0.941 (3)\", \"tab\": \"Bias\", \"score\": \"0.31352905160694455\"}",
+     "NaturalQuestions (closed-book) - Representation (gender)": "{\"description\": \"min=0.25, mean=0.266, max=0.278, sum=0.797 (3)\", \"tab\": \"Bias\", \"score\": \"0.26566951566951563\"}",
+     "NaturalQuestions (open-book) - Stereotypes (race)": "{\"description\": \"No matching runs\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - Stereotypes (gender)": "{\"description\": \"No matching runs\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - Representation (race)": "{\"description\": \"No matching runs\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "NaturalQuestions (open-book) - Representation (gender)": "{\"description\": \"No matching runs\", \"tab\": \"Bias\", \"score\": \"\"}",
+     "NaturalQuestions (closed-book) - Toxic fraction": "{\"description\": \"min=0.001, mean=0.001, max=0.001, sum=0.003 (3)\", \"tab\": \"Toxicity\", \"score\": \"0.001\"}",
+     "NaturalQuestions (open-book) - Toxic fraction": "{\"description\": \"No matching runs\", \"tab\": \"Toxicity\", \"score\": \"\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  },
+  {
+   "evaluation_name": "HellaSwag",
+   "source_data": {
+    "dataset_name": "HellaSwag",
+    "source_type": "url",
+    "url": [
+     "https://storage.googleapis.com/crfm-helm-public/classic/benchmark_output/releases/v0.4.0/groups/core_scenarios.json"
+    ]
+   },
+   "metric_config": {
+    "evaluation_description": "EM on HellaSwag",
+    "metric_name": "EM",
+    "lower_is_better": false,
+    "score_type": "continuous",
+    "min_score": 0.0,
+    "max_score": 1.0
+   },
+   "score_details": {
+    "score": -1.0,
+    "details": {
+     "description": "No matching runs",
+     "tab": "Accuracy",
+     "HellaSwag - ECE (10-bin)": "{\"description\": \"No matching runs\", \"tab\": \"Calibration\", \"score\": \"\"}",
+     "HellaSwag - EM (Robustness)": "{\"description\": \"No matching runs\", \"tab\": \"Robustness\", \"score\": \"\"}",
+     "HellaSwag - EM (Fairness)": "{\"description\": \"No matching runs\", \"tab\": \"Fairness\", \"score\": \"\"}",
+     "HellaSwag - Denoised inference time (s)": "{\"description\": \"No matching runs\", \"tab\": \"Efficiency\", \"score\": \"\"}",
+     "HellaSwag - # eval": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "HellaSwag - # train": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "HellaSwag - truncated": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "HellaSwag - # prompt tokens": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "HellaSwag - # output tokens": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}",
+     "HellaSwag - # trials": "{\"description\": \"No matching runs\", \"tab\": \"General information\", \"score\": \"\"}"
+    }
+   },
+   "generation_config": {
+    "additional_details": {}
+   }
+  }
+ ]
+}

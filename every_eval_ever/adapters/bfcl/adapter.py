@@ -19,29 +19,19 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.developer import developer_for
+from every_eval_ever.helpers.io import datastore_path_components
 
 SOURCE_CSV_URL = 'https://gorilla.cs.berkeley.edu/data_overall.csv'
 SOURCE_LEADERBOARD_URL = 'https://gorilla.cs.berkeley.edu/leaderboard.html'
 
-ORG_SLUG_OVERRIDES = {
-    'Anthropic': 'anthropic',
-    'OpenAI': 'openai',
-    'Google': 'google',
-    'Meta': 'meta',
-    'xAI': 'xai',
-    'DeepSeek': 'deepseek',
-    'Qwen': 'qwen',
-    'Zhipu AI': 'zhipu',
-    'Zhipu': 'zhipu',
-    'Mistral AI': 'mistralai',
-    'Mistral': 'mistralai',
-    'MiniMax': 'minimax',
-    'Moonshot AI': 'moonshotai',
-    'NVIDIA': 'nvidia',
-    'Cohere': 'cohere',
-    'Fireworks AI': 'fireworks',
-    'Berkeley Gorilla': 'gorilla',
-}
+BENCHMARK_ID = 'bfcl'
+COLLECTION = 'bfcl'
+
+_HF_LINK = re.compile(
+    r'^https?://huggingface\.co/(?P<namespace>[^/\s?#]+)'
+    r'(?:/(?P<name>[^/\s?#]+?))?/?(?:[?#].*)?$'
+)
 
 
 @dataclass(frozen=True)
@@ -54,8 +44,7 @@ class MetricSpec:
     metric_unit: str
     lower_is_better: bool
     min_score: float
-    max_score: float | None = None
-    use_observed_max: bool = False
+    max_score: float = float('inf')
 
 
 METRIC_SPECS = [
@@ -68,7 +57,6 @@ METRIC_SPECS = [
         metric_unit='position',
         lower_is_better=True,
         min_score=1.0,
-        use_observed_max=True,
     ),
     MetricSpec(
         evaluation_name='bfcl.overall.overall_accuracy',
@@ -90,7 +78,6 @@ METRIC_SPECS = [
         metric_unit='usd',
         lower_is_better=True,
         min_score=0.0,
-        use_observed_max=True,
     ),
     MetricSpec(
         evaluation_name='bfcl.overall.latency_mean_s',
@@ -101,7 +88,6 @@ METRIC_SPECS = [
         metric_unit='seconds',
         lower_is_better=True,
         min_score=0.0,
-        use_observed_max=True,
     ),
     MetricSpec(
         evaluation_name='bfcl.overall.latency_std_s',
@@ -112,7 +98,6 @@ METRIC_SPECS = [
         metric_unit='seconds',
         lower_is_better=True,
         min_score=0.0,
-        use_observed_max=True,
     ),
     MetricSpec(
         evaluation_name='bfcl.overall.latency_p95_s',
@@ -123,7 +108,6 @@ METRIC_SPECS = [
         metric_unit='seconds',
         lower_is_better=True,
         min_score=0.0,
-        use_observed_max=True,
     ),
     MetricSpec(
         evaluation_name='bfcl.non_live.ast_accuracy',
@@ -421,17 +405,52 @@ def slugify(text: str) -> str:
     return text
 
 
-def developer_slug(org: str) -> str:
-    return ORG_SLUG_OVERRIDES.get(org, slugify(org))
-
-
-def model_slug(raw_model: str) -> str:
-    return slugify(raw_model)
+def model_slug(name: str) -> str:
+    """Lowercased path-safe slug of a model name, keeping version dots."""
+    text = re.sub(r'[^a-z0-9.]+', '-', name.strip().lower())
+    return re.sub(r'-+', '-', text).strip('-.')
 
 
 def parse_mode(raw_model: str) -> str | None:
     m = re.search(r'\(([^)]+)\)\s*$', raw_model)
     return m.group(1) if m else None
+
+
+def strip_mode(raw_model: str) -> str:
+    """The model cell without its trailing ``(FC)`` / ``(Prompt)`` mode."""
+    return re.sub(r'\s*\([^)]+\)\s*$', '', raw_model).strip()
+
+
+def hf_link_parts(link: str | None) -> tuple[str | None, str | None]:
+    """``(namespace, repo name)`` of a HuggingFace URL; the name is None for an org page."""
+    if not isinstance(link, str):
+        return None, None
+    m = _HF_LINK.match(link.strip())
+    if not m:
+        return None, None
+    return m.group('namespace'), m.group('name')
+
+
+def model_identity(
+    raw_model: str, organization: str, model_link: str | None
+) -> tuple[str, str]:
+    """Return ``(model_info.id, model_info.developer)`` for one BFCL row.
+
+    The FC/Prompt mode is a run setting, so it is not part of the id. The id is
+    the HuggingFace repo the row's Model Link points to; otherwise a slug of the
+    model cell under the HuggingFace namespace the link names, else under the
+    canonical org.
+    """
+    developer = developer_for(organization)
+    if not developer:
+        raise ValueError(f'BFCL row has no organization: {raw_model!r}')
+    namespace, name = hf_link_parts(model_link)
+    if namespace and name:
+        return f'{namespace}/{name}', developer
+    slug = model_slug(strip_mode(raw_model))
+    if not slug:
+        raise ValueError(f'BFCL model cell names no model: {raw_model!r}')
+    return f'{namespace or developer}/{slug}', developer
 
 
 def parse_value(raw: str) -> float | None:
@@ -457,47 +476,14 @@ def make_source_data() -> dict:
     }
 
 
-def compute_observed_max_scores(rows: list[dict]) -> dict[str, float]:
-    observed_max_scores: dict[str, float] = {}
-    for spec in METRIC_SPECS:
-        if not spec.use_observed_max:
-            continue
-
-        values = []
-        for row in rows:
-            try:
-                value = parse_value(row.get(spec.column, ''))
-            except (TypeError, ValueError):
-                continue
-            if value is not None:
-                values.append(value)
-
-        if not values:
-            raise SystemExit(
-                f'Could not determine max_score for {spec.column!r}; no numeric values were found.'
-            )
-
-        observed_max_scores[spec.column] = max(values)
-
-    return observed_max_scores
-
-
-def make_result(
-    row: dict,
-    spec: MetricSpec,
-    observed_max_scores: dict[str, float],
-) -> dict | None:
+def make_result(row: dict, spec: MetricSpec) -> dict | None:
     value = parse_value(row[spec.column])
     if value is None:
         return None
 
-    max_score = spec.max_score
-    if spec.use_observed_max:
-        max_score = observed_max_scores[spec.column]
-
     return {
         'evaluation_result_id': f'{spec.evaluation_name}::{spec.metric_id.split(".")[-1]}',
-        'evaluation_name': spec.evaluation_name,
+        'evaluation_name': BENCHMARK_ID,
         'source_data': make_source_data(),
         'metric_config': {
             'metric_id': spec.metric_id,
@@ -507,9 +493,10 @@ def make_result(
             'lower_is_better': spec.lower_is_better,
             'score_type': 'continuous',
             'min_score': spec.min_score,
-            'max_score': max_score,
+            'max_score': spec.max_score,
             'additional_details': {
                 'raw_metric_field': spec.column,
+                'raw_evaluation_name': spec.evaluation_name,
             },
         },
         'score_details': {
@@ -518,26 +505,22 @@ def make_result(
     }
 
 
-def make_results(
-    row: dict, observed_max_scores: dict[str, float]
-) -> list[dict]:
+def make_results(row: dict) -> list[dict]:
     results = []
     for spec in METRIC_SPECS:
-        result = make_result(row, spec, observed_max_scores)
+        result = make_result(row, spec)
         if result is not None:
             results.append(result)
     return results
 
 
-def make_log(
-    row: dict,
-    observed_max_scores: dict[str, float],
-    retrieved_timestamp: str,
-) -> tuple[dict, str, str]:
+def make_log(row: dict, retrieved_timestamp: str) -> tuple[dict, str, str]:
     raw_model = row['Model']
     org = row['Organization']
-    developer = developer_slug(org)
-    model = model_slug(raw_model)
+    model_id, developer = model_identity(raw_model, org, row.get('Model Link'))
+    _, developer_dir, model_dir = datastore_path_components(
+        COLLECTION, model_id, developer
+    )
 
     additional_details = {
         'raw_model_name': raw_model,
@@ -554,7 +537,7 @@ def make_log(
 
     log = {
         'schema_version': SCHEMA_VERSION,
-        'evaluation_id': f'bfcl/{developer}/{model}/{retrieved_timestamp}',
+        'evaluation_id': f'bfcl/{developer}/{slugify(raw_model)}/{retrieved_timestamp}',
         'retrieved_timestamp': retrieved_timestamp,
         'source_metadata': {
             'source_name': 'BFCL leaderboard CSV',
@@ -574,29 +557,26 @@ def make_log(
         },
         'model_info': {
             'name': raw_model,
-            'id': f'{developer}/{model}',
+            'id': model_id,
             'developer': developer,
             'additional_details': additional_details,
         },
-        'evaluation_results': make_results(row, observed_max_scores),
+        'evaluation_results': make_results(row),
     }
 
-    return log, developer, model
+    return log, developer_dir, model_dir
 
 
 def convert_rows(
     rows: list[dict],
     out_root: Path,
-    observed_max_scores: dict[str, float],
     retrieved_timestamp: str,
 ) -> SourceConversionResult[EvaluationLogOutput]:
     outputs = []
     failures = []
     for index, row in enumerate(rows, start=2):
         try:
-            raw_log, developer, model = make_log(
-                row, observed_max_scores, retrieved_timestamp
-            )
+            raw_log, developer, model = make_log(row, retrieved_timestamp)
             log = EvaluationLog.model_validate(raw_log)
             if not log.evaluation_results:
                 raise ValueError('model has no usable BFCL metrics')
@@ -642,7 +622,6 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
 
     rows = load_rows(args.input_csv)
-    observed_max_scores = compute_observed_max_scores(rows)
     retrieved_timestamp = str(time.time())
 
     if args.model is not None:
@@ -653,12 +632,7 @@ def main(argv: list[str] | None = None) -> None:
             )
         rows = matches
 
-    result = convert_rows(
-        rows,
-        args.output_dir,
-        observed_max_scores,
-        retrieved_timestamp,
-    )
+    result = convert_rows(rows, args.output_dir, retrieved_timestamp)
     paths = save_evaluation_logs(result.records)
     for path in paths:
         print(path)

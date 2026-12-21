@@ -26,10 +26,8 @@ from urllib.parse import urlencode
 import requests
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
     ConfidenceInterval,
     EvalLibrary,
-    EvalLimits,
     EvaluationLog,
     EvaluationResult,
     EvaluatorRelationship,
@@ -46,11 +44,23 @@ from every_eval_ever.eval_types import (
 )
 from every_eval_ever.helpers import (
     SCHEMA_VERSION,
+    SourceConversionResult,
+    SourceRecordFailure,
+    default_failure_report_path,
     raw_capture,
     sanitize_filename,
     save_evaluation_log,
+    save_failure_report,
 )
-from every_eval_ever.helpers.io import require_identity
+from every_eval_ever.helpers.details import (
+    agentic_eval_details,
+    merge_details,
+)
+from every_eval_ever.helpers.developer import canonical_developer, developer_for
+from every_eval_ever.helpers.io import (
+    datastore_path_components,
+    require_identity,
+)
 
 DEFAULT_BASE_URL = 'https://coil.mercor.com/external/evals/v1'
 DEFAULT_OUTPUT_DIR = Path('data')
@@ -77,14 +87,52 @@ class SourceUnavailableError(RuntimeError):
     """
 
 
-PROVIDER_ALIASES = {
-    'anthropic': 'anthropic',
-    'gemini': 'google',
-    'google': 'google',
-    'moonshot-ai': 'moonshot',
-    'moonshotai': 'moonshot',
-    'openai': 'openai',
-    'xai': 'xai',
+REGISTRY_URL = 'https://evaleval-entity-registry.hf.space/api/v1/resolve'
+
+#: Mercor model names -> eval-card-registry canonical model ids, from exact-mode
+#: lookups (2026-12-04). Names the registry does not place, or places on an id
+#: that does not name the model (``GPT 5.2 Codex`` -> ``gpt-52-codex``), are
+#: left out and fall back to a slug.
+REGISTRY_MODEL_IDS = {
+    'GLM 4.6': 'zai-org/GLM-4.6',
+    'GLM 4.7': 'zai-org/GLM-4.7',
+    'GPT 4o': 'openai/gpt-4o',
+    'GPT 5': 'openai/gpt-5',
+    'GPT 5 Codex': 'openai/gpt-5-codex',
+    'GPT 5.1': 'openai/gpt-5.1',
+    'GPT 5.1 Codex': 'openai/gpt-5.1-codex',
+    'GPT 5.2': 'openai/gpt-5.2',
+    'GPT 5.2 Pro': 'openai/gpt-5.2-pro',
+    'GPT 5.3 Codex': 'openai/gpt-5.3-codex',
+    'GPT OSS 120B': 'openai/gpt-oss-120b',
+    'Gemini 2.5 Flash': 'google/gemini-2.5-flash',
+    'Gemini 3 Flash': 'google/gemini-3-flash',
+    'Gemini 3 Pro': 'google/gemini-3-pro',
+    'Gemini 3.1 Pro': 'google/gemini-3.1-pro',
+    'Grok 4': 'xai/grok-4',
+    'Kimi K2 Thinking': 'moonshotai/Kimi-K2-Thinking',
+    'Kimi K2.5': 'moonshotai/Kimi-K2.5',
+    'Opus 4.5': 'anthropic/claude-opus-4.5',
+    'Opus 4.6': 'anthropic/claude-opus-4.6',
+    'gemini-3-flash-preview': 'google/gemini-3-flash-preview',
+    'o3': 'openai/o3',
+}
+
+#: Benchmark-scoped Mercor result names -> canonical benchmark ids the registry
+#: resolves (exact-mode lookups, 2026-12-04). Other names are kept as served.
+REGISTRY_EVALUATION_NAMES = {
+    ('apex-agents', 'Overall'): 'apex-agents',
+    ('apex-agents', 'Corporate Law'): 'apex-agents-corporate-law',
+    ('apex-agents', 'Investment Banking'): 'apex-agents-investment-banking',
+    ('apex-agents', 'Management Consulting'): (
+        'apex-agents-management-consulting'
+    ),
+    ('apex-v1', 'Overall'): 'apex-v1',
+    ('apex-v1', 'apex-v1'): 'apex-v1',
+    ('apex-v1', 'Big Law'): 'apex-v1-big-law',
+    ('apex-v1', 'Consulting'): 'apex-v1-consulting',
+    ('apex-v1', 'Investment Banking'): 'apex-v1-investment-banking',
+    ('apex-v1', 'Medicine (MD)'): 'apex-v1-medicine-md',
 }
 
 FetchPage = Callable[..., dict[str, Any]]
@@ -130,6 +178,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_PAGE_SIZE,
         help=f'Leaderboard page size (default: {DEFAULT_PAGE_SIZE}).',
     )
+    parser.add_argument(
+        '--failure-report',
+        type=Path,
+        help='Where to write rows that could not be attributed to a developer.',
+    )
+    parser.add_argument(
+        '--no-registry-resolve',
+        action='store_true',
+        help='Do not ask the eval-card-registry about unpinned model names.',
+    )
     return parser.parse_args(argv)
 
 
@@ -172,27 +230,66 @@ def optional_positive_int(value: Any) -> int | None:
     return parsed if parsed > 0 else None
 
 
-def canonical_developer(provider: Any) -> str:
-    provider_slug = normalize_slug(provider)
-    return PROVIDER_ALIASES.get(provider_slug, provider_slug)
+def registry_model_id(model_name: str) -> str | None:
+    """Ask the registry for a canonical model id in the mode that creates nothing."""
+    try:
+        response = requests.post(
+            REGISTRY_URL,
+            json={
+                'raw_value': model_name,
+                'entity_type': 'model',
+                'mode': 'exact',
+            },
+            timeout=5,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except (requests.RequestException, ValueError):
+        return None
+    if data.get('canonical_id') and not data.get('created_new'):
+        return str(data['canonical_id'])
+    return None
 
 
 def resolve_model_identity(
     model_name: str,
     provider: Any,
-) -> tuple[str, str, str]:
+    *,
+    resolve: bool = False,
+) -> tuple[str, str, dict[str, str]]:
+    """Return ``(model_info.id, developer, details)`` for a Mercor model name.
+
+    In order: a namespace in the name; the registry's canonical model id
+    (pinned, then a live lookup when *resolve*); a slug under *provider* when
+    the registry knows the provider as an organization, recorded as
+    ``developer_source: inference_provider``. Raises ``ValueError`` when none
+    applies, since the developer would be a guess.
+    """
     if '/' in model_name:
         namespace, unqualified_name = model_name.split('/', 1)
         if namespace and unqualified_name:
-            developer = canonical_developer(namespace)
-            return (
-                developer,
-                f'{developer}/{unqualified_name}',
-                normalize_slug(unqualified_name),
-            )
+            return model_name, developer_for(namespace), {}
+    canonical = REGISTRY_MODEL_IDS.get(model_name)
+    if canonical is None and resolve:
+        canonical = registry_model_id(model_name)
+    if canonical and '/' in canonical:
+        return canonical, developer_for(canonical.split('/', 1)[0]), {}
+    developer = canonical_developer(str(provider or ''))
+    if not developer:
+        raise ValueError(
+            f'no developer is known for Mercor model {model_name!r} '
+            f'(provider {provider!r})'
+        )
+    return (
+        f'{developer}/{normalize_slug(model_name)}',
+        developer,
+        {'developer_source': 'inference_provider'},
+    )
 
-    developer = canonical_developer(provider)
-    return developer, f'{developer}/{model_name}', normalize_slug(model_name)
+
+def evaluation_name_for(benchmark_slug: str, raw_name: str) -> str:
+    """The canonical benchmark id for a Mercor result name, else the name as served."""
+    return REGISTRY_EVALUATION_NAMES.get((benchmark_slug, raw_name), raw_name)
 
 
 def resolve_api_key(explicit: str | None) -> str:
@@ -385,26 +482,33 @@ def make_generation_config(config: dict[str, Any]) -> GenerationConfig:
             'agent_config_id': config.get('agentConfigId'),
         }
     )
+    model_settings = stringify_details(
+        {
+            'reasoning_effort': config.get('reasoningEffort'),
+            'verbosity': config.get('verbosity'),
+        }
+    )
     return GenerationConfig(
         generation_args=GenerationArgs(
             temperature=optional_float(config.get('temperature')),
             max_tokens=optional_positive_int(config.get('maxTokens')),
-            agentic_eval_config=AgenticEvalConfig(
-                additional_details=agent_details or None,
-            ),
-            eval_limits=EvalLimits(
-                time_limit=optional_positive_int(config.get('timeoutSec')),
-                message_limit=optional_positive_int(config.get('maxSteps')),
+            reasoning_effort=model_settings.get('reasoning_effort'),
+            verbosity=model_settings.get('verbosity'),
+        ),
+        additional_details=merge_details(
+            stringify_details({'summary': config.get('summary')}),
+            agentic_eval_details(
+                agentic_additional_details=agent_details,
+                eval_limits={
+                    'time_limit': optional_positive_int(
+                        config.get('timeoutSec')
+                    ),
+                    'message_limit': optional_positive_int(
+                        config.get('maxSteps')
+                    ),
+                },
             ),
         ),
-        additional_details=stringify_details(
-            {
-                'reasoning_effort': config.get('reasoningEffort'),
-                'verbosity': config.get('verbosity'),
-                'summary': config.get('summary'),
-            }
-        )
-        or None,
     )
 
 
@@ -436,6 +540,7 @@ def make_metric_result(
         )
 
     config = row['model'].get('config') or {}
+    benchmark_slug = normalize_slug(benchmark['benchmarkName'])
     return EvaluationResult(
         evaluation_result_id=evaluation_result_id(
             parent_evaluation_id,
@@ -443,9 +548,9 @@ def make_metric_result(
             metric_id,
             metric_parameters,
         ),
-        evaluation_name=evaluation_name,
+        evaluation_name=evaluation_name_for(benchmark_slug, evaluation_name),
         source_data=make_source_data(benchmark, base_url),
-        evaluation_timestamp=row.get('evaluatedAt'),
+        evaluation_results_timestamp=row.get('evaluatedAt'),
         metric_config=MetricConfig(
             evaluation_description=(
                 f'{evaluation_name} {metric_name} reported by Mercor for '
@@ -464,7 +569,7 @@ def make_metric_result(
         ),
         score_details=ScoreDetails(
             score=float(value),
-            details={'num_trials': str(row['numTrials'])},
+            additional_details={'num_trials': str(row['numTrials'])},
             uncertainty=uncertainty,
         ),
         generation_config=make_generation_config(config),
@@ -531,7 +636,7 @@ def make_results(
             base_url=base_url,
             parent_evaluation_id=parent_evaluation_id,
             evaluation_name='Overall',
-            metric_id='mean_score',
+            metric_id=f'{normalize_slug(benchmark["benchmarkName"])}.mean_score',
             metric_name='Mean Score',
             metric_kind='score',
             value=metrics['meanScore'],
@@ -564,7 +669,14 @@ def make_bundles(
     *,
     retrieved_timestamp: str | None = None,
     base_url: str = DEFAULT_BASE_URL,
+    resolve: bool = False,
+    failures: list[dict[str, Any]] | None = None,
 ) -> list[LogBundle]:
+    """Build one log per leaderboard row.
+
+    A row whose model cannot be attributed to a developer raises, or, when a
+    *failures* list is given, is appended to it and skipped.
+    """
     benchmark_envelope = validate_api_envelope(
         payload.get('benchmarks'), 'benchmarks'
     )
@@ -623,9 +735,18 @@ def make_bundles(
                 str(provider or ''),
                 'Mercor model provider',
             )
-        developer, model_id, output_model_name = resolve_model_identity(
-            model_name,
-            provider,
+        try:
+            model_id, developer, identity_details = resolve_model_identity(
+                model_name, provider, resolve=resolve
+            )
+        except ValueError as exc:
+            if failures is None:
+                raise
+            failures.append({'source_record': row, 'reason': str(exc)})
+            continue
+        benchmark_slug = normalize_slug(benchmark['benchmarkName'])
+        _, path_developer, output_model_name = datastore_path_components(
+            benchmark_slug, model_id, developer
         )
         mercor_model_id = require_identity(
             str(model.get('id') or ''),
@@ -635,9 +756,8 @@ def make_bundles(
             str(row.get('evaluationId') or ''),
             'Mercor evaluation id',
         )
-        benchmark_slug = normalize_slug(benchmark['benchmarkName'])
         log_evaluation_id = (
-            f'{benchmark_slug}/{developer}_{output_model_name}/'
+            f'{benchmark_slug}/{path_developer}_{output_model_name}/'
             f'{retrieved_timestamp}'
         )
 
@@ -678,6 +798,7 @@ def make_bundles(
                         'mercor_model_id': mercor_model_id,
                         'provider': provider,
                         'run_config': config,
+                        **identity_details,
                     }
                 ),
             ),
@@ -692,7 +813,7 @@ def make_bundles(
             LogBundle(
                 log=log,
                 benchmark_slug=benchmark_slug,
-                developer=developer,
+                developer=path_developer,
                 model=output_model_name,
             )
         )
@@ -731,11 +852,37 @@ def main() -> None:
             print(f'Mercor API unavailable: {exc}', file=sys.stderr)
             raise SystemExit(SOURCE_UNAVAILABLE_EXIT) from exc
 
-    bundles = make_bundles(payload, base_url=args.base_url)
+    failures: list[dict[str, Any]] = []
+    bundles = make_bundles(
+        payload,
+        base_url=args.base_url,
+        resolve=not args.no_registry_resolve,
+        failures=failures,
+    )
     paths = export_bundles(bundles, args.output_dir)
     for path in paths:
         print(f'Saved: {path}')
     print(f'Done! Generated {len(paths)} Mercor evaluation record(s).')
+    if failures:
+        result = SourceConversionResult(
+            source_name='Mercor Evaluation Exports API',
+            total_records=len(bundles) + len(failures),
+            records=bundles,
+            failures=[
+                SourceRecordFailure(
+                    source_ref=f'leaderboard row {index}',
+                    reason=failure['reason'],
+                    source_record=failure['source_record'],
+                )
+                for index, failure in enumerate(failures)
+            ],
+        )
+        report_path = save_failure_report(
+            result,
+            args.failure_report or default_failure_report_path(args.output_dir),
+        )
+        print(f'Failure report: {report_path}')
+        result.raise_if_incomplete()
 
 
 if __name__ == '__main__':

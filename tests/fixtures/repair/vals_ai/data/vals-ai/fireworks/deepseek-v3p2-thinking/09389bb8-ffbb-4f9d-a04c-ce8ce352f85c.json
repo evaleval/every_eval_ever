@@ -1,0 +1,112 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "vals-ai/ioi/fireworks_deepseek-v3p2-thinking/1789027659.9167929",
+  "retrieved_timestamp": "1789027659.9167929",
+  "source_metadata": {
+    "source_name": "Vals.ai Leaderboard - IOI",
+    "source_type": "documentation",
+    "source_organization_name": "Vals.ai",
+    "source_organization_url": "https://www.vals.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "benchmark_slug": "ioi",
+      "benchmark_name": "IOI",
+      "benchmark_updated": "2026-08-09",
+      "dataset_type": "public",
+      "industry": "coding",
+      "leaderboard_page_url": "https://www.vals.ai/benchmarks/ioi",
+      "extraction_method": "static_astro_benchmark_view_props",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-10",
+      "cron_adapter": "vals_ai",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/34453214730",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "Vals.ai",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "deepseek-v3p2-thinking",
+    "id": "fireworks/deepseek-v3p2-thinking",
+    "developer": "fireworks",
+    "inference_platform": "Fireworks AI",
+    "additional_details": {
+      "vals_model_id": "fireworks/deepseek-v3p2-thinking",
+      "vals_provider": "Fireworks AI",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "ioi:ioi2024:fireworks/deepseek-v3p2-thinking:score",
+      "evaluation_name": "vals_ai.ioi.ioi2024",
+      "source_data": {
+        "dataset_name": "IOI - IOI 2024",
+        "source_type": "url",
+        "url": [
+          "https://www.vals.ai/benchmarks/ioi"
+        ],
+        "additional_details": {
+          "benchmark_slug": "ioi",
+          "task_key": "ioi2024",
+          "dataset_type": "public",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/ioi"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "Accuracy reported by Vals.ai for IOI (IOI 2024).",
+        "metric_id": "vals_ai.ioi.ioi2024.accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "additional_details": {
+          "score_scale": "percent_0_to_100",
+          "max_score_source": "fixed_percentage_bound",
+          "leaderboard_page_url": "https://www.vals.ai/benchmarks/ioi"
+        }
+      },
+      "score_details": {
+        "score": 11.167,
+        "details": {
+          "benchmark_slug": "ioi",
+          "benchmark_name": "IOI",
+          "benchmark_updated": "2026-08-09",
+          "task_key": "ioi2024",
+          "task_name": "IOI 2024",
+          "dataset_type": "public",
+          "industry": "coding",
+          "raw_score": "11.167",
+          "raw_stderr": "5.32",
+          "latency": "1374.876",
+          "cost_per_test": "0.050024",
+          "temperature": "1",
+          "max_output_tokens": "20480",
+          "reasoning_effort": "high",
+          "provider": "Fireworks AI"
+        },
+        "uncertainty": {
+          "standard_error": {
+            "value": 5.32,
+            "method": "vals_reported"
+          }
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "temperature": 1.0,
+          "max_tokens": 20480
+        },
+        "additional_details": {
+          "reasoning_effort": "high"
+        }
+      }
+    }
+  ]
+}

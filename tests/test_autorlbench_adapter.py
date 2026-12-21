@@ -62,11 +62,11 @@ def test_three_tiers_with_their_counts(payload, tmp_path):
     ]
     issue = by_name['autorlbench.issue'].score_details
     assert issue.score == pytest.approx(27 / 52)
-    assert issue.details['passes'] == '27'
-    assert issue.details['tasks'] == '52'
+    assert issue.additional_details['passes'] == '27'
+    assert issue.additional_details['tasks'] == '52'
     overall = by_name['autorlbench.overall'].score_details
     assert overall.score == pytest.approx(37 / 71)
-    assert overall.details['aggregation_level'] == 'overall'
+    assert overall.additional_details['aggregation_level'] == 'overall'
     for result in log.evaluation_results:
         assert result.metric_config.metric_id.startswith('autorlbench.')
         assert result.metric_config.max_score == 1.0

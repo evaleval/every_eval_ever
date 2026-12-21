@@ -1,0 +1,76 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "tau-bench-2/retail/smolagents-code__moonshot_Kimi-K2.5/1794827199.44805",
+  "retrieved_timestamp": "1794827199.44805",
+  "source_metadata": {
+    "source_name": "Exgentic Open Agent Leaderboard",
+    "source_type": "evaluation_run",
+    "source_organization_name": "Exgentic",
+    "source_organization_url": "https://github.com/Exgentic",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-11-16",
+      "cron_adapter": "exgentic",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/43854654845",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "exgentic",
+    "version": "0.1.0"
+  },
+  "model_info": {
+    "name": "Kimi-K2.5",
+    "id": "moonshot/Kimi-K2.5",
+    "developer": "Moonshot AI",
+    "additional_details": {
+      "agent_name": "SmolAgents Code",
+      "agent_framework": "smolagents_code",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "tau-bench-2/retail",
+      "source_data": {
+        "dataset_name": "tau-bench-2/retail",
+        "source_type": "url",
+        "url": [
+          "https://github.com/Exgentic/exgentic"
+        ]
+      },
+      "evaluation_timestamp": "1794827199.44805",
+      "metric_config": {
+        "evaluation_description": "Tau Bench 2 benchmark evaluation (retail subset)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.7245,
+        "details": {
+          "average_agent_cost": "0.07",
+          "total_run_cost": "7.76",
+          "average_steps": "12.89",
+          "percent_finished": "1.0"
+        },
+        "uncertainty": {
+          "num_samples": 98
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "additional_details": {
+              "agent_name": "SmolAgents Code",
+              "agent_framework": "smolagents_code"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

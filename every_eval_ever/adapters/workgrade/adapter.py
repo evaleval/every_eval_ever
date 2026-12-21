@@ -190,7 +190,7 @@ def make_log(row, registry, retrieved):
         ),
         score_details=ScoreDetails(
             score=fmean(scores.values()),
-            details={key: str(count) for key, count in scores.items()},
+            additional_details={key: str(count) for key, count in scores.items()},
         ),
         generation_config=GenerationConfig(
             additional_details={'tool_condition': mode, 'effort_tier': effort}

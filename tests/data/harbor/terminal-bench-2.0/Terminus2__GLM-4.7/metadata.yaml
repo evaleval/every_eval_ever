@@ -1,0 +1,9 @@
+agent_url: https://www.tbench.ai/terminus
+agent_display_name: "Terminus 2"
+agent_org_display_name: "Terminal Bench"
+
+models:
+  - model_name: glm-4.7
+    model_provider: z-ai
+    model_display_name: "GLM 4.7"
+    model_org_display_name: "Z-AI"

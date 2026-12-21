@@ -153,8 +153,20 @@ def test_newer_versions_keep_effort_trials_and_distinct_ids(tmp_path: Path):
     assert result.metric_config.metric_id == 'terminal-bench-4.0.accuracy'
     assert result.score_details.score == 58.18
     assert result.score_details.uncertainty.num_samples == 330
-    assert result.score_details.details['successes'] == '192'
+    assert result.score_details.additional_details['successes'] == '192'
     # 4.0 publishes no task/trial split, so none is claimed
+    assert result.generation_config.generation_args.reasoning_effort == 'max'
+    assert json.loads(
+        result.generation_config.additional_details['agentic_eval_config']
+    ) == {
+        'available_tools': [
+            {'name': 'terminal', 'description': 'Full terminal/shell access'}
+        ],
+        'additional_details': {
+            'agent_name': 'Codex',
+            'agent_organization': 'OpenAI',
+        },
+    }
     command = result.generation_config.generation_args.execution_command
     assert ' -k ' not in command
     assert 'terminal-bench/terminal-bench@4.0.0' in command
@@ -186,3 +198,66 @@ def test_catalog_declares_every_version_collection():
     assert set(spec.collections) == {
         version.collection for version in adapter.VERSIONS
     }
+
+
+def test_developer_is_the_registry_org_and_the_raw_label_is_kept():
+    for label, developer in (
+        ('Moonshot AI', 'moonshotai'),
+        ('Kimi', 'moonshotai'),
+        ('Z-AI', 'zai'),
+        ('Qwen', 'alibaba'),
+        ('Minimax', 'minimax'),
+    ):
+        [(log, org_slug, _)] = adapter.make_logs(
+            [_entry(model_org=label, model='Some Model')],
+            retrieved_timestamp='1',
+        )
+        assert log.model_info.developer == developer
+        assert log.model_info.id == f'{developer}/some-model'
+        assert org_slug == developer
+        assert log.model_info.additional_details['raw_model_organization'] == (
+            label
+        )
+
+
+def test_multiple_model_org_is_a_failure():
+    result = adapter.convert_logs(
+        [_entry(model_org='Multiple', model='Multiple')],
+        retrieved_timestamp='1',
+    )
+    assert result.records == []
+    assert 'no single model developer' in result.failures[0].reason
+
+
+def test_agent_is_recorded_in_the_agentic_config():
+    [(log, _, _)] = adapter.make_logs([_entry()], retrieved_timestamp='1')
+    agentic = json.loads(
+        log.evaluation_results[0].generation_config.additional_details[
+            'agentic_eval_config'
+        ]
+    )
+    assert agentic['additional_details'] == {
+        'agent_name': 'Example Agent',
+        'agent_organization': 'Example Org',
+    }
+    assert 'agent_name' not in log.model_info.additional_details
+
+
+def test_results_are_named_by_the_registry_benchmark_id_where_it_has_one():
+    [(log, _, _)] = adapter.make_logs([_entry()], retrieved_timestamp='1')
+    assert {r.evaluation_name for r in log.evaluation_results} == {
+        'terminal-bench-2'
+    }
+    newer = adapter.convert_entry(
+        _entry(), '1', spec=adapter.VERSIONS_BY_KEY['4.0']
+    )
+    assert newer.evaluation_results[0].evaluation_name == 'terminal-bench-4.0'
+
+
+def test_the_id_prefix_is_the_publishing_namespace_of_the_family():
+    [(log, _, _)] = adapter.make_logs(
+        [_entry(model_org='Alibaba', model='Qwen 3 Coder 480B')],
+        retrieved_timestamp='1',
+    )
+    assert log.model_info.id == 'Qwen/qwen-3-coder-480b'
+    assert log.model_info.developer == 'alibaba'

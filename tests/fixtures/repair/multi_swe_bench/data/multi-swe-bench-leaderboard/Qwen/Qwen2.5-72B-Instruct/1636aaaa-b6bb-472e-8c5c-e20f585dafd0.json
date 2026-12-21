@@ -1,0 +1,82 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "multi-swe-bench/rust/Qwen_Qwen2.5-72B-Instruct/20250329_MagentLess_Qwen2.5-72B-Instruct/1789547588.3752623",
+  "evaluation_timestamp": "2025-03-29",
+  "retrieved_timestamp": "1789547588.3752623",
+  "source_metadata": {
+    "source_name": "Multi-SWE-Bench Leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "ByteDance-Seed",
+    "source_organization_url": "https://github.com/multi-swe-bench/experiments",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-16",
+      "cron_adapter": "multi_swe_bench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/35074255260",
+      "cron_unknown_inferred_fields": "deployment_type,model_availability"
+    }
+  },
+  "eval_library": {
+    "name": "multi-swe-bench",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen2.5-72B-Instruct",
+    "id": "Qwen/Qwen2.5-72B-Instruct",
+    "developer": "Qwen",
+    "additional_details": {
+      "submission_name": "MagentLess + Qwen2.5-72B-Instruct",
+      "language": "rust",
+      "oss": "True",
+      "site": "https://github.com/multi-swe-bench/MagentLess",
+      "verified": "True",
+      "submission_dir": "20250329_MagentLess_Qwen2.5-72B-Instruct",
+      "agent": "MagentLess",
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "Multi-SWE-Bench (rust)",
+      "source_data": {
+        "dataset_name": "Multi-SWE-bench (rust)",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/datasets/ByteDance-Seed/Multi-SWE-bench"
+        ]
+      },
+      "evaluation_timestamp": "2025-03-29",
+      "metric_config": {
+        "evaluation_description": "Fraction of rust GitHub issues resolved (0.0–1.0)",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0
+      },
+      "score_details": {
+        "score": 0.02510460251046025,
+        "details": {
+          "resolved_count": "6",
+          "total_instances": "239",
+          "submitted_instances": "194",
+          "completed_instances": "194",
+          "unresolved_instances": "188",
+          "empty_error_patch_instances": "45"
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "bash"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

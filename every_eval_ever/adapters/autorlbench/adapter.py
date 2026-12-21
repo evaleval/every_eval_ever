@@ -282,11 +282,11 @@ def _results(
                 evaluation_result_id=f'{evaluation_id}#{suffix}',
                 evaluation_name=f'autorlbench.{suffix}',
                 source_data=source_data,
-                evaluation_timestamp=evaluation_timestamp,
+                evaluation_results_timestamp=evaluation_timestamp,
                 metric_config=_metric_config(metric_id, text),
                 score_details=ScoreDetails(
                     score=_checked_score(row, score_key, passes, tasks),
-                    details=_details(
+                    additional_details=_details(
                         {
                             'aggregation_level': f'tier:{suffix}',
                             'passes': passes,
@@ -302,7 +302,7 @@ def _results(
             evaluation_result_id=f'{evaluation_id}#overall',
             evaluation_name='autorlbench.overall',
             source_data=source_data,
-            evaluation_timestamp=evaluation_timestamp,
+            evaluation_results_timestamp=evaluation_timestamp,
             metric_config=_metric_config(
                 'autorlbench.overall_pass_rate',
                 'Issue passes plus Solution passes over Issue tasks plus '
@@ -310,7 +310,7 @@ def _results(
             ),
             score_details=ScoreDetails(
                 score=_checked_score(row, 'overall', total_passes, total_tasks),
-                details=_details(
+                additional_details=_details(
                     {
                         'aggregation_level': 'overall',
                         'passes': total_passes,

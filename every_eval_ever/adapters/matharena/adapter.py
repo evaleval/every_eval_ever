@@ -497,7 +497,7 @@ def convert_model(
                 ),
                 num_samples=stats['attempts'],
             ),
-            details=_details(
+            additional_details=_details(
                 {
                     'competition_kind': dataset['kind'],
                     'problems': stats['problems'],

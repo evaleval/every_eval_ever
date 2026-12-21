@@ -61,7 +61,7 @@ def test_epoch_run_row(result):
     log = _by_version(result, 'gpqa-diamond')['grok-3-beta']
     res = log.evaluation_results[0]
     assert res.score_details.score == 0.7575757575757576  # Best score, not mean
-    assert res.score_details.details['mean_score'] == '0.6758207070707071'
+    assert res.score_details.additional_details['mean_score'] == '0.6758207070707071'
     assert res.metric_config.metric_name == 'Best score (across scorers)'
     assert (res.metric_config.min_score, res.metric_config.max_score) == (0, 1)
     assert res.metric_config.metric_unit == 'proportion'
@@ -104,7 +104,7 @@ def test_external_row_keeps_provenance_and_percent_scale(result):
     assert other.source_metadata.additional_details['epoch_source_link'] == (
         'https://aider.chat/docs/leaderboards/#polyglot-leaderboard'
     )
-    assert 'Source' not in res.score_details.details  # provenance not duplicated
+    assert 'Source' not in res.score_details.additional_details  # provenance not duplicated
     # external data keeps its original licence: no blanket CC BY claim
     assert 'license' not in meta.additional_details
     assert 'retains its original licensing' in (
@@ -462,3 +462,69 @@ def test_undeclared_file_without_evidence_stays_excluded(name, body, entry):
         log.evaluation_results[0].metric_config.additional_details[
             'epoch_source_file'] == name for log in result.records)
     assert any(e.source_ref == name for e in result.exclusions)
+
+
+# -- normalization ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('version', 'expected'),
+    [
+        ('DeepSeek-V3.1_thinking', ('DeepSeek-V3.1', 'thinking')),
+        (
+            'gemini-2.5-flash-preview-04-17 (16K thinking)',
+            ('gemini-2.5-flash-preview-04-17', '16K thinking'),
+        ),
+        (
+            'gemini-2.5-flash-lite-preview-06-17-thinking',
+            ('gemini-2.5-flash-lite-preview-06-17', 'thinking'),
+        ),
+        # a shipped name ending in -thinking stays whole
+        ('kimi-k2-thinking', ('kimi-k2-thinking', None)),
+        ('trinity-large-thinking', ('trinity-large-thinking', None)),
+    ],
+)
+def test_thinking_variants_leave_the_model_id(version, expected):
+    assert adapter.split_variant(version) == expected
+
+
+def test_variant_settings():
+    assert adapter.variant_settings('thinking') == {'reasoning': 'true'}
+    assert adapter.variant_settings('16K thinking') == {
+        'thinking_budget': '16K',
+        'reasoning': 'true',
+    }
+    assert adapter.variant_settings('32K') == {'thinking_budget': '32K'}
+    assert adapter.variant_settings('high') == {'reasoning_effort': 'high'}
+
+
+def _model_info(version, organization, accessibility='API access'):
+    row = {'Model version': version, 'Organization': organization}
+    meta = {'accessibility': accessibility}
+    return adapter.build_model_info(row, meta, adapter.Registry())[0]
+
+
+def test_google_deepmind_models_take_the_google_prefix():
+    info = _model_info(
+        'gemini-2.5-flash-preview-04-17 (16K thinking)', 'Google DeepMind'
+    )
+    assert info.id == 'google/gemini-2.5-flash-preview-04-17'
+    assert info.developer == 'google-deepmind'
+    assert info.additional_details['thinking_budget'] == '16K'
+    assert info.additional_details['reasoning'] == 'true'
+    gemma = _model_info(
+        'gemma-2-27b-it', 'Google DeepMind', 'Open weights (restricted use)'
+    )
+    assert gemma.id == 'google/gemma-2-27b-it'
+
+
+def test_display_names_become_slugs():
+    info = _model_info('PaLM 540B', 'Google')
+    assert info.id == 'google/palm-540b'
+    assert info.name == 'palm-540b'
+    details = info.additional_details
+    assert details['epoch_display_name'] == 'PaLM 540B'
+    assert details['epoch_model_version'] == 'PaLM 540B'
+    assert _model_info('Gopher (280B)', 'Google DeepMind').id == (
+        'google/gopher-280b'
+    )

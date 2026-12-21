@@ -6,13 +6,15 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from every_eval_ever import io as eee_io
 from every_eval_ever.converters import SCHEMA_VERSION
+from every_eval_ever.converters.common.metrics import infer_item_score_type
 from every_eval_ever.eval_types import (
     DetailedEvaluationResults,
     Format,
     HashAlgorithm,
 )
-from every_eval_ever.helpers.io import datastore_repo_file_path
+from every_eval_ever.helpers.io import flat_object_path
 from every_eval_ever.instance_level_types import (
     AnswerAttributionItem,
     Evaluation,
@@ -24,115 +26,6 @@ from every_eval_ever.instance_level_types import (
 
 from .utils import evaluation_result_id
 
-# Binary correctness metric names in lm-evaluation-harness whose per-sample
-# score in {0.0, 1.0} represents a true correctness verdict under v0.3.0.
-_BINARY_CORRECTNESS_METRIC_NAMES: frozenset[str] = frozenset(
-    {
-        'acc',
-        'acc_all',
-        'acc_norm',
-        'accuracy',
-        'contains',
-        'correct',
-        'em',
-        'exact_match',
-        'flexible_match',
-        'ifeval_strict_accuracy',
-        'inst_level_loose_acc',
-        'inst_level_strict_acc',
-        'is_correct',
-        'math_verify',
-        'mc1',
-        'mc2',
-        'pass',
-        'passed',
-        'prefix_exact_match',
-        'prompt_level_loose_acc',
-        'prompt_level_strict_acc',
-        'quasi_exact_match',
-        'strict_match',
-    }
-)
-_BINARY_CORRECTNESS_METRIC_PREFIXES: tuple[str, ...] = ('pass@', 'pass_at_')
-
-# Continuous, graded, or error metrics where even a 1.0 sample value is never
-# a binary correctness claim.
-_NON_BINARY_METRIC_NAMES: frozenset[str] = frozenset(
-    {
-        'bertscore',
-        'bits_per_byte',
-        'bleu',
-        'brier_score',
-        'byte_perplexity',
-        'cer',
-        'chrf',
-        'chrf++',
-        'cider',
-        'edit_distance',
-        'error',
-        'errored',
-        'f1',
-        'f1_score',
-        'fail',
-        'failed',
-        'kendall',
-        'loglikelihood',
-        'mae',
-        'matthews_corrcoef',
-        'meteor',
-        'mse',
-        'pearson',
-        'perplexity',
-        'rmse',
-        'rouge',
-        'rouge1',
-        'rouge2',
-        'rouge_l',
-        'rougel',
-        'rougelsum',
-        'sacrebleu',
-        'spearman',
-        'std',
-        'stderr',
-        'ter',
-        'wer',
-        'word_perplexity',
-    }
-)
-_NON_BINARY_METRIC_PREFIXES: tuple[str, ...] = (
-    'bertscore_',
-    'bleu_',
-    'chrf_',
-    'rouge',
-)
-
-
-def _is_correct_for_metric(
-    metric_name: str | None,
-    score: float,
-    raw_value: Any = None,
-) -> bool:
-    """Decide ``is_correct`` for an lm-eval sample metric under v0.3.0.
-
-    Graded, continuous, error/failure, and non-binary metrics always emit
-    ``False``; only known binary correctness metrics with ``score == 1.0``
-    (or boolean ``True``) emit ``True``.
-    """
-    if metric_name is None or score not in (0.0, 1.0):
-        return False
-    base = metric_name.split(',', 1)[0].strip().lower()
-    if (
-        base in _NON_BINARY_METRIC_NAMES
-        or base.startswith(_NON_BINARY_METRIC_PREFIXES)
-        or base.endswith('_stderr')
-    ):
-        return False
-    if base in _BINARY_CORRECTNESS_METRIC_NAMES or base.startswith(
-        _BINARY_CORRECTNESS_METRIC_PREFIXES
-    ):
-        return bool(raw_value) if isinstance(raw_value, bool) else score == 1.0
-    return False
-
 
 class LMEvalInstanceLevelAdapter:
     """Converts lm-eval per-sample JSONL to instance-level every_eval_ever format."""
@@ -143,9 +36,11 @@ class LMEvalInstanceLevelAdapter:
         evaluation_id: str,
         model_id: str,
         task_name: str,
+        run_uuid: Optional[str] = None,
     ) -> List[InstanceLevelEvaluationLog]:
         """Transform a samples JSONL file into instance-level logs."""
         samples_path = Path(samples_path)
+        resolved_run_uuid = run_uuid or str(uuid.uuid4())
         results = []
 
         with open(samples_path) as f:
@@ -155,7 +50,11 @@ class LMEvalInstanceLevelAdapter:
                 sample = json.loads(line)
                 results.extend(
                     self._transform_sample(
-                        sample, evaluation_id, model_id, task_name
+                        sample,
+                        evaluation_id,
+                        model_id,
+                        task_name,
+                        resolved_run_uuid,
                     )
                 )
 
@@ -175,10 +74,11 @@ class LMEvalInstanceLevelAdapter:
         """Transform samples and save to JSONL, returning a DetailedEvaluationResults pointer.
 
         If output_dir is None, returns None (skips instance-level output).
-        Otherwise file_uuid and collection are required so the samples file
-        shares the aggregate UUID and declares its canonical location under
-        data/.
+        Otherwise file_uuid is required so the items file shares the
+        aggregate run_uuid and declares its canonical location under
+        flat/objects/.
         """
+        del collection, developer
         if output_dir is None:
             return None
         if file_uuid is None:
@@ -192,23 +92,22 @@ class LMEvalInstanceLevelAdapter:
         if parsed_uuid.version != 4:
             raise ValueError(f'file_uuid must be UUIDv4: {file_uuid!r}')
         file_uuid = str(parsed_uuid)
-        expected_name = f'{file_uuid}_samples.jsonl'
-        repository_file_path = datastore_repo_file_path(
-            collection,
-            model_id,
-            developer,
-            expected_name,
+        repository_file_path = flat_object_path(
+            file_uuid, suffix=eee_io.ITEMS_SUFFIX
         )
 
         logs = self.transform_samples(
-            samples_path, evaluation_id, model_id, task_name
+            samples_path,
+            evaluation_id,
+            model_id,
+            task_name,
+            run_uuid=file_uuid,
         )
         if not logs:
             return None
 
-        output_dir = Path(output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        out_file = output_dir / expected_name
+        out_file = Path(output_dir) / repository_file_path
+        out_file.parent.mkdir(parents=True, exist_ok=True)
         serialized = '\n'.join(
             json.dumps(
                 log.model_dump(mode='json'),
@@ -221,9 +120,14 @@ class LMEvalInstanceLevelAdapter:
 
         file_hash = hashlib.sha256(out_file.read_bytes()).hexdigest()
 
+        item_score_type = infer_item_score_type(
+            (log.evaluation.score for log in logs),
+            (log.evaluation_result_id for log in logs),
+        )
         return DetailedEvaluationResults(
             format=Format.jsonl,
             file_path=repository_file_path,
+            item_score_type=item_score_type,
             hash_algorithm=HashAlgorithm.sha256,
             checksum=file_hash,
             total_rows=len(logs),
@@ -235,6 +139,7 @@ class LMEvalInstanceLevelAdapter:
         evaluation_id: str,
         model_id: str,
         task_name: str,
+        run_uuid: str,
     ) -> List[InstanceLevelEvaluationLog]:
         """Transform one lm-eval sample into a row per metric it reports.
 
@@ -256,7 +161,7 @@ class LMEvalInstanceLevelAdapter:
 
         metrics = sample.get('metrics', [])
         scored = [
-            (metric_name, float(sample[metric_name]), sample[metric_name])
+            (metric_name, float(sample[metric_name]))
             for metric_name in metrics
             if isinstance(sample.get(metric_name), (int, float))
         ]
@@ -282,7 +187,6 @@ class LMEvalInstanceLevelAdapter:
 
         answer_attribution = [
             AnswerAttributionItem(
-                turn_idx=0,
                 source='output.raw',
                 extracted_value=raw_output,
                 extraction_method=extraction_method,
@@ -292,11 +196,12 @@ class LMEvalInstanceLevelAdapter:
 
         # A sample whose metrics are all non-numeric still belongs in the
         # sidecar, with no aggregate result to point at.
-        emissions = scored or [(None, 0.0, None)]
+        emissions = scored or [(None, 0.0)]
 
         return [
             InstanceLevelEvaluationLog(
                 schema_version=SCHEMA_VERSION,
+                run_uuid=run_uuid,
                 evaluation_id=evaluation_id,
                 model_id=model_id,
                 evaluation_name=eval_name,
@@ -315,12 +220,7 @@ class LMEvalInstanceLevelAdapter:
                 ),
                 output=Output(raw=[raw_output]),
                 answer_attribution=answer_attribution,
-                evaluation=Evaluation(
-                    score=score,
-                    is_correct=_is_correct_for_metric(
-                        metric_name, score, raw_value
-                    ),
-                ),
+                evaluation=Evaluation(score=score),
                 metadata={
                     'doc_hash': str(sample.get('doc_hash', '')),
                     'prompt_hash': str(sample.get('prompt_hash', '')),
@@ -331,7 +231,7 @@ class LMEvalInstanceLevelAdapter:
                     ),
                 },
             )
-            for metric_name, score, raw_value in emissions
+            for metric_name, score in emissions
         ]
 
     def _is_multiple_choice(self, sample: dict[str, Any]) -> bool:

@@ -1,0 +1,74 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "terminal-bench-2.0/warp__multiple/1773776901.772108",
+  "evaluation_timestamp": "2025-11-11",
+  "retrieved_timestamp": "1773776901.772108",
+  "source_metadata": {
+    "source_name": "Terminal-Bench 2.0",
+    "source_type": "documentation",
+    "source_organization_name": "Terminal-Bench",
+    "source_organization_url": "https://www.tbench.ai",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "harbor",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Multiple",
+    "id": "multiple/multiple",
+    "developer": "Multiple",
+    "additional_details": {
+      "agent_name": "Warp",
+      "agent_organization": "Warp"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_name": "terminal-bench-2.0",
+      "source_data": {
+        "dataset_name": "terminal-bench-2.0",
+        "source_type": "url",
+        "url": [
+          "https://www.tbench.ai/leaderboard/terminal-bench/2.0"
+        ]
+      },
+      "evaluation_timestamp": "2025-11-11",
+      "metric_config": {
+        "evaluation_description": "Task resolution accuracy across 87 terminal tasks with 5 trials each",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0,
+        "metric_id": "accuracy",
+        "metric_name": "Task Resolution Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percentage"
+      },
+      "score_details": {
+        "score": 50.1,
+        "uncertainty": {
+          "standard_error": {
+            "value": 2.7
+          },
+          "num_samples": 435
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "execution_command": "harbor run -d terminal-bench@2.0 -a \"Warp\" -m \"Multiple\" -k 5",
+          "agentic_eval_config": {
+            "available_tools": [
+              {
+                "name": "terminal",
+                "description": "Full terminal/shell access"
+              }
+            ]
+          },
+          "max_attempts": 1
+        }
+      },
+      "evaluation_result_id": "terminal-bench-2.0/warp__multiple/1773776901.772108#terminal_bench_2_0#accuracy"
+    }
+  ]
+}

@@ -9,9 +9,12 @@ Usage:
 """
 
 import json
+import re
 from pathlib import Path
 
 from every_eval_ever.eval_types import EvaluationLog
+from every_eval_ever.helpers.developer import developer_for, get_developer
+from every_eval_ever.helpers.eval_card_registry import hf_namespace_of
 from every_eval_ever.schema import get_schema_version
 from every_eval_ever.validator.validation_core import (
     check_model_deployment,
@@ -35,6 +38,54 @@ DIFFICULTY_FOR_EVAL = {
     'Medium Problems': 'medium',
     'Easy Problems': 'easy',
 }
+
+#: Difficulty -> the eval-card-registry benchmark id for that split.
+BENCHMARK_FOR_DIFFICULTY = {
+    'hard': 'livecodebench-pro-hard',
+    'medium': 'livecodebench-pro-medium',
+    'easy': 'livecodebench-pro-easy',
+}
+
+#: Prefixes that name the inference platform a model was served on, not its
+#: developer: the developer then comes from the model name.
+PLATFORM_PREFIXES = {'aliyun'}
+
+#: A Volcano Engine (Ark) endpoint handle, which names a deployment, not a model.
+_ENDPOINT_HANDLE = re.compile(r'^ep-\d{14}-[a-z0-9]+$')
+
+
+def model_identity(model_info: dict) -> tuple[str, str, dict[str, str]] | None:
+    """Return ``(model_info.id, developer, details)``, or None when unattributable.
+
+    The developer is the registry's canonical org for the record's developer
+    label. The id prefix is kept when it is that org or the HuggingFace
+    namespace the registry records for it, and becomes the org otherwise. A
+    platform prefix (``aliyun/``) moves to ``inference_platform`` and the
+    developer comes from the model name.
+    """
+    prefix, _, name = (model_info.get('id') or '').rpartition('/')
+    if not name or _ENDPOINT_HANDLE.match(name):
+        return None
+    details: dict[str, str] = {}
+    label = model_info.get('developer') or prefix
+    if prefix in PLATFORM_PREFIXES:
+        details['inference_platform'] = prefix
+        label = get_developer(name)
+        if label == 'unknown':
+            return None
+    developer = developer_for(label)
+    if not developer:
+        return None
+    namespace = hf_namespace_of(developer) or ''
+    if prefix.lower() not in (developer.lower(), namespace.lower()):
+        prefix = developer
+    return f'{prefix}/{name}', developer, details
+
+
+def evaluation_name_for(raw_name: str) -> str:
+    """The registry benchmark id for a difficulty split, else the name as stored."""
+    difficulty = DIFFICULTY_FOR_EVAL.get(raw_name)
+    return BENCHMARK_FOR_DIFFICULTY.get(difficulty, raw_name)
 
 
 def make_source_data(difficulty: str) -> dict:
@@ -95,6 +146,11 @@ def migrate_file(filepath: Path) -> bool:
 
         result.setdefault('source_data', make_source_data(difficulty))
         metric_config = result.setdefault('metric_config', {})
+        if evaluation_name_for(eval_name) != eval_name:
+            metric_config.setdefault('additional_details', {}).setdefault(
+                'raw_evaluation_name', eval_name
+            )
+            result['evaluation_name'] = evaluation_name_for(eval_name)
         metric_config.setdefault('lower_is_better', False)
         metric_config.setdefault('score_type', 'continuous')
         if metric_config.get('score_type') == 'continuous':
@@ -102,7 +158,18 @@ def migrate_file(filepath: Path) -> bool:
             metric_config.setdefault('max_score', max_score)
 
     model_info = data.get('model_info', {})
+    identity = model_identity(model_info)
+    if identity is None:
+        raise ValueError(
+            f'{filepath}: {model_info.get("id")!r} names no attributable model'
+        )
+    model_id, developer, platform = identity
     model_details = model_info.setdefault('additional_details', {})
+    if model_id != model_info.get('id'):
+        model_details.setdefault('raw_model_id', model_info.get('id'))
+    model_info['id'] = model_id
+    model_info['developer'] = developer
+    model_info.update(platform)
     model_details.setdefault('deployment_type', 'unknown')
     model_details.setdefault('model_availability', 'unknown')
 

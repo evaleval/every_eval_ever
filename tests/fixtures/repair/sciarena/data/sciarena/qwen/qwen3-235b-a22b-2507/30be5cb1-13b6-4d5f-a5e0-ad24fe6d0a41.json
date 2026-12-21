@@ -1,0 +1,113 @@
+{
+  "schema_version": "0.2.2",
+  "evaluation_id": "sciarena/qwen/qwen3-235b-a22b-2507/1775549757.5699599",
+  "retrieved_timestamp": "1775549757.5699599",
+  "source_metadata": {
+    "source_name": "SciArena leaderboard API",
+    "source_type": "documentation",
+    "source_organization_name": "Ai2",
+    "source_organization_url": "https://sciarena.allen.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "api_endpoint": "https://sciarena.allen.ai/api/leaderboard"
+    }
+  },
+  "eval_library": {
+    "name": "SciArena",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Qwen3-235B-A22B-2507",
+    "id": "qwen/qwen3-235b-a22b-2507",
+    "developer": "qwen",
+    "additional_details": {
+      "raw_model_id": "Qwen3-235B-A22B-2507"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "sciarena/qwen/qwen3-235b-a22b-2507/1775549757.5699599#overall_elo#elo",
+      "evaluation_name": "overall_elo",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "SciArena leaderboard API",
+        "url": [
+          "https://sciarena.allen.ai/api/leaderboard"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "elo",
+        "metric_name": "Elo rating",
+        "metric_type": "continuous",
+        "metric_kind": "elo",
+        "metric_unit": "points",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 829.7737302958208,
+        "max_score": 1151.3779287263492,
+        "additional_details": {
+          "raw_metric_field": "rating"
+        }
+      },
+      "score_details": {
+        "score": 1020.5209790938372,
+        "details": {
+          "num_battles": "263",
+          "rating_q025": "982.1061963178382",
+          "rating_q975": "1071.8902165312293",
+          "variance": "None"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "sciarena/qwen/qwen3-235b-a22b-2507/1775549757.5699599#overall_rank#rank",
+      "evaluation_name": "overall_rank",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "SciArena leaderboard API",
+        "url": [
+          "https://sciarena.allen.ai/api/leaderboard"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "rank",
+        "metric_name": "Rank",
+        "metric_type": "continuous",
+        "metric_kind": "rank",
+        "metric_unit": "position",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 1.0,
+        "max_score": 38.0
+      },
+      "score_details": {
+        "score": 15.0
+      }
+    },
+    {
+      "evaluation_result_id": "sciarena/qwen/qwen3-235b-a22b-2507/1775549757.5699599#overall_cost_per_100_calls_usd#cost_per_100_calls_usd",
+      "evaluation_name": "overall_cost_per_100_calls_usd",
+      "source_data": {
+        "source_type": "url",
+        "dataset_name": "SciArena leaderboard API",
+        "url": [
+          "https://sciarena.allen.ai/api/leaderboard"
+        ]
+      },
+      "metric_config": {
+        "metric_id": "cost_per_100_calls_usd",
+        "metric_name": "Cost per 100 calls",
+        "metric_type": "continuous",
+        "metric_kind": "cost",
+        "metric_unit": "usd",
+        "lower_is_better": true,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 28.648
+      },
+      "score_details": {
+        "score": 0.2129
+      }
+    }
+  ]
+}

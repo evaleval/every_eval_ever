@@ -188,15 +188,17 @@ def test_scores_bounds_and_harness(tmp_path):
     cost = by_metric[('cwe-bench.cost_per_rollout', None)]
     assert cost.metric_config.lower_is_better is True
     assert (
-        by_metric[('pass_at_k', 1)].score_details.details[
+        by_metric[('pass_at_k', 1)].score_details.additional_details[
             'tasks_solved_by_4_of_4'
         ]
         == '69'
     )
-    harness = by_metric[
-        ('pass_at_k', 1)
-    ].generation_config.generation_args.agentic_eval_config
-    assert harness.additional_details['agent_harness'] == 'Claude Code'
+    harness = json.loads(
+        by_metric[('pass_at_k', 1)].generation_config.additional_details[
+            'agentic_eval_config'
+        ]
+    )
+    assert harness['additional_details']['agent_harness'] == 'Claude Code'
 
 
 def test_missing_cost_is_omitted(tmp_path):

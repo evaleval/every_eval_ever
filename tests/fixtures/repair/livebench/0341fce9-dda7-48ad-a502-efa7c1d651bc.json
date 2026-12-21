@@ -1,0 +1,114 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "livebench/2026-01-08/qwen3-32b-thinking",
+  "retrieved_timestamp": "1790516258.747769",
+  "source_metadata": {
+    "source_name": "LiveBench 2026-01-08",
+    "source_type": "documentation",
+    "source_organization_name": "LiveBench",
+    "source_organization_url": "https://livebench.ai",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "release": "2026-01-08",
+      "source_repository": "https://github.com/LiveBench/livebench.github.io",
+      "source_file": "https://raw.githubusercontent.com/LiveBench/livebench.github.io/main/public/table_2026_01_08.csv",
+      "categories_file": "https://raw.githubusercontent.com/LiveBench/livebench.github.io/main/public/categories_2026_01_08.json",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-09-27",
+      "cron_adapter": "livebench",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/36322973712",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "livebench",
+    "version": "2026-01-08",
+    "additional_details": {
+      "github": "https://github.com/LiveBench/LiveBench"
+    }
+  },
+  "model_info": {
+    "name": "qwen3-32b-thinking",
+    "id": "alibaba/qwen3-32b-thinking",
+    "developer": "Alibaba",
+    "additional_details": {
+      "livebench_organization": "Alibaba",
+      "developer_registry_id": "alibaba",
+      "developer_registry_strategy": "snapshot_identifier",
+      "developer_registry_review_status": "reviewed",
+      "model_registry_id": "alibaba/qwen3-32b-thinking",
+      "model_registry_strategy": "normalized",
+      "model_registry_confidence": "0.95",
+      "model_registry_review_status": "reviewed",
+      "deployment_type": "unknown",
+      "model_availability": "open_weights",
+      "livebench_display_name": "Qwen 3 32B",
+      "livebench_model_url": "https://qwenlm.github.io/blog/qwen3/",
+      "livebench_reasoner": "True"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "livebench/2026-01-08/overall",
+      "evaluation_name": "livebench/overall",
+      "source_data": {
+        "dataset_name": "livebench",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/livebench"
+        ],
+        "additional_details": {
+          "release": "2026-01-08"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "LiveBench 2026-01-08 overall: mean of the category scores",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 43.55852380952381,
+        "details": {
+          "aggregation_level": "overall"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "livebench/2026-01-08/reasoning/theory_of_mind",
+      "evaluation_name": "livebench/reasoning/theory_of_mind",
+      "source_data": {
+        "dataset_name": "livebench",
+        "source_type": "url",
+        "url": [
+          "https://huggingface.co/livebench"
+        ],
+        "additional_details": {
+          "release": "2026-01-08"
+        }
+      },
+      "metric_config": {
+        "evaluation_description": "LiveBench 2026-01-08 task theory_of_mind (Reasoning)",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 55.769,
+        "details": {
+          "aggregation_level": "task"
+        }
+      }
+    }
+  ]
+}

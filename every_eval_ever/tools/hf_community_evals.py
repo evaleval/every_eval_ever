@@ -35,6 +35,11 @@ from rich.table import Column, Table
 from rich.text import Text
 
 from every_eval_ever.eval_types import EvaluationLog, EvaluationResult
+from every_eval_ever.tools.migrate_v040 import migrate_aggregate
+from every_eval_ever.validator.legacy_schemas import (
+    is_legacy_aggregate_version,
+    validate_legacy_aggregate,
+)
 
 SOURCE_NAME = 'EvalEval'
 # Hub org slug; the Hub resolves the source avatar/icon from it.
@@ -359,7 +364,7 @@ def _datastore_blob_url(
 
 
 def _date_from_result(log: EvaluationLog, result: EvaluationResult) -> str | None:
-    value = result.evaluation_timestamp or log.evaluation_timestamp
+    value = result.evaluation_results_timestamp or log.evaluation_timestamp
     if value is None:
         return None
     try:
@@ -742,6 +747,9 @@ def _validate_instance_level_reference(
                 'instance_level_path',
                 'instance_level_size_bytes',
                 'instance_sha',
+                'instance_level_repo',
+                'instance_level_compression',
+                'instance_level_total_rows',
             )
             if row.get(field) is not None
         ]
@@ -1030,7 +1038,19 @@ def _parse_indexed_record_bytes(
 
     try:
         raw = json.loads(data.decode('utf-8'))
-        log = EvaluationLog.model_validate(raw)
+        if isinstance(raw, dict) and is_legacy_aggregate_version(
+            raw.get('schema_version')
+        ):
+            legacy_errors = validate_legacy_aggregate(raw)
+            if legacy_errors:
+                first = legacy_errors[0].get('message', str(legacy_errors[0]))
+                raise ValueError(f'legacy schema error: {first}')
+            migrated = migrate_aggregate(raw)
+            migrated.pop('detailed_evaluation_results', None)
+            migrated.pop('detailed_traces', None)
+            log = EvaluationLog.model_validate(migrated)
+        else:
+            log = EvaluationLog.model_validate(raw)
     except Exception as exc:  # noqa: BLE001
         raise HFEvalsError(f'{line_ref}: invalid EEE aggregate JSON: {exc}') from exc
     return log
@@ -1294,6 +1314,13 @@ def build_index_manifest(
                 'sha256',
                 'size_bytes',
                 'eval_schema_version',
+                'instance_level_available',
+                'instance_level_path',
+                'instance_level_repo',
+                'instance_level_compression',
+                'instance_level_total_rows',
+                'instance_level_size_bytes',
+                'instance_sha',
                 'instance_object_path',
                 'instance_sha256',
                 'instance_size_bytes',
@@ -1564,6 +1591,9 @@ def build_collection_manifest(
                 'eval_schema_version',
                 'instance_level_available',
                 'instance_level_path',
+                'instance_level_repo',
+                'instance_level_compression',
+                'instance_level_total_rows',
                 'instance_level_sha256',
                 'instance_level_size_bytes',
                 'instance_sha',

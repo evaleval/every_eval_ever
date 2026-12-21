@@ -789,6 +789,50 @@ def test_records_that_landed_before_a_failure_are_still_remembered(
     assert remembered == {'fingerprint-0'}
 
 
+def record_with_both_companions(tmp_path) -> runner.StagedRecord:
+    stem = 'data/hle/org/model/00000000-0000-4000-8000-000000000000'
+    return runner.StagedRecord(
+        aggregate=tmp_path / 'record.json',
+        repo_path=f'{stem}.json',
+        collection='hle',
+        model_id='org/model',
+        fingerprint='fingerprint-0',
+        samples=tmp_path / 'record_samples.jsonl',
+        samples_repo_path=f'{stem}_samples.jsonl',
+        traces=tmp_path / 'record_traces.jsonl',
+        traces_repo_path=f'{stem}_traces.jsonl',
+    )
+
+
+def test_a_records_paths_include_both_companions(tmp_path) -> None:
+    record = record_with_both_companions(tmp_path)
+
+    assert cli._record_paths(record) == [
+        record.repo_path,
+        record.samples_repo_path,
+        record.traces_repo_path,
+    ]
+
+
+def test_a_record_missing_its_traces_file_is_not_remembered(
+    tmp_path,
+) -> None:
+    """Every file has to have landed, the traces companion included."""
+    record = record_with_both_companions(tmp_path)
+    outcome = make_outcome(tmp_path, uploaded=0)
+    outcome.uploaded = [record]
+
+    assert (
+        cli._landed_fingerprints(
+            outcome, [record.repo_path, record.samples_repo_path]
+        )
+        == []
+    )
+    assert cli._landed_fingerprints(outcome, cli._record_paths(record)) == [
+        'fingerprint-0'
+    ]
+
+
 def test_the_snapshot_pointer_only_moves_when_a_snapshot_was_written(
     tmp_path,
 ) -> None:
@@ -1092,3 +1136,170 @@ def test_a_store_error_becomes_a_reported_failure(monkeypatch, capsys) -> None:
 
     assert cli.main(['run', '--adapter', 'hle']) == 1
     assert 'could not read' in capsys.readouterr().err
+
+
+def test_freshness_token_is_not_advanced_on_publish_failure(tmp_path) -> None:
+    """A partial publish failure or collision must not advance freshness_token."""
+    hub = FakeHub()
+    outcome = make_outcome(tmp_path)
+    outcome.freshness_token = 'source=new|schema=0.4.0|adapter=abc'
+    write_capture(outcome.raw_dir)
+    real_create_commit = hub.create_commit
+
+    def fail_datastore(**kwargs):
+        if kwargs.get('repo_id') != store.DEFAULT_RAW_REPO:
+            raise RuntimeError('502 bad gateway')
+        return real_create_commit(**kwargs)
+
+    hub.create_commit = fail_datastore
+    state = store.AdapterState(
+        adapter='hle', freshness_token='source=old|schema=0.4.0|adapter=abc'
+    )
+
+    assert finish(outcome, hub, state=state) == 1
+    saved = json.loads(hub.files['state/hle.json'])
+    assert saved['freshness_token'] == 'source=old|schema=0.4.0|adapter=abc'
+
+
+def test_rehearsal_datastore_requires_explicit_companion_repos(capsys) -> None:
+    assert (
+        cli.main(
+            [
+                'run',
+                '--adapter',
+                'hle',
+                '--dry-run',
+                '--datastore-repo',
+                'org/rehearsal',
+            ]
+        )
+        == 1
+    )
+    assert 'requires explicit --items-repo' in capsys.readouterr().err
+
+
+def test_reconcile_inflight_checks_each_target_repo() -> None:
+    hub = FakeHub()
+    hub.repo_files = {
+        'org/agg': {'data/hle/a.json': b'{}'},
+        'org/items': {
+            'flat/objects/aa/bb/u_items.jsonl.zst': b'items',
+        },
+        'org/traces': {},  # missing trace!
+    }
+    raw_store = store.RawStore(hub)
+    batch = store.InflightBatch(
+        adapter='hle',
+        destination=store.DIRECT_DESTINATION,
+        records=[
+            {
+                'fingerprint': 'fp-complete',
+                'paths': [
+                    ('org/agg', 'data/hle/a.json'),
+                    ('org/items', 'flat/objects/aa/bb/u_items.jsonl.zst'),
+                ],
+            },
+            {
+                'fingerprint': 'fp-missing-trace',
+                'paths': [
+                    ('org/agg', 'data/hle/a.json'),
+                    ('org/traces', 'flat/objects/aa/bb/u_traces.jsonl.zst'),
+                ],
+            },
+        ],
+    )
+    hub.files[store.inflight_path('hle')] = batch.to_json()
+    state = store.AdapterState(adapter='hle')
+    sub = submit.DatastoreSubmitter(
+        hub,
+        repo_id='org/agg',
+        items_repo_id='org/items',
+        traces_repo_id='org/traces',
+    )
+
+    note = cli._reconcile_inflight(state, raw_store, sub)
+
+    assert note is not None
+    assert '1 of 2' in note
+    assert state.fingerprints == {'fp-complete'}
+
+
+def test_cmd_submit_dry_run_and_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    staging = tmp_path / 'staging'
+    agg_rel = 'data/hle/org/model/00000000-0000-4000-8000-000000000001.json'
+    items_rel = 'flat/objects/00/00/00000000-0000-4000-8000-000000000001_items.jsonl.zst'
+    agg_file = staging / agg_rel
+    items_file = staging / items_rel
+    agg_file.parent.mkdir(parents=True, exist_ok=True)
+    items_file.parent.mkdir(parents=True, exist_ok=True)
+    agg_file.write_text('{}', encoding='utf-8')
+    items_file.write_bytes(b'zst-bytes')
+
+    staged_record = runner.StagedRecord(
+        aggregate=agg_file,
+        repo_path=agg_rel,
+        collection='hle',
+        model_id='org/model',
+        fingerprint='fp-1',
+        samples=items_file,
+        samples_repo_path=items_rel,
+    )
+    monkeypatch.setattr(cli.runner, 'discover_records', lambda d, s: [staged_record])
+    monkeypatch.setattr(
+        cli.runner,
+        'validate_staging',
+        lambda d: runner.ValidationSummary(
+            returncode=0, valid=1, invalid=0, warnings=0, problems=[]
+        ),
+    )
+    monkeypatch.setattr(cli.runner, 'check_duplicates', lambda d: None)
+
+    assert (
+        cli.main(
+            [
+                'submit',
+                str(staging),
+                '--commit-message',
+                'human contribution',
+                '--datastore-repo',
+                'org/agg',
+                '--items-repo',
+                'org/items',
+                '--traces-repo',
+                'org/traces',
+                '--dry-run',
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert '1 aggregate(s) -> org/agg' in out
+    assert '1 item companion(s) -> org/items' in out
+
+    hub = FakeHub()
+    hub.repo_files = {'org/agg': {}, 'org/items': {}, 'org/traces': {}}
+    monkeypatch.setattr('huggingface_hub.HfApi', lambda *a, **k: hub)
+    monkeypatch.setenv('HF_TOKEN', 'a-token')
+
+    assert (
+        cli.main(
+            [
+                'submit',
+                str(staging),
+                '--commit-message',
+                'human contribution',
+                '--datastore-repo',
+                'org/agg',
+                '--items-repo',
+                'org/items',
+                '--traces-repo',
+                'org/traces',
+            ]
+        )
+        == 0
+    )
+    assert [c['repo_id'] for c in hub.commits] == ['org/items', 'org/agg']
+    assert agg_rel in hub.repo_files['org/agg']
+    assert items_rel in hub.repo_files['org/items']

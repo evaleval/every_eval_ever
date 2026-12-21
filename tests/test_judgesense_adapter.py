@@ -183,7 +183,7 @@ def test_refusal_context_and_partial_coverage_are_recorded(tmp_path: Path):
 
     expected = SUMMARY['fx-claude']['preference']
     results = _results(logs['fx-claude'], 'preference')
-    details = results['jss_strict'].score_details.details
+    details = results['jss_strict'].score_details.additional_details
     assert details['jss_strict_refusal_inclusive'] == str(expected['jss_strict_refusal_inclusive'])
     assert json.loads(details['jss_bounds'])['lower'] == expected['jss_bounds']['lower']
     assert details['items_analysed_of_benchmark'] == '6/130'

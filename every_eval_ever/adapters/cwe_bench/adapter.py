@@ -45,11 +45,9 @@ from typing import Any
 import requests
 
 from every_eval_ever.eval_types import (
-    AgenticEvalConfig,
     EvalLibrary,
     EvaluationLog,
     EvaluationResult,
-    GenerationArgs,
     GenerationConfig,
     MetricConfig,
     ModelInfo,
@@ -66,6 +64,7 @@ from every_eval_ever.helpers import (
     save_evaluation_logs,
     save_failure_report,
 )
+from every_eval_ever.helpers.details import agentic_eval_details
 from every_eval_ever.helpers.eval_card_registry import Registry
 from every_eval_ever.helpers.io import (
     datastore_path_components,
@@ -253,15 +252,13 @@ def _pass_result(
             min_score=0.0,
             max_score=100.0,
         ),
-        score_details=ScoreDetails(score=score, details=details),
+        score_details=ScoreDetails(score=score, additional_details=details),
         generation_config=GenerationConfig(
-            generation_args=GenerationArgs(
-                agentic_eval_config=AgenticEvalConfig(
-                    additional_details={
-                        'agent_harness': harness,
-                        'rollouts_per_task': str(ROLLOUTS),
-                    }
-                ),
+            additional_details=agentic_eval_details(
+                agentic_additional_details={
+                    'agent_harness': harness,
+                    'rollouts_per_task': str(ROLLOUTS),
+                }
             ),
         ),
     )

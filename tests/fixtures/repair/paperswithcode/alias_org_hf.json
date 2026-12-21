@@ -1,0 +1,160 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "paperswithcode/CohereLabs_aya-vision-32b/20261004_031501",
+  "retrieved_timestamp": "1791072000.0",
+  "source_metadata": {
+    "source_name": "Papers with Code",
+    "source_type": "documentation",
+    "source_organization_name": "Papers with Code",
+    "source_organization_url": "https://paperswithcode.com",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "source_role": "aggregator",
+      "dump_version": "20261004_031501",
+      "note": "Scores aggregated by Papers with Code from papers and external leaderboards; not re-run by this adapter.",
+      "source_bucket": "huggingface/paperswithcode-backups",
+      "source_dump_file": "paperswithcode_hf_20261004_031501.dump",
+      "type_of_addition": "cron",
+      "cron_run_date": "2026-10-04",
+      "cron_adapter": "paperswithcode",
+      "cron_run_url": "https://github.com/evaleval/every_eval_ever/actions/runs/37193016051",
+      "cron_unknown_inferred_fields": "deployment_type"
+    }
+  },
+  "eval_library": {
+    "name": "unknown",
+    "version": "unknown"
+  },
+  "model_info": {
+    "name": "Aya-Vision-32B",
+    "id": "CohereLabs/aya-vision-32b",
+    "developer": "CohereLabs",
+    "additional_details": {
+      "raw_model_name": "Aya-Vision-32B",
+      "hf_model_url": "https://huggingface.co/CohereLabs/aya-vision-32b",
+      "num_parameters": "33137896688",
+      "model_availability": "open_weights",
+      "deployment_type": "unknown"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "paperswithcode.5800.accuracy",
+      "evaluation_name": "paperswithcode.world_knowledge.global_mmlu_lite",
+      "source_data": {
+        "dataset_name": "Global MMLU-Lite",
+        "source_type": "hf_dataset",
+        "hf_repo": "CohereLabs/Global-MMLU-Lite",
+        "additional_details": {
+          "raw_dataset_id": "316",
+          "pwc_dataset_slug": "global-mmlu-lite",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/global-mmlu-lite",
+          "introduced_year": "2024",
+          "paper_url": "https://arxiv.org/abs/2412.03304"
+        }
+      },
+      "evaluation_timestamp": "2026-05-19",
+      "metric_config": {
+        "evaluation_description": "Classification accuracy",
+        "metric_id": "accuracy",
+        "metric_name": "Accuracy",
+        "metric_kind": "accuracy",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "bound_source": "registry",
+          "canonical_metric_id": "accuracy",
+          "match_tier": "exact",
+          "bound_registry_revision": "8b83e9ca532dafebf6c4c251a75713ebf0818f81",
+          "canonical_review_status": "reviewed",
+          "direction_source": "registry",
+          "observed_min": "0.0",
+          "observed_max": "100.0",
+          "pwc_metric_full_name": "Accuracy",
+          "pwc_scale": "0-100"
+        }
+      },
+      "score_details": {
+        "score": 0.6358,
+        "details": {
+          "canonical_rescale_factor": "0.01",
+          "rescale_basis": "group_uniform",
+          "scale_group_mode": "uniform",
+          "scale_group_n": "5",
+          "raw_value": "63.58",
+          "pwc_evaluation_id": "5800",
+          "best_rank": "4",
+          "best_metric": "Accuracy",
+          "uses_additional_data": "false",
+          "external": "false",
+          "paper_arxiv_url": "https://arxiv.org/abs/2505.08751",
+          "paper_title": "Aya Vision: Advancing the Frontier of Multilingual Multimodality"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "paperswithcode.5801.spbleu",
+      "evaluation_name": "paperswithcode.machine_translation.flores_101",
+      "source_data": {
+        "dataset_name": "FLORES-101",
+        "source_type": "url",
+        "url": [
+          "https://aclanthology.org/2022.tacl-1.30.pdf",
+          "https://paperswithcode.com/dataset/flores-101"
+        ],
+        "additional_details": {
+          "raw_dataset_id": "380",
+          "pwc_dataset_slug": "flores-101",
+          "pwc_dataset_url": "https://paperswithcode.com/dataset/flores-101",
+          "paper_url": "https://aclanthology.org/2022.tacl-1.30.pdf"
+        }
+      },
+      "evaluation_timestamp": "2026-05-19",
+      "metric_config": {
+        "evaluation_description": "Variant of BLEU computed with sentencepiece tokenization (used in NLLB evaluations). Higher is better; reported as percentage-like BLEU score.",
+        "metric_id": "bleu",
+        "metric_name": "spBLEU",
+        "metric_kind": "bleu",
+        "metric_unit": "proportion",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 1.0,
+        "additional_details": {
+          "bound_source": "registry",
+          "canonical_metric_id": "bleu",
+          "match_tier": "exact",
+          "bound_registry_revision": "8b83e9ca532dafebf6c4c251a75713ebf0818f81",
+          "canonical_review_status": "draft",
+          "canonical_metric_kind_flag": "real",
+          "canonical_confidence": "medium",
+          "direction_source": "registry",
+          "observed_min": "12.2",
+          "observed_max": "38.0",
+          "pwc_metric_full_name": "spBLEU (sentencepiece BLEU)",
+          "pwc_scale": "0-100"
+        }
+      },
+      "score_details": {
+        "score": 0.3779,
+        "details": {
+          "canonical_rescale_factor": "0.01",
+          "rescale_basis": "group_uniform",
+          "scale_group_mode": "uniform",
+          "scale_group_n": "4",
+          "raw_value": "37.79",
+          "pwc_evaluation_id": "5801",
+          "best_rank": "1",
+          "best_metric": "spBLEU",
+          "uses_additional_data": "false",
+          "external": "false",
+          "paper_arxiv_url": "https://arxiv.org/abs/2505.08751",
+          "paper_title": "Aya Vision: Advancing the Frontier of Multilingual Multimodality"
+        }
+      }
+    }
+  ]
+}

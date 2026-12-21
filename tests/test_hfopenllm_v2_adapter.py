@@ -33,7 +33,9 @@ def test_single_model_conversion_remains_strict():
     except ValueError as exc:
         assert "Evaluation 'bbh' could not be converted" in str(exc)
     else:
-        raise AssertionError('expected strict conversion to reject missing score')
+        raise AssertionError(
+            'expected strict conversion to reject missing score'
+        )
 
 
 def test_batch_keeps_valid_metrics_and_records_missing_metric():
@@ -82,10 +84,39 @@ def test_process_models_writes_valid_output_and_external_failure_report(
     assert len(outputs) == 1
     assert validate_file(outputs[0]).valid
 
-    report_path = (
-        tmp_path / 'adapter_reports' / 'hfopenllm_v2_failures.json'
-    )
+    report_path = tmp_path / 'adapter_reports' / 'hfopenllm_v2_failures.json'
     report = json.loads(report_path.read_text())
     assert report['converted_records'] == 1
     assert len(report['failed_records']) == 1
     assert not report_path.is_relative_to(output_dir)
+
+
+def test_developer_is_the_registry_org_and_id_keeps_the_hf_namespace():
+    source = _model(
+        {
+            'ifeval': {'name': 'IFEval', 'value': 0.75},
+            'math': {'name': 'MATH Level 5', 'value': 0.25},
+        }
+    )
+    source['model']['name'] = 'Qwen/Qwen2.5-7B'
+    log = convert_model(source, '1234')
+    assert log.model_info.id == 'Qwen/Qwen2.5-7B'
+    assert log.model_info.developer == 'alibaba'
+    assert log.evaluation_id == 'hfopenllm_v2/Qwen_Qwen2.5-7B/1234'
+
+
+def test_every_result_carries_its_metric_id():
+    source = _model(
+        {
+            'ifeval': {'name': 'IFEval', 'value': 0.75},
+            'math': {'name': 'MATH Level 5', 'value': 0.25},
+        }
+    )
+    log = convert_model(source, '1234')
+    configs = {
+        r.evaluation_name: r.metric_config for r in log.evaluation_results
+    }
+    assert configs['IFEval'].metric_id == 'accuracy'
+    assert configs['MATH Level 5'].metric_id == 'exact_match'
+    assert configs['MATH Level 5'].metric_kind == 'exact_match'
+    assert configs['IFEval'].metric_unit == 'proportion'

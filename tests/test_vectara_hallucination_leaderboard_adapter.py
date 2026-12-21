@@ -213,18 +213,14 @@ def test_constant_provenance_is_not_repeated_per_result(
 # ===================================================================
 
 
-def test_schema_version_tracks_the_packaged_schema(
-    source_rows, tmp_path: Path
-):
+def test_schema_version_tracks_the_packaged_schema(source_rows, tmp_path: Path):
     result = convert(source_rows, tmp_path / 'data' / adapter.COLLECTION)
 
     for output in result.records:
         assert output.eval_log.schema_version == get_schema_version()
 
 
-def test_evaluation_id_is_stable_across_refreshes(
-    source_rows, tmp_path: Path
-):
+def test_evaluation_id_is_stable_across_refreshes(source_rows, tmp_path: Path):
     """Idempotency must come from the key, not from a frozen timestamp."""
     first = adapter.convert_rows(source_rows, '1', str(tmp_path / 'a'))
     second = adapter.convert_rows(source_rows, '2', str(tmp_path / 'b'))
@@ -287,8 +283,7 @@ def test_unrepresentable_score_is_recorded_and_the_rest_still_convert(
         if output.eval_log.model_info.id == 'microsoft/Phi-4'
     )
     assert (
-        len(phi.eval_log.evaluation_results)
-        == EXPECTED_RESULTS_PER_MODEL - 1
+        len(phi.eval_log.evaluation_results) == EXPECTED_RESULTS_PER_MODEL - 1
     )
 
 
@@ -312,8 +307,8 @@ def test_malformed_row_produces_no_output(source_rows, tmp_path: Path):
 
     assert len(result.records) == len(rows) - 1
     assert any(
-        failure.source_ref == path and 'results must be an object' in
-        failure.reason
+        failure.source_ref == path
+        and 'results must be an object' in failure.reason
         for failure in result.failures
     )
     with pytest.raises(Exception):
@@ -325,9 +320,7 @@ def test_malformed_row_produces_no_output(source_rows, tmp_path: Path):
 # ===================================================================
 
 
-def test_published_records_pass_the_datastore_gate(
-    source_rows, tmp_path: Path
-):
+def test_published_records_pass_the_datastore_gate(source_rows, tmp_path: Path):
     """Semantic checks on, at a real datastore path — what the merge gate runs.
 
     ``validate_file`` defaults ``run_semantic_checks=False``, so a green
@@ -362,7 +355,48 @@ def test_records_land_under_developer_and_model_directories(
     assert relative == {
         'google/gemini-2.5-flash-lite',
         'microsoft/Phi-4',
-        'qwen/qwen3-8b',
+        'Qwen/qwen3-8b',
     }
     for path in paths:
         assert path.suffix == '.json'
+
+
+def test_developer_is_the_registry_org_and_the_id_keeps_the_namespace(
+    source_rows, tmp_path: Path
+):
+    result = convert(source_rows, tmp_path / 'data' / adapter.COLLECTION)
+    by_id = {o.eval_log.model_info.id: o.eval_log for o in result.records}
+
+    qwen = by_id['Qwen/qwen3-8b']
+    assert qwen.model_info.developer == 'alibaba'
+    assert qwen.model_info.additional_details['raw_model_id'] == 'qwen/qwen3-8b'
+    # evaluation_id stays keyed on the source path.
+    assert qwen.evaluation_id.startswith(f'{adapter.SRC}/qwen_qwen3-8b/')
+
+
+def test_reasoning_effort_moves_out_of_the_model_id(
+    source_rows, tmp_path: Path
+):
+    path, row = next(iter(sorted(source_rows.items())))
+    filename = Path(path).name
+    rows = {f'openai/gpt-5-high-2025-08-07/{filename}': row}
+    result = convert(rows, tmp_path / 'data' / adapter.COLLECTION)
+
+    [output] = result.records
+    info = output.eval_log.model_info
+    assert info.id == 'openai/gpt-5-2025-08-07'
+    assert info.additional_details['reasoning_effort'] == 'high'
+    assert info.additional_details['raw_model_id'] == (
+        'openai/gpt-5-high-2025-08-07'
+    )
+    assert (output.developer, output.model_name) == (
+        'openai',
+        'gpt-5-2025-08-07',
+    )
+
+
+def test_a_bedrock_version_suffix_is_not_peeled():
+    assert adapter.split_reasoning_effort('nova-lite-v1:0') == (
+        'nova-lite-v1:0',
+        {},
+    )

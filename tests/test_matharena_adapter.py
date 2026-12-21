@@ -78,8 +78,8 @@ def test_proof_competition_uses_the_proof_metric(snapshot, tmp_path):
     result = log.evaluation_results[0]
 
     assert result.metric_config.metric_id == 'matharena.proof_score'
-    assert result.score_details.details['problems'] == '6'
-    assert result.score_details.details['attempts'] == '24'
+    assert result.score_details.additional_details['problems'] == '6'
+    assert result.score_details.additional_details['attempts'] == '24'
     assert result.source_data.hf_repo == 'MathArena/usamo_2026_outputs'
 
 
@@ -89,8 +89,8 @@ def test_model_released_after_the_competition_is_flagged(snapshot, tmp_path):
     opus = _log(result, 'usamo_2026', 'anthropic/opus_46')
 
     flag = 'model_released_after_competition'
-    assert gpt.evaluation_results[0].score_details.details[flag] == 'true'
-    assert opus.evaluation_results[0].score_details.details[flag] == 'false'
+    assert gpt.evaluation_results[0].score_details.additional_details[flag] == 'true'
+    assert opus.evaluation_results[0].score_details.additional_details[flag] == 'false'
     source = gpt.evaluation_results[0].source_data.additional_details
     assert source['competition_date'] == '2026-03-22'
 
