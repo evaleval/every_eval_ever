@@ -313,6 +313,7 @@ class InspectInstanceLevelDataAdapter:
         reductions_by_sample: Dict[str, List[Tuple[float, bool]]],
         scorer_name: str | None = None,
         *,
+        value_key: str | None = None,
         allow_reductions: bool = True,
     ) -> Tuple[float | None, str | None]:
         """Resolve one rollout row's score, preferring the rollout's own value.
@@ -320,8 +321,10 @@ class InspectInstanceLevelDataAdapter:
         Returns ``(score, reason)``: the score, or ``None`` with the reason
         the log holds no usable score for this row.
 
-        ``scorer_name`` is the scorer whose aggregate result this row joins to.
-        Each row represents one ``(sample_id, rollout_id)`` attempt, so
+        ``scorer_name`` is the scorer whose aggregate result this row joins to
+        (with ``value_key`` naming the dictionary entry when the scorer returns
+        a mapping of sub-scores). Each row represents one
+        ``(sample_id, rollout_id)`` attempt, so
         ``sample.scores[scorer_name].value`` is preferred whenever it parses
         directly. ``reductions`` is only consulted as a fallback when the
         rollout's own score is missing or unparseable and ``allow_reductions``
@@ -334,15 +337,29 @@ class InspectInstanceLevelDataAdapter:
         if scorer_name is not None:
             own_score = sample_scores.get(scorer_name)
             if own_score is not None:
-                parsed_score, _ = self._parse_score_value(
-                    getattr(own_score, 'value', None)
-                )
+                raw_value = getattr(own_score, 'value', None)
+                if value_key is not None:
+                    if isinstance(raw_value, dict) and value_key in raw_value:
+                        leaf_value = raw_value[value_key]
+                        parsed_score, _ = self._parse_score_value(leaf_value)
+                        if parsed_score is not None:
+                            return parsed_score, None
+                        return None, (
+                            f'scorer {scorer_name!r}[{value_key!r}] recorded '
+                            f'{leaf_value!r}, which is not a numeric score'
+                        )
+                    return None, (
+                        f'scorer {scorer_name!r} did not record a score for '
+                        f'{value_key!r}'
+                    )
+                parsed_score, _ = self._parse_score_value(raw_value)
                 if parsed_score is not None:
                     return parsed_score, None
 
             if allow_reductions:
+                lookup_name = value_key or scorer_name
                 matched = reductions_by_sample_and_scorer.get(
-                    (sample_id, self._normalize_sample_id(scorer_name))
+                    (sample_id, self._normalize_sample_id(lookup_name))
                 )
                 if matched is not None:
                     score, _ = matched
@@ -406,7 +423,11 @@ class InspectInstanceLevelDataAdapter:
 
     @staticmethod
     def _raw_scorer_value(
-        sample: EvalSample, scorer_name: str | None, unscored_reason: str | None
+        sample: EvalSample,
+        scorer_name: str | None,
+        unscored_reason: str | None,
+        *,
+        value_key: str | None = None,
     ) -> Dict[str, str]:
         """The scorer's value as recorded, for a row whose score is null."""
         scores = sample.scores or {}
@@ -417,28 +438,46 @@ class InspectInstanceLevelDataAdapter:
         own = scores.get(scorer_name) if scorer_name is not None else None
         if own is None:
             return {}
-        return {
-            'scorer_value': json.dumps(getattr(own, 'value', None), default=str)
-        }
+        raw_value = getattr(own, 'value', None)
+        if value_key is not None and isinstance(raw_value, dict):
+            raw_value = raw_value.get(value_key)
+        return {'scorer_value': json.dumps(raw_value, default=str)}
 
     def _scorer_emissions(
         self,
         sample: EvalSample,
         result_ids_by_scorer: Dict[str, List[str]],
-    ) -> List[Tuple[str | None, str | None]]:
-        """The (evaluation_result_id, scorer_name) rows one sample owes.
+    ) -> List[Tuple[str | None, str | None, str | None]]:
+        """The (evaluation_result_id, scorer_name, value_key) rows one sample owes.
 
         The instance schema asks for one record per aggregate result a sample
         contributed to, so a sample graded by one scorer reporting three
-        metrics produces three rows. When no aggregate result can be
-        attributed, a single row carries no `evaluation_result_id`.
+        metrics produces three rows. Dictionary-valued scorers (e.g. a rubric
+        scorer whose ``Score.value`` maps leaf names to numbers while Inspect
+        aggregates each leaf as its own ``EvalScore``) emit one row per
+        matching leaf key. When no aggregate result can be attributed, a single
+        row carries no `evaluation_result_id`.
         """
-        emissions: List[Tuple[str | None, str | None]] = []
-        for scorer_name in sample.scores or {}:
-            for result_id in result_ids_by_scorer.get(scorer_name, []):
-                emissions.append((result_id, scorer_name))
+        emissions: List[Tuple[str | None, str | None, str | None]] = []
+        for scorer_name, score_obj in (sample.scores or {}).items():
+            direct_ids = result_ids_by_scorer.get(scorer_name, [])
+            if direct_ids:
+                for result_id in direct_ids:
+                    emissions.append((result_id, scorer_name, None))
+                continue
+            raw_value = getattr(score_obj, 'value', None)
+            if isinstance(raw_value, dict):
+                for leaf_key in raw_value:
+                    for candidate in (leaf_key, f'{scorer_name}/{leaf_key}'):
+                        leaf_ids = result_ids_by_scorer.get(candidate, [])
+                        if leaf_ids:
+                            for result_id in leaf_ids:
+                                emissions.append(
+                                    (result_id, scorer_name, leaf_key)
+                                )
+                            break
 
-        return emissions or [(None, None)]
+        return emissions or [(None, None, None)]
 
     def _response_from_output(
         self, sample: EvalSample
@@ -549,7 +588,7 @@ class InspectInstanceLevelDataAdapter:
             else:
                 performance = None
 
-            for result_id, scorer_name in self._scorer_emissions(
+            for result_id, scorer_name, value_key in self._scorer_emissions(
                 sample, result_ids_by_scorer
             ):
                 response = self._response_for_scorer(
@@ -579,6 +618,7 @@ class InspectInstanceLevelDataAdapter:
                         reductions_by_sample_and_scorer,
                         reductions_by_sample,
                         scorer_name,
+                        value_key=value_key,
                         allow_reductions=allow_reductions,
                     )
                 )
@@ -622,7 +662,10 @@ class InspectInstanceLevelDataAdapter:
                         else '',
                         'epoch': str(sample.epoch),
                         **self._raw_scorer_value(
-                            sample, scorer_name, unscored_reason
+                            sample,
+                            scorer_name,
+                            unscored_reason,
+                            value_key=value_key,
                         ),
                     },
                 )
@@ -636,7 +679,7 @@ class InspectInstanceLevelDataAdapter:
                 if not metric_name and result_id and ':' in result_id:
                     metric_name = result_id.rsplit(':', 1)[-1]
                 if not metric_name or metric_name.lower() == 'mean':
-                    metric_name = scorer_name
+                    metric_name = value_key or scorer_name
                 emitted_metric_names.append(metric_name)
 
         self.item_score_type = infer_item_score_type(

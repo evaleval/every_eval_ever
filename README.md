@@ -88,7 +88,7 @@ uv run python -m every_eval_ever.tools.migrate_v040 'data/*/*/*/*.json'
 
 ## 🧩 Instance-Level Data
 
-For evaluations that include per-sample results, the individual results should be stored in a companion `{uuid}_samples.jsonl` file in the same folder (one JSONL per JSON, sharing the same UUID). The aggregate JSON file refers to its JSONL via the `detailed_evaluation_results` field. The instance-level schema ([`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json)) supports three interaction types:
+For evaluations that include per-sample results, the individual results are stored in a companion `flat/objects/<u[:2]>/<u[2:4]>/<uuid>_items.jsonl.zst` file (published to `evaleval/EEE_datastore_items`, linked by `run_uuid`). The aggregate JSON file refers to its JSONL via the `detailed_evaluation_results` field. The instance-level schema ([`instance_level_eval.schema.json`](every_eval_ever/schemas/instance_level_eval.schema.json)) supports three interaction types:
 
 - **`single_turn`**: one model call — standard QA, MCQ, classification. `output` is required.
 - **`multi_turn`**: several model calls without tools — a conversation, a game loop.
@@ -103,6 +103,7 @@ Example `single_turn` instance:
 ```json
 {
   "schema_version": "0.4.0",
+  "run_uuid": "f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40",
   "evaluation_id": "math_eval/meta-llama/Llama-2-7b-chat/1706000000",
   "model_id": "meta-llama/Llama-2-7b-chat",
   "evaluation_name": "math_eval",
@@ -154,6 +155,7 @@ agentic_eval_details(
 ```json
 {
   "schema_version": "0.4.0",
+  "run_uuid": "f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40",
   "evaluation_id": "file_tasks/example-org_example-model/1706000000",
   "model_id": "example-org/example-model",
   "evaluation_name": "file_tasks",
@@ -177,6 +179,7 @@ Each row is a small Every Eval Ever envelope around a trace in **ATIF**, the [Ag
 ```json
 {
   "schema_version": "0.4.0",
+  "run_uuid": "f3a1c0de-4b2e-4c1a-9f6d-1b7e5a2c8d40",
   "evaluation_id": "file_tasks/example-org_example-model/1706000000",
   "model_id": "example-org/example-model",
   "evaluation_name": "file_tasks",

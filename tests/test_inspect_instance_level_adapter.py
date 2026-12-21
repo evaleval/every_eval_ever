@@ -771,3 +771,125 @@ def test_an_unparseable_score_is_null_whatever_the_response(response):
         'score.'
     )
     assert instance_log.metadata['scorer_value'] == '"unknown"'
+
+
+def test_mixed_scalar_and_dictionary_scorer_emits_all_leaf_rows():
+    """Dictionary-valued scorers running alongside scalar scorers emit one row per leaf."""
+    sample_1 = _make_synthetic_sample(
+        sample_id='1',
+        target='target',
+        response_content='answer_1',
+        score_value=1,
+        scorer_name='scalar',
+    )
+    sample_1.scores['rubric'] = SimpleNamespace(
+        value={'logic': 1, 'style': 0}, answer=None, explanation=None
+    )
+
+    sample_2 = _make_synthetic_sample(
+        sample_id='2',
+        target='target',
+        response_content='answer_2',
+        score_value=1,
+        scorer_name='scalar',
+    )
+    sample_2.scores['rubric'] = SimpleNamespace(
+        value={'logic': 1, 'style': 1}, answer=None, explanation=None
+    )
+
+    result_ids = {
+        'scalar': ['scalar:mean'],
+        'logic': ['logic:mean'],
+        'style': ['style:mean'],
+    }
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        adapter = InspectInstanceLevelDataAdapter(
+            'synthetic_test', 'synthetic_test', 'jsonl', 'sha256', tmpdir
+        )
+        path, rows_count = adapter.convert_instance_level_logs(
+            'mixed',
+            'openai/mockllm',
+            [sample_1, sample_2],
+            None,
+            result_ids,
+        )
+        rows = [
+            InstanceLevelEvaluationLog.model_validate(json.loads(line))
+            for line in Path(path).read_text(encoding='utf-8').splitlines()
+        ]
+
+    assert rows_count == 6
+    by_key = {(row.sample_id, row.evaluation_result_id): row for row in rows}
+    assert by_key[('1', 'scalar:mean')].evaluation.score == 1.0
+    assert by_key[('1', 'logic:mean')].evaluation.score == 1.0
+    assert by_key[('1', 'style:mean')].evaluation.score == 0.0
+    assert by_key[('2', 'scalar:mean')].evaluation.score == 1.0
+    assert by_key[('2', 'logic:mean')].evaluation.score == 1.0
+    assert by_key[('2', 'style:mean')].evaluation.score == 1.0
+    assert adapter.item_score_type == ItemScoreType.continuous
+
+
+def test_dictionary_scorer_unparseable_leaf_records_null_without_borrowing():
+    sample = _make_synthetic_sample(
+        sample_id='1',
+        target='target',
+        response_content='answer',
+        score_value=1,
+        scorer_name='scalar',
+    )
+    sample.scores['rubric'] = SimpleNamespace(
+        value={'logic': 1, 'style': 'n/a'}, answer=None, explanation=None
+    )
+    sample.messages = [
+        ChatMessageUser(content='hi'),
+        ChatMessageAssistant(content='turn 1'),
+        ChatMessageUser(content='again'),
+        ChatMessageAssistant(content='turn 2'),
+    ]
+
+    result_ids = {
+        'scalar': ['scalar:mean'],
+        'logic': ['logic:mean'],
+        'style': ['style:mean'],
+    }
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        adapter = InspectInstanceLevelDataAdapter(
+            'synthetic_test', 'synthetic_test', 'jsonl', 'sha256', tmpdir
+        )
+        path, rows_count = adapter.convert_instance_level_logs(
+            'mixed',
+            'openai/mockllm',
+            [sample],
+            None,
+            result_ids,
+        )
+        rows = [
+            InstanceLevelEvaluationLog.model_validate(json.loads(line))
+            for line in Path(path).read_text(encoding='utf-8').splitlines()
+        ]
+        traces = trace_rows(
+            [sample],
+            evaluation_id='synthetic_test',
+            evaluation_name='mixed',
+            model_id='openai/mockllm',
+            agent_name='inspect',
+            agent_version='unknown',
+            default_model='openai/mockllm',
+            scorer_emissions=lambda s: adapter._scorer_emissions(s, result_ids),
+            parse_score=lambda v: adapter._parse_score_value(v)[0],
+        )
+
+    assert rows_count == 3
+    by_rid = {row.evaluation_result_id: row for row in rows}
+    assert by_rid['scalar:mean'].evaluation.score == 1.0
+    assert by_rid['logic:mean'].evaluation.score == 1.0
+    assert by_rid['style:mean'].evaluation.score is None
+    assert "scorer 'rubric'['style'] recorded 'n/a'" in by_rid['style:mean'].error
+    assert by_rid['style:mean'].metadata['scorer_value'] == '"n/a"'
+    assert len(traces) == 1
+    assert traces[0]['scores'] == [
+        {'evaluation_result_id': 'scalar:mean', 'score': 1.0},
+        {'evaluation_result_id': 'logic:mean', 'score': 1.0},
+    ]

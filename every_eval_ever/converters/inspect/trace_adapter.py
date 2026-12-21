@@ -27,8 +27,14 @@ _IMAGE_MEDIA_TYPES = frozenset(
 )
 _URL_SCHEMES = ('http://', 'https://')
 
-# Yields the (evaluation_result_id, scorer_name) pairs a sample is scored under.
-ScorerEmissions = Callable[[Any], Iterable[tuple[str | None, str | None]]]
+# Yields (evaluation_result_id, scorer_name[, value_key]) tuples a sample is scored under.
+ScorerEmissions = Callable[
+    [Any],
+    Iterable[
+        tuple[str | None, str | None]
+        | tuple[str | None, str | None, str | None]
+    ],
+]
 # Parses an Inspect score value to a float, or None when it is not numeric.
 ScoreParser = Callable[[Any], float | None]
 
@@ -796,9 +802,21 @@ def trace_row(
         return None
     scores = []
     if scorer_emissions is not None and parse_score is not None:
-        for result_id, scorer_name in scorer_emissions(sample):
+        for emission in scorer_emissions(sample):
+            if len(emission) == 3:
+                result_id, scorer_name, value_key = emission
+            else:
+                result_id, scorer_name = emission
+                value_key = None
             own = (getattr(sample, 'scores', None) or {}).get(scorer_name)
-            value = parse_score(getattr(own, 'value', None))
+            raw_value = getattr(own, 'value', None)
+            if value_key is not None:
+                raw_value = (
+                    raw_value.get(value_key)
+                    if isinstance(raw_value, dict)
+                    else None
+                )
+            value = parse_score(raw_value)
             if value is not None:
                 scores.append(
                     {'evaluation_result_id': result_id, 'score': value}
