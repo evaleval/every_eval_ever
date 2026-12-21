@@ -247,7 +247,7 @@ def _fix_result(
             'metric_id': metric.metric_id,
             'metric_name': spec.metric_name,
             'metric_kind': spec.metric_kind,
-            'metric_unit': spec.metric_unit,
+            'metric_unit': metric.metric_unit,
             'metric_parameters': {
                 'baseline_model': cfg['baseline'],
                 'annotator': cfg['annotator'],

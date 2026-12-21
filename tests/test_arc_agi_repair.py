@@ -58,8 +58,8 @@ def _by_raw(raw: str, schema: str = '0.3.0') -> dict:
         ),
         (
             'thinky-inkling-small-low',
-            'thinking-machines/inkling-small',
-            'thinking-machines',
+            'thinkingmachines/inkling-small',
+            'thinkingmachines',
             {'reasoning_effort': 'low'},
         ),
         (

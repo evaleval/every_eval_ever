@@ -853,19 +853,26 @@ def test_directory_mode_reports_dangling_symlink(tmp_path):
     assert 'broken.csv' in result.failures[0].source_ref
 
 
-def test_directory_mode_reports_socket(tmp_path):
-    (tmp_path / 'run.csv').write_text(
-        'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
-    )
-    sock = socket.socket(socket.AF_UNIX)
-    sock.bind(str(tmp_path / 'sock.csv'))
-    try:
-        adapter = RagasAdapter()
-        result = adapter.transform_from_directory_result(
-            tmp_path, _make_metadata_args()
+def test_directory_mode_reports_socket():
+    # AF_UNIX paths are capped at 104 bytes on macOS; xdist's popen-gwN/
+    # suffix pushes pytest's default tmp_path over that limit.
+    import tempfile
+
+    base = '/tmp' if Path('/tmp').is_dir() else None
+    with tempfile.TemporaryDirectory(dir=base) as raw_dir:
+        work_dir = Path(raw_dir)
+        (work_dir / 'run.csv').write_text(
+            'user_input,response,faithfulness\nq1,a1,1.0\n', encoding='utf-8'
         )
-    finally:
-        sock.close()
+        sock = socket.socket(socket.AF_UNIX)
+        sock.bind(str(work_dir / 'sock.csv'))
+        try:
+            adapter = RagasAdapter()
+            result = adapter.transform_from_directory_result(
+                work_dir, _make_metadata_args()
+            )
+        finally:
+            sock.close()
     assert len(result.records) == 1
     assert len(result.failures) == 1
     assert 'sock.csv' in result.failures[0].source_ref

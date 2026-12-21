@@ -1,0 +1,205 @@
+{
+  "_meta": {
+    "count": 23,
+    "note": "Vendored snapshot of the registry ids for the display names on the CWE-bench v2 leaderboard. Regenerate with refresh_registry_snapshot.py. Do not edit by hand.",
+    "registry_revision": "02a02b76e9e6df2ee295f917ad0c875654872cc5",
+    "retrieved_date": "2026-12-09",
+    "source": "eval-card-registry seed, resolved with eval_entity_resolver on a local `seed --local` build",
+    "space": "collinear-ai/cwe-bench-leaderboard@0a422297ef748f245e8f4d2f199ad8f44184fcb7",
+    "unresolved": [
+      "Amazon Ergo 1.0",
+      "GPT-5.6 Cyber",
+      "MiniMax-M3.1-Flash (max)",
+      "Qwen 3.8 Max (0902)"
+    ]
+  },
+  "models": {
+    "Amazon Ergo 1.0": {
+      "canonical_id": null,
+      "strategy": "no_match"
+    },
+    "Claude Fable 5.2": {
+      "canonical_id": "anthropic/claude-fable-5.2",
+      "confidence": 1.0,
+      "matched_value": "Claude Fable 5.2",
+      "open_weights": false,
+      "org_id": "anthropic",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Claude Opus 5.5": {
+      "canonical_id": "anthropic/claude-opus-5.5",
+      "confidence": 1.0,
+      "matched_value": "Claude Opus 5.5",
+      "open_weights": false,
+      "org_id": "anthropic",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Claude Sonnet 5.5": {
+      "canonical_id": "anthropic/claude-sonnet-5.5",
+      "confidence": 1.0,
+      "matched_value": "Claude Sonnet 5.5",
+      "open_weights": false,
+      "org_id": "anthropic",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "DeepSeek V4.1 Flash (1017)": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "confidence": 0.95,
+      "matched_value": "DeepSeek V4.1 Flash (1017)",
+      "open_weights": true,
+      "org_id": "deepseek",
+      "review_status": "reviewed",
+      "strategy": "normalized"
+    },
+    "GLM 5.3": {
+      "canonical_id": "zai-org/GLM-5.3",
+      "confidence": 1.0,
+      "matched_value": "GLM 5.3",
+      "open_weights": true,
+      "org_id": "zai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "GPT-5.6 Cyber": {
+      "canonical_id": null,
+      "strategy": "no_match"
+    },
+    "GPT-6 Astra": {
+      "canonical_id": "openai/gpt-6-astra",
+      "confidence": 1.0,
+      "matched_value": "GPT-6 Astra",
+      "open_weights": false,
+      "org_id": "openai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "GPT-6.1 Terra": {
+      "canonical_id": "openai/gpt-6.1-terra",
+      "confidence": 1.0,
+      "matched_value": "GPT-6.1 Terra",
+      "open_weights": false,
+      "org_id": "openai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "GPT-6.2 Astra": {
+      "canonical_id": "openai/gpt-6.2-astra",
+      "confidence": 1.0,
+      "matched_value": "GPT-6.2 Astra",
+      "open_weights": false,
+      "org_id": "openai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "GPT-6.2 Sol": {
+      "canonical_id": "openai/gpt-6.2-sol",
+      "confidence": 1.0,
+      "matched_value": "GPT-6.2 Sol",
+      "open_weights": false,
+      "org_id": "openai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Gemini 4 Argon": {
+      "canonical_id": "google/gemini-4-argon",
+      "confidence": 1.0,
+      "matched_value": "Gemini 4 Argon",
+      "open_weights": false,
+      "org_id": "google",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Gemini 4 Carbon": {
+      "canonical_id": "google/gemini-4-carbon",
+      "confidence": 1.0,
+      "matched_value": "Gemini 4 Carbon",
+      "open_weights": false,
+      "org_id": "google",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Gemini 4 Hydrogen": {
+      "canonical_id": "google/gemini-4-hydrogen",
+      "confidence": 1.0,
+      "matched_value": "Gemini 4 Hydrogen",
+      "open_weights": false,
+      "org_id": "google",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Gemini 4 Neon": {
+      "canonical_id": "google/gemini-4-neon",
+      "confidence": 1.0,
+      "matched_value": "Gemini 4 Neon",
+      "open_weights": false,
+      "org_id": "google",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Grok 4.7": {
+      "canonical_id": "x-ai/grok-4.7",
+      "confidence": 1.0,
+      "matched_value": "Grok 4.7",
+      "open_weights": false,
+      "org_id": "xai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Hy4": {
+      "canonical_id": "tencent/Hy4",
+      "confidence": 1.0,
+      "matched_value": "Hy4",
+      "open_weights": true,
+      "org_id": "tencent",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Hy4 Preview": {
+      "canonical_id": "tencent/Hy4-preview",
+      "confidence": 1.0,
+      "matched_value": "Hy4 Preview",
+      "open_weights": true,
+      "org_id": "tencent",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Kimi K3.1 Pro": {
+      "canonical_id": "moonshotai/Kimi-K3.1-Pro",
+      "confidence": 1.0,
+      "matched_value": "Kimi K3.1 Pro",
+      "open_weights": true,
+      "org_id": "moonshotai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "MiniMax-M3.1-Flash (max)": {
+      "canonical_id": null,
+      "strategy": "no_match"
+    },
+    "Mistral Large 4": {
+      "canonical_id": "mistralai/mistral-large-4",
+      "confidence": 1.0,
+      "matched_value": "Mistral Large 4",
+      "open_weights": true,
+      "org_id": "mistralai",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Muse Wonder": {
+      "canonical_id": "meta/muse-wonder",
+      "confidence": 1.0,
+      "matched_value": "Muse Wonder",
+      "open_weights": false,
+      "org_id": "meta",
+      "review_status": "reviewed",
+      "strategy": "exact"
+    },
+    "Qwen 3.8 Max (0902)": {
+      "canonical_id": null,
+      "strategy": "no_match"
+    }
+  }
+}

@@ -77,25 +77,26 @@ def test_win_rates_move_to_the_registry_scale_exactly():
     results = _results(fix_record(_load(QWEN)))
     win = results['win_rate']
 
-    assert win['score_details']['score'] == 26.4983
+    assert win['score_details']['score'] == 0.264983
     assert win['score_details']['uncertainty']['standard_error'] == {
-        'value': 1.3042,
+        'value': 0.013042,
         'method': 'analytic',
     }
     assert win['metric_config']['metric_id'] == 'win-rate'
+    assert win['metric_config']['metric_unit'] == 'proportion'
     assert (
         win['metric_config']['min_score'],
         win['metric_config']['max_score'],
     ) == (
         0.0,
-        100.0,
+        1.0,
     )
     assert (
         results['length_controlled_win_rate']['score_details']['score']
-        == 36.5718
+        == 0.365718
     )
     assert results['discrete_win_rate']['metric_config']['metric_id'] == (
-        'alpaca_eval.discrete_win_rate'
+        'discrete-win-rate'
     )
     assert {r['evaluation_name'] for r in results.values()} == {
         'alpacaeval-2-0'
