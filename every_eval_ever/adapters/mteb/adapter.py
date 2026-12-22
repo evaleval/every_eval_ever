@@ -457,6 +457,17 @@ def named_submetric(
     )
 
 
+def stated_dataset_revision(payload: dict[str, Any]) -> Optional[str]:
+    """Return the dataset revision a results file states, or ``None``.
+
+    Some files hold the string ``'None'``, which states no revision either.
+    """
+    revision = payload.get('dataset_revision')
+    if not isinstance(revision, str) or revision in ('', 'None'):
+        return None
+    return revision
+
+
 # -- building records ------------------------------------------------------
 
 
@@ -468,6 +479,7 @@ def make_result(
     *,
     suites: tuple[str, ...],
     training_datasets: frozenset[str],
+    file_dataset_revision: Optional[str],
 ) -> EvaluationResult:
     """Build one result from a single ``(task, split, hf_subset)`` score.
 
@@ -520,7 +532,14 @@ def make_result(
             hf_split=split,
             additional_details=clean_details(
                 {
-                    'dataset_revision': task_meta.get('dataset_revision'),
+                    # `hf_repo` is the snapshot's repo; the revision the file
+                    # states can belong to another one, so the two are not
+                    # published as a pair.
+                    'hf_repo_source': 'mteb_task_snapshot',
+                    'dataset_revision_in_results_file': file_dataset_revision,
+                    'dataset_revision_in_task_snapshot': task_meta.get(
+                        'dataset_revision'
+                    ),
                     'hf_subset': subset,
                     'languages': languages or None,
                     'dataset_license': task_meta.get('license'),
@@ -665,6 +684,9 @@ def make_log(
                             entry,
                             suites=suites_by_task.get(task_name, ()),
                             training_datasets=training_datasets,
+                            file_dataset_revision=stated_dataset_revision(
+                                payload
+                            ),
                         )
                     )
                 except (ValueError, TypeError) as exc:
