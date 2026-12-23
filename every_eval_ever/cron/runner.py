@@ -576,6 +576,18 @@ def discover_records(
     return records
 
 
+def _without_benchmark_updated(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _without_benchmark_updated(item)
+            for key, item in value.items()
+            if key != 'benchmark_updated'
+        }
+    if isinstance(value, list):
+        return [_without_benchmark_updated(item) for item in value]
+    return value
+
+
 def record_fingerprint(payload: dict[str, Any]) -> str:
     """Return the identity the de-duplication ledger keys one record on.
 
@@ -592,7 +604,12 @@ def record_fingerprint(payload: dict[str, Any]) -> str:
     instance-level companion republishes daily, which is the flood the ledger
     exists to stop. The companion's ``checksum`` stays in the hash, so a sidecar
     whose contents actually changed still reads as a new record.
+
+    ``benchmark_updated`` is dropped for the same reason. It dates the whole
+    benchmark, so when it moves, every record of that benchmark would be
+    published again with the scores it already had.
     """
+    payload = _without_benchmark_updated(payload)
     detailed = payload.get('detailed_evaluation_results')
     if not isinstance(detailed, dict) or 'file_path' not in detailed:
         return normalized_hash(payload)
