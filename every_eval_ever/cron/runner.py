@@ -605,9 +605,8 @@ def record_fingerprint(payload: dict[str, Any]) -> str:
     exists to stop. The companion's ``checksum`` stays in the hash, so a sidecar
     whose contents actually changed still reads as a new record.
 
-    ``benchmark_updated`` is dropped for the same reason. It dates the whole
-    benchmark, so when it moves, every record of that benchmark would be
-    published again with the scores it already had.
+    ``benchmark_updated`` is ignored too: it dates the whole benchmark, not
+    this record.
     """
     payload = _without_benchmark_updated(payload)
     detailed = payload.get('detailed_evaluation_results')
