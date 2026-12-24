@@ -1,0 +1,202 @@
+{
+  "schema_version": "0.3.0",
+  "evaluation_id": "forecastbench/tournament__claude-opus-5-5-max-web-search-128k/9d537a5f9de9",
+  "evaluation_timestamp": "2026-12-22T08:33:23Z",
+  "retrieved_timestamp": "1234567890.0",
+  "source_metadata": {
+    "source_name": "ForecastBench tournament leaderboard",
+    "source_type": "documentation",
+    "source_organization_name": "Forecasting Research Institute",
+    "source_organization_url": "https://www.forecastbench.org",
+    "evaluator_relationship": "third_party",
+    "additional_details": {
+      "leaderboard_file": "https://github.com/forecastingresearch/forecastbench-datasets/blob/9d537a5f9de92ab00241423c33106a5623633de2/leaderboards/csv/leaderboard_tournament.csv",
+      "leaderboard_commit": "9d537a5f9de92ab00241423c33106a5623633de2",
+      "model_registry_commit": "d236769e688166890a0447abfaea900df5b981a0",
+      "license": "CC-BY-SA-4.0",
+      "paper": "https://arxiv.org/abs/2409.19839"
+    }
+  },
+  "eval_library": {
+    "name": "forecastbench",
+    "version": "unknown",
+    "additional_details": {
+      "url": "https://github.com/forecastingresearch/forecastbench"
+    }
+  },
+  "model_info": {
+    "name": "claude-opus-5-5-max-web-search-128k",
+    "id": "anthropic/claude-opus-5-5",
+    "developer": "anthropic",
+    "inference_platform": "anthropic",
+    "additional_details": {
+      "deployment_type": "externally_managed",
+      "model_availability": "closed_weights",
+      "model_id_source": "forecastbench_model_registry",
+      "model_organization": "Anthropic",
+      "provider_model_id": "claude-opus-5-5",
+      "model_run_key": "claude-opus-5-5-run-variant-05",
+      "developer_registry_strategy": "registry_disabled"
+    }
+  },
+  "evaluation_results": [
+    {
+      "evaluation_result_id": "forecastbench/tournament__claude-opus-5-5-max-web-search-128k/9d537a5f9de9#overall",
+      "evaluation_name": "forecastbench.tournament.overall",
+      "source_data": {
+        "dataset_name": "forecastbench",
+        "source_type": "url",
+        "url": [
+          "https://github.com/forecastingresearch/forecastbench-datasets"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Brier Index on all questions, weighting dataset and market questions equally: (1 - sqrt(difficulty-adjusted Brier score)) * 100. 100 is perfect, 50 is always answering 50%, 0 is maximally wrong",
+        "metric_id": "forecastbench.brier_index",
+        "metric_name": "Brier Index",
+        "metric_kind": "brier_index",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 66.2,
+        "details": {
+          "aggregation_level": "overall",
+          "difficulty_adjusted_brier_score": "0.114",
+          "rank": "7",
+          "peer_score": "0.023",
+          "brier_skill_score": "0.053",
+          "p_value_superforecasters_better": "0.09",
+          "p_value_better_than_public": "<0.001"
+        },
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": 65.1,
+            "upper": 67.3,
+            "confidence_level": 0.95,
+            "method": "percentile bootstrap, resampling question-horizon pairs within each forecasting round and question source"
+          },
+          "num_samples": 643,
+          "num_bootstrap_samples": 1999
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "max_tokens": 128000,
+          "reasoning": true
+        },
+        "additional_details": {
+          "prompt_variant": "zero-shot-with-freeze-values",
+          "market_prompt_includes_crowd_forecast": "true",
+          "prompt_includes_news": "false",
+          "provider_options": "{\"max_tokens\": 128000, \"output_config\": {\"effort\": \"max\"}, \"tools\": [{\"type\": \"web_search_20260318\", \"name\": \"web_search\"}, {\"type\": \"web_fetch_20260318\", \"name\": \"web_fetch\"}]}"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "forecastbench/tournament__claude-opus-5-5-max-web-search-128k/9d537a5f9de9#dataset",
+      "evaluation_name": "forecastbench.tournament.dataset",
+      "source_data": {
+        "dataset_name": "forecastbench",
+        "source_type": "url",
+        "url": [
+          "https://github.com/forecastingresearch/forecastbench-datasets"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Brier Index on questions generated from time-series datasets: (1 - sqrt(difficulty-adjusted Brier score)) * 100. 100 is perfect, 50 is always answering 50%, 0 is maximally wrong",
+        "metric_id": "forecastbench.brier_index",
+        "metric_name": "Brier Index",
+        "metric_kind": "brier_index",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 62.3,
+        "details": {
+          "aggregation_level": "dataset",
+          "difficulty_adjusted_brier_score": "0.142"
+        },
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": 61.2,
+            "upper": 63.3,
+            "confidence_level": 0.95,
+            "method": "percentile bootstrap, resampling question-horizon pairs within each forecasting round and question source"
+          },
+          "num_samples": 490,
+          "num_bootstrap_samples": 1999
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "max_tokens": 128000,
+          "reasoning": true
+        },
+        "additional_details": {
+          "prompt_variant": "zero-shot-with-freeze-values",
+          "market_prompt_includes_crowd_forecast": "true",
+          "prompt_includes_news": "false",
+          "provider_options": "{\"max_tokens\": 128000, \"output_config\": {\"effort\": \"max\"}, \"tools\": [{\"type\": \"web_search_20260318\", \"name\": \"web_search\"}, {\"type\": \"web_fetch_20260318\", \"name\": \"web_fetch\"}]}"
+        }
+      }
+    },
+    {
+      "evaluation_result_id": "forecastbench/tournament__claude-opus-5-5-max-web-search-128k/9d537a5f9de9#market",
+      "evaluation_name": "forecastbench.tournament.market",
+      "source_data": {
+        "dataset_name": "forecastbench",
+        "source_type": "url",
+        "url": [
+          "https://github.com/forecastingresearch/forecastbench-datasets"
+        ]
+      },
+      "metric_config": {
+        "evaluation_description": "Brier Index on questions taken from prediction markets: (1 - sqrt(difficulty-adjusted Brier score)) * 100. 100 is perfect, 50 is always answering 50%, 0 is maximally wrong",
+        "metric_id": "forecastbench.brier_index",
+        "metric_name": "Brier Index",
+        "metric_kind": "brier_index",
+        "metric_unit": "percent",
+        "lower_is_better": false,
+        "score_type": "continuous",
+        "min_score": 0.0,
+        "max_score": 100.0
+      },
+      "score_details": {
+        "score": 70.6,
+        "details": {
+          "aggregation_level": "market",
+          "difficulty_adjusted_brier_score": "0.087"
+        },
+        "uncertainty": {
+          "confidence_interval": {
+            "lower": 68.5,
+            "upper": 72.7,
+            "confidence_level": 0.95,
+            "method": "percentile bootstrap, resampling question-horizon pairs within each forecasting round and question source"
+          },
+          "num_samples": 153,
+          "num_bootstrap_samples": 1999
+        }
+      },
+      "generation_config": {
+        "generation_args": {
+          "max_tokens": 128000,
+          "reasoning": true
+        },
+        "additional_details": {
+          "prompt_variant": "zero-shot-with-freeze-values",
+          "market_prompt_includes_crowd_forecast": "true",
+          "prompt_includes_news": "false",
+          "provider_options": "{\"max_tokens\": 128000, \"output_config\": {\"effort\": \"max\"}, \"tools\": [{\"type\": \"web_search_20260318\", \"name\": \"web_search\"}, {\"type\": \"web_fetch_20260318\", \"name\": \"web_fetch\"}]}"
+        }
+      }
+    }
+  ]
+}
