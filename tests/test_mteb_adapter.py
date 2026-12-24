@@ -275,12 +275,59 @@ def test_training_dataset_overlap_is_recorded(tmp_path):
     assert aila['model_trained_on_this_dataset'] == 'false'
 
 
-def test_source_data_pins_the_evaluation_dataset(tmp_path):
+def test_source_data_names_the_dataset_repo_and_where_it_came_from(tmp_path):
     log = logs_by_model(convert(tmp_path))[SMALL_MODEL]
     source = results_by_task(log)['AILAStatutes'][0].source_data
     assert source.hf_repo == 'mteb/AILA_statutes'
     assert source.hf_split == 'test'
-    assert source.additional_details['dataset_revision']
+    assert source.additional_details['hf_repo_source'] == 'mteb_task_snapshot'
+
+
+def test_each_result_carries_the_revision_its_own_file_states(tmp_path):
+    log = logs_by_model(convert(tmp_path, max_subsets_per_task=0))[SMALL_MODEL]
+    snapshot = adapter.load_task_metadata()['tasks']
+    run = next(SMALL_MODEL_DIR.iterdir())
+    differing = set()
+    for task_name, results in results_by_task(log).items():
+        stated = json.loads(
+            (run / f'{task_name}.json').read_text(encoding='utf-8')
+        )['dataset_revision']
+        in_snapshot = snapshot[task_name]['dataset_revision']
+        if stated != in_snapshot:
+            differing.add(task_name)
+        for result in results:
+            details = result.source_data.additional_details
+            assert details['dataset_revision_in_results_file'] == stated
+            assert details['dataset_revision_in_task_snapshot'] == in_snapshot
+            # Elsewhere this key means a revision of `hf_repo` that was read.
+            assert 'dataset_revision' not in details
+    # A real file that was not written against the snapshot's revision.
+    assert 'AlloprofReranking' in differing
+
+
+@pytest.mark.parametrize('stated', [None, '', 'None', 'absent'])
+def test_unstated_dataset_revision_is_not_filled_from_the_snapshot(
+    tmp_path, stated
+):
+    root = copy_run(tmp_path, SMALL_MODEL_DIR, 'fixture-org__unstated')
+    path = next(root.rglob('AILAStatutes.json'))
+    payload = json.loads(path.read_text(encoding='utf-8'))
+    if stated == 'absent':
+        del payload['dataset_revision']
+    else:
+        payload['dataset_revision'] = stated
+    path.write_text(json.dumps(payload), encoding='utf-8')
+
+    log = logs_by_model(convert_root(root, tmp_path))['fixture-org/unstated']
+    details = results_by_task(log)['AILAStatutes'][
+        0
+    ].source_data.additional_details
+    assert 'dataset_revision_in_results_file' not in details
+    in_snapshot = adapter.load_task_metadata()['tasks']['AILAStatutes']
+    assert (
+        details['dataset_revision_in_task_snapshot']
+        == in_snapshot['dataset_revision']
+    )
 
 
 # -- fan-out limit ---------------------------------------------------------
