@@ -569,3 +569,38 @@ options:
                                benchmark. Upstream dataset names are kept in each
                                log's source_data. Default: sayf-eval-.
 ```
+
+## Harbor
+
+The conversion script from [Harbor](https://github.com/harbor-framework/harbor) evaluation job outputs to the unified schema can be run through the main CLI or via `every_eval_ever/converters/harbor/__main__.py`:
+
+```bash
+uv run every_eval_ever convert harbor --log_path tests/data/harbor/sample_job
+```
+
+The converter reads Harbor's serialized JSON artifacts directly and requires no optional extra. `--log_path` accepts:
+
+- A Harbor job directory containing `result.json` (plus optional `config.json` and per-trial `<trial_name>/result.json` subdirectories);
+- A single Harbor job `result.json` file (sibling trial subdirectories and `config.json` are discovered automatically when `trial_results` is omitted on disk);
+- A parent directory containing multiple Harbor job directories (each broken job is reported in a failure report rather than skipped silently).
+
+One `EvaluationLog` is emitted per `(agent, model, dataset)` entry in `JobResult.stats.evals`:
+
+- **Model identity.** Resolved from `TrialResult.agent_info.model_info` (`provider/name`) or the `evals` key when it already carries a `<developer>/` prefix. For agents that record no model (`oracle`, `nop`) or flat model names without a provider prefix, pass `--model_id <developer/model>`.
+- **Metrics and bounds.** Emits one `EvaluationResult` per finite entry in `AgentDatasetStats.metrics` and one per entry in `AgentDatasetStats.pass_at_k`. Bounds are asserted for `pass@k` (`[0.0, 1.0]`, guaranteed by Harbor's binary-reward `pass_at_k` implementation) and for names carried in `SHARED_METRIC_BOUNDS`. Generic reward aggregators (`mean`, `min`, `max`, `sum`) and custom reward keys keep unknown bounds (counted in `source_metadata.additional_details.metrics_with_unknown_bounds`).
+- **Uncertainty.** Analytic standard error and sample standard deviation are attached only to Harbor's explicit `mean` aggregate (from per-trial rewards, or `reward_stats` when converting aggregate-only `result.json`); all other metrics (`min`, `max`, `sum`, `median`, custom reward metrics) record `num_samples` only. `pass@k` records `num_samples` as the count of distinct eligible tasks when per-trial records are present, and omits `uncertainty` for aggregate-only logs rather than substituting `n_trials`.
+- **Instance-level sidecar and ATIF trajectories.** When per-trial `TrialResult` records are present, the converter writes `{uuid}_samples.jsonl` with one row per valid `(trial, aggregate result)` pair. Trials with `<trial_dir>/agent/trajectory.json` (ATIF) are emitted as `interaction_type: "agentic"` (or `"multi_turn"` without tool calls) with full `messages` and `tool_calls`; trials without a trajectory file (or with an unreadable/malformed one, recorded in `metadata.trajectory_load_error`) are emitted as `single_turn`. Under the v0.3.0 `is_correct` rule, `is_correct: true` is emitted only for `pass@k` rows or when all observed trial rewards for that metric are in `{0.0, 1.0}` and neither the metric name nor the reward key is in the graded/continuous denylist; because Harbor logs do not declare whether a custom reward key is binary or graded, an unlisted graded reward whose observed values happen to be only `0` and `1` cannot be distinguished from a binary verdict from logs alone.
+
+```bash
+usage: every_eval_ever convert harbor [-h] --log_path LOG_PATH
+                                      [--output_dir OUTPUT_DIR]
+                                      [--model_id MODEL_ID]
+                                      [--model_name MODEL_NAME]
+                                      [--dataset_name DATASET_NAME]
+                                      [--source_organization_name SOURCE_ORGANIZATION_NAME]
+                                      [--evaluator_relationship {first_party,third_party,collaborative,other}]
+                                      [--source_organization_url SOURCE_ORGANIZATION_URL]
+                                      [--source_organization_logo_url SOURCE_ORGANIZATION_LOGO_URL]
+                                      [--eval_library_name EVAL_LIBRARY_NAME]
+                                      [--eval_library_version EVAL_LIBRARY_VERSION]
+```

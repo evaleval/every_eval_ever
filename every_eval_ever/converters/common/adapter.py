@@ -31,6 +31,7 @@ class SupportedLibrary(Enum):
     HELM = 'helm'
     DEEPEVAL = 'deepeval'
     RAGAS = 'ragas'
+    HARBOR = 'harbor'
     CUSTOM = 'custom'
 
 
