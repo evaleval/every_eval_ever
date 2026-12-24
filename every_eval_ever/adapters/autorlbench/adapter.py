@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -133,9 +134,14 @@ def _details(values: dict[str, Any]) -> dict[str, str]:
 
 def resolve_commit(ref: str) -> str:
     """Resolve a branch, tag or sha to the commit that last touched the results."""
+    headers = {'Accept': 'application/vnd.github+json'}
+    # Unauthenticated API calls share a 60/hour limit per runner IP.
+    token = os.environ.get('GITHUB_TOKEN')
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
     payload = fetch_json(
         f'{COMMITS_API}?sha={ref}&path={RESULTS_PATH}&per_page=1',
-        headers={'Accept': 'application/vnd.github+json'},
+        headers=headers,
     )
     if not isinstance(payload, list) or not payload:
         raise ValueError(f'no commit touches {RESULTS_PATH} at ref {ref!r}')
