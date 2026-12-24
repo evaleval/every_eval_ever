@@ -648,6 +648,18 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='forecastbench',
+        module='every_eval_ever.adapters.forecastbench.adapter',
+        collections=('forecastbench',),
+        cadence='weekly',
+        weekday=2,
+        notes=(
+            'Reads the leaderboard CSVs in forecastbench-datasets at the '
+            'commit that last changed each one. The source rebuilds them '
+            'nightly and its bootstrap intervals move between rebuilds.'
+        ),
+    ),
+    AdapterSpec(
         key='terminal_bench_science',
         module='every_eval_ever.adapters.terminal_bench_science.adapter',
         collections=('terminal-bench-science',),
