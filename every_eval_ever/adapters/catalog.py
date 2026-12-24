@@ -722,6 +722,20 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='cellgemma_model_card',
+        module='every_eval_ever.adapters.cellgemma_model_card.adapter',
+        collections=('cellgemma-model-card',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses the static Benchmark Results table of the google/'
+            'cellgemma-e4b model card pinned to revision 6212145'
+        ),
+        notes=(
+            'Pearson delta for CellGemma on 32 held-out splits of 10 '
+            'perturbation datasets, as reported by Google DeepMind.'
+        ),
+    ),
+    AdapterSpec(
         key='typed_decisions',
         module='every_eval_ever.adapters.typed_decisions.adapter',
         collections=('typed-decisions',),
