@@ -117,14 +117,16 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    """Print the matrix of adapters due on a date.
+    """Print the matrix of adapters due on a date, or of those requested.
 
     Adapters whose credentials are absent stay in the matrix on purpose: the
     run reports ``skipped_missing_credential``, which is visible, where
     dropping them from the plan would be silent.
     """
     run_date = args.date or _today()
-    if args.adapter:
+    if args.all:
+        due = catalog.runnable_adapters()
+    elif args.adapter:
         keys = [part for part in re.split(r'[\s,]+', args.adapter) if part]
         due = []
         for key in keys:
@@ -739,10 +741,16 @@ def build_parser() -> argparse.ArgumentParser:
         'plan', help='Print the job matrix for a date, as JSON.'
     )
     plan_parser.add_argument('--date', type=date.fromisoformat, default=None)
-    plan_parser.add_argument(
+    plan_selection = plan_parser.add_mutually_exclusive_group()
+    plan_selection.add_argument(
         '--adapter',
         default=None,
         help='Plan only this adapter, whatever its cadence says.',
+    )
+    plan_selection.add_argument(
+        '--all',
+        action='store_true',
+        help='Plan every schedulable adapter, whatever its cadence says.',
     )
     plan_parser.set_defaults(handler=cmd_plan)
 

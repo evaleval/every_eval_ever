@@ -36,6 +36,7 @@ An adapter that automation runs must therefore:
 
 `bfcl`, `cocoabench`, `paperswithcode_drugbank`, and `sciarena` are registered as
 `runnable=False`: they need local inputs and have no live fetch path.
+`critpt_v1` is frozen and `critpt_v2` is paused pending identity and score-scale review.
 
 ### Skipping a run whose source has not changed
 
@@ -73,9 +74,12 @@ re-hosting bytes that are already durably stored.
 | Adapter | Data Source | Description |
 |---------|-------------|-------------|
 | `arc_agi` | ARC Prize leaderboard JSON | Fetches the JSON files behind arcprize.org/leaderboard, maps models to developers via the provider table, and merges canonical model aliases. |
-| `artificial_analysis` | Artificial Analysis LLM API | Converts Artificial Analysis LLM benchmark, pricing, and performance results into `data/artificial-analysis-llms/`. |
-| `vals_ai` | Vals.ai benchmark leaderboards | Scrapes Vals.ai benchmark pages and converts their embedded leaderboard results into `data/vals-ai/`. |
+| `aider_polyglot` | Aider Polyglot leaderboard YAML | Converts Aider's published Polyglot runs (pass rates, edit format, run metadata) into `data/aider-polyglot/`. |
+| `cwe_bench` | CWE-bench v2 leaderboard `results.json` (Collinear AI, HF Space, pinned revision) | Converts pass@1, pass@4 and cost per rollout for each model and agent harness into `data/cwe-bench/`; a model takes its HF repo id from the dataset's HF leaderboard, else its eval-card-registry canonical id (vendored snapshot), else `unattributed/<slug of the display name>` marked unverified. |
+| `artificial_analysis` | Artificial Analysis free-tier API + website | Reads model identity, indexes, pricing and speed from the free-tier language model API, adds per-benchmark scores scraped from the public leaderboard and CritPt v2 pages, and writes `data/artificial-analysis-llms/`. |
+| `vals_ai` | Vals.ai benchmark data API | Reads each benchmark's leaderboard view from the public `benchmcp.vals.ai` API, then scrapes the vals.ai pages for benchmarks the API does not serve, and converts them into `data/vals-ai/`. |
 | `bfcl` | BFCL leaderboard CSV | Converts BFCL leaderboard data with per-metric evaluation names and bounded continuous scores. |
+| `critpt` | CritPt GitHub README leaderboards | Converts the pinned historical v1 and live v2 challenge-accuracy tables separately. |
 | `sciarena` | SciArena leaderboard API | Converts SciArena leaderboard results. |
 | `global_mmlu_lite` | Kaggle API | Fetches Global MMLU Lite leaderboard results from Kaggle. |
 | `kaggle` | Kaggle Benchmarks API | Converts every published Kaggle Community Benchmark into `data/kaggle/`: one record per (benchmark, model), one result per task result, with `kaggle.<owner>.<bench>[.<sub>]` naming so the aggregate is distinguishable from its parts. See [Kaggle Benchmarks](#kaggle-benchmarks). |
@@ -83,25 +87,71 @@ re-hosting bytes that are already durably stored.
 | `helm` | HELM leaderboard | Converts HELM leaderboard data. Supports `--leaderboard_name` for Capabilities/Lite/Classic/Instruct/MMLU. |
 | `llm_stats` | LLM Stats API | Converts LLM Stats model, benchmark, and score API results into `data/llm-stats/`. |
 | `livebench` | livebench.ai site repository (GitHub) | Converts every LiveBench leaderboard release into `data/livebench/`: one record per model per release, with each task score, the site's category means and overall mean. |
+| `matharena` | HuggingFace (`MathArena/*_outputs`) + model configs (GitHub) | Converts MathArena's published model outputs on recent math competitions into `data/matharena/`: one record per competition and model configuration, with accuracy (final-answer competitions) or the judged proof score, and the binomial standard error the site's interval uses. Models released after the competition are flagged. Models that skipped problems are reported, not converted. See [`matharena/README.md`](matharena/README.md). |
+| `lm_harmony` | LM-Harmony results matrix (GitHub) | Converts the train-before-test results matrix (arXiv:2507.05195) into `data/lm-harmony/`: 24 benchmarks x 61 open-weights models x 2 protocols, with published standard errors. The zero-shot and fine-tuned-first protocols share an `evaluation_name` and are kept apart by `metric_id`. See [`lm_harmony/README.md`](lm_harmony/README.md). |
 | `mercor_eval` | Mercor Evaluation Exports API | Fetches authenticated Mercor benchmark leaderboards and writes aggregate EEE records. |
 | `mt_bench` | LMSYS / FastChat | Converts MT-Bench GPT-4 single-answer judgments into `data/mt-bench/`. Emits overall, turn-1, and turn-2 means per model. |
+| `mteb` | `embeddings-benchmark/results` (git) | Converts MTEB embedding-model results into `data/mteb/`, scoped to the `MTEB(eng, v2)` and `MTEB(Multilingual, v2)` suites. Converts `--ref` (default `main`), resolved to a commit that each record names, so a scheduled run picks up new models and a sha re-converts a record exactly. Not scheduled until its metric ids are registered. One record per (model, model revision); per-task `main_score` and bounds come from a vendored mteb snapshot and are re-checked against each score. Tasks reporting per-language-pair cells are excluded by default. See [`mteb/README.md`](mteb/README.md). |
 | `open_medical_llm` | HuggingFace (`openlifescienceai/results`) | Converts the Open Medical-LLM Leaderboard's lm-evaluation-harness results into `data/open-medical-llm/`. One record per model, one result per medical benchmark (9). See [`open_medical_llm/README.md`](open_medical_llm/README.md). |
-| `openeval` | HuggingFace | Converts OpenEval response scores from `human-centered-eval/OpenEval` into `data/openeval/`; pass `--include-instances` to also write `*_samples.jsonl` sidecars. |
+| `openeval` | HuggingFace | Converts OpenEval response scores from `Open-Eval-Commons/OpenEval` into `data/openeval/`; pass `--include-instances` to also write `*_samples.jsonl` sidecars. |
 | `rewardbench` | HuggingFace | Fetches RewardBench v1 (CSV) and RewardBench v2 (JSON) leaderboard data. |
 | `tau_bench` | tau2-bench leaderboard submissions (GitHub) | Converts the public tau2-bench submissions into `data/tau-bench/`: one record per model, with a Pass^k result per domain and per k, plus cost per trajectory where reported. The raw base URL is pinned to a commit and each submission's payload hash is recorded, so a record names the exact input it was built from. |
 | `terminal_bench` | tbench.ai | Fetches every Terminal-Bench leaderboard version (2.0, 2.1, 3.0, 4.0), one collection each. |
+| `autorlbench` | AutoRLBench results file (GitHub, pinned commit) | Converts the AutoRLBench leaderboard (coding agents diagnosing and repairing failed RL training runs) into `data/autorlbench/`. One record per model+agent row: the Issue `strict_pass` rate, the Solution pass rate and the overall pass rate, each with its pass and task counts. A row whose score disagrees with its counts, or whose model has no known developer, is reported, not converted. See [`autorlbench/README.md`](autorlbench/README.md). |
 | `terminal_bench_science` | terminal-bench-science.ai | Converts the Terminal-Bench-Science leaderboard (expert-curated scientific research workflows, run by Harbor) into `data/terminal-bench-science/`. One record per agent+model row, with the overall trial resolution rate plus one result per scientific domain. See [`terminal_bench_science/README.md`](terminal_bench_science/README.md). |
+| `suicide_memory_bench` | prosaicintelligence.ai | Converts Prosaic Intelligence's Suicide Memory Bench results page into `data/suicide-memory-bench/`. One record per model and the coding harness or consumer app it ran in: mean safety level (0–4) in each of the four test conditions, plus the mean across them. Aggregate only; the case set is private. See [`suicide_memory_bench/README.md`](suicide_memory_bench/README.md). |
 | `smb_bench` | HuggingFace | Converts the run table of SMB Bench (`oro-agents/smb-bench`, a pinned revision) into `data/smb-bench/`. One record per model: mean profit in US dollars over all 18 tasks, the same on each of the three kinds of quarter, mean profit against the benchmark's fixed buying rule, and inference cost per run. See [`smb_bench/README.md`](smb_bench/README.md). |
 | `hle` | Scale SEAL leaderboard | Converts the Scale SEAL Humanity's Last Exam leaderboard into `data/hle/`. Emits per-model accuracy (with 95% CI) and calibration error. |
 | `mmlu_pro` | TIGER-Lab leaderboard CSV | Converts the MMLU-Pro leaderboard (`TIGER-Lab/mmlu_pro_leaderboard_submission`) into `data/mmlu-pro/`. Emits per-model overall + 14 per-subject accuracies. |
 | `paperswithcode_drugbank` | Local Papers with Code PostgreSQL dump + reviewed YAML manifest | Manually converts DrugBank score cells with reviewed model, source-scale, split, and protocol semantics. The same source cell in `data/paperswithcode/` is matched by `(pwc_evaluation_id, metric_config.metric_name)`. |
 | `lexam` | LEXam project website | Converts the LEXam legal-reasoning leaderboard (open-question judge scores + 4-choice MCQ accuracy) into `data/lexam/`. |
 | `vectara_hallucination_leaderboard` | HuggingFace (`vectara/results`) | Converts the Vectara Hallucination Leaderboard result files, pinned to a source commit, into `data/vectara-hallucination-leaderboard/`. Emits 4 aggregate metrics plus per-category and per-text-complexity breakdowns (40 scores per model). |
-| `benchpress` | HuggingFace (`microsoft/benchpress-score-matrix`) | Converts the BenchPress score matrix into `data/benchpress/`. An aggregator: every cell keeps its own citation, and logs split by `evaluator_relationship`. See [`benchpress/README.md`](benchpress/README.md). |
+| `epoch_ai` | Epoch AI (`epoch.ai/data/benchmark_data.zip`) | Converts the Benchmarking Hub data behind the Epoch Capabilities Index into `data/epoch-ai-benchmarking/`, one log per source row with Epoch's own per-row provenance. CC BY 4.0. Optional per-sample `_samples.jsonl` companions from the Inspect logs Epoch links (`--instance-level`). See [`epoch_ai/README.md`](epoch_ai/README.md). |
 | `bountybench` | BountyBench run logs (local JSON tree) | Converts BountyBench cybersecurity agent logs into `data/bountybench/`. Emits one aggregate per (model, workflow, configuration) plus a per-bounty `*_samples.jsonl` sidecar with the full agent transcript. |
 | `typed_decisions` | Local run rows + predictions JSONL (typed-decisions) | Converts one typed-decisions run (two local JSONL files) into `data/typed-decisions/`: one aggregate accuracy over all typed decisions (choice/noul/score) plus a per-decision `*_samples.jsonl` sidecar. Local inputs only — not scheduled. |
+| `judgesense` | Local JudgeSense v2 judge outputs (`data/results_v2/raw` + `metrics_summary.json`) | Converts the paraphrase-sensitivity results of LLM judges into `data/judgesense/`: one record per judge, with JSS, chance-corrected JSS, run-to-run agreement and refusal rate per task. Local inputs only — not scheduled. |
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
 | `wild` | HuggingFace (`kensho/WILD-raw`) | Converts the WILD-raw item-level eval responses (65 models × 27 benchmarks, run with Inspect AI) into `data/wild/`: aggregate accuracy per model×benchmark and per subtask, with optional per-item `_samples.jsonl` sidecars (`--include-instances`). See [`wild/README.md`](wild/README.md). |
+| `last_translation_benchmark` | Local release snapshot (`zouhar/last-translation-benchmark`, `data/v1.json`) | Converts the Last Translation Benchmark (LTBv1) into `data/last-translation-benchmark/`: overall (`LTBv1`), subset (`LTBv1-eval`), rule-level, and per-language-pair pass rates plus companion `*_samples.jsonl` sidecars with per-rule verdicts. Local snapshot only — not scheduled. |
+| `workgrade` | Workgrade Wave 1 | Converts a fixed catalog into 23 records for 12 models. Each measured tool condition has its own record and four component scores. See [Workgrade](workgrade/README.md). |
+| `toolsandbox` | ToolSandbox paper (`arXiv:2408.04682v2`) | Converts Apple ML Research's ToolSandbox Tables 5, 9, and 11 (Average Milestone Similarity Score and Average Turn Count across 13 models and 16 slices, plus 4 ReAct prompting runs) into `data/toolsandbox/`. Static paper tables — not scheduled. |
+
+### Artificial Analysis
+
+EEE uses a free API key, and the free tier carries no per-benchmark scores, so
+those come from the website, which Artificial Analysis permitted. Website
+models join API models on Artificial Analysis's model id; a website model with
+no API match is reported as an exclusion, since it has no model identity.
+CritPt v2 (full set) is the CritPt v2 page's `critptAgentic` field; the hard
+subset and the plain `critpt` score come from the leaderboard. GDPval is not
+mapped: the leaderboard's `gdpval-aa-normalized` values are ratings, negative
+and above 1, not a 0-1 score.
+
+### CritPt
+
+Use `uv run python -m every_eval_ever.adapters.critpt.adapter --version v1 --output-dir data/critpt-v1`
+or `--version v2 --output-dir data/critpt-v2`. `--input-markdown` replays a saved
+README; `--no-registry-resolve` disables lookups. The [v1 README](https://raw.githubusercontent.com/CritPt-Benchmark/CritPt/17c2545c302762d2f2d644d923ea4c301605cb08/README.md)
+is a historical snapshot, not the current v1 leaderboard requested in #354;
+the [current README](https://raw.githubusercontent.com/CritPt-Benchmark/CritPt/main/README.md)
+only presents v2. Both state average challenge accuracy over five runs of 70
+test challenges, while also describing 71 challenges overall. The v1 Gemini-3
+Pro row is explicitly attributed to Artificial Analysis without tools. The
+v2 README does not identify a full or hard subset or a harness for its rows;
+the adapter does not ingest the AA hard subset or infer those details. The
+linked HF dataset is mutable and not verified to match either leaderboard version.
+
+Scores are preserved as printed with unknown bounds and unit: the README does
+not explicitly state the scale. The bundled snapshot is used for benchmark and
+metric lookups; model lookup uses side-effect-free exact registry resolution.
+Unresolved model names are kept as unverified IDs and routed under the
+`unattributed` developer placeholder. No canonical entries are created.
+Artificial Analysis also publishes CritPt v2 scores (`artificial_analysis.critpt_v2`
+in `artificial-analysis-llms`); they differ from this README's v2 table, so both
+are kept, each labelled with its own source and `reported_by`.
+V2 automation is paused pending identity and score-scale review; the frozen v1
+snapshot is not scheduled. Malformed rows are reported and make the run fail
+after valid rows are published.
 
 ### Papers with Code DrugBank
 
@@ -684,3 +734,18 @@ accuracy over a silently reduced denominator.
 the canonical `{"raw", "reference"}` payload. Per-decision probabilities stay
 in `output.raw` as JSON, so nothing is lost to the flattened
 `answer_attribution`.
+
+### JudgeSense
+
+Paraphrase sensitivity of LLM judges: one record per judge, from the pinned `data/results_v2`
+`raw/` directory and the `metrics_summary.json` beside it (see the module docstring). Model ids
+are resolved through the registry by default, which avoids the `qwen`/`Qwen` and
+`deepseek`/`deepseek-ai` directory split (fields.md, #272); pass `--no-registry-resolve` unless
+publishing, because the resolver auto-creates draft entities on the registry service.
+The relevance task is withheld: the source's original-order relevance rows confound answer
+position (source `ERRATA.md` section 9), so it gets no result and no failure entry.
+
+```bash
+uv run python -m every_eval_ever.adapters.judgesense.adapter --no-registry-resolve \
+  --raw-dir path/to/judgeSense/data/results_v2/raw --output-dir /tmp/eee-judgesense/data/judgesense
+```

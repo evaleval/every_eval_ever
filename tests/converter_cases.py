@@ -186,6 +186,92 @@ CASES: tuple[ConverterCase, ...] = (
         # what cover this converter.
         required_source_paths=(),
     ),
+    ConverterCase(
+        source='deepeval',
+        log_path=REPO_ROOT
+        / 'tests/data/deepeval/test_run_20261122_001137.json',
+        aggregates=1,
+        sidecars=1,
+        # One result per metric in the run's own metricsScores summary. The
+        # fixture is a real `deepeval test run` export (deepeval 4.3.4,
+        # deterministic metrics only): six test cases, one of them scored
+        # by two metrics, which is what makes the sidecar row count 7
+        # rather than 6.
+        results=3,
+        sidecar_rows=7,
+        # DeepEval logs do not record the model under test, so the id a
+        # user would pass is part of the case.
+        model_id='example/support-agent-7b',
+        scores={
+            'test_support_agent_eval/exact_match': 2 / 3,
+            'test_support_agent_eval/tool_correctness': 0.5,
+            'test_support_agent_eval/pattern_match': 0.5,
+        },
+        metric_names=frozenset(
+            {'exact_match', 'tool_correctness', 'pattern_match'}
+        ),
+        # Only `exact_match` resolves to a registry id; the DeepEval-native
+        # metrics stay namespaced until the registry carries them.
+        metric_ids=frozenset(
+            {
+                'exact-match',
+                'deepeval.tool_correctness',
+                'deepeval.pattern_match',
+            }
+        ),
+        uncertainty_keys=frozenset(
+            {'standard_error', 'standard_deviation', 'num_samples'}
+        ),
+        extra_argv=('--model_id', 'example/support-agent-7b'),
+        required_source_paths=(
+            'testFile',
+            'testCases',
+            'testCases.*.metricsData',
+            'metricsScores',
+        ),
+    ),
+    ConverterCase(
+        source='ragas',
+        log_path=REPO_ROOT / 'tests/data/ragas/ragas_results.csv',
+        aggregates=1,
+        # No sidecar: RAGAS metrics are graded and the library reports
+        # no correctness judgement for any sample, which an instance
+        # row
+        # requires, so the converter publishes aggregates only.
+        sidecars=0,
+        # One result per metric column in the export. The fixture is a
+        # real `EvaluationResult.to_pandas()` CSV (ragas 0.4.4): four
+        # samples, three metrics, one answer_relevancy cell unscored.
+        results=3,
+        # RAGAS exports do not record the model under test, so the id a
+        # user would pass is part of the case.
+        model_id='example/ragas-eval-7b',
+        scores={
+            'ragas_results/faithfulness': 0.625,
+            'ragas_results/context_precision': 0.625,
+            'ragas_results/answer_relevancy': sum([0.9, 0.7, 0.8]) / 3,
+        },
+        metric_names=frozenset(
+            {'faithfulness', 'context_precision', 'answer_relevancy'}
+        ),
+        # No RAGAS metric resolves to a registry id yet; all three stay
+        # namespaced until the registry carries them.
+        metric_ids=frozenset(
+            {
+                'ragas.faithfulness',
+                'ragas.context_precision',
+                'ragas.answer_relevancy',
+            }
+        ),
+        uncertainty_keys=frozenset(
+            {'standard_error', 'standard_deviation', 'num_samples'}
+        ),
+        extra_argv=('--model_id', 'example/ragas-eval-7b'),
+        # The fixture is a CSV, not a JSON payload, so there are no key
+        # paths for `missing_paths` to address. The gate and the counts
+        # above are what cover this converter.
+        required_source_paths=(),
+    ),
 )
 
 

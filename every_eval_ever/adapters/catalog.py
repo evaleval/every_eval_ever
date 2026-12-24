@@ -255,18 +255,65 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='aider_polyglot',
+        module='every_eval_ever.adapters.aider_polyglot.adapter',
+        collections=('aider-polyglot',),
+        runnable=False,
+        unrunnable_reason=(
+            'model canonicalization and developer attribution need review '
+            'before automatic publication'
+        ),
+    ),
+    AdapterSpec(
         key='artificial_analysis',
         module='every_eval_ever.adapters.artificial_analysis.adapter',
         collections=('artificial-analysis-llms',),
         required_env=('ARTIFICIAL_ANALYSIS_API_KEY',),
+        notes=(
+            'Free-tier API key plus the public leaderboard and CritPt v2 '
+            'pages, scraped with Artificial Analysis permission.'
+        ),
     ),
     AdapterSpec(
-        key='benchpress',
-        module='every_eval_ever.adapters.benchpress.adapter',
-        collections=('benchpress',),
+        key='critpt_v1',
+        module='every_eval_ever.adapters.critpt.adapter',
+        collections=('critpt-v1',),
+        extra_args=('--version', 'v1'),
+        runnable=False,
+        unrunnable_reason='the v1 leaderboard is pinned to an immutable commit',
+    ),
+    AdapterSpec(
+        key='critpt_v2',
+        module='every_eval_ever.adapters.critpt.adapter',
+        collections=('critpt-v2',),
+        extra_args=('--version', 'v2'),
+        runnable=False,
+        unrunnable_reason=(
+            'benchmark and model canonicalization and the leaderboard score '
+            'scale need review before automatic publication'
+        ),
+    ),
+    AdapterSpec(
+        key='epoch_ai',
+        module='every_eval_ever.adapters.epoch_ai.adapter',
+        collections=('epoch-ai-benchmarking',),
+        # A 15 GB log may take a run alone: the first log is always admitted.
+        timeout_minutes=120,
+        extra_args=(
+            '--url', 'https://epoch.ai/data/benchmark_data.zip',
+            '--instance-level', '--max-log-mb', '0',
+            '--max-download-gb', '10',
+            '--skip-published', 'evaleval/EEE_datastore',
+        ),
+        with_packages=('inspect_ai',),
+        skip_if_unchanged=False,
         notes=(
-            'Reads microsoft/benchpress-score-matrix over plain HTTPS at one '
-            'resolved commit; --revision reproduces an earlier snapshot.'
+            'Downloads https://epoch.ai/data/benchmark_data.zip (CC BY 4.0). '
+            'Rows Epoch has not attached to a model or organization land in '
+            'the failure report, which the runner reads as partial coverage. '
+            'Attaches the Inspect logs Epoch links that are publicly '
+            'downloadable, up to 10 GB of logs per daily run; logs already '
+            'published are skipped and the rest wait for a later run.'
         ),
     ),
     AdapterSpec(
@@ -393,6 +440,18 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         timeout_minutes=30,
     ),
     AdapterSpec(
+        key='lm_harmony',
+        module='every_eval_ever.adapters.lm_harmony.adapter',
+        collections=('lm-harmony',),
+        notes=(
+            'Reads one file, notebooks/all_results.json, from '
+            'socialfoundations/lm-harmony at a resolved commit; '
+            '--emit-source-version reports that commit so an unchanged '
+            'repository is skipped. Publishes both the zero-shot and the '
+            'train-before-test protocol, kept apart by metric_id.'
+        ),
+    ),
+    AdapterSpec(
         key='mercor_eval',
         module='every_eval_ever.adapters.mercor_eval.adapter',
         # One collection per Mercor benchmark slug. A new benchmark on their
@@ -420,6 +479,41 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'Every release the livebench.ai release picker lists, from the '
             'site repository; rows whose model has no modelLinks.js entry '
             'name no organization and land in the failure report.'
+        ),
+    ),
+    AdapterSpec(
+        key='matharena',
+        module='every_eval_ever.adapters.matharena.adapter',
+        collections=('matharena',),
+        notes=(
+            'Aggregates every MathArena/<competition>_outputs dataset on the '
+            'Hub, reading only the score columns, and model configs from '
+            'eth-sri/matharena. --emit-source-version digests the dataset '
+            'revisions and the repository commit.'
+        ),
+    ),
+    AdapterSpec(
+        key='mteb',
+        module='every_eval_ever.adapters.mteb.adapter',
+        collections=('mteb',),
+        # Weekly because each run fetches a ~470MB tarball of several hundred
+        # thousand small JSON files.
+        cadence='weekly',
+        weekday=6,
+        timeout_minutes=45,
+        runnable=False,
+        unrunnable_reason=(
+            'eight metric ids it publishes are pending in eval-card-registry '
+            '(evaleval/eval-entity-registry#111); scheduling it before that '
+            'merges would commit records whose metric_id would be rewritten'
+        ),
+        notes=(
+            'Converts embeddings-benchmark/results at --ref (default main, '
+            'resolved to a commit each record names). Scoped to the '
+            'MTEB(eng, v2) and MTEB(Multilingual, v2) suites; tasks over '
+            '--max-subsets-per-task are reported as exclusions. Flip runnable '
+            'once the registry ids land; see '
+            'every_eval_ever/adapters/mteb/README.md.'
         ),
     ),
     AdapterSpec(
@@ -456,6 +550,13 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         module='every_eval_ever.adapters.openeval.adapter',
         collections=('openeval',),
         timeout_minutes=45,
+        # The dataset is gated; the runner strips HF_TOKEN from adapters.
+        required_env=('OPENEVAL_HF_TOKEN',),
+        notes=(
+            'Open-Eval-Commons/OpenEval is gated on the Hub; it is read with '
+            'OPENEVAL_HF_TOKEN, a read token whose account has accepted the '
+            "dataset's access conditions."
+        ),
     ),
     AdapterSpec(
         key='paperswithcode',
@@ -535,6 +636,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'terminal-bench-4.0',
         ),
         output_scope='data_root',
+    ),
+    AdapterSpec(
+        key='autorlbench',
+        module='every_eval_ever.adapters.autorlbench.adapter',
+        collections=('autorlbench',),
+        notes=(
+            'Reads page/latest-results.json from Thinking-Space/AutoRLBench '
+            'at the commit that last changed it. --emit-source-version '
+            "reuses the file's own protocol, date and source_sha256."
+        ),
     ),
     AdapterSpec(
         key='terminal_bench_science',
@@ -622,11 +733,32 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='judgesense',
+        module='every_eval_ever.adapters.judgesense.adapter',
+        collections=('judgesense',),
+        runnable=False,
+        unrunnable_reason='requires a local --raw-dir of JudgeSense results; no live fetch path',
+        captures_raw=False,
+    ),
+    AdapterSpec(
         key='cocoabench',
         module='every_eval_ever.adapters.cocoabench.adapter',
         collections=('cocoabench',),
         runnable=False,
         unrunnable_reason='requires --csv; no live fetch path',
+        captures_raw=False,
+    ),
+    AdapterSpec(
+        key='last_translation_benchmark',
+        module=(
+            'every_eval_ever.adapters.last_translation_benchmark.adapter'
+        ),
+        collections=('last-translation-benchmark',),
+        runnable=False,
+        unrunnable_reason=(
+            'requires --input-path to the LTB release v1.json; the release is '
+            'a periodic snapshot, not a live endpoint'
+        ),
         captures_raw=False,
     ),
     AdapterSpec(
@@ -652,6 +784,62 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras. A dataset '
             'revision that adds models is a bump of DEFAULT_REVISION and a '
             'refresh of registry_snapshot.json.'
+        ),
+    ),
+    AdapterSpec(
+        key='suicide_memory_bench',
+        module='every_eval_ever.adapters.suicide_memory_bench.adapter',
+        collections=('suicide-memory-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'results are released a few times a year and submitted by hand; '
+            'a new model needs a reviewed registry id before it is published'
+        ),
+        notes=(
+            'Reads the results object embedded in the public results page. '
+            'A manual run needs no credentials and no extras.'
+        ),
+    ),
+    AdapterSpec(
+        key='cwe_bench',
+        module='every_eval_ever.adapters.cwe_bench.adapter',
+        collections=('cwe-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'reads the leaderboard results.json at one pinned Space revision '
+            '(SPACE_REVISION), and some display names still have no registry '
+            'canonical or alias, so a scheduled run would publish records '
+            'whose model_info.id is rewritten once they resolve'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A leaderboard '
+            'update is a bump of SPACE_REVISION and a refresh of '
+            'registry_snapshot.json (refresh_registry_snapshot.py). The '
+            'adapter does not call raw_capture yet; add it before '
+            'flipping runnable on.'
+        ),
+    ),
+    AdapterSpec(
+        key='workgrade',
+        module='every_eval_ever.adapters.workgrade.adapter',
+        collections=('workgrade',),
+        output_scope='data_root',
+        runnable=False,
+        unrunnable_reason='single pinned Wave 1 release for one-time submission',
+    ),
+    AdapterSpec(
+        key='toolsandbox',
+        module='every_eval_ever.adapters.toolsandbox.adapter',
+        collections=('toolsandbox',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static paper Tables 5, 9, and 11 from arXiv:2408.04682v2; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2408.04682v2) and emits Average Milestone '
+            'Similarity Score and Average Turn Count across 13 models (plus 4 '
+            'ReAct prompting runs).'
         ),
     ),
 )

@@ -2,7 +2,7 @@
 """Convert OpenEval response data into Every Eval Ever aggregate records.
 
 Data source:
-- OpenEval dataset: https://huggingface.co/datasets/human-centered-eval/OpenEval
+- OpenEval dataset: https://huggingface.co/datasets/Open-Eval-Commons/OpenEval
 
 Usage:
     uv run python -m every_eval_ever.adapters.openeval.adapter --output-dir data/openeval
@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import tempfile
 import time
@@ -81,11 +82,13 @@ from every_eval_ever.instance_level_types import (
     Output,
 )
 
-HF_REPO_ID = 'human-centered-eval/OpenEval'
+HF_REPO_ID = 'Open-Eval-Commons/OpenEval'
 HF_REVISION = 'main'
+# The dataset is gated; the cron runner strips HF_TOKEN from adapters.
+HF_TOKEN_ENV = 'OPENEVAL_HF_TOKEN'
 DEFAULT_OUTPUT_DIR = 'data/openeval'
 SOURCE_NAME = 'OpenEval'
-SOURCE_ORGANIZATION = 'Human-Centered Eval'
+SOURCE_ORGANIZATION = 'Open Eval Commons'
 SOURCE_ORGANIZATION_URL = 'https://open-eval.github.io/'
 HF_DATASET_URL = f'https://huggingface.co/datasets/{HF_REPO_ID}'
 GITHUB_URL = 'https://github.com/open-eval/OpenEval'
@@ -200,6 +203,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         '--include-instances',
         action='store_true',
         help='Also write instance-level *_samples.jsonl files.',
+    )
+    parser.add_argument(
+        '--emit-source-version',
+        action='store_true',
+        help=f'Print the upstream {HF_REPO_ID} commit SHA and exit.',
     )
     return parser.parse_args(argv)
 
@@ -319,12 +327,17 @@ def build_benchmark_index(
     return index
 
 
+def hub_token() -> str | None:
+    """Return ``OPENEVAL_HF_TOKEN`` if set, else ``None`` (ambient HF login)."""
+    return os.environ.get(HF_TOKEN_ENV) or None
+
+
 def fetch_payload(
     revision: str = HF_REVISION,
     max_response_shards: int | None = None,
     include_instances: bool = False,
 ) -> dict[str, Any]:
-    """Download public OpenEval parquet shards and aggregate them to rows.
+    """Download OpenEval parquet shards and aggregate them to rows.
 
     The project already depends on ``huggingface_hub`` and ``duckdb``. Using
     parquet shards avoids a large dependency on ``datasets`` and avoids the
@@ -338,20 +351,31 @@ def fetch_payload(
             'OpenEval live fetch requires huggingface_hub and duckdb.'
         ) from exc
 
-    api = HfApi()
+    token = hub_token()
+    api = HfApi(token=token)
     info = api.dataset_info(HF_REPO_ID, revision=revision)
+    resolved_sha = getattr(info, 'sha', None)
+    # Read every file at the one commit resolved here, so a push mid-run
+    # cannot mix shards from two revisions.
+    resolved_revision = resolved_sha or revision
     # Parquet shards are already durably addressable at this commit, so
     # record the reference instead of re-hosting hundreds of megabytes.
     raw_capture.record_pointer(
         kind='hf_dataset',
         reference=HF_REPO_ID,
-        revision=getattr(info, 'sha', None) or revision,
+        revision=resolved_sha,
         url=HF_DATASET_URL,
+        revision_required=True,
     )
     files = api.list_repo_files(
-        HF_REPO_ID, repo_type='dataset', revision=revision
+        HF_REPO_ID, repo_type='dataset', revision=resolved_revision
     )
-    bench_files = [path for path in files if path.startswith('bench/')]
+    # The benchmark table lives under `_all_benchmarks/`; older revisions used `bench/`.
+    bench_files = [
+        path
+        for path in files
+        if path.startswith(('_all_benchmarks/', 'bench/'))
+    ]
     item_files = sorted(path for path in files if path.startswith('item/'))
     response_files = sorted(
         path for path in files if path.startswith('response/')
@@ -361,7 +385,7 @@ def fetch_payload(
         response_files = response_files[:max_response_shards]
     if not bench_files or not response_files:
         raise ValueError(
-            f'Could not find bench/response parquet files in {HF_REPO_ID}.'
+            f'Could not find benchmark/response parquet files in {HF_REPO_ID}.'
         )
     if include_instances and not item_files:
         raise ValueError(f'Could not find item parquet files in {HF_REPO_ID}.')
@@ -371,7 +395,8 @@ def fetch_payload(
             HF_REPO_ID,
             path,
             repo_type='dataset',
-            revision=revision,
+            revision=resolved_revision,
+            token=token,
         )
         for path in bench_files
     ]
@@ -380,7 +405,8 @@ def fetch_payload(
             HF_REPO_ID,
             path,
             repo_type='dataset',
-            revision=revision,
+            revision=resolved_revision,
+            token=token,
         )
         for path in response_files
     ]
@@ -391,7 +417,8 @@ def fetch_payload(
                 HF_REPO_ID,
                 path,
                 repo_type='dataset',
-                revision=revision,
+                revision=resolved_revision,
+                token=token,
             )
             for path in item_files
         ]
@@ -1197,6 +1224,17 @@ def source_metadata(
             and downloaded_shards < total_shards
         )
     )
+    # The commit and shard counts move with every upstream push; keep them
+    # out of full exports so an unchanged record fingerprints the same.
+    partial_details = (
+        {
+            'hf_commit': payload_metadata.get('hf_commit'),
+            'downloaded_response_shards': downloaded_shards,
+            'total_response_shards': total_shards,
+        }
+        if partial_export
+        else {}
+    )
     return SourceMetadata(
         source_name=SOURCE_NAME,
         source_type='evaluation_run',
@@ -1209,13 +1247,7 @@ def source_metadata(
                 'hf_dataset_url': HF_DATASET_URL,
                 'github_url': GITHUB_URL,
                 'hf_revision': revision,
-                'hf_commit': payload_metadata.get('hf_commit'),
-                'downloaded_response_shards': payload_metadata.get(
-                    'downloaded_response_shards'
-                ),
-                'total_response_shards': payload_metadata.get(
-                    'total_response_shards'
-                ),
+                **partial_details,
                 'max_response_shards': payload_metadata.get(
                     'max_response_shards'
                 ),
@@ -1256,7 +1288,7 @@ def _make_log_bundle(
     sanitized_model_id = model_info.id.replace('/', '_')
     log = EvaluationLog(
         schema_version=SCHEMA_VERSION,
-        evaluation_id=(f'openeval/{sanitized_model_id}/{gen_key}/{timestamp}'),
+        evaluation_id=f'openeval/{sanitized_model_id}/{gen_key}',
         retrieved_timestamp=timestamp,
         source_metadata=metadata,
         eval_library=EvalLibrary(name='OpenEval', version='unknown'),
@@ -1473,6 +1505,21 @@ def export_logs(bundles: list[LogBundle], output_dir: Path) -> list[Path]:
 
 
 def run(args: argparse.Namespace) -> int:
+    if getattr(args, 'emit_source_version', False):
+        if args.input_json is not None:
+            raise SystemExit(1)
+        from huggingface_hub import HfApi
+
+        sha = (
+            HfApi(token=hub_token())
+            .dataset_info(HF_REPO_ID, revision=args.revision)
+            .sha
+        )
+        if not sha:
+            raise SystemExit(1)
+        print(sha)
+        return 0
+
     if args.input_json is not None:
         payload = load_payload(args.input_json)
     else:
@@ -1506,5 +1553,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 if __name__ == '__main__':
-    written = run(parse_args())
-    print(f'Wrote {written} OpenEval model log(s).')
+    _args = parse_args()
+    written = run(_args)
+    if not _args.emit_source_version:
+        print(f'Wrote {written} OpenEval model log(s).')

@@ -31,6 +31,12 @@ Nothing is shared between adapters. Each run stages into its own temporary
 directory and uploads only what it validated, so one adapter's failure cannot
 reach another adapter's records.
 
+The scheduled workflow also removes the retired `data/benchpress/` collection
+from the datastore, if present, before ingestion. A successful ingestion triggers
+a flat rebuild of the current view; after a failed ingestion the scheduled
+catch-up rebuild does so instead. Historical snapshots and raw captures are
+retained. Manual and dry-run workflows do not perform this cleanup.
+
 ## Outcomes
 
 | Status | Meaning | Job |
@@ -311,7 +317,13 @@ cat /tmp/eee-cron/raw/manifest.jsonl
 
 # Republish everything for one adapter, ignoring the ledger.
 uv run python -m every_eval_ever.cron run --adapter hle --force-full
+
+# The job matrix for every schedulable adapter, whatever its cadence.
+uv run python -m every_eval_ever.cron plan --all
 ```
+
+To run every adapter from GitHub, dispatch "Adapter ingestion" with
+`all_adapters` checked; `force_full` and `dry_run` apply to each job.
 
 A run without a Hugging Face token stops and says so rather than quietly
 becoming a dry run. Not publishing has to be asked for with `--dry-run`,
@@ -400,9 +412,12 @@ The nightly diff detects changes by size, which cannot see a same-length
 edit. `--verify` hashes inherited aggregate and companion source files
 against their snapshot sha256 values. Missing inherited files and content
 drift are errors; reserialization is accepted only against intact published
-objects. Objects explicitly planned for first upload are excluded from this
-inherited-file check. The
-workflow runs it in a weekly Sunday sweep; expect it to be slow.
+objects. Objects explicitly planned for first upload, and data files this run
+already reports as conflicts, are excluded from this inherited-file check.
+Source hashes come from one shallow bare `git clone` of the datastore (LFS
+files contribute their pointer's sha256), not per-file downloads, which would
+exceed the Hub's per-5-minute resolver quota; only mismatching files are
+downloaded. The workflow runs it in a weekly Sunday sweep.
 
 Exit codes follow the house convention: 0 clean or no-op, 1 error, 2
 completed with excluded conflicts that are not all acknowledged. Records are not validated here: the ingestion cron validated

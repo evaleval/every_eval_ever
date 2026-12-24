@@ -1,0 +1,1 @@
+"""Suicide Memory Bench adapter."""
