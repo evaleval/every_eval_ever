@@ -771,6 +771,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='self_recognition_bench',
+        module='every_eval_ever.adapters.self_recognition_bench.adapter',
+        collections=('self-recognition-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'converts the v1.1.0 release at pinned dataset and code '
+            'revisions (HF_REV, CODE_REV); a scheduled run would publish '
+            'the same records a second time'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A new release '
+            'is a bump of HF_REV and CODE_REV.'
+        ),
+    ),
+    AdapterSpec(
         key='smb_bench',
         module='every_eval_ever.adapters.smb_bench.adapter',
         collections=('smb-bench',),
