@@ -397,6 +397,21 @@ def _make_synthetic_sample(
     )
 
 
+def test_empty_response_is_not_replaced_by_score_explanation():
+    sample = _make_synthetic_sample(
+        sample_id='sample_empty',
+        target='A',
+        response_content='',
+        score_value='I',
+        score_explanation='Scoring pattern not matched in output: ',
+    )
+
+    instance_log = _convert_single_synthetic_sample(sample, reductions=None)
+
+    assert instance_log.output.raw == ['']
+    assert instance_log.evaluation.score == 0.0
+
+
 def test_reductions_override_answer_match_heuristic_for_score():
     sample = _make_synthetic_sample(
         sample_id='sample_1',
