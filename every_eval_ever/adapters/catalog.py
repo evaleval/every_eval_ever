@@ -546,6 +546,20 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='genesym_trap',
+        module='every_eval_ever.adapters.genesym_trap.adapter',
+        collections=('genesym-trap',),
+        runnable=False,
+        unrunnable_reason=(
+            'reads the score files of one published run set (2026-12-10) '
+            'pinned to revision 628f7b7 of sham1011/genesym-trap'
+        ),
+        notes=(
+            'Accuracy and silent-wrong, wrong-flag and invalid rates for 9 '
+            'models on the items and lists test splits, plus 12 categories.'
+        ),
+    ),
+    AdapterSpec(
         key='openeval',
         module='every_eval_ever.adapters.openeval.adapter',
         collections=('openeval',),

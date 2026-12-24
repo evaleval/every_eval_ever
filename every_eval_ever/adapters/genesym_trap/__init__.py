@@ -1,0 +1,1 @@
+"""GeneSym-Trap adapter."""
