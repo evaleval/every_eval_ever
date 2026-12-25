@@ -24,6 +24,12 @@ from huggingface_hub.errors import (
 from every_eval_ever.cron import store, submit
 
 
+@pytest.fixture(autouse=True)
+def allow_production_in_mocked_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Authorize production repo references in offline FakeHub tests."""
+    monkeypatch.setenv('EEE_ALLOW_PRODUCTION', 'true')
+
+
 def _repo_not_found(repo_id: object) -> RepositoryNotFoundError:
     """Build the not-found error as huggingface_hub>=1.0 raises it.
 
