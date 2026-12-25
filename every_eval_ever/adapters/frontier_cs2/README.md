@@ -14,15 +14,15 @@ Convert formal evaluation run outcomes from the [FrontierCS 2 Benchmark](https:/
 
 Direct execution:
 ```bash
-python -m every_eval_ever.adapters.frontier_cs2.adapter --output-dir data/frontier-cs-2
+uv run python -m every_eval_ever.adapters.frontier_cs2.adapter --output-dir data/frontier-cs-2
 ```
 
 Source freshness token probe:
 ```bash
-python -m every_eval_ever.adapters.frontier_cs2.adapter --emit-source-version
+uv run python -m every_eval_ever.adapters.frontier_cs2.adapter --emit-source-version
 ```
 
 Scheduled cron execution (dry-run):
 ```bash
-python -m every_eval_ever.cron run --adapter frontier_cs2 --dry-run
+uv run python -m every_eval_ever.cron run --adapter frontier_cs2 --dry-run
 ```

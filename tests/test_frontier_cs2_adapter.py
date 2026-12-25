@@ -9,7 +9,6 @@ import pytest
 
 from every_eval_ever.adapters import catalog
 from every_eval_ever.adapters.frontier_cs2 import adapter
-from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.validate import validate_file
 
 FIXTURES_DIR = Path(__file__).parent / 'data' / 'frontier_cs2'

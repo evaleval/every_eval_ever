@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-10-30T00:00:00Z",
+  "models": [
+    {
+      "model_id": "gemini-agy",
+      "candidate_name": "Antigravity · Gemini 4 Argon"
+    },
+    {
+      "model_id": "astra",
+      "candidate_name": "GPT-6 Astra"
+    }
+  ],
+  "tasks": [
+    {
+      "task": "batch_local_counting",
+      "display_name": "Batch Local Counting",
+      "category": "Database",
+      "family": "frontier-cs-2.0/systems",
+      "task_id": "frontier-cs-2.0-batch-local-counting",
+      "paper_title": "Fast Local Subgraph Counting"
+    },
+    {
+      "task": "graph_mining_method_selection",
+      "display_name": "Graph Mining Method Selection",
+      "category": "Database",
+      "family": "frontier-cs-2.0/systems",
+      "task_id": "frontier-cs-2.0-graph-mining-method-selection",
+      "paper_title": "Graph Mining Paper"
+    }
+  ],
+  "runs": [
+    {
+      "record_id": "batch_local_counting/gemini-agy",
+      "task": "batch_local_counting",
+      "model_id": "gemini-agy",
+      "run_id": "run_01M5RHJYJ52PGW4GXNJNGYGQQ3",
+      "outcome": "SUCCEEDED",
+      "verdict": "PASS",
+      "score": 85.5,
+      "created_at": "2026-10-25T11:44:24.341Z",
+      "finished_at": "2026-10-25T13:22:39.498Z",
+      "elapsed_seconds": 5880.29,
+      "reference_score": 20.15,
+      "beats_reference": 1,
+      "margin": 65.35,
+      "checks_passed": 12,
+      "checks_total": 12,
+      "total_tokens": 80389499,
+      "model_requests": 305,
+      "patch_path": "patches/batch_local_counting/gemini-agy.patch",
+      "patch_sha256": "sha256:b3bb6ab90eed3a3675855d2023061068bd12891ddd2e059e8a174ddf47bc93cb",
+      "trace_path": "traces/batch_local_counting/gemini-agy/evidence.tar.zst",
+      "trace_sha256": "sha256:ccb6608ccea0cd5afad4baf3ce470e2185d870304dc1d17d102c532f6f404b15"
+    },
+    {
+      "record_id": "graph_mining_method_selection/gemini-agy",
+      "task": "graph_mining_method_selection",
+      "model_id": "gemini-agy",
+      "run_id": "run_01M5RHJYJ52PGW4GXNJNGYGQQ4",
+      "outcome": "FAILED",
+      "failure_code": "agent_exited_without_final_submission",
+      "verdict": null,
+      "score": null,
+      "created_at": "2026-10-25T11:44:24.341Z",
+      "finished_at": "2026-10-25T12:22:39.498Z",
+      "elapsed_seconds": 2280.29,
+      "reference_score": null,
+      "beats_reference": 0,
+      "margin": null,
+      "checks_passed": null,
+      "checks_total": null,
+      "total_tokens": 12000000,
+      "model_requests": 50,
+      "patch_path": null,
+      "patch_sha256": null,
+      "trace_path": "traces/graph_mining_method_selection/gemini-agy/evidence.tar.zst",
+      "trace_sha256": "sha256:ccb6608ccea0cd5afad4baf3ce470e2185d870304dc1d17d102c532f6f404b16"
+    },
+    {
+      "record_id": "batch_local_counting/astra",
+      "task": "batch_local_counting",
+      "model_id": "astra",
+      "run_id": "run_01M4J93B88FCVTCNMVA0SACR1K",
+      "outcome": "SUCCEEDED",
+      "verdict": "FAIL",
+      "score": 42.0,
+      "created_at": "2026-10-20T11:44:24.341Z",
+      "finished_at": "2026-10-20T13:22:39.498Z",
+      "elapsed_seconds": 4500.0,
+      "reference_score": 50.0,
+      "beats_reference": 0,
+      "margin": -8.0,
+      "checks_passed": 6,
+      "checks_total": 12,
+      "total_tokens": 40000000,
+      "model_requests": 200,
+      "patch_path": "patches/batch_local_counting/astra.patch",
+      "patch_sha256": "sha256:d20a9177c5b50bf8966bf8df2d8c9268cbeb57e5ef6fedf03c363860d586131e",
+      "trace_path": "traces/approximate_mips_global_probing/astra/evidence.tar.zst",
+      "trace_sha256": "sha256:d20a9177c5b50bf8966bf8df2d8c9268cbeb57e5ef6fedf03c363860d586131e"
+    },
+    {
+      "record_id": "graph_mining_method_selection/astra",
+      "task": "graph_mining_method_selection",
+      "model_id": "astra",
+      "run_id": "run_01M4J93B88FCVTCNMVA0SACR1L",
+      "outcome": "SUCCEEDED",
+      "verdict": "PASS",
+      "score": 92.0,
+      "created_at": "2026-10-20T11:44:24.341Z",
+      "finished_at": "2026-10-20T12:40:39.498Z",
+      "elapsed_seconds": 3300.0,
+      "reference_score": 85.0,
+      "beats_reference": 1,
+      "margin": 7.0,
+      "checks_passed": 12,
+      "checks_total": 12,
+      "total_tokens": 35000000,
+      "model_requests": 150,
+      "patch_path": "patches/graph_mining_method_selection/astra.patch",
+      "patch_sha256": "sha256:d20a9177c5b50bf8966bf8df2d8c9268cbeb57e5ef6fedf03c363860d586131f",
+      "trace_path": "traces/approximate_mips_global_probing/astra/evidence.tar.zst",
+      "trace_sha256": "sha256:d20a9177c5b50bf8966bf8df2d8c9268cbeb57e5ef6fedf03c363860d586131f"
+    }
+  ]
+}
