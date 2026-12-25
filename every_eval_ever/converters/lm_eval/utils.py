@@ -1,5 +1,6 @@
 """Utility functions for the lm-eval adapter."""
 
+import re
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -98,16 +99,34 @@ def parse_model_args(model_args: str | None) -> Dict[str, str]:
     return result
 
 
-def find_samples_file(output_dir: Path, task_name: str) -> Optional[Path]:
+# The run date lm-eval ends its file names with: `datetime.isoformat()` with the
+# colons replaced, which leaves out the fraction when it is zero.
+_RUN_DATE = r'\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d+)?'
+
+
+def find_samples_file(
+    output_dir: Path, task_name: str, results_file: Optional[Path] = None
+) -> Optional[Path]:
     """Find the samples JSONL file for a given task in the output directory.
 
-    lm-eval writes samples as: samples_<task_name>_<datetime>.jsonl
+    lm-eval writes samples as samples_<task_name>_<run date>.jsonl, with the same
+    run date as the results file. When results_file is given and its name states
+    a run date, only that run's samples match. Otherwise the most recent samples
+    of the task are returned.
     """
-    pattern = f'samples_{task_name}_*.jsonl'
-    matches = sorted(output_dir.glob(pattern))
-    if matches:
-        return matches[-1]  # Most recent
-    return None
+    run_date = _RUN_DATE
+    if results_file is not None:
+        stated = re.search(rf'_({_RUN_DATE})$', results_file.stem)
+        if stated:
+            run_date = re.escape(stated.group(1))
+    # Match the whole name: `gsm8k` must not pick up the samples of `gsm8k_cot`.
+    pattern = re.compile(
+        rf'samples_{re.escape(task_name)}_{run_date}\.jsonl', re.ASCII
+    )
+    return max(
+        (p for p in output_dir.iterdir() if pattern.fullmatch(p.name)),
+        default=None,
+    )
 
 
 # Maps lm-eval config.model values to every_eval_ever inference_platform

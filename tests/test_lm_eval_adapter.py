@@ -83,6 +83,40 @@ def test_find_samples_file_does_not_cross_model_directories(tmp_path):
     assert find_samples_file(tmp_path, 'shared_task') is None
 
 
+RUN_1 = '2026-01-01T10-00-00.123456'
+RUN_2 = '2026-01-02T10-00-00'
+
+
+@pytest.mark.parametrize('task', ['gsm8k', 'gsm8k_cot'])
+@pytest.mark.parametrize('run_date', [RUN_1, RUN_2])
+def test_find_samples_file_matches_task_and_run(tmp_path, task, run_date):
+    for name in ('gsm8k', 'gsm8k_cot'):
+        for date in (RUN_1, RUN_2):
+            (tmp_path / f'samples_{name}_{date}.jsonl').touch()
+
+    results_file = tmp_path / f'results_{run_date}.json'
+    found = find_samples_file(tmp_path, task, results_file)
+
+    assert found == tmp_path / f'samples_{task}_{run_date}.jsonl'
+
+
+def test_find_samples_file_without_run_date_returns_latest(tmp_path):
+    for date in (RUN_1, RUN_2):
+        (tmp_path / f'samples_gsm8k_{date}.jsonl').touch()
+    (tmp_path / f'samples_gsm8k_cot_{RUN_2}.jsonl').touch()
+
+    found = find_samples_file(tmp_path, 'gsm8k', tmp_path / 'results.json')
+
+    assert found == tmp_path / f'samples_gsm8k_{RUN_2}.jsonl'
+
+
+def test_find_samples_file_does_not_borrow_another_run(tmp_path):
+    (tmp_path / f'samples_gsm8k_{RUN_2}.jsonl').touch()
+    results_file = tmp_path / f'results_{RUN_1}.json'
+
+    assert find_samples_file(tmp_path, 'gsm8k', results_file) is None
+
+
 # ── Adapter: transform_from_file ───────────────────────────────────────
 
 
@@ -302,6 +336,7 @@ def test_eval_metadata_stored_after_transform():
         meta = adapter.get_eval_metadata(log.evaluation_id)
         assert 'task_name' in meta
         assert 'parent_dir' in meta
+        assert meta['results_file'] == str(RESULTS_FILE)
 
 
 # ── Instance-level adapter ─────────────────────────────────────────────

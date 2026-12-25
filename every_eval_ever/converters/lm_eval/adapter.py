@@ -57,7 +57,8 @@ class LMEvalAdapter(BaseEvaluationAdapter):
     def __init__(self, strict_validation: bool = True):
         super().__init__(strict_validation)
         # Stores per-log metadata so callers can find sample files after transform.
-        # Keyed by evaluation_id -> {"parent_dir": str, "task_name": str}
+        # Keyed by evaluation_id -> {"parent_dir": str, "results_file": str,
+        # "task_name": str}
         self._eval_metadata = {}
 
     def get_eval_metadata(self, evaluation_id: str) -> Dict[str, Any]:
@@ -393,6 +394,7 @@ class LMEvalAdapter(BaseEvaluationAdapter):
         # Store metadata so callers can find sample files after transform
         self._eval_metadata[evaluation_id] = {
             'parent_dir': metadata_args.get('parent_eval_output_dir'),
+            'results_file': metadata_args.get('results_file'),
             'task_name': task_name,
         }
 
@@ -424,6 +426,7 @@ class LMEvalAdapter(BaseEvaluationAdapter):
         metadata_args = {
             **metadata_args,
             'parent_eval_output_dir': str(file_path.parent),
+            'results_file': str(file_path),
         }
 
         results = []
