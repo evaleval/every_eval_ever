@@ -616,6 +616,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         notes='Clones the upstream submission repository.',
     ),
     AdapterSpec(
+        key='swe_rebench',
+        module='every_eval_ever.adapters.swe_rebench.adapter',
+        collections=('swe-rebench',),
+        notes=(
+            'Reads the structured Next.js RSC leaderboard payload on '
+            'swe-rebench.com for the active published window. '
+            '--emit-source-version hashes the active window and its rows.'
+        ),
+    ),
+    AdapterSpec(
         key='tau_bench',
         module='every_eval_ever.adapters.tau_bench.adapter',
         collections=('tau-bench',),

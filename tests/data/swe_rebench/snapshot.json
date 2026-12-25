@@ -1,0 +1,1707 @@
+{
+  "dates": {
+    "initialStartIndex": 36,
+    "initialEndIndex": 44,
+    "dates": [
+      1735689600000,
+      1736899200000,
+      1738368000000,
+      1739577600000,
+      1740787200000,
+      1741996800000,
+      1743465600000,
+      1744675200000,
+      1746057600000,
+      1747267200000,
+      1748736000000,
+      1749945600000,
+      1751328000000,
+      1752537600000,
+      1754006400000,
+      1755216000000,
+      1756684800000,
+      1757894400000,
+      1759276800000,
+      1760486400000,
+      1761955200000,
+      1763164800000,
+      1764547200000,
+      1765756800000,
+      1767225600000,
+      1768435200000,
+      1769904000000,
+      1771113600000,
+      1772323200000,
+      1773532800000,
+      1775001600000,
+      1776211200000,
+      1777593600000,
+      1778803200000,
+      1780272000000,
+      1781481600000,
+      1782864000000,
+      1784073600000,
+      1785542400000,
+      1786752000000,
+      1788220800000,
+      1789430400000,
+      1790812800000,
+      1792022400000,
+      1793491200000
+    ]
+  },
+  "problems": [
+    {
+      "problem": "Krv-Labs__topos-174",
+      "link": "https://github.com/Krv-Labs/topos/pull/174",
+      "date": "2026-07-17",
+      "repository": "Krv-Labs__topos",
+      "timestamp": 1784246400000,
+      "language": "rust"
+    },
+    {
+      "problem": "bee-san__pyWhat-275",
+      "link": "https://github.com/bee-san/pyWhat/pull/275",
+      "date": "2026-10-01",
+      "repository": "bee-san__pyWhat",
+      "timestamp": 1790812800000,
+      "language": "python"
+    },
+    {
+      "problem": "dvarahq__dvara-83",
+      "link": "https://github.com/dvarahq/dvara-ai-gateway/pull/83",
+      "date": "2026-09-29",
+      "repository": "dvarahq__dvara",
+      "timestamp": 1790640000000,
+      "language": "java"
+    },
+    {
+      "problem": "harlan-zw__ripide-66",
+      "link": "https://github.com/harlan-zw/ripide/pull/66",
+      "date": "2026-10-09",
+      "repository": "harlan-zw__ripide",
+      "timestamp": 1791504000000,
+      "language": "typescript"
+    },
+    {
+      "problem": "jasisz__aver-1457",
+      "link": "https://github.com/jasisz/aver/pull/1457",
+      "date": "2026-09-26",
+      "repository": "jasisz__aver",
+      "timestamp": 1790380800000,
+      "language": "rust"
+    },
+    {
+      "problem": "langgenius__dify-official-plugins-3918",
+      "link": "https://github.com/langgenius/dify-official-plugins/pull/3918",
+      "date": "2026-09-22",
+      "repository": "langgenius__dify-official-plugins",
+      "timestamp": 1790035200000,
+      "language": "python"
+    },
+    {
+      "problem": "ludo-technologies__pyscn-865",
+      "link": "https://github.com/ludo-technologies/pyscn/pull/865",
+      "date": "2026-10-24",
+      "repository": "ludo-technologies__pyscn",
+      "timestamp": 1792800000000,
+      "language": "go"
+    },
+    {
+      "problem": "markup-carve__carve-js-3945",
+      "link": "https://github.com/markup-carve/carve-js/pull/3945",
+      "date": "2026-10-29",
+      "repository": "markup-carve__carve-js",
+      "timestamp": 1793232000000,
+      "language": "typescript"
+    },
+    {
+      "problem": "mvanhorn__cli-printing-press-4865",
+      "link": "https://github.com/mvanhorn/cli-printing-press/pull/4865",
+      "date": "2026-10-01",
+      "repository": "mvanhorn__cli-printing-press",
+      "timestamp": 1790812800000,
+      "language": "go"
+    },
+    {
+      "problem": "py-econometrics__within-363",
+      "link": "https://github.com/py-econometrics/within/pull/363",
+      "date": "2026-09-16",
+      "repository": "py-econometrics__within",
+      "timestamp": 1789516800000,
+      "language": "rust"
+    },
+    {
+      "problem": "r-uben__socr-243",
+      "link": "https://github.com/r-uben/socr/pull/243",
+      "date": "2026-08-19",
+      "repository": "r-uben__socr",
+      "timestamp": 1787097600000,
+      "language": "python"
+    },
+    {
+      "problem": "uriyyo__fastapi-pagination-2067",
+      "link": "https://github.com/uriyyo/fastapi-pagination/pull/2067",
+      "date": "2026-10-08",
+      "repository": "uriyyo__fastapi-pagination",
+      "timestamp": 1791417600000,
+      "language": "python"
+    },
+    {
+      "problem": "Maksim-Burtsev__merl-232",
+      "link": "https://github.com/Maksim-Burtsev/merl/pull/232",
+      "date": "2026-09-25",
+      "repository": "Maksim-Burtsev__merl",
+      "timestamp": 1790294400000,
+      "language": "rust"
+    },
+    {
+      "problem": "PHPantom-dev__phpantom_lsp-470",
+      "link": "https://github.com/PHPantom-dev/phpantom_lsp/pull/470",
+      "date": "2026-10-05",
+      "repository": "PHPantom-dev__phpantom_lsp",
+      "timestamp": 1791158400000,
+      "language": "rust"
+    },
+    {
+      "problem": "bytedance__deer-flow-6297",
+      "link": "https://github.com/bytedance/deer-flow/pull/6297",
+      "date": "2026-10-04",
+      "repository": "bytedance__deer-flow",
+      "timestamp": 1791072000000,
+      "language": "python"
+    },
+    {
+      "problem": "celox-sim__celox-1951",
+      "link": "https://github.com/celox-sim/celox/pull/1951",
+      "date": "2026-10-25",
+      "repository": "celox-sim__celox",
+      "timestamp": 1792886400000,
+      "language": "rust"
+    },
+    {
+      "problem": "navikt__copilot-1252",
+      "link": "https://github.com/navikt/copilot/pull/1252",
+      "date": "2026-09-29",
+      "repository": "navikt__copilot",
+      "timestamp": 1790640000000,
+      "language": "go"
+    },
+    {
+      "problem": "ng-openapi__ng-openapi-121",
+      "link": "https://github.com/ng-openapi/ng-openapi/pull/121",
+      "date": "2026-07-24",
+      "repository": "ng-openapi__ng-openapi",
+      "timestamp": 1784851200000,
+      "language": "typescript"
+    },
+    {
+      "problem": "sam-dumont__immich-memories-2810",
+      "link": "https://github.com/sam-dumont/immich-memories/pull/2810",
+      "date": "2026-10-22",
+      "repository": "sam-dumont__immich-memories",
+      "timestamp": 1792627200000,
+      "language": "python"
+    },
+    {
+      "problem": "tae2089__code-context-graph-81",
+      "link": "https://github.com/tae2089/code-context-graph/pull/81",
+      "date": "2026-08-10",
+      "repository": "tae2089__code-context-graph",
+      "timestamp": 1786320000000,
+      "language": "go"
+    },
+    {
+      "problem": "typescript-eslint__typescript-eslint-12892",
+      "link": "https://github.com/typescript-eslint/typescript-eslint/pull/12892",
+      "date": "2026-09-16",
+      "repository": "typescript-eslint__typescript-eslint",
+      "timestamp": 1789516800000,
+      "language": "typescript"
+    },
+    {
+      "problem": "uber__NullAway-1749",
+      "link": "https://github.com/apache/nullaway/pull/1749",
+      "date": "2026-08-25",
+      "repository": "uber__NullAway",
+      "timestamp": 1787616000000,
+      "language": "java"
+    },
+    {
+      "problem": "Maksim-Burtsev__merl-226",
+      "link": "https://github.com/Maksim-Burtsev/merl/pull/226",
+      "date": "2026-09-24",
+      "repository": "Maksim-Burtsev__merl",
+      "timestamp": 1790208000000,
+      "language": "rust"
+    },
+    {
+      "problem": "anthropics__buffa-352",
+      "link": "https://github.com/anthropics/buffa/pull/352",
+      "date": "2026-07-25",
+      "repository": "anthropics__buffa",
+      "timestamp": 1784937600000,
+      "language": "rust"
+    },
+    {
+      "problem": "cajasmota__grafel-6883",
+      "link": "https://github.com/cajasmota/grafel/pull/6883",
+      "date": "2026-09-05",
+      "repository": "cajasmota__grafel",
+      "timestamp": 1788566400000,
+      "language": "go"
+    },
+    {
+      "problem": "canton-network__wallet-2490",
+      "link": "https://github.com/canton-network/wallet/pull/2490",
+      "date": "2026-09-22",
+      "repository": "canton-network__wallet",
+      "timestamp": 1790035200000,
+      "language": "typescript"
+    },
+    {
+      "problem": "carina-rs__carina-3680",
+      "link": "https://github.com/carina-rs/carina/pull/3680",
+      "date": "2026-07-02",
+      "repository": "carina-rs__carina",
+      "timestamp": 1782950400000,
+      "language": "rust"
+    },
+    {
+      "problem": "carthage-software__mago-2565",
+      "link": "https://github.com/carthage-software/mago/pull/2565",
+      "date": "2026-10-16",
+      "repository": "carthage-software__mago",
+      "timestamp": 1792108800000,
+      "language": "rust"
+    },
+    {
+      "problem": "docling-project__docling-4438",
+      "link": "https://github.com/docling-project/docling/pull/4438",
+      "date": "2026-09-29",
+      "repository": "docling-project__docling",
+      "timestamp": 1790640000000,
+      "language": "python"
+    },
+    {
+      "problem": "labmonkeys-space__nl6-879",
+      "link": "https://github.com/labmonkeys-space/nl6/pull/879",
+      "date": "2026-10-15",
+      "repository": "labmonkeys-space__nl6",
+      "timestamp": 1792022400000,
+      "language": "go"
+    },
+    {
+      "problem": "mex-memory__mex-257",
+      "link": "https://github.com/mex-memory/mex/pull/257",
+      "date": "2026-10-02",
+      "repository": "mex-memory__mex",
+      "timestamp": 1790899200000,
+      "language": "typescript"
+    },
+    {
+      "problem": "music-assistant__server-6213",
+      "link": "https://github.com/music-assistant/server/pull/6213",
+      "date": "2026-09-06",
+      "repository": "music-assistant__server",
+      "timestamp": 1788652800000,
+      "language": "python"
+    },
+    {
+      "problem": "revive-lint__revive-1803",
+      "link": "https://github.com/revive-lint/revive/pull/1803",
+      "date": "2026-09-22",
+      "repository": "revive-lint__revive",
+      "timestamp": 1790035200000,
+      "language": "go"
+    },
+    {
+      "problem": "sims1253__ry-453",
+      "link": "https://github.com/sims1253/ry/pull/453",
+      "date": "2026-09-13",
+      "repository": "sims1253__ry",
+      "timestamp": 1789257600000,
+      "language": "rust"
+    },
+    {
+      "problem": "trentkm__stormlight-71",
+      "link": "https://github.com/trentkm/stormlight/pull/71",
+      "date": "2026-08-05",
+      "repository": "trentkm__stormlight",
+      "timestamp": 1785888000000,
+      "language": "go"
+    },
+    {
+      "problem": "uber__NullAway-1837",
+      "link": "https://github.com/apache/nullaway/pull/1837",
+      "date": "2026-09-09",
+      "repository": "uber__NullAway",
+      "timestamp": 1788912000000,
+      "language": "java"
+    },
+    {
+      "problem": "vitest-dev__vitest-11033",
+      "link": "https://github.com/vitest-dev/vitest/pull/11033",
+      "date": "2026-08-22",
+      "repository": "vitest-dev__vitest",
+      "timestamp": 1787356800000,
+      "language": "typescript"
+    },
+    {
+      "problem": "JoshuaKGoldberg__console-table-without-index-735",
+      "link": "https://github.com/JoshuaKGoldberg/console-table-without-index/pull/735",
+      "date": "2026-09-28",
+      "repository": "JoshuaKGoldberg__console-table-without-index",
+      "timestamp": 1790553600000,
+      "language": "typescript"
+    },
+    {
+      "problem": "KafScale__platform-233",
+      "link": "https://github.com/KafScale/platform/pull/233",
+      "date": "2026-10-28",
+      "repository": "KafScale__platform",
+      "timestamp": 1793145600000,
+      "language": "go"
+    },
+    {
+      "problem": "algesten__dimpl-156",
+      "link": "https://github.com/algesten/dimpl/pull/156",
+      "date": "2026-07-05",
+      "repository": "algesten__dimpl",
+      "timestamp": 1783209600000,
+      "language": "rust"
+    },
+    {
+      "problem": "apache__maven-12814",
+      "link": "https://github.com/apache/maven/pull/12814",
+      "date": "2026-08-25",
+      "repository": "apache__maven",
+      "timestamp": 1787616000000,
+      "language": "java"
+    },
+    {
+      "problem": "illegalstudio__elephc-1116",
+      "link": "https://github.com/illegalstudio/elephc/pull/1116",
+      "date": "2026-09-20",
+      "repository": "illegalstudio__elephc",
+      "timestamp": 1789862400000,
+      "language": "rust"
+    },
+    {
+      "problem": "mrveiss__AutoBot-AI-19269",
+      "link": "https://github.com/mrveiss/AutoBot-AI/pull/19269",
+      "date": "2026-10-23",
+      "repository": "mrveiss__AutoBot-AI",
+      "timestamp": 1792713600000,
+      "language": "python"
+    },
+    {
+      "problem": "nooga__paserati-698",
+      "link": "https://github.com/nooga/paserati/pull/698",
+      "date": "2026-10-09",
+      "repository": "nooga__paserati",
+      "timestamp": 1791504000000,
+      "language": "go"
+    },
+    {
+      "problem": "roian6__apple-health-ai-bridge-111",
+      "link": "https://github.com/roian6/apple-health-ai-bridge/pull/111",
+      "date": "2026-10-23",
+      "repository": "roian6__apple-health-ai-bridge",
+      "timestamp": 1792713600000,
+      "language": "python"
+    },
+    {
+      "problem": "xaviergonz__mobx-keystone-591",
+      "link": "https://github.com/xaviergonz/mobx-keystone/pull/591",
+      "date": "2026-10-03",
+      "repository": "xaviergonz__mobx-keystone",
+      "timestamp": 1790985600000,
+      "language": "typescript"
+    },
+    {
+      "problem": "ArcadeData__arcadedb-6138",
+      "link": "https://github.com/ArcadeData/arcadedb/pull/6138",
+      "date": "2026-08-13",
+      "repository": "ArcadeData__arcadedb",
+      "timestamp": 1786579200000,
+      "language": "java"
+    },
+    {
+      "problem": "AxonIQ__AxonFramework-4960",
+      "link": "https://github.com/AxonIQ/AxonFramework/pull/4960",
+      "date": "2026-08-19",
+      "repository": "AxonIQ__AxonFramework",
+      "timestamp": 1787097600000,
+      "language": "java"
+    },
+    {
+      "problem": "BotHarness__DeepSeekBot-1704",
+      "link": "https://github.com/BotHarness/DeepSeekBot/pull/1704",
+      "date": "2026-10-14",
+      "repository": "BotHarness__DeepSeekBot",
+      "timestamp": 1791936000000,
+      "language": "typescript"
+    },
+    {
+      "problem": "DiagramCraft__diagram-craft-2919",
+      "link": "https://github.com/DiagramCraft/diagram-craft/pull/2919",
+      "date": "2026-08-10",
+      "repository": "DiagramCraft__diagram-craft",
+      "timestamp": 1786320000000,
+      "language": "typescript"
+    },
+    {
+      "problem": "HiDiHo01__home-assistant-frank_energie-227",
+      "link": "https://github.com/HiDiHo01/home-assistant-frank_energie/pull/227",
+      "date": "2026-07-17",
+      "repository": "HiDiHo01__home-assistant-frank_energie",
+      "timestamp": 1784246400000,
+      "language": "python"
+    },
+    {
+      "problem": "KensioSoftware__yulin-771",
+      "link": "https://github.com/KensioSoftware/yulin/pull/771",
+      "date": "2026-08-19",
+      "repository": "KensioSoftware__yulin",
+      "timestamp": 1787097600000,
+      "language": "typescript"
+    },
+    {
+      "problem": "LHCWN__pathologist-105",
+      "link": "https://github.com/LHCWN/pathologist/pull/105",
+      "date": "2026-09-14",
+      "repository": "LHCWN__pathologist",
+      "timestamp": 1789344000000,
+      "language": "rust"
+    },
+    {
+      "problem": "PyModel__pythinker-code-364",
+      "link": "https://github.com/PyModel/pythinker-code/pull/364",
+      "date": "2026-10-02",
+      "repository": "PyModel__pythinker-code",
+      "timestamp": 1790899200000,
+      "language": "typescript"
+    },
+    {
+      "problem": "TanStack__intent-330",
+      "link": "https://github.com/TanStack/intent/pull/330",
+      "date": "2026-10-05",
+      "repository": "TanStack__intent",
+      "timestamp": 1791158400000,
+      "language": "typescript"
+    },
+    {
+      "problem": "alex09x__prod-code-641",
+      "link": "https://github.com/alex09x/prod-code/pull/641",
+      "date": "2026-09-28",
+      "repository": "alex09x__prod-code",
+      "timestamp": 1790553600000,
+      "language": "rust"
+    },
+    {
+      "problem": "assistant-ui__assistant-ui-9025",
+      "link": "https://github.com/assistant-ui/assistant-ui/pull/9025",
+      "date": "2026-10-08",
+      "repository": "assistant-ui__assistant-ui",
+      "timestamp": 1791417600000,
+      "language": "typescript"
+    },
+    {
+      "problem": "callstackincubator__appduct-159",
+      "link": "https://github.com/callstackincubator/appduct/pull/159",
+      "date": "2026-10-06",
+      "repository": "callstackincubator__appduct",
+      "timestamp": 1791244800000,
+      "language": "typescript"
+    },
+    {
+      "problem": "carthage-software__mago-2402",
+      "link": "https://github.com/carthage-software/mago/pull/2402",
+      "date": "2026-09-28",
+      "repository": "carthage-software__mago",
+      "timestamp": 1790553600000,
+      "language": "rust"
+    },
+    {
+      "problem": "destiny-evidence__data-extraction-evaluation-toolkit-449",
+      "link": "https://github.com/destiny-evidence/data-extraction-evaluation-toolkit/pull/449",
+      "date": "2026-10-01",
+      "repository": "destiny-evidence__data-extraction-evaluation-toolkit",
+      "timestamp": 1790812800000,
+      "language": "python"
+    },
+    {
+      "problem": "fulcrumgenomics__ferro-hgvs-1350",
+      "link": "https://github.com/fulcrumgenomics/ferro-hgvs/pull/1350",
+      "date": "2026-08-03",
+      "repository": "fulcrumgenomics__ferro-hgvs",
+      "timestamp": 1785715200000,
+      "language": "rust"
+    },
+    {
+      "problem": "getarcaneapp__arcane-3095",
+      "link": "https://github.com/getarcaneapp/arcane/pull/3095",
+      "date": "2026-07-01",
+      "repository": "getarcaneapp__arcane",
+      "timestamp": 1782864000000,
+      "language": "go"
+    },
+    {
+      "problem": "googleapis__mcp-toolbox-3603",
+      "link": "https://github.com/googleapis/mcp-toolbox/pull/3603",
+      "date": "2026-07-11",
+      "repository": "googleapis__mcp-toolbox",
+      "timestamp": 1783728000000,
+      "language": "go"
+    },
+    {
+      "problem": "ivov__lisette-1375",
+      "link": "https://github.com/ivov/lisette/pull/1375",
+      "date": "2026-09-02",
+      "repository": "ivov__lisette",
+      "timestamp": 1788307200000,
+      "language": "rust"
+    },
+    {
+      "problem": "jonwiggins__optio-563",
+      "link": "https://github.com/jonwiggins/optio/pull/563",
+      "date": "2026-07-20",
+      "repository": "jonwiggins__optio",
+      "timestamp": 1784505600000,
+      "language": "typescript"
+    },
+    {
+      "problem": "nushell__nushell-19130",
+      "link": "https://github.com/nushell/nushell/pull/19130",
+      "date": "2026-10-01",
+      "repository": "nushell__nushell",
+      "timestamp": 1790812800000,
+      "language": "rust"
+    },
+    {
+      "problem": "on-par__software-factory-1794",
+      "link": "https://github.com/on-par/software-factory/pull/1794",
+      "date": "2026-10-01",
+      "repository": "on-par__software-factory",
+      "timestamp": 1790812800000,
+      "language": "typescript"
+    },
+    {
+      "problem": "openclaw__openclaw-159476",
+      "link": "https://github.com/openclaw/openclaw/pull/159476",
+      "date": "2026-09-27",
+      "repository": "openclaw__openclaw",
+      "timestamp": 1790467200000,
+      "language": "typescript"
+    },
+    {
+      "problem": "reactor__reactor-netty-4386",
+      "link": "https://github.com/reactor/reactor-netty/pull/4386",
+      "date": "2026-09-18",
+      "repository": "reactor__reactor-netty",
+      "timestamp": 1789689600000,
+      "language": "java"
+    },
+    {
+      "problem": "wso2__api-platform-2781",
+      "link": "https://github.com/wso2/api-platform/pull/2781",
+      "date": "2026-07-22",
+      "repository": "wso2__api-platform",
+      "timestamp": 1784678400000,
+      "language": "go"
+    },
+    {
+      "problem": "xberg-io__xberg-1706",
+      "link": "https://github.com/xberg-io/xberg/pull/1706",
+      "date": "2026-09-20",
+      "repository": "xberg-io__xberg",
+      "timestamp": 1789862400000,
+      "language": "rust"
+    },
+    {
+      "problem": "PECOS-packages__PECOS-491",
+      "link": "https://github.com/PECOS-packages/PECOS/pull/491",
+      "date": "2026-08-13",
+      "repository": "PECOS-packages__PECOS",
+      "timestamp": 1786579200000,
+      "language": "rust"
+    },
+    {
+      "problem": "apache__datafusion-23327",
+      "link": "https://github.com/apache/datafusion/pull/23327",
+      "date": "2026-07-05",
+      "repository": "apache__datafusion",
+      "timestamp": 1783209600000,
+      "language": "rust"
+    },
+    {
+      "problem": "hydra-ecosystem__omegaconf-1344",
+      "link": "https://github.com/hydra-ecosystem/omegaconf/pull/1344",
+      "date": "2026-07-20",
+      "repository": "hydra-ecosystem__omegaconf",
+      "timestamp": 1784505600000,
+      "language": "python"
+    },
+    {
+      "problem": "letta-ai__letta-acp-33",
+      "link": "https://github.com/letta-ai/letta-acp/pull/33",
+      "date": "2026-07-29",
+      "repository": "letta-ai__letta-acp",
+      "timestamp": 1785283200000,
+      "language": "typescript"
+    },
+    {
+      "problem": "markup-carve__carve-js-3448",
+      "link": "https://github.com/markup-carve/carve-js/pull/3448",
+      "date": "2026-10-22",
+      "repository": "markup-carve__carve-js",
+      "timestamp": 1792627200000,
+      "language": "typescript"
+    },
+    {
+      "problem": "nooga__paserati-696",
+      "link": "https://github.com/nooga/paserati/pull/696",
+      "date": "2026-10-09",
+      "repository": "nooga__paserati",
+      "timestamp": 1791504000000,
+      "language": "go"
+    },
+    {
+      "problem": "rus4j__numbify-40",
+      "link": "https://github.com/rus4j/numbify/pull/40",
+      "date": "2026-10-01",
+      "repository": "rus4j__numbify",
+      "timestamp": 1790812800000,
+      "language": "java"
+    },
+    {
+      "problem": "the-momentum__open-wearables-1751",
+      "link": "https://github.com/the-momentum/open-wearables/pull/1751",
+      "date": "2026-09-30",
+      "repository": "the-momentum__open-wearables",
+      "timestamp": 1790726400000,
+      "language": "python"
+    },
+    {
+      "problem": "tursodatabase__turso-7966",
+      "link": "https://github.com/tursodatabase/turso/pull/7966",
+      "date": "2026-07-22",
+      "repository": "tursodatabase__turso",
+      "timestamp": 1784678400000,
+      "language": "rust"
+    },
+    {
+      "problem": "xacrimon__tcvm-271",
+      "link": "https://github.com/xacrimon/tcvm/pull/271",
+      "date": "2026-10-03",
+      "repository": "xacrimon__tcvm",
+      "timestamp": 1790985600000,
+      "language": "rust"
+    },
+    {
+      "problem": "hookdeck__outpost-1095",
+      "link": "https://github.com/hookdeck/outpost/pull/1095",
+      "date": "2026-09-25",
+      "repository": "hookdeck__outpost",
+      "timestamp": 1790294400000,
+      "language": "go"
+    },
+    {
+      "problem": "xacrimon__tcvm-269",
+      "link": "https://github.com/xacrimon/tcvm/pull/269",
+      "date": "2026-10-03",
+      "repository": "xacrimon__tcvm",
+      "timestamp": 1790985600000,
+      "language": "rust"
+    },
+    {
+      "problem": "artifact-keeper__artifact-keeper-web-712",
+      "link": "https://github.com/artifact-keeper/artifact-keeper-web/pull/712",
+      "date": "2026-08-01",
+      "repository": "artifact-keeper__artifact-keeper-web",
+      "timestamp": 1785542400000,
+      "language": "typescript"
+    },
+    {
+      "problem": "sciunto-org__python-bibtexparser-620",
+      "link": "https://github.com/sciunto-org/python-bibtexparser/pull/620",
+      "date": "2026-09-04",
+      "repository": "sciunto-org__python-bibtexparser",
+      "timestamp": 1788480000000,
+      "language": "python"
+    },
+    {
+      "problem": "quietvoid__dovi_tool-406",
+      "link": "https://github.com/quietvoid/dovi_tool/pull/406",
+      "date": "2026-07-12",
+      "repository": "quietvoid__dovi_tool",
+      "timestamp": 1783814400000,
+      "language": "rust"
+    },
+    {
+      "problem": "netty__netty-17185",
+      "link": "https://github.com/netty/netty/pull/17185",
+      "date": "2026-08-01",
+      "repository": "netty__netty",
+      "timestamp": 1785542400000,
+      "language": "java"
+    },
+    {
+      "problem": "transloadit__node-sdk-612",
+      "link": "https://github.com/transloadit/node-sdk/pull/612",
+      "date": "2026-10-23",
+      "repository": "transloadit__node-sdk",
+      "timestamp": 1792713600000,
+      "language": "typescript"
+    },
+    {
+      "problem": "GoogleCloudPlatform__scion-2323",
+      "link": "https://github.com/GoogleCloudPlatform/scion/pull/2323",
+      "date": "2026-10-02",
+      "repository": "GoogleCloudPlatform__scion",
+      "timestamp": 1790899200000,
+      "language": "go"
+    },
+    {
+      "problem": "music-assistant__server-6675",
+      "link": "https://github.com/music-assistant/server/pull/6675",
+      "date": "2026-10-02",
+      "repository": "music-assistant__server",
+      "timestamp": 1790899200000,
+      "language": "python"
+    },
+    {
+      "problem": "oxc-project__oxc-24875",
+      "link": "https://github.com/oxc-project/oxc/pull/24875",
+      "date": "2026-07-24",
+      "repository": "oxc-project__oxc",
+      "timestamp": 1784851200000,
+      "language": "rust"
+    },
+    {
+      "problem": "callstackincubator__react-native-harness-252",
+      "link": "https://github.com/callstackincubator/react-native-harness/pull/252",
+      "date": "2026-10-20",
+      "repository": "callstackincubator__react-native-harness",
+      "timestamp": 1792454400000,
+      "language": "typescript"
+    },
+    {
+      "problem": "oxc-project__oxc-26616",
+      "link": "https://github.com/oxc-project/oxc/pull/26616",
+      "date": "2026-09-14",
+      "repository": "oxc-project__oxc",
+      "timestamp": 1789344000000,
+      "language": "rust"
+    },
+    {
+      "problem": "kubb-labs__plugins-1287",
+      "link": "https://github.com/kubb-labs/plugins/pull/1287",
+      "date": "2026-10-26",
+      "repository": "kubb-labs__plugins",
+      "timestamp": 1792972800000,
+      "language": "typescript"
+    },
+    {
+      "problem": "KensioSoftware__yulin-1279",
+      "link": "https://github.com/KensioSoftware/yulin/pull/1279",
+      "date": "2026-09-03",
+      "repository": "KensioSoftware__yulin",
+      "timestamp": 1788393600000,
+      "language": "typescript"
+    },
+    {
+      "problem": "FasterXML__jackson-modules-java8-386",
+      "link": "https://github.com/FasterXML/jackson-modules-java8/pull/386",
+      "date": "2026-08-01",
+      "repository": "FasterXML__jackson-modules-java8",
+      "timestamp": 1785542400000,
+      "language": "java"
+    },
+    {
+      "problem": "OWASP__java-html-sanitizer-481",
+      "link": "https://github.com/OWASP/java-html-sanitizer/pull/481",
+      "date": "2026-09-11",
+      "repository": "OWASP__java-html-sanitizer",
+      "timestamp": 1789084800000,
+      "language": "java"
+    },
+    {
+      "problem": "apache__fluss-4250",
+      "link": "https://github.com/apache/fluss/pull/4250",
+      "date": "2026-09-08",
+      "repository": "apache__fluss",
+      "timestamp": 1788825600000,
+      "language": "java"
+    },
+    {
+      "problem": "spdx__tools-java-308",
+      "link": "https://github.com/spdx/tools-java/pull/308",
+      "date": "2026-07-20",
+      "repository": "spdx__tools-java",
+      "timestamp": 1784505600000,
+      "language": "java"
+    },
+    {
+      "problem": "google__adk-go-1335",
+      "link": "https://github.com/google/adk-go/pull/1335",
+      "date": "2026-08-14",
+      "repository": "google__adk-go",
+      "timestamp": 1786665600000,
+      "language": "go"
+    }
+  ],
+  "items": [
+    {
+      "modelId": "Gemini 4 Neon [high]__tools",
+      "modelName": "Gemini 4 Neon [high]",
+      "release": {
+        "timestamp": 1794960000000,
+        "date": "2026-11-18"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "google",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 82.66666666666667,
+            "sem": 0.3333333333333336,
+            "passN": 87,
+            "runsCount": 3,
+            "instanceCosts": 3.9316845766666675,
+            "totalTokenUsage": 10893491.040000001,
+            "cachedTokenPercentage": 94.88331773021699
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 84.31372549019608,
+            "sem": 1.9607843137254912,
+            "passN": 88.23529411764706,
+            "runsCount": 3,
+            "instanceCosts": 3.554642431372549,
+            "totalTokenUsage": 9274248.941176472,
+            "cachedTokenPercentage": 94.68832754149761
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 76.92307692307693,
+            "sem": 0,
+            "passN": 76.92307692307693,
+            "runsCount": 3,
+            "instanceCosts": 3.4648448461538455,
+            "totalTokenUsage": 8801829.717948718,
+            "cachedTokenPercentage": 94.39054317713523
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 89.28571428571428,
+            "sem": 2.0619652471058085,
+            "passN": 92.85714285714286,
+            "runsCount": 3,
+            "instanceCosts": 4.6007042261904765,
+            "totalTokenUsage": 13812822.071428573,
+            "cachedTokenPercentage": 95.29812953680627
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 87.5,
+            "sem": 0,
+            "passN": 87.5,
+            "runsCount": 3,
+            "instanceCosts": 3.6348479583333337,
+            "totalTokenUsage": 8614574.9375,
+            "cachedTokenPercentage": 94.50193848237
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 74.35897435897436,
+            "sem": 2.564102564102566,
+            "passN": 84.61538461538461,
+            "runsCount": 3,
+            "instanceCosts": 3.8738179871794873,
+            "totalTokenUsage": 11256571.871794872,
+            "cachedTokenPercentage": 95.04517310634564
+          }
+        }
+      }
+    },
+    {
+      "modelId": "GPT-6.3 Astra [high]__tools",
+      "modelName": "GPT-6.3 Astra [high]",
+      "release": {
+        "timestamp": 1796947200000,
+        "date": "2026-12-11"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "openai",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 79.33333333333333,
+            "sem": 0.8819171036881978,
+            "passN": 83,
+            "runsCount": 3,
+            "instanceCosts": 1.8672985933333333,
+            "totalTokenUsage": 1808507.0199999998,
+            "cachedTokenPercentage": 93.05870276634906
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 76.47058823529412,
+            "sem": 3.39617805405662,
+            "passN": 82.35294117647058,
+            "runsCount": 3,
+            "instanceCosts": 1.990893529411765,
+            "totalTokenUsage": 1917669.3529411766,
+            "cachedTokenPercentage": 93.06141399419562
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 82.05128205128206,
+            "sem": 2.5641025641025625,
+            "passN": 84.61538461538461,
+            "runsCount": 3,
+            "instanceCosts": 1.779292769230769,
+            "totalTokenUsage": 1795457.692307692,
+            "cachedTokenPercentage": 93.23538082558987
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 85.71428571428572,
+            "sem": 2.0619652471058085,
+            "passN": 89.28571428571429,
+            "runsCount": 3,
+            "instanceCosts": 2.1937493214285717,
+            "totalTokenUsage": 2342859.630952381,
+            "cachedTokenPercentage": 94.04932986104524
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 68.75,
+            "sem": 3.6084391824351614,
+            "passN": 75,
+            "runsCount": 3,
+            "instanceCosts": 1.3884819791666667,
+            "totalTokenUsage": 1087828.375,
+            "cachedTokenPercentage": 91.28959471499928
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 79.48717948717949,
+            "sem": 1.2820512820512813,
+            "passN": 80.76923076923077,
+            "runsCount": 3,
+            "instanceCosts": 1.773583487179487,
+            "totalTokenUsage": 1611694.205128205,
+            "cachedTokenPercentage": 92.99044370967918
+          }
+        }
+      }
+    },
+    {
+      "modelId": "GPT-6.2 Astra [high]__tools",
+      "modelName": "GPT-6.2 Astra [high]",
+      "release": {
+        "timestamp": 1794873600000,
+        "date": "2026-11-17"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "openai",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 78.33333333333331,
+            "sem": 2.3333333333333326,
+            "passN": 84,
+            "runsCount": 3,
+            "instanceCosts": 2.303784976666667,
+            "totalTokenUsage": 2271102.486666667,
+            "cachedTokenPercentage": 93.95227268193383
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 78.43137254901961,
+            "sem": 3.9215686274509785,
+            "passN": 82.35294117647058,
+            "runsCount": 3,
+            "instanceCosts": 2.433207411764706,
+            "totalTokenUsage": 2408904.3725490198,
+            "cachedTokenPercentage": 94.0501522053186
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 87.17948717948718,
+            "sem": 2.564102564102566,
+            "passN": 92.3076923076923,
+            "runsCount": 3,
+            "instanceCosts": 2.2860327435897436,
+            "totalTokenUsage": 2156395.717948718,
+            "cachedTokenPercentage": 93.78957771656302
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 80.95238095238095,
+            "sem": 3.1497039417435593,
+            "passN": 89.28571428571429,
+            "runsCount": 3,
+            "instanceCosts": 2.664988738095238,
+            "totalTokenUsage": 2837371.1785714286,
+            "cachedTokenPercentage": 94.4754962806474
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 64.58333333333334,
+            "sem": 2.083333333333333,
+            "passN": 68.75,
+            "runsCount": 3,
+            "instanceCosts": 1.826074125,
+            "totalTokenUsage": 1556106.0416666667,
+            "cachedTokenPercentage": 93.1089765930368
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 79.48717948717949,
+            "sem": 1.2820512820512813,
+            "passN": 84.61538461538461,
+            "runsCount": 3,
+            "instanceCosts": 2.1330259743589743,
+            "totalTokenUsage": 2068524.6282051282,
+            "cachedTokenPercentage": 93.9251018861897
+          }
+        }
+      }
+    },
+    {
+      "modelId": "Fable 5.2 [high]__tools",
+      "modelName": "Fable 5.2 [high]",
+      "release": {
+        "timestamp": 1794182400000,
+        "date": "2026-11-09"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "anthropic",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 77.99999999999999,
+            "sem": 0.5773502691896263,
+            "passN": 84,
+            "runsCount": 3,
+            "instanceCosts": 6.83150199,
+            "totalTokenUsage": 8463406.943333333,
+            "cachedTokenPercentage": 95.05909177936176
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 74.50980392156863,
+            "sem": 1.960784313725487,
+            "passN": 82.35294117647058,
+            "runsCount": 3,
+            "instanceCosts": 6.910437019607843,
+            "totalTokenUsage": 9590687.764705883,
+            "cachedTokenPercentage": 94.46075877806175
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 92.3076923076923,
+            "sem": 7.850462293418874e-15,
+            "passN": 92.3076923076923,
+            "runsCount": 3,
+            "instanceCosts": 6.321289282051282,
+            "totalTokenUsage": 6649907.512820513,
+            "cachedTokenPercentage": 94.69860540273879
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 75,
+            "sem": 0,
+            "passN": 78.57142857142857,
+            "runsCount": 3,
+            "instanceCosts": 6.928603869047618,
+            "totalTokenUsage": 8999545.738095239,
+            "cachedTokenPercentage": 95.25854511159957
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 81.25,
+            "sem": 3.6084391824351614,
+            "passN": 87.5,
+            "runsCount": 3,
+            "instanceCosts": 6.6022036875,
+            "totalTokenUsage": 6300688.6875,
+            "cachedTokenPercentage": 94.42093108837545
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 74.35897435897436,
+            "sem": 1.282051282051285,
+            "passN": 84.61538461538461,
+            "runsCount": 3,
+            "instanceCosts": 7.071532371794873,
+            "totalTokenUsage": 9386611.730769232,
+            "cachedTokenPercentage": 95.80847107441258
+          }
+        }
+      }
+    },
+    {
+      "modelId": "GPT-6.2 Sol [high]__tools",
+      "modelName": "GPT-6.2 Sol [high]",
+      "release": {
+        "timestamp": 1794873600000,
+        "date": "2026-11-17"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "openai",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 72.66666666666666,
+            "sem": 1.2018504251546642,
+            "passN": 81,
+            "runsCount": 3,
+            "instanceCosts": 0.5148260266666665,
+            "totalTokenUsage": 1835003.21,
+            "cachedTokenPercentage": 92.52738041455785
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 66.66666666666666,
+            "sem": 1.9607843137254906,
+            "passN": 70.58823529411765,
+            "runsCount": 3,
+            "instanceCosts": 0.5348220980392157,
+            "totalTokenUsage": 1863987.1764705882,
+            "cachedTokenPercentage": 92.81721502686226
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 94.87179487179488,
+            "sem": 2.5641025641025625,
+            "passN": 100,
+            "runsCount": 3,
+            "instanceCosts": 0.48039205128205137,
+            "totalTokenUsage": 1608726.9743589743,
+            "cachedTokenPercentage": 91.74721035176977
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 67.85714285714285,
+            "sem": 3.57142857142857,
+            "passN": 78.57142857142857,
+            "runsCount": 3,
+            "instanceCosts": 0.6013830714285716,
+            "totalTokenUsage": 2449894.607142857,
+            "cachedTokenPercentage": 93.61662626115024
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 62.5,
+            "sem": 3.6084391824351614,
+            "passN": 68.75,
+            "runsCount": 3,
+            "instanceCosts": 0.3978199791666667,
+            "totalTokenUsage": 1178397.25,
+            "cachedTokenPercentage": 91.21598620045181
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 76.92307692307692,
+            "sem": 3.8461538461538476,
+            "passN": 88.46153846153845,
+            "runsCount": 3,
+            "instanceCosts": 0.4977571025641026,
+            "totalTokenUsage": 1671064.7435897433,
+            "cachedTokenPercentage": 92.3619360348725
+          }
+        }
+      }
+    },
+    {
+      "modelId": "Opus 5.5 [high]__tools",
+      "modelName": "Opus 5.5 [high]",
+      "release": {
+        "timestamp": 1790035200000,
+        "date": "2026-09-22"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "anthropic",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 68.33333333333333,
+            "sem": 0.6666666666666636,
+            "passN": 82,
+            "runsCount": 3,
+            "instanceCosts": 1.3120234000000002,
+            "totalTokenUsage": 2206774.2566666664,
+            "cachedTokenPercentage": 93.04138671865138
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 66.66666666666666,
+            "sem": 1.9607843137254906,
+            "passN": 76.47058823529412,
+            "runsCount": 3,
+            "instanceCosts": 1.3600113921568626,
+            "totalTokenUsage": 2584653.5098039214,
+            "cachedTokenPercentage": 93.22349391105887
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 79.48717948717949,
+            "sem": 2.5641025641025625,
+            "passN": 84.61538461538461,
+            "runsCount": 3,
+            "instanceCosts": 1.2706007948717948,
+            "totalTokenUsage": 1978302.153846154,
+            "cachedTokenPercentage": 93.07317341811867
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 73.80952380952381,
+            "sem": 1.1904761904761898,
+            "passN": 89.28571428571429,
+            "runsCount": 3,
+            "instanceCosts": 1.3758706547619048,
+            "totalTokenUsage": 2270524.5119047617,
+            "cachedTokenPercentage": 92.46522969187362
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 52.083333333333336,
+            "sem": 5.511981898051231,
+            "passN": 75,
+            "runsCount": 3,
+            "instanceCosts": 1.1318185833333334,
+            "totalTokenUsage": 1691283.5208333333,
+            "cachedTokenPercentage": 92.69232107438503
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 67.94871794871794,
+            "sem": 4.622501635210244,
+            "passN": 80.76923076923077,
+            "runsCount": 3,
+            "instanceCosts": 1.3434946282051279,
+            "totalTokenUsage": 2322506.3589743595,
+            "cachedTokenPercentage": 93.74170970688348
+          }
+        }
+      }
+    },
+    {
+      "modelId": "DeepSeek-V4.1 Flash [max]__tools",
+      "modelName": "DeepSeek-V4.1 Flash [max]",
+      "release": {
+        "timestamp": 1792195200000,
+        "date": "2026-10-17"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "deepseek",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 54.99999999999999,
+            "sem": 1.5275252316519456,
+            "passN": 73,
+            "runsCount": 3,
+            "instanceCosts": 0.1478363366666667,
+            "totalTokenUsage": 13714808.283333333,
+            "cachedTokenPercentage": 96.68365986623074
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 52.94117647058824,
+            "sem": 10.188534162169868,
+            "passN": 88.23529411764706,
+            "runsCount": 3,
+            "instanceCosts": 0.15055739215686273,
+            "totalTokenUsage": 13021627.803921567,
+            "cachedTokenPercentage": 96.33127998878179
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 84.61538461538461,
+            "sem": 4.441155916843275,
+            "passN": 100,
+            "runsCount": 3,
+            "instanceCosts": 0.1262570769230769,
+            "totalTokenUsage": 11324854.948717946,
+            "cachedTokenPercentage": 96.59764409953505
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 48.80952380952381,
+            "sem": 1.1904761904761898,
+            "passN": 67.85714285714286,
+            "runsCount": 3,
+            "instanceCosts": 0.14499038095238095,
+            "totalTokenUsage": 12959001.845238095,
+            "cachedTokenPercentage": 96.48595172802321
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 35.41666666666667,
+            "sem": 4.166666666666667,
+            "passN": 43.75,
+            "runsCount": 3,
+            "instanceCosts": 0.14952427083333333,
+            "totalTokenUsage": 13119095.166666666,
+            "cachedTokenPercentage": 96.72072142687509
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 60.256410256410255,
+            "sem": 4.622501635210243,
+            "passN": 73.07692307692307,
+            "runsCount": 3,
+            "instanceCosts": 0.1588729615384615,
+            "totalTokenUsage": 16543556.423076922,
+            "cachedTokenPercentage": 97.14717931943
+          }
+        }
+      }
+    },
+    {
+      "modelId": "GLM-5.4 [max]__tools",
+      "modelName": "GLM-5.4 [max]",
+      "release": {
+        "timestamp": 1795392000000,
+        "date": "2026-11-23"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "zhipu",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 48.666666666666664,
+            "sem": 1.2018504251546642,
+            "passN": 73,
+            "runsCount": 3,
+            "instanceCosts": 2.5796925400000004,
+            "totalTokenUsage": 8514924.88,
+            "cachedTokenPercentage": 96.60509255691251
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 43.13725490196078,
+            "sem": 1.9607843137254912,
+            "passN": 70.58823529411765,
+            "runsCount": 3,
+            "instanceCosts": 2.496594568627451,
+            "totalTokenUsage": 8214930.31372549,
+            "cachedTokenPercentage": 96.09991254897899
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 58.97435897435898,
+            "sem": 6.783977720678437,
+            "passN": 92.3076923076923,
+            "runsCount": 3,
+            "instanceCosts": 2.6438653846153843,
+            "totalTokenUsage": 8710885.974358974,
+            "cachedTokenPercentage": 96.33891448631857
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 47.61904761904762,
+            "sem": 4.761904761904763,
+            "passN": 71.42857142857143,
+            "runsCount": 3,
+            "instanceCosts": 2.8312004285714294,
+            "totalTokenUsage": 9441494.61904762,
+            "cachedTokenPercentage": 96.81564648054858
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 35.41666666666667,
+            "sem": 7.511565157216644,
+            "passN": 50,
+            "runsCount": 3,
+            "instanceCosts": 1.8869094791666667,
+            "totalTokenUsage": 5942151.1875,
+            "cachedTokenPercentage": 96.254466870306
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 56.41025641025641,
+            "sem": 3.3919888603392194,
+            "passN": 80.76923076923077,
+            "runsCount": 3,
+            "instanceCosts": 2.757412794871795,
+            "totalTokenUsage": 9198495.641025642,
+            "cachedTokenPercentage": 97.0575108713928
+          }
+        }
+      }
+    },
+    {
+      "modelId": "Kimi K3.1 Pro [max]__tools",
+      "modelName": "Kimi K3.1 Pro [max]",
+      "release": {
+        "timestamp": 1792713600000,
+        "date": "2026-10-23"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "moonshot",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 43.81144781144781,
+            "sem": 1.1699937013254198,
+            "passN": 64,
+            "runsCount": 3,
+            "instanceCosts": 1.3168024819865318,
+            "totalTokenUsage": 2915277.366127946,
+            "cachedTokenPercentage": 88.35614247841731
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 37.99019607843137,
+            "sem": 5.1001598153639245,
+            "passN": 58.82352941176471,
+            "runsCount": 3,
+            "instanceCosts": 1.3135510159313724,
+            "totalTokenUsage": 2730137.7267156863,
+            "cachedTokenPercentage": 86.70061414628171
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 56.4102564102564,
+            "sem": 2.564102564102566,
+            "passN": 69.23076923076923,
+            "runsCount": 3,
+            "instanceCosts": 1.1171491538461538,
+            "totalTokenUsage": 2397130.923076923,
+            "cachedTokenPercentage": 89.13639292073742
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 42.85714285714286,
+            "sem": 4.123930494211613,
+            "passN": 60.71428571428571,
+            "runsCount": 3,
+            "instanceCosts": 1.262526726190476,
+            "totalTokenUsage": 2758860.0833333335,
+            "cachedTokenPercentage": 87.98520745255662
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 29.166666666666668,
+            "sem": 2.0833333333333335,
+            "passN": 50,
+            "runsCount": 3,
+            "instanceCosts": 1.298646375,
+            "totalTokenUsage": 2900084.5833333335,
+            "cachedTokenPercentage": 88.17076970202328
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 51.28205128205128,
+            "sem": 4.6225016352102415,
+            "passN": 76.92307692307693,
+            "runsCount": 3,
+            "instanceCosts": 1.4878555769230772,
+            "totalTokenUsage": 3469002.884615384,
+            "cachedTokenPercentage": 89.53185222921206
+          }
+        }
+      }
+    },
+    {
+      "modelId": "Qwen4-35B-A3B [xhigh]__tools",
+      "modelName": "Qwen4-35B-A3B [xhigh]",
+      "release": {
+        "timestamp": 1796342400000,
+        "date": "2026-12-04"
+      },
+      "taskRangeTimestamp": {
+        "from": 1782864000000,
+        "to": 1793491200000
+      },
+      "agentVersion": "tools",
+      "meta": {
+        "developer": "alibaba",
+        "instance_type": "model"
+      },
+      "rangeStats": {
+        "all": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 29.666666666666668,
+            "sem": 2.4037008503093267,
+            "passN": 49,
+            "runsCount": 3,
+            "instanceCosts": 0.13553199666666663,
+            "totalTokenUsage": 29913571.10666667,
+            "cachedTokenPercentage": 98.55137899309648
+          }
+        },
+        "go": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 29.411764705882355,
+            "sem": 3.3961780540566227,
+            "passN": 52.94117647058824,
+            "runsCount": 3,
+            "instanceCosts": 0.1289359411764706,
+            "totalTokenUsage": 28314125.82352941,
+            "cachedTokenPercentage": 98.29190509751983
+          }
+        },
+        "java": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 41.02564102564103,
+            "sem": 5.1282051282051295,
+            "passN": 53.84615384615385,
+            "runsCount": 3,
+            "instanceCosts": 0.16356425641025638,
+            "totalTokenUsage": 37948908.589743584,
+            "cachedTokenPercentage": 98.67236490336096
+          }
+        },
+        "rust": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 28.571428571428577,
+            "sem": 2.0619652471058068,
+            "passN": 42.857142857142854,
+            "runsCount": 3,
+            "instanceCosts": 0.13677622619047622,
+            "totalTokenUsage": 30499992.369047623,
+            "cachedTokenPercentage": 98.57332373098842
+          }
+        },
+        "python": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 20.833333333333336,
+            "sem": 4.166666666666666,
+            "passN": 43.75,
+            "runsCount": 3,
+            "instanceCosts": 0.13914347916666667,
+            "totalTokenUsage": 28560271.895833332,
+            "cachedTokenPercentage": 98.521169751537
+          }
+        },
+        "typescript": {
+          "1782864000000:1793491200000": {
+            "resolvedRate": 30.76923076923077,
+            "sem": 4.441155916843275,
+            "passN": 53.84615384615385,
+            "runsCount": 3,
+            "instanceCosts": 0.12226628205128205,
+            "totalTokenUsage": 27142962.435897436,
+            "cachedTokenPercentage": 98.6554995544557
+          }
+        }
+      }
+    }
+  ]
+}
