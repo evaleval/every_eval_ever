@@ -1,4 +1,6 @@
+import copy
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -608,3 +610,80 @@ def test_reasoning_traces_none_does_not_break_conversion(monkeypatch):
                 or trace == []
                 or all(isinstance(t, str) for t in trace)
             )
+
+
+@pytest.mark.parametrize(
+    ('perturbation', 'trial'),
+    [({'name': 'dialect', 'fairness': True}, 0), (None, 1)],
+)
+def test_repeated_instance_ids_keep_their_own_scores(
+    tmp_path, perturbation, trial
+):
+    """Perturbed copies and later train trials reuse the instance id."""
+    _require_helm()
+    run_dir = tmp_path / 'run'
+    shutil.copytree(
+        'tests/data/helm/mmlu-subject=philosophy,'
+        'method=multiple_choice_joint,model=openai_gpt2',
+        run_dir,
+    )
+    state_path = run_dir / 'scenario_state.json'
+    stats_path = run_dir / 'per_instance_stats.json'
+    scenario_state = json.loads(state_path.read_text())
+    per_instance_stats = json.loads(stats_path.read_text())
+
+    copied_states = copy.deepcopy(scenario_state['request_states'])
+    for state in copied_states:
+        state['instance']['perturbation'] = perturbation
+        state['train_trial_index'] = trial
+        state['request']['prompt'] = 'COPY ' + state['request']['prompt']
+    copied_stats = copy.deepcopy(per_instance_stats)
+    for entry in copied_stats:
+        entry['perturbation'] = perturbation
+        entry['train_trial_index'] = trial
+        for stat in entry['stats']:
+            stat['name']['perturbation'] = perturbation
+            if stat['name']['name'] == 'exact_match':
+                stat['mean'] = 1.0 - stat['mean']
+    state_path.write_text(
+        json.dumps(
+            {
+                **scenario_state,
+                'request_states': scenario_state['request_states']
+                + copied_states,
+            }
+        )
+    )
+    stats_path.write_text(json.dumps(per_instance_stats + copied_stats))
+
+    _, rows = _load_instance_level_data(
+        HELMAdapter(),
+        run_dir,
+        {
+            'source_organization_name': 'TestOrg',
+            'evaluator_relationship': EvaluatorRelationship.first_party,
+            'parent_eval_output_dir': str(tmp_path),
+            'file_uuid': TEST_UUID,
+        },
+    )
+
+    def scores(is_copy):
+        return {
+            row.sample_id: row.evaluation.score
+            for row in rows
+            if _metric_name_from_result_id(row.evaluation_result_id)
+            == 'exact_match'
+            and row.input.raw.startswith('COPY ') == is_copy
+        }
+
+    original = scores(is_copy=False)
+    assert len(original) == 10
+    assert scores(is_copy=True) == {
+        sample_id: 1.0 - score for sample_id, score in original.items()
+    }
+    if perturbation:
+        assert {
+            row.evaluation_result_id.endswith(':dialect')
+            for row in rows
+            if row.input.raw.startswith('COPY ')
+        } == {True}

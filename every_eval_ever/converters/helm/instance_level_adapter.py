@@ -181,11 +181,15 @@ class HELMInstanceLevelDataAdapter:
         """
         instance_level_logs: List[InstanceLevelEvaluationLog] = []
         for state in request_states:
+            # HELM keeps the instance id on perturbed copies and across train
+            # trials, so the id alone does not identify the stats entry.
             inst_stats = next(
                 (
                     s
                     for s in per_instance_stats_list
                     if s.instance_id == state.instance.id
+                    and s.perturbation == state.instance.perturbation
+                    and s.train_trial_index == state.train_trial_index
                 ),
                 None,
             )
