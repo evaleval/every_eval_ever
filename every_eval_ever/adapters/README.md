@@ -115,6 +115,7 @@ re-hosting bytes that are already durably stored.
 | `last_translation_benchmark` | Local release snapshot (`zouhar/last-translation-benchmark`, `data/v1.json`) | Converts the Last Translation Benchmark (LTBv1) into `data/last-translation-benchmark/`: overall (`LTBv1`), subset (`LTBv1-eval`), rule-level, and per-language-pair pass rates plus companion `*_samples.jsonl` sidecars with per-rule verdicts. Local snapshot only — not scheduled. |
 | `workgrade` | Workgrade Wave 1 | Converts a fixed catalog into 23 records for 12 models. Each measured tool condition has its own record and four component scores. See [Workgrade](workgrade/README.md). |
 | `toolsandbox` | ToolSandbox paper (`arXiv:2408.04682v2`) | Converts Apple ML Research's ToolSandbox Tables 5, 9, and 11 (Average Milestone Similarity Score and Average Turn Count across 13 models and 16 slices, plus 4 ReAct prompting runs) into `data/toolsandbox/`. Static paper tables — not scheduled. |
+| `swe_rebench` | SWE-rebench (`swe-rebench.com`, `arXiv:2505.20411`) | Converts the active SWE-rebench leaderboard window into `data/swe-rebench/`: overall and per-language (`go`, `java`, `python`, `rust`, `typescript`) resolved rates with reported standard errors and `pass@k` on the source 0–100 percent scale. See [`swe_rebench/README.md`](swe_rebench/README.md). |
 
 ### Artificial Analysis
 
