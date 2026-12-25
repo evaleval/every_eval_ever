@@ -1,4 +1,5 @@
 import json
+import math
 import tempfile
 from pathlib import Path
 
@@ -417,6 +418,226 @@ def test_instance_level_one_row_per_metric():
     assert {log.sample_id for log in logs} == {'0'}
     assert len({log.sample_hash for log in logs}) == 1
     assert {log.evaluation_name for log in logs} == {'mytask/flexible-extract'}
+
+
+def test_instance_level_list_valued_metric_scores_mean_of_parts():
+    """A list-valued per-part metric scores the mean of its parts.
+
+    LingOly ``exact_match`` is a list of per-part scores per problem sheet;
+    the row must carry that mean instead of falling through to the
+    unscored synthetic 0.0 row. ``is_correct`` follows the existing rule:
+    true only for a known binary correctness metric, and for a list only
+    when every part is 1, so [2, 0] at mean 1.0 is not correct. The raw
+    list stays in metadata.
+    """
+    inst_adapter = LMEvalInstanceLevelAdapter()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        samples_path = _write_samples(
+            tmpdir,
+            [
+                {
+                    'doc_id': 0,
+                    'target': 'a',
+                    'filter': 'none',
+                    'metrics': ['exact_match'],
+                    'exact_match': [1.0, 1.0, 1.0],
+                    'arguments': {'gen_args_0': {'arg_0': 'sheet one'}},
+                    'filtered_resps': ['a'],
+                },
+                {
+                    'doc_id': 1,
+                    'target': 'a',
+                    'filter': 'none',
+                    'metrics': ['exact_match'],
+                    'exact_match': [1.0, 0.0],
+                    'arguments': {'gen_args_0': {'arg_0': 'sheet two'}},
+                    'filtered_resps': ['a'],
+                },
+                {
+                    'doc_id': 2,
+                    'target': 'a',
+                    'filter': 'none',
+                    'metrics': ['exact_match'],
+                    'exact_match': [],
+                    'arguments': {'gen_args_0': {'arg_0': 'sheet three'}},
+                    'filtered_resps': ['a'],
+                },
+            ],
+        )
+        logs = inst_adapter.transform_samples(
+            samples_path,
+            evaluation_id='test/eval/123',
+            model_id='test-model',
+            task_name='lingoly_context',
+        )
+
+    assert [
+        (log.evaluation_result_id, log.evaluation.score) for log in logs
+    ] == [
+        ('exact_match', 1.0),
+        ('exact_match', 0.5),
+        (None, 0.0),
+    ]
+    assert [log.evaluation.is_correct for log in logs] == [
+        True,
+        False,
+        False,
+    ]
+    assert json.loads(logs[1].metadata['lm_eval_metrics']) == {
+        'exact_match': [1.0, 0.0]
+    }
+
+
+def test_instance_level_bool_parts_score_and_nonfinite_are_unscored():
+    """Bool parts score as 1.0/0.0; non-finite values have no score.
+
+    A boolean inside a per-part list gets the same canonicalization as a
+    scalar boolean. NaN and infinities, scalar or in a list, fall through
+    to the unscored row, flagged in metadata so its 0.0 is not read as
+    measured. A list averaging 1.0 from out of range parts, [2, 0], is
+    scored but is not correct.
+    """
+    values = [
+        [1.0, math.nan],
+        [math.inf],
+        [-math.inf, 1.0],
+        math.nan,
+        math.inf,
+        -math.inf,
+    ]
+    inst_adapter = LMEvalInstanceLevelAdapter()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        samples_path = _write_samples(
+            tmpdir,
+            [
+                {
+                    'doc_id': index,
+                    'target': 'a',
+                    'filter': 'none',
+                    'metrics': ['exact_match'],
+                    'exact_match': value,
+                    'arguments': {'gen_args_0': {'arg_0': f'sheet {index}'}},
+                    'filtered_resps': ['a'],
+                }
+                for index, value in enumerate(values)
+            ],
+        )
+        logs = inst_adapter.transform_samples(
+            samples_path,
+            evaluation_id='test/eval/123',
+            model_id='test-model',
+            task_name='lingoly_context',
+        )
+
+    assert [
+        (log.evaluation_result_id, log.evaluation.score) for log in logs
+    ] == [(None, 0.0)] * len(values)
+    assert [log.evaluation.is_correct for log in logs] == [False] * len(values)
+    assert all(log.metadata['lm_eval_unscored'] is True for log in logs)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        samples_path = _write_samples(
+            tmpdir,
+            [
+                {
+                    'doc_id': index,
+                    'target': 'a',
+                    'filter': 'none',
+                    'metrics': ['exact_match'],
+                    'exact_match': value,
+                    'arguments': {'gen_args_0': {'arg_0': f'sheet {index}'}},
+                    'filtered_resps': ['a'],
+                }
+                for index, value in enumerate(
+                    [[True, 1.0], [True, False], [2, 0], True]
+                )
+            ],
+        )
+        logs = inst_adapter.transform_samples(
+            samples_path,
+            evaluation_id='test/eval/123',
+            model_id='test-model',
+            task_name='lingoly_context',
+        )
+
+    assert [
+        (log.evaluation.score, log.evaluation.is_correct) for log in logs
+    ] == [(1.0, True), (0.5, False), (1.0, False), (1.0, True)]
+    assert all('lm_eval_unscored' not in log.metadata for log in logs)
+
+
+def test_instance_level_list_mean_overflow_and_int_parts():
+    """Finite parts whose sum overflows still score their finite mean."""
+    values = [
+        ([1e308, 1e308], 1e308),
+        ([-1e308, 1e308], 0.0),
+        ([1, 0], 0.5),
+        ([0.25], 0.25),
+    ]
+    inst_adapter = LMEvalInstanceLevelAdapter()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        samples_path = _write_samples(
+            tmpdir,
+            [
+                {
+                    'doc_id': index,
+                    'target': 'a',
+                    'filter': 'none',
+                    'metrics': ['exact_match'],
+                    'exact_match': value,
+                    'arguments': {'gen_args_0': {'arg_0': f'sheet {index}'}},
+                    'filtered_resps': ['a'],
+                }
+                for index, (value, _) in enumerate(values)
+            ],
+        )
+        logs = inst_adapter.transform_samples(
+            samples_path,
+            evaluation_id='test/eval/123',
+            model_id='test-model',
+            task_name='lingoly_context',
+        )
+
+    assert [
+        (log.evaluation_result_id, log.evaluation.score) for log in logs
+    ] == [('exact_match', expected) for _, expected in values]
+
+
+def test_instance_level_malformed_list_parts_are_unscored():
+    """Huge, nested, or mixed values never become a row score.
+
+    A scalar huge integer is unscored too, instead of raising
+    OverflowError when converted to float.
+    """
+    values = [[10**400], 10**400, [[1.0]], [1.0, 'x']]
+    inst_adapter = LMEvalInstanceLevelAdapter()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        samples_path = _write_samples(
+            tmpdir,
+            [
+                {
+                    'doc_id': index,
+                    'target': 'a',
+                    'filter': 'none',
+                    'metrics': ['exact_match'],
+                    'exact_match': value,
+                    'arguments': {'gen_args_0': {'arg_0': f'sheet {index}'}},
+                    'filtered_resps': ['a'],
+                }
+                for index, value in enumerate(values)
+            ],
+        )
+        logs = inst_adapter.transform_samples(
+            samples_path,
+            evaluation_id='test/eval/123',
+            model_id='test-model',
+            task_name='lingoly_context',
+        )
+
+    assert [
+        (log.evaluation_result_id, log.evaluation.score) for log in logs
+    ] == [(None, 0.0)] * len(values)
+    assert [log.evaluation.is_correct for log in logs] == [False] * len(values)
 
 
 def test_instance_level_non_numeric_metrics_only():
