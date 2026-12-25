@@ -842,6 +842,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'ReAct prompting runs).'
         ),
     ),
+    AdapterSpec(
+        key='duellab_gamebench2',
+        module='every_eval_ever.adapters.duellab_gamebench2.adapter',
+        collections=('duellab-gamebench-2',),
+        notes=(
+            'The latest release in the DuelLab/gamebench-2-results dataset; '
+            'a new release adds records under a new evaluation_id. Model ids '
+            'come from the pinned registry_snapshot.json; refresh it with '
+            '--refresh-registry-map when a release adds models.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}

@@ -1,0 +1,3647 @@
+{
+  "_meta": {
+    "endpoint": "https://evaleval-entity-registry.hf.space/api/v1/resolve/batch",
+    "mode": "exact",
+    "refreshed": "2026-12-18",
+    "n_queried": 437,
+    "n_resolved": 404
+  },
+  "models": {
+    "Beam 1.0 501B A23B": {
+      "canonical_id": "reflection/Beam-1.0-501B-A23B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "reflection",
+      "org_id": "reflection",
+      "open_weights": true
+    },
+    "Claude Fable 5": {
+      "canonical_id": "anthropic/claude-fable-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Fable 5.1": {
+      "canonical_id": "anthropic/claude-fable-5.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Fable 5.2": {
+      "canonical_id": "anthropic/claude-fable-5.2",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Haiku 5.5": {
+      "canonical_id": "anthropic/claude-haiku-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Opus 4.5": {
+      "canonical_id": "anthropic/claude-opus-4.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Opus 4.8": {
+      "canonical_id": "anthropic/claude-opus-4.8",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Opus 5": {
+      "canonical_id": "anthropic/claude-opus-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Opus 5.5": {
+      "canonical_id": "anthropic/claude-opus-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Sonnet 5": {
+      "canonical_id": "anthropic/claude-sonnet-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "Claude Sonnet 5.5": {
+      "canonical_id": "anthropic/claude-sonnet-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "DaisyRose 27B": {
+      "canonical_id": "RadixArk/DaisyRose-27B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "radixark",
+      "org_id": "radixark",
+      "open_weights": true
+    },
+    "DeepSeek V4 Flash": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "DeepSeek V4 Pro": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "DeepSeek V4 Pro 0813": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Pro-0813",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "DeepSeek V4.1 Flash": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "DeepSeek V4.1 Flash 1017": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "Dots 3 Note Preview": {
+      "canonical_id": "dots-studio/dots-3-note-preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "dots-studio",
+      "org_id": "dots-studio",
+      "open_weights": true
+    },
+    "Ember-1": {
+      "canonical_id": "fireworks/ember-1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "fireworks",
+      "org_id": "fireworks",
+      "open_weights": false
+    },
+    "Ernie 5.5 Flash Preview": {
+      "canonical_id": "baidu/ERNIE-5.5-Flash-Preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Baidu",
+      "org_id": "baidu",
+      "open_weights": true
+    },
+    "Ernie Light Dt 1.0 Intl": {
+      "canonical_id": "baidu/ernie-light-dt-1.0-intl",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Baidu",
+      "org_id": "baidu",
+      "open_weights": false
+    },
+    "Flint V1.0": {
+      "canonical_id": "recursive/flint-v1.0",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "recursive",
+      "org_id": "recursive",
+      "open_weights": true
+    },
+    "GLM-5.2": {
+      "canonical_id": "zai-org/GLM-5.2",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "GLM-5.3": {
+      "canonical_id": "zai-org/GLM-5.3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "GLM-5.3 Flash": {
+      "canonical_id": "zai-org/GLM-5.3-Flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "GLM-5.3 FlashX": {
+      "canonical_id": "z-ai/glm-5.3-flashx",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "GLM-5.3 FlashX Legal": {
+      "canonical_id": "z-ai/glm-5.3-flashx-legal",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": false
+    },
+    "GLM-5.4": {
+      "canonical_id": "zai/glm-5-4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": false
+    },
+    "GPT-4.1": {
+      "canonical_id": "openai/gpt-4.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-4.1 Nano": {
+      "canonical_id": "openai/gpt-4.1-nano",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5": {
+      "canonical_id": "openai/gpt-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5.4": {
+      "canonical_id": "openai/gpt-5.4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5.4 Mini": {
+      "canonical_id": "openai/gpt-5.4-mini",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5.4 Nano": {
+      "canonical_id": "openai/gpt-5.4-nano",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5.5": {
+      "canonical_id": "openai/gpt-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5.6 Luna": {
+      "canonical_id": "openai/gpt-5.6-luna",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5.6 Sol": {
+      "canonical_id": "openai/gpt-5.6-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-5.6 Terra": {
+      "canonical_id": "openai/gpt-5.6-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6 Astra": {
+      "canonical_id": "openai/gpt-6-astra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6 Astra Pro": {
+      "canonical_id": "openai/gpt-6-astra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6 Luna": {
+      "canonical_id": "openai/gpt-6-luna",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6 Sol": {
+      "canonical_id": "openai/gpt-6-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.1 Sol": {
+      "canonical_id": "openai/gpt-6.1-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.1 Sol Pro": {
+      "canonical_id": "openai/gpt-6.1-sol-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.1 Terra": {
+      "canonical_id": "openai/gpt-6.1-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.1 Terra Pro": {
+      "canonical_id": "openai/gpt-6.1-terra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.2 Astra": {
+      "canonical_id": "openai/gpt-6.2-astra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.2 Astra Pro": {
+      "canonical_id": "openai/gpt-6.2-astra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.2 Sol": {
+      "canonical_id": "openai/gpt-6.2-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-6.2 Sol Pro": {
+      "canonical_id": "openai/gpt-6.2-sol-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "GPT-OSS 120B": {
+      "canonical_id": "openai/gpt-oss-120b",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": true
+    },
+    "Gemini 3.1 Flash Lite": {
+      "canonical_id": "google/gemini-3.1-flash-lite",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 3.1 Pro Preview": {
+      "canonical_id": "google/gemini-3.1-pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 3.5 Flash": {
+      "canonical_id": "google/gemini-3.5-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 3.5 Flash Lite": {
+      "canonical_id": "google/gemini-3.5-flash-lite",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 3.6 Flash": {
+      "canonical_id": "google/gemini-3.6-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 3.8 Flash": {
+      "canonical_id": "google/gemini-3.8-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 4 Argon": {
+      "canonical_id": "google/gemini-4-argon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 4 Carbon": {
+      "canonical_id": "google/gemini-4-carbon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 4 Hydrogen": {
+      "canonical_id": "google/gemini-4-hydrogen",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemini 4 Neon": {
+      "canonical_id": "google/gemini-4-neon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "Gemma 4 31B": {
+      "canonical_id": "google/gemma-4-31B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": true
+    },
+    "Glimpse": {
+      "canonical_id": "elorian/glimpse",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "elorian",
+      "org_id": "elorian",
+      "open_weights": false
+    },
+    "Granite 4.2 8B": {
+      "canonical_id": "ibm-granite/granite-4.2-8b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "IBM",
+      "org_id": "ibm",
+      "open_weights": true
+    },
+    "Grok 4.5": {
+      "canonical_id": "x-ai/grok-4.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "Grok 4.6": {
+      "canonical_id": "x-ai/grok-4.6",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "Grok 4.7": {
+      "canonical_id": "x-ai/grok-4.7",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "Grok Build 0.1": {
+      "canonical_id": "x-ai/grok-build-0.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "Hy3": {
+      "canonical_id": "tencent/Hy3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "Hy4": {
+      "canonical_id": "tencent/Hy4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "Hy4 Flash": {
+      "canonical_id": "tencent/Hy4-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "Hy4 Preview": {
+      "canonical_id": "tencent/Hy4-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "Inkling": {
+      "canonical_id": "thinkingmachines/Inkling",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "Inkling 2 Mini": {
+      "canonical_id": "thinkingmachines/Inkling-2-Mini",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "Inkling 2 Small": {
+      "canonical_id": "thinkingmachines/Inkling-2-Small",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "Inkling Small": {
+      "canonical_id": "thinkingmachines/Inkling-Small",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "Kimi K2.7 Code": {
+      "canonical_id": "moonshotai/Kimi-K2.7-Code",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "Kimi K3": {
+      "canonical_id": "moonshotai/Kimi-K3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "Kimi K3.1 Pro": {
+      "canonical_id": "moonshotai/Kimi-K3.1-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "Laguna S 2.1": {
+      "canonical_id": "poolside/Laguna-S-2.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "poolside",
+      "org_id": "poolside",
+      "open_weights": true
+    },
+    "Ling 3.0 Flash": {
+      "canonical_id": "inclusionAI/Ling-3.0-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "Ling 3.1 Flash": {
+      "canonical_id": "inclusionAI/Ling-3.1-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "Ling 3.2 Flash": {
+      "canonical_id": "inclusionai/ling-3-2-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "LongCat 2.0": {
+      "canonical_id": "meituan-longcat/LongCat-2.0",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "meituan-longcat",
+      "org_id": "meituan-longcat",
+      "open_weights": true
+    },
+    "Mercury 2.5 Preview": {
+      "canonical_id": "inception/mercury-2.5-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Inception Labs",
+      "org_id": "inception",
+      "open_weights": false
+    },
+    "Mercury 3": {
+      "canonical_id": "inception/mercury-3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Inception Labs",
+      "org_id": "inception",
+      "open_weights": false
+    },
+    "MiMo-V2.5": {
+      "canonical_id": "XiaomiMiMo/MiMo-V2.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "MiMo-V2.5-Pro": {
+      "canonical_id": "XiaomiMiMo/MiMo-V2.5-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "MiMo-V2.6-Flash": {
+      "canonical_id": "xiaomi/mimo-v2.6-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "MiMo-V2.6-Pro": {
+      "canonical_id": "xiaomi/mimo-v2.6-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "Midm K 3.0 Pro": {
+      "canonical_id": "kt/midm-k-3.0-pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "kt",
+      "org_id": "kt",
+      "open_weights": false
+    },
+    "Minimax M3": {
+      "canonical_id": "MiniMaxAI/MiniMax-M3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": true
+    },
+    "Minimax M3.1 Flash": {
+      "canonical_id": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": true
+    },
+    "Minimax M4": {
+      "canonical_id": "minimax/minimax-m4",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": false
+    },
+    "Mistral Large 4": {
+      "canonical_id": "mistralai/mistral-large-4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Mistral AI",
+      "org_id": "mistralai",
+      "open_weights": true
+    },
+    "Mistral Medium 3.5": {
+      "canonical_id": "mistralai/mistral-medium-3.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Mistral AI",
+      "org_id": "mistralai",
+      "open_weights": true
+    },
+    "Motif 3": {
+      "canonical_id": "Motif-Technologies/Motif-3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "motif-technologies",
+      "org_id": "motif-technologies",
+      "open_weights": true
+    },
+    "Muse Ember": {
+      "canonical_id": "meta/muse-ember",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "Muse Glimmer 30B": {
+      "canonical_id": "meta/muse-glimmer-30b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": true
+    },
+    "Muse Spark 1.2": {
+      "canonical_id": "meta/muse-spark-1.2",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "Muse Spark 1.3": {
+      "canonical_id": "meta/muse-spark-1.3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "Muse Spark Open": {
+      "canonical_id": "meta/muse-spark-open",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": true
+    },
+    "Muse Wonder": {
+      "canonical_id": "meta/muse-wonder",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "Nemotron 3 Ultra 550B A55B": {
+      "canonical_id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "NVIDIA",
+      "org_id": "nvidia",
+      "open_weights": true
+    },
+    "Nemotron 3.5 Super Vl": {
+      "canonical_id": "nvidia/nemotron-3.5-super-vl",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "NVIDIA",
+      "org_id": "nvidia",
+      "open_weights": true
+    },
+    "Nex N2 Pro": {
+      "canonical_id": "nex-agi/Nex-N2-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "Nex N2.5 Pro": {
+      "canonical_id": "nex-agi/Nex-N2.5-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "Nex N2.6": {
+      "canonical_id": "nex-agi/Nex-N2.6",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "North Mini Code": {
+      "canonical_id": "CohereLabs/North-Mini-Code-1.0",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Cohere",
+      "org_id": "cohere",
+      "open_weights": true
+    },
+    "Pareto 26.10": {
+      "canonical_id": "unbiased/pareto",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "unbiased",
+      "org_id": "unbiased",
+      "open_weights": false
+    },
+    "Pareto 26.10 Preview": {
+      "canonical_id": "unbiased/pareto-26.10-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "unbiased",
+      "org_id": "unbiased",
+      "open_weights": false
+    },
+    "Particle-1": {
+      "canonical_id": "particle-ai/particle-1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "particle-ai",
+      "org_id": "particle-ai",
+      "open_weights": false
+    },
+    "Qwen3.7 Max": {
+      "canonical_id": "qwen/qwen3.7-max",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "Qwen3.7 Plus": {
+      "canonical_id": "qwen/qwen3.7-plus",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "Qwen3.8 2.4T A95B": {
+      "canonical_id": "Qwen/Qwen3.8-2.4T-A95B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": true
+    },
+    "Qwen3.8 27B": {
+      "canonical_id": "Qwen/Qwen3.8-27B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": true
+    },
+    "Qwen3.8 Flash": {
+      "canonical_id": "qwen/qwen3.8-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "Qwen3.8 Max": {
+      "canonical_id": "qwen/qwen3.8-max",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "Qwen3.8 Max 0902": {
+      "canonical_id": "qwen/qwen3.8-max-0902",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "Qwen3.8 Omni Flash": {
+      "canonical_id": "alibaba/qwen3-8-omni-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "Qwen4 Max": {
+      "canonical_id": "qwen/qwen4-max",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "Ripple 65B Preview": {
+      "canonical_id": "ricursiveAI/Ripple-65B-Preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "ricursiveai",
+      "org_id": "ricursiveai",
+      "open_weights": true
+    },
+    "Seed 2.0 Code": {
+      "canonical_id": "bytedance-seed/seed-2.0-code",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "ByteDance",
+      "org_id": "bytedance",
+      "open_weights": false
+    },
+    "Seed 2.1 Turbo": {
+      "canonical_id": "bytedance/seed-2-1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "ByteDance",
+      "org_id": "bytedance",
+      "open_weights": false
+    },
+    "Solar Mini 4": {
+      "canonical_id": "upstage/solar-mini4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Upstage",
+      "org_id": "upstage",
+      "open_weights": false
+    },
+    "Solar Mini 4.5": {
+      "canonical_id": "upstage/solar-mini-4-5",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Upstage",
+      "org_id": "upstage",
+      "open_weights": false
+    },
+    "Step 3.7 Flash": {
+      "canonical_id": "stepfun-ai/Step-3.7-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": true
+    },
+    "Step 5": {
+      "canonical_id": "stepfun/step-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": false
+    },
+    "Step 5 Preview": {
+      "canonical_id": "stepfun-ai/Step-5-Preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": true
+    },
+    "anthropic/claude-fable-5": {
+      "canonical_id": "anthropic/claude-fable-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-fable-5-1": {
+      "canonical_id": "anthropic/claude-fable-5.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-fable-5-2": {
+      "canonical_id": "anthropic/claude-fable-5.2",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-fable-5.1": {
+      "canonical_id": "anthropic/claude-fable-5.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-haiku-5-5": {
+      "canonical_id": "anthropic/claude-haiku-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-opus-4-5": {
+      "canonical_id": "anthropic/claude-opus-4.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-opus-4-8": {
+      "canonical_id": "anthropic/claude-opus-4.8",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-opus-5": {
+      "canonical_id": "anthropic/claude-opus-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-opus-5-5": {
+      "canonical_id": "anthropic/claude-opus-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-sonnet-5": {
+      "canonical_id": "anthropic/claude-sonnet-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "anthropic/claude-sonnet-5-5": {
+      "canonical_id": "anthropic/claude-sonnet-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "baidu-ernie-5-5-flash-preview": {
+      "canonical_id": "baidu/ERNIE-5.5-Flash-Preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Baidu",
+      "org_id": "baidu",
+      "open_weights": true
+    },
+    "baidu-ernie-light-dt-1-0-intl": {
+      "canonical_id": "baidu/ernie-light-dt-1.0-intl",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Baidu",
+      "org_id": "baidu",
+      "open_weights": false
+    },
+    "baidu/ernie-5.5-flash-preview:free": {
+      "canonical_id": "baidu/ERNIE-5.5-Flash-Preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Baidu",
+      "org_id": "baidu",
+      "open_weights": true
+    },
+    "baidu/ernie-light-dt-1.0-intl": {
+      "canonical_id": "baidu/ernie-light-dt-1.0-intl",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Baidu",
+      "org_id": "baidu",
+      "open_weights": false
+    },
+    "bytedance-seed-seed-2-0-code": {
+      "canonical_id": "bytedance-seed/seed-2.0-code",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "ByteDance",
+      "org_id": "bytedance",
+      "open_weights": false
+    },
+    "bytedance-seed/seed-2.0-code": {
+      "canonical_id": "bytedance-seed/seed-2.0-code",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "ByteDance",
+      "org_id": "bytedance",
+      "open_weights": false
+    },
+    "claude-fable-5": {
+      "canonical_id": "anthropic/claude-fable-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-fable-5-1": {
+      "canonical_id": "anthropic/claude-fable-5.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-fable-5-2": {
+      "canonical_id": "anthropic/claude-fable-5.2",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-haiku-5-5": {
+      "canonical_id": "anthropic/claude-haiku-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-opus-4-5": {
+      "canonical_id": "anthropic/claude-opus-4.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-opus-4-8": {
+      "canonical_id": "anthropic/claude-opus-4.8",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-opus-5": {
+      "canonical_id": "anthropic/claude-opus-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-opus-5-5": {
+      "canonical_id": "anthropic/claude-opus-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-sonnet-5": {
+      "canonical_id": "anthropic/claude-sonnet-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "claude-sonnet-5-5": {
+      "canonical_id": "anthropic/claude-sonnet-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Anthropic",
+      "org_id": "anthropic",
+      "open_weights": false
+    },
+    "cohere-north-mini-code": {
+      "canonical_id": "CohereLabs/North-Mini-Code-1.0",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Cohere",
+      "org_id": "cohere",
+      "open_weights": true
+    },
+    "cohere/north-mini-code:free": {
+      "canonical_id": "CohereLabs/North-Mini-Code-1.0",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Cohere",
+      "org_id": "cohere",
+      "open_weights": true
+    },
+    "deepseek-deepseek-v4-1-flash": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek-deepseek-v4-1-flash-1017": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek-deepseek-v4-flash": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek-deepseek-v4-pro": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek-deepseek-v4-pro-0813": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Pro-0813",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek/deepseek-v4-flash": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek/deepseek-v4-pro": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek/deepseek-v4-pro-0813": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4-Pro-0813",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek/deepseek-v4.1-flash": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "canonical_id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "DeepSeek",
+      "org_id": "deepseek",
+      "open_weights": true
+    },
+    "dots-studio-dots-3-note-preview": {
+      "canonical_id": "dots-studio/dots-3-note-preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "dots-studio",
+      "org_id": "dots-studio",
+      "open_weights": true
+    },
+    "dots-studio/dots-3-note-preview:free": {
+      "canonical_id": "dots-studio/dots-3-note-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "dots-studio",
+      "org_id": "dots-studio",
+      "open_weights": true
+    },
+    "elorian-glimpse": {
+      "canonical_id": "elorian/glimpse",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "elorian",
+      "org_id": "elorian",
+      "open_weights": false
+    },
+    "elorian/glimpse": {
+      "canonical_id": "elorian/glimpse",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "elorian",
+      "org_id": "elorian",
+      "open_weights": false
+    },
+    "fireworks-ember-1": {
+      "canonical_id": "fireworks/ember-1",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "fireworks",
+      "org_id": "fireworks",
+      "open_weights": false
+    },
+    "fireworks/ember-1": {
+      "canonical_id": "fireworks/ember-1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "fireworks",
+      "org_id": "fireworks",
+      "open_weights": false
+    },
+    "gemini-3-1-pro-preview": {
+      "canonical_id": "google/gemini-3.1-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "gemini-3.1-pro-preview": {
+      "canonical_id": "google/gemini-3.1-pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "gemini-4-argon": {
+      "canonical_id": "google/gemini-4-argon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "gemini-4-carbon": {
+      "canonical_id": "google/gemini-4-carbon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "gemini-4-hydrogen": {
+      "canonical_id": "google/gemini-4-hydrogen",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "gemini-4-neon": {
+      "canonical_id": "google/gemini-4-neon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google-gemini-3-1-flash-lite": {
+      "canonical_id": "google/gemini-3.1-flash-lite",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google-gemini-3-5-flash": {
+      "canonical_id": "google/gemini-3.5-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google-gemini-3-5-flash-lite": {
+      "canonical_id": "google/gemini-3.5-flash-lite",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google-gemini-3-6-flash": {
+      "canonical_id": "google/gemini-3.6-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google-gemini-3-8-flash": {
+      "canonical_id": "google/gemini-3.8-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google-gemma-4-31b-it": {
+      "canonical_id": "google/gemma-4-31B-it",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": true
+    },
+    "google/gemini-3.1-flash-lite": {
+      "canonical_id": "google/gemini-3.1-flash-lite",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-3.1-pro-preview": {
+      "canonical_id": "google/gemini-3.1-pro-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-3.5-flash": {
+      "canonical_id": "google/gemini-3.5-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-3.5-flash-lite": {
+      "canonical_id": "google/gemini-3.5-flash-lite",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-3.6-flash": {
+      "canonical_id": "google/gemini-3.6-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-3.8-flash": {
+      "canonical_id": "google/gemini-3.8-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-4-argon": {
+      "canonical_id": "google/gemini-4-argon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-4-carbon": {
+      "canonical_id": "google/gemini-4-carbon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-4-hydrogen": {
+      "canonical_id": "google/gemini-4-hydrogen",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemini-4-neon": {
+      "canonical_id": "google/gemini-4-neon",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": false
+    },
+    "google/gemma-4-31b-it": {
+      "canonical_id": "google/gemma-4-31B-it",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Google",
+      "org_id": "google",
+      "open_weights": true
+    },
+    "gpt-4-1": {
+      "canonical_id": "openai/gpt-4.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-4-1-nano": {
+      "canonical_id": "openai/gpt-4.1-nano",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-4.1": {
+      "canonical_id": "openai/gpt-4.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-4.1-nano": {
+      "canonical_id": "openai/gpt-4.1-nano",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5": {
+      "canonical_id": "openai/gpt-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5-4": {
+      "canonical_id": "openai/gpt-5.4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5-4-mini": {
+      "canonical_id": "openai/gpt-5.4-mini",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5-4-nano": {
+      "canonical_id": "openai/gpt-5.4-nano",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5-5": {
+      "canonical_id": "openai/gpt-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5-6-luna": {
+      "canonical_id": "openai/gpt-5.6-luna",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5-6-sol": {
+      "canonical_id": "openai/gpt-5.6-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5-6-terra": {
+      "canonical_id": "openai/gpt-5.6-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5.4": {
+      "canonical_id": "openai/gpt-5.4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5.4-mini": {
+      "canonical_id": "openai/gpt-5.4-mini",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5.4-nano": {
+      "canonical_id": "openai/gpt-5.4-nano",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5.5": {
+      "canonical_id": "openai/gpt-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5.6-luna": {
+      "canonical_id": "openai/gpt-5.6-luna",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5.6-sol": {
+      "canonical_id": "openai/gpt-5.6-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-5.6-terra": {
+      "canonical_id": "openai/gpt-5.6-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-1-sol": {
+      "canonical_id": "openai/gpt-6.1-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-1-sol-pro": {
+      "canonical_id": "openai/gpt-6.1-sol-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-1-terra": {
+      "canonical_id": "openai/gpt-6.1-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-1-terra-pro": {
+      "canonical_id": "openai/gpt-6.1-terra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-2-astra": {
+      "canonical_id": "openai/gpt-6.2-astra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-2-astra-pro": {
+      "canonical_id": "openai/gpt-6.2-astra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-2-sol": {
+      "canonical_id": "openai/gpt-6.2-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-2-sol-pro": {
+      "canonical_id": "openai/gpt-6.2-sol-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-astra": {
+      "canonical_id": "openai/gpt-6-astra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-astra-pro": {
+      "canonical_id": "openai/gpt-6-astra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-luna": {
+      "canonical_id": "openai/gpt-6-luna",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6-sol": {
+      "canonical_id": "openai/gpt-6-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.1-sol": {
+      "canonical_id": "openai/gpt-6.1-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.1-sol-pro": {
+      "canonical_id": "openai/gpt-6.1-sol-pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.1-terra": {
+      "canonical_id": "openai/gpt-6.1-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.1-terra-pro": {
+      "canonical_id": "openai/gpt-6.1-terra-pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.2-astra": {
+      "canonical_id": "openai/gpt-6.2-astra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.2-astra-pro": {
+      "canonical_id": "openai/gpt-6.2-astra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.2-sol": {
+      "canonical_id": "openai/gpt-6.2-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "gpt-6.2-sol-pro": {
+      "canonical_id": "openai/gpt-6.2-sol-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "ibm-granite-granite-4-2-8b": {
+      "canonical_id": "ibm-granite/granite-4.2-8b",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "IBM",
+      "org_id": "ibm",
+      "open_weights": true
+    },
+    "ibm-granite/granite-4.2-8b": {
+      "canonical_id": "ibm-granite/granite-4.2-8b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "IBM",
+      "org_id": "ibm",
+      "open_weights": true
+    },
+    "inception-mercury-2-5-preview": {
+      "canonical_id": "inception/mercury-2.5-preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Inception Labs",
+      "org_id": "inception",
+      "open_weights": false
+    },
+    "inception-mercury-3": {
+      "canonical_id": "inception/mercury-3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Inception Labs",
+      "org_id": "inception",
+      "open_weights": false
+    },
+    "inception/mercury-2.5-preview": {
+      "canonical_id": "inception/mercury-2.5-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Inception Labs",
+      "org_id": "inception",
+      "open_weights": false
+    },
+    "inception/mercury-3": {
+      "canonical_id": "inception/mercury-3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Inception Labs",
+      "org_id": "inception",
+      "open_weights": false
+    },
+    "inclusionai-ling-3-0-flash": {
+      "canonical_id": "inclusionAI/Ling-3.0-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "inclusionai-ling-3-1-flash": {
+      "canonical_id": "inclusionAI/Ling-3.1-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "inclusionai-ling-3-2-flash": {
+      "canonical_id": "inclusionai/ling-3-2-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "inclusionai/ling-3.0-flash": {
+      "canonical_id": "inclusionAI/Ling-3.0-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "inclusionai/ling-3.1-flash": {
+      "canonical_id": "inclusionAI/Ling-3.1-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "inclusionai/ling-3.2-flash:free": {
+      "canonical_id": "inclusionai/ling-3-2-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "inclusionAI",
+      "org_id": "inclusionAI",
+      "open_weights": true
+    },
+    "kt-midm-k-3-0-pro": {
+      "canonical_id": "kt/midm-k-3.0-pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "kt",
+      "org_id": "kt",
+      "open_weights": false
+    },
+    "kt/midm-k-3.0-pro": {
+      "canonical_id": "kt/midm-k-3.0-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "kt",
+      "org_id": "kt",
+      "open_weights": false
+    },
+    "meituan-longcat-2-0": {
+      "canonical_id": "meituan-longcat/LongCat-2.0",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "meituan-longcat",
+      "org_id": "meituan-longcat",
+      "open_weights": true
+    },
+    "meituan/longcat-2.0": {
+      "canonical_id": "meituan-longcat/LongCat-2.0",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "meituan-longcat",
+      "org_id": "meituan-longcat",
+      "open_weights": true
+    },
+    "meta-muse-ember": {
+      "canonical_id": "meta/muse-ember",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "meta-muse-glimmer-30b": {
+      "canonical_id": "meta/muse-glimmer-30b",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": true
+    },
+    "meta-muse-spark-1-2": {
+      "canonical_id": "meta/muse-spark-1.2",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "meta-muse-spark-1-3": {
+      "canonical_id": "meta/muse-spark-1.3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "meta-muse-spark-open": {
+      "canonical_id": "meta/muse-spark-open",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": true
+    },
+    "meta-muse-wonder": {
+      "canonical_id": "meta/muse-wonder",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "meta/muse-ember": {
+      "canonical_id": "meta/muse-ember",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "meta/muse-glimmer-30b": {
+      "canonical_id": "meta/muse-glimmer-30b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": true
+    },
+    "meta/muse-spark-1.2": {
+      "canonical_id": "meta/muse-spark-1.2",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "meta/muse-spark-1.3": {
+      "canonical_id": "meta/muse-spark-1.3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "meta/muse-spark-open": {
+      "canonical_id": "meta/muse-spark-open",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": true
+    },
+    "meta/muse-wonder": {
+      "canonical_id": "meta/muse-wonder",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Meta",
+      "org_id": "meta",
+      "open_weights": false
+    },
+    "minimax-minimax-m3": {
+      "canonical_id": "MiniMaxAI/MiniMax-M3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": true
+    },
+    "minimax-minimax-m3-1-flash": {
+      "canonical_id": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": true
+    },
+    "minimax-minimax-m4": {
+      "canonical_id": "minimax/minimax-m4",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": false
+    },
+    "minimax/minimax-m3": {
+      "canonical_id": "MiniMaxAI/MiniMax-M3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": true
+    },
+    "minimax/minimax-m3.1-flash:free": {
+      "canonical_id": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": true
+    },
+    "minimax/minimax-m4": {
+      "canonical_id": "minimax/minimax-m4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "MiniMax",
+      "org_id": "minimax",
+      "open_weights": false
+    },
+    "mistralai-mistral-large-4-0": {
+      "canonical_id": "mistralai/mistral-large-4-0",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Mistral AI",
+      "org_id": "mistralai",
+      "open_weights": true
+    },
+    "mistralai-mistral-medium-3-5": {
+      "canonical_id": "mistralai/mistral-medium-3.5",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Mistral AI",
+      "org_id": "mistralai",
+      "open_weights": true
+    },
+    "mistralai/mistral-large-4-0": {
+      "canonical_id": "mistralai/mistral-large-4-0",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Mistral AI",
+      "org_id": "mistralai",
+      "open_weights": true
+    },
+    "mistralai/mistral-medium-3-5": {
+      "canonical_id": "mistralai/mistral-medium-3.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Mistral AI",
+      "org_id": "mistralai",
+      "open_weights": true
+    },
+    "moonshotai-kimi-k2-7-code": {
+      "canonical_id": "moonshotai/Kimi-K2.7-Code",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "moonshotai-kimi-k3": {
+      "canonical_id": "moonshotai/Kimi-K3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "moonshotai-kimi-k3-1-pro": {
+      "canonical_id": "moonshotai/Kimi-K3.1-Pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "moonshotai/kimi-k2.7-code": {
+      "canonical_id": "moonshotai/Kimi-K2.7-Code",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "moonshotai/kimi-k3": {
+      "canonical_id": "moonshotai/Kimi-K3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      "canonical_id": "moonshotai/Kimi-K3.1-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Moonshot AI",
+      "org_id": "moonshotai",
+      "open_weights": true
+    },
+    "motif-technologies-motif-3": {
+      "canonical_id": "Motif-Technologies/Motif-3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "motif-technologies",
+      "org_id": "motif-technologies",
+      "open_weights": true
+    },
+    "motif-technologies/motif-3": {
+      "canonical_id": "Motif-Technologies/Motif-3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "motif-technologies",
+      "org_id": "motif-technologies",
+      "open_weights": true
+    },
+    "nex-agi-nex-n2-5-pro": {
+      "canonical_id": "nex-agi/Nex-N2.5-Pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "nex-agi-nex-n2-6": {
+      "canonical_id": "nex-agi/Nex-N2.6",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "nex-agi-nex-n2-pro": {
+      "canonical_id": "nex-agi/Nex-N2-Pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "nex-agi/nex-n2-pro": {
+      "canonical_id": "nex-agi/Nex-N2-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "nex-agi/nex-n2.5-pro": {
+      "canonical_id": "nex-agi/Nex-N2.5-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "nex-agi/nex-n2.6": {
+      "canonical_id": "nex-agi/Nex-N2.6",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "nex-agi",
+      "org_id": "nex-agi",
+      "open_weights": true
+    },
+    "nvidia-nemotron-3-5-super-vl": {
+      "canonical_id": "nvidia/nemotron-3.5-super-vl",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "NVIDIA",
+      "org_id": "nvidia",
+      "open_weights": true
+    },
+    "nvidia-nemotron-3-ultra-550b-a55b": {
+      "canonical_id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "NVIDIA",
+      "org_id": "nvidia",
+      "open_weights": true
+    },
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+      "canonical_id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "NVIDIA",
+      "org_id": "nvidia",
+      "open_weights": true
+    },
+    "nvidia/nemotron-3.5-super-vl": {
+      "canonical_id": "nvidia/nemotron-3.5-super-vl",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "NVIDIA",
+      "org_id": "nvidia",
+      "open_weights": true
+    },
+    "o3": {
+      "canonical_id": "openai/o3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai-gpt-oss-120b": {
+      "canonical_id": "openai/gpt-oss-120b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": true
+    },
+    "openai/gpt-4.1": {
+      "canonical_id": "openai/gpt-4.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-4.1-nano": {
+      "canonical_id": "openai/gpt-4.1-nano",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5": {
+      "canonical_id": "openai/gpt-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5.4": {
+      "canonical_id": "openai/gpt-5.4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5.4-mini": {
+      "canonical_id": "openai/gpt-5.4-mini",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5.4-nano": {
+      "canonical_id": "openai/gpt-5.4-nano",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5.5": {
+      "canonical_id": "openai/gpt-5.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5.6-luna": {
+      "canonical_id": "openai/gpt-5.6-luna",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5.6-sol": {
+      "canonical_id": "openai/gpt-5.6-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-5.6-terra": {
+      "canonical_id": "openai/gpt-5.6-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6-astra": {
+      "canonical_id": "openai/gpt-6-astra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6-astra-pro": {
+      "canonical_id": "openai/gpt-6-astra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6-luna": {
+      "canonical_id": "openai/gpt-6-luna",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6-sol": {
+      "canonical_id": "openai/gpt-6-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.1-sol": {
+      "canonical_id": "openai/gpt-6.1-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.1-sol-pro": {
+      "canonical_id": "openai/gpt-6.1-sol-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.1-terra": {
+      "canonical_id": "openai/gpt-6.1-terra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.1-terra-pro": {
+      "canonical_id": "openai/gpt-6.1-terra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.2-astra": {
+      "canonical_id": "openai/gpt-6.2-astra",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.2-astra-pro": {
+      "canonical_id": "openai/gpt-6.2-astra-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.2-sol": {
+      "canonical_id": "openai/gpt-6.2-sol",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-6.2-sol-pro": {
+      "canonical_id": "openai/gpt-6.2-sol-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "openai/gpt-oss-120b": {
+      "canonical_id": "openai/gpt-oss-120b",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": true
+    },
+    "openai/o3": {
+      "canonical_id": "openai/o3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "OpenAI",
+      "org_id": "openai",
+      "open_weights": false
+    },
+    "particle-ai-particle-1": {
+      "canonical_id": "particle-ai/particle-1",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "particle-ai",
+      "org_id": "particle-ai",
+      "open_weights": false
+    },
+    "particle-ai/particle-1": {
+      "canonical_id": "particle-ai/particle-1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "particle-ai",
+      "org_id": "particle-ai",
+      "open_weights": false
+    },
+    "poolside-laguna-s-2-1": {
+      "canonical_id": "poolside/Laguna-S-2.1",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "poolside",
+      "org_id": "poolside",
+      "open_weights": true
+    },
+    "poolside/laguna-s-2.1": {
+      "canonical_id": "poolside/Laguna-S-2.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "poolside",
+      "org_id": "poolside",
+      "open_weights": true
+    },
+    "qwen-qwen3-7-max": {
+      "canonical_id": "qwen/qwen3.7-max",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen-qwen3-7-plus": {
+      "canonical_id": "qwen/qwen3.7-plus",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen-qwen3-8-2-4t-a95b": {
+      "canonical_id": "Qwen/Qwen3.8-2.4T-A95B",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": true
+    },
+    "qwen-qwen3-8-27b": {
+      "canonical_id": "Qwen/Qwen3.8-27B",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": true
+    },
+    "qwen-qwen3-8-flash": {
+      "canonical_id": "qwen/qwen3.8-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen-qwen3-8-max": {
+      "canonical_id": "qwen/qwen3.8-max",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen-qwen3-8-max-0902": {
+      "canonical_id": "qwen/qwen3.8-max-0902",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen-qwen3-8-omni-flash": {
+      "canonical_id": "alibaba/qwen3-8-omni-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen-qwen4-max": {
+      "canonical_id": "qwen/qwen4-max",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen/qwen3.7-max": {
+      "canonical_id": "qwen/qwen3.7-max",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen/qwen3.7-plus": {
+      "canonical_id": "qwen/qwen3.7-plus",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen/qwen3.8-2.4t-a95b": {
+      "canonical_id": "Qwen/Qwen3.8-2.4T-A95B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": true
+    },
+    "qwen/qwen3.8-27b": {
+      "canonical_id": "Qwen/Qwen3.8-27B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": true
+    },
+    "qwen/qwen3.8-flash": {
+      "canonical_id": "qwen/qwen3.8-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen/qwen3.8-max": {
+      "canonical_id": "qwen/qwen3.8-max",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen/qwen3.8-max-0902": {
+      "canonical_id": "qwen/qwen3.8-max-0902",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen/qwen3.8-omni-flash": {
+      "canonical_id": "alibaba/qwen3-8-omni-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "qwen/qwen4-max": {
+      "canonical_id": "qwen/qwen4-max",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Alibaba",
+      "org_id": "alibaba",
+      "open_weights": false
+    },
+    "radixark-daisyrose-27b": {
+      "canonical_id": "RadixArk/DaisyRose-27B",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "radixark",
+      "org_id": "radixark",
+      "open_weights": true
+    },
+    "radixark/daisyrose-27b": {
+      "canonical_id": "RadixArk/DaisyRose-27B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "radixark",
+      "org_id": "radixark",
+      "open_weights": true
+    },
+    "recursive-flint-v1-0": {
+      "canonical_id": "recursive/flint-v1.0",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "recursive",
+      "org_id": "recursive",
+      "open_weights": true
+    },
+    "recursive/flint-v1.0:free": {
+      "canonical_id": "recursive/flint-v1.0",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "recursive",
+      "org_id": "recursive",
+      "open_weights": true
+    },
+    "reflection-beam-1-0-501b-a23b": {
+      "canonical_id": "reflection/Beam-1.0-501B-A23B",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "reflection",
+      "org_id": "reflection",
+      "open_weights": true
+    },
+    "reflection/beam-1.0-501b-a23b": {
+      "canonical_id": "reflection/Beam-1.0-501B-A23B",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "reflection",
+      "org_id": "reflection",
+      "open_weights": true
+    },
+    "ricursiveai-ripple-65b-preview": {
+      "canonical_id": "ricursiveAI/Ripple-65B-Preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "ricursiveai",
+      "org_id": "ricursiveai",
+      "open_weights": true
+    },
+    "ricursiveai/ripple-65b-preview": {
+      "canonical_id": "ricursiveAI/Ripple-65B-Preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "ricursiveai",
+      "org_id": "ricursiveai",
+      "open_weights": true
+    },
+    "stepfun-step-3-7-flash": {
+      "canonical_id": "stepfun-ai/Step-3.7-Flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": true
+    },
+    "stepfun-step-5": {
+      "canonical_id": "stepfun/step-5",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": false
+    },
+    "stepfun-step-5-preview": {
+      "canonical_id": "stepfun-ai/Step-5-Preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": true
+    },
+    "stepfun/step-3.7-flash": {
+      "canonical_id": "stepfun-ai/Step-3.7-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": true
+    },
+    "stepfun/step-5": {
+      "canonical_id": "stepfun/step-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": false
+    },
+    "stepfun/step-5-preview": {
+      "canonical_id": "stepfun-ai/Step-5-Preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "StepFun",
+      "org_id": "stepfun",
+      "open_weights": true
+    },
+    "tencent-hy3": {
+      "canonical_id": "tencent/Hy3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "tencent-hy4": {
+      "canonical_id": "tencent/Hy4",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "tencent-hy4-flash": {
+      "canonical_id": "tencent/Hy4-flash",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "tencent-hy4-preview": {
+      "canonical_id": "tencent/Hy4-preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "tencent/hy3": {
+      "canonical_id": "tencent/Hy3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "tencent/hy4": {
+      "canonical_id": "tencent/Hy4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "tencent/hy4-flash": {
+      "canonical_id": "tencent/Hy4-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "tencent/hy4-preview": {
+      "canonical_id": "tencent/Hy4-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Tencent",
+      "org_id": "tencent",
+      "open_weights": true
+    },
+    "thinkingmachines-inkling": {
+      "canonical_id": "thinkingmachines/Inkling",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "thinkingmachines-inkling-2-mini": {
+      "canonical_id": "thinkingmachines/Inkling-2-Mini",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "thinkingmachines-inkling-2-small": {
+      "canonical_id": "thinkingmachines/Inkling-2-Small",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "thinkingmachines-inkling-small": {
+      "canonical_id": "thinkingmachines/Inkling-Small",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "thinkingmachines/inkling": {
+      "canonical_id": "thinkingmachines/Inkling",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "thinkingmachines/inkling-2-mini": {
+      "canonical_id": "thinkingmachines/Inkling-2-Mini",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "thinkingmachines/inkling-2-small": {
+      "canonical_id": "thinkingmachines/Inkling-2-Small",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "thinkingmachines/inkling-small": {
+      "canonical_id": "thinkingmachines/Inkling-Small",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "thinkingmachines",
+      "org_id": "thinkingmachines",
+      "open_weights": true
+    },
+    "unbiased-pareto-26-10-preview": {
+      "canonical_id": "unbiased/pareto-26.10-preview",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "unbiased",
+      "org_id": "unbiased",
+      "open_weights": false
+    },
+    "unbiased/pareto-26.10-preview": {
+      "canonical_id": "unbiased/pareto-26.10-preview",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "unbiased",
+      "org_id": "unbiased",
+      "open_weights": false
+    },
+    "upstage-solar-mini-4-5": {
+      "canonical_id": "upstage/solar-mini-4-5",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "Upstage",
+      "org_id": "upstage",
+      "open_weights": false
+    },
+    "upstage-solar-mini4": {
+      "canonical_id": "upstage/solar-mini4",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Upstage",
+      "org_id": "upstage",
+      "open_weights": false
+    },
+    "upstage/solar-mini-4-5": {
+      "canonical_id": "upstage/solar-mini-4-5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Upstage",
+      "org_id": "upstage",
+      "open_weights": false
+    },
+    "upstage/solar-mini4": {
+      "canonical_id": "upstage/solar-mini4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Upstage",
+      "org_id": "upstage",
+      "open_weights": false
+    },
+    "x-ai-grok-4-5": {
+      "canonical_id": "x-ai/grok-4.5",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "x-ai-grok-4-6": {
+      "canonical_id": "x-ai/grok-4.6",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "x-ai-grok-4-7": {
+      "canonical_id": "x-ai/grok-4.7",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "x-ai-grok-build-0-1": {
+      "canonical_id": "x-ai/grok-build-0.1",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "draft",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "x-ai/grok-4.5": {
+      "canonical_id": "x-ai/grok-4.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "x-ai/grok-4.6": {
+      "canonical_id": "x-ai/grok-4.6",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "x-ai/grok-4.7": {
+      "canonical_id": "x-ai/grok-4.7",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "x-ai/grok-build-0.1": {
+      "canonical_id": "x-ai/grok-build-0.1",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "xAI",
+      "org_id": "xai",
+      "open_weights": false
+    },
+    "xiaomi-mimo-v2-5": {
+      "canonical_id": "XiaomiMiMo/MiMo-V2.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "xiaomi-mimo-v2-5-pro": {
+      "canonical_id": "XiaomiMiMo/MiMo-V2.5-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "xiaomi-mimo-v2-6-flash": {
+      "canonical_id": "xiaomi/mimo-v2.6-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "xiaomi-mimo-v2-6-pro": {
+      "canonical_id": "xiaomi/mimo-v2.6-pro",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "xiaomi/mimo-v2.5": {
+      "canonical_id": "XiaomiMiMo/MiMo-V2.5",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "xiaomi/mimo-v2.5-pro": {
+      "canonical_id": "XiaomiMiMo/MiMo-V2.5-Pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "xiaomi/mimo-v2.6-flash": {
+      "canonical_id": "xiaomi/mimo-v2.6-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "xiaomi/mimo-v2.6-pro": {
+      "canonical_id": "xiaomi/mimo-v2.6-pro",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Xiaomi",
+      "org_id": "xiaomi",
+      "open_weights": true
+    },
+    "z-ai-glm-5-2": {
+      "canonical_id": "zai-org/GLM-5.2",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai-glm-5-3": {
+      "canonical_id": "zai-org/GLM-5.3",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai-glm-5-3-flash": {
+      "canonical_id": "zai/z-ai-glm-5-3-flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "draft",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai-glm-5-3-flashx": {
+      "canonical_id": "z-ai/glm-5.3-flashx",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai-glm-5-3-flashx-legal": {
+      "canonical_id": "z-ai/glm-5.3-flashx-legal",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": false
+    },
+    "z-ai-glm-5-4": {
+      "canonical_id": "zai/glm-5-4",
+      "strategy": "normalized",
+      "confidence": 0.95,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": false
+    },
+    "z-ai/glm-5.2": {
+      "canonical_id": "zai-org/GLM-5.2",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai/glm-5.3": {
+      "canonical_id": "zai-org/GLM-5.3",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai/glm-5.3-flash": {
+      "canonical_id": "zai-org/GLM-5.3-Flash",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai/glm-5.3-flashx": {
+      "canonical_id": "z-ai/glm-5.3-flashx",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": true
+    },
+    "z-ai/glm-5.3-flashx-legal": {
+      "canonical_id": "z-ai/glm-5.3-flashx-legal",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": false
+    },
+    "z-ai/glm-5.4": {
+      "canonical_id": "zai/glm-5-4",
+      "strategy": "exact",
+      "confidence": 1.0,
+      "review_status": "reviewed",
+      "developer": "Z.AI",
+      "org_id": "zai",
+      "open_weights": false
+    }
+  }
+}
