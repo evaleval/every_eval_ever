@@ -230,6 +230,48 @@ CASES: tuple[ConverterCase, ...] = (
             'metricsScores',
         ),
     ),
+    ConverterCase(
+        source='ragas',
+        log_path=REPO_ROOT / 'tests/data/ragas/ragas_results.csv',
+        aggregates=1,
+        # No sidecar: RAGAS metrics are graded and the library reports
+        # no correctness judgement for any sample, which an instance
+        # row
+        # requires, so the converter publishes aggregates only.
+        sidecars=0,
+        # One result per metric column in the export. The fixture is a
+        # real `EvaluationResult.to_pandas()` CSV (ragas 0.4.4): four
+        # samples, three metrics, one answer_relevancy cell unscored.
+        results=3,
+        # RAGAS exports do not record the model under test, so the id a
+        # user would pass is part of the case.
+        model_id='example/ragas-eval-7b',
+        scores={
+            'ragas_results/faithfulness': 0.625,
+            'ragas_results/context_precision': 0.625,
+            'ragas_results/answer_relevancy': sum([0.9, 0.7, 0.8]) / 3,
+        },
+        metric_names=frozenset(
+            {'faithfulness', 'context_precision', 'answer_relevancy'}
+        ),
+        # No RAGAS metric resolves to a registry id yet; all three stay
+        # namespaced until the registry carries them.
+        metric_ids=frozenset(
+            {
+                'ragas.faithfulness',
+                'ragas.context_precision',
+                'ragas.answer_relevancy',
+            }
+        ),
+        uncertainty_keys=frozenset(
+            {'standard_error', 'standard_deviation', 'num_samples'}
+        ),
+        extra_argv=('--model_id', 'example/ragas-eval-7b'),
+        # The fixture is a CSV, not a JSON payload, so there are no key
+        # paths for `missing_paths` to address. The gate and the counts
+        # above are what cover this converter.
+        required_source_paths=(),
+    ),
 )
 
 

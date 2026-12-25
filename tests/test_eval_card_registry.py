@@ -270,19 +270,14 @@ def test_no_alpaca_eval_publisher_needs_the_normalized_tiers():
 
 
 def test_a_canonical_id_always_resolves_to_itself():
-    """Including the four whose normalized spelling another id also answers to.
-
-    Those spellings are unowned in the snapshot, so an id like ``deepautoai``
-    reaches itself only by name. Resolving it to its punctuation twin would
-    publish one organization's records under another's directory.
-    """
+    """Canonical org ids always resolve to themselves by exact name."""
     registry = Registry()
-    for org_id in ('deepautoai', 'DeepAuto-AI', 'mistralai', 'meta', 'zai'):
+    for org_id in ('DeepAuto-AI', 'mistralai', 'meta', 'zai', 'ai21', 'ai21-labs'):
         resolution = registry.org(org_id)
         assert resolution.canonical_id == org_id, org_id
 
-    assert registry.org('deepautoai').strategy == 'snapshot_exact'
-    assert second_name_of('deepautoai') is None
+    assert registry.org('ai21-labs').strategy == 'snapshot_exact'
+    assert second_name_of('ai21-labs') is None
 
 
 def test_snapshot_records_its_own_provenance():

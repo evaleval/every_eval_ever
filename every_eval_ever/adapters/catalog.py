@@ -379,6 +379,54 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         collections=('hle',),
     ),
     AdapterSpec(
+        key='kaggle',
+        module='every_eval_ever.adapters.kaggle.adapter',
+        collections=('kaggle',),
+        # `--all` means every published benchmark; what a scheduled sweep leaves
+        # out is declared here rather than hidden in the adapter.
+        # cohere-labs/global-mmlu-lite and its per-language boards are excluded
+        # because the global_mmlu_lite adapter publishes those numbers, and one
+        # leaderboard under two collections is the same numbers twice.
+        extra_args=(
+            '--all',
+            '--exclude',
+            'cohere-labs/global-mmlu-lite',
+            *(
+                arg
+                for language in (
+                    'arabic', 'bengali', 'burmese', 'ca', 'chinese', 'cs',
+                    'english', 'french', 'german', 'hindi', 'indonesian',
+                    'italian', 'japanese', 'korean', 'portuguese', 'spanish',
+                    'swahili', 'yoruba',
+                )
+                for arg in (
+                    '--exclude',
+                    f'cohere-labs/global-mmlu-lite-{language}',
+                )
+            ),
+        ),
+        # One GET per leaderboard over every published benchmark: a serial
+        # sweep of the ~1,400 that exist took 6-14 minutes in November 2026,
+        # and Kaggle answers a faster one with 429s, so the budget is the
+        # sweep plus room for the retries.
+        cadence='weekly',
+        weekday=4,
+        timeout_minutes=30,
+        # ListBenchmarks reports a benchmark's definition, not its
+        # submissions, so nothing cheap here changes when a new result lands —
+        # a source version would skip runs that had new data to convert.
+        skip_if_unchanged=False,
+        notes=(
+            'Community benchmarks, so a run publishes whatever their authors '
+            'submitted. Kaggle publishes no unit or bounds for a numeric '
+            'metric, and its rendering hints do not imply one, so numeric '
+            'scores carry no metric_unit, no score_type and no bounds; boolean '
+            'task results are binary. Model ids are resolved against the '
+            'eval-card-registry, which is what keeps Kaggle effort tiers such '
+            'as claude-opus-4-6-default out of model_info.id.'
+        ),
+    ),
+    AdapterSpec(
         key='lexam',
         module='every_eval_ever.adapters.lexam.adapter',
         collections=('lexam',),
@@ -431,6 +479,41 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'Every release the livebench.ai release picker lists, from the '
             'site repository; rows whose model has no modelLinks.js entry '
             'name no organization and land in the failure report.'
+        ),
+    ),
+    AdapterSpec(
+        key='matharena',
+        module='every_eval_ever.adapters.matharena.adapter',
+        collections=('matharena',),
+        notes=(
+            'Aggregates every MathArena/<competition>_outputs dataset on the '
+            'Hub, reading only the score columns, and model configs from '
+            'eth-sri/matharena. --emit-source-version digests the dataset '
+            'revisions and the repository commit.'
+        ),
+    ),
+    AdapterSpec(
+        key='mteb',
+        module='every_eval_ever.adapters.mteb.adapter',
+        collections=('mteb',),
+        # Weekly because each run fetches a ~470MB tarball of several hundred
+        # thousand small JSON files.
+        cadence='weekly',
+        weekday=6,
+        timeout_minutes=45,
+        runnable=False,
+        unrunnable_reason=(
+            'eight metric ids it publishes are pending in eval-card-registry '
+            '(evaleval/eval-entity-registry#111); scheduling it before that '
+            'merges would commit records whose metric_id would be rewritten'
+        ),
+        notes=(
+            'Converts embeddings-benchmark/results at --ref (default main, '
+            'resolved to a commit each record names). Scoped to the '
+            'MTEB(eng, v2) and MTEB(Multilingual, v2) suites; tasks over '
+            '--max-subsets-per-task are reported as exclusions. Flip runnable '
+            'once the registry ids land; see '
+            'every_eval_ever/adapters/mteb/README.md.'
         ),
     ),
     AdapterSpec(
@@ -555,6 +638,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         output_scope='data_root',
     ),
     AdapterSpec(
+        key='autorlbench',
+        module='every_eval_ever.adapters.autorlbench.adapter',
+        collections=('autorlbench',),
+        notes=(
+            'Reads page/latest-results.json from Thinking-Space/AutoRLBench '
+            'at the commit that last changed it. --emit-source-version '
+            "reuses the file's own protocol, date and source_sha256."
+        ),
+    ),
+    AdapterSpec(
         key='terminal_bench_science',
         module='every_eval_ever.adapters.terminal_bench_science.adapter',
         collections=('terminal-bench-science',),
@@ -640,11 +733,32 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='judgesense',
+        module='every_eval_ever.adapters.judgesense.adapter',
+        collections=('judgesense',),
+        runnable=False,
+        unrunnable_reason='requires a local --raw-dir of JudgeSense results; no live fetch path',
+        captures_raw=False,
+    ),
+    AdapterSpec(
         key='cocoabench',
         module='every_eval_ever.adapters.cocoabench.adapter',
         collections=('cocoabench',),
         runnable=False,
         unrunnable_reason='requires --csv; no live fetch path',
+        captures_raw=False,
+    ),
+    AdapterSpec(
+        key='last_translation_benchmark',
+        module=(
+            'every_eval_ever.adapters.last_translation_benchmark.adapter'
+        ),
+        collections=('last-translation-benchmark',),
+        runnable=False,
+        unrunnable_reason=(
+            'requires --input-path to the LTB release v1.json; the release is '
+            'a periodic snapshot, not a live endpoint'
+        ),
         captures_raw=False,
     ),
     AdapterSpec(
@@ -670,6 +784,62 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'A manual run needs no credentials and no extras. A dataset '
             'revision that adds models is a bump of DEFAULT_REVISION and a '
             'refresh of registry_snapshot.json.'
+        ),
+    ),
+    AdapterSpec(
+        key='suicide_memory_bench',
+        module='every_eval_ever.adapters.suicide_memory_bench.adapter',
+        collections=('suicide-memory-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'results are released a few times a year and submitted by hand; '
+            'a new model needs a reviewed registry id before it is published'
+        ),
+        notes=(
+            'Reads the results object embedded in the public results page. '
+            'A manual run needs no credentials and no extras.'
+        ),
+    ),
+    AdapterSpec(
+        key='cwe_bench',
+        module='every_eval_ever.adapters.cwe_bench.adapter',
+        collections=('cwe-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'reads the leaderboard results.json at one pinned Space revision '
+            '(SPACE_REVISION), and some display names still have no registry '
+            'canonical or alias, so a scheduled run would publish records '
+            'whose model_info.id is rewritten once they resolve'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A leaderboard '
+            'update is a bump of SPACE_REVISION and a refresh of '
+            'registry_snapshot.json (refresh_registry_snapshot.py). The '
+            'adapter does not call raw_capture yet; add it before '
+            'flipping runnable on.'
+        ),
+    ),
+    AdapterSpec(
+        key='workgrade',
+        module='every_eval_ever.adapters.workgrade.adapter',
+        collections=('workgrade',),
+        output_scope='data_root',
+        runnable=False,
+        unrunnable_reason='single pinned Wave 1 release for one-time submission',
+    ),
+    AdapterSpec(
+        key='toolsandbox',
+        module='every_eval_ever.adapters.toolsandbox.adapter',
+        collections=('toolsandbox',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static paper Tables 5, 9, and 11 from arXiv:2408.04682v2; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2408.04682v2) and emits Average Milestone '
+            'Similarity Score and Average Turn Count across 13 models (plus 4 '
+            'ReAct prompting runs).'
         ),
     ),
 )

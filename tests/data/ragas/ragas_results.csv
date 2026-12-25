@@ -1,0 +1,5 @@
+user_input,retrieved_contexts,response,reference,faithfulness,context_precision,answer_relevancy
+What is the capital of France?,"['Paris is the capital of France.', 'France is a country in Europe.']",The capital of France is Paris.,Paris,1.0,1.0,0.9
+Who wrote Hamlet?,['Hamlet is a tragedy by William Shakespeare.'],William Shakespeare wrote Hamlet.,William Shakespeare,0.5,0.5,0.7
+What is the boiling point of water at sea level?,['Water boils at 100 degrees Celsius at sea level.'],Water boils at 90 degrees Celsius.,100 degrees Celsius,0.0,1.0,
+Which planet is known as the Red Planet?,['Mars is known as the Red Planet.'],Mars is known as the Red Planet.,Mars,1.0,0.0,0.8
