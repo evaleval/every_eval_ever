@@ -14,14 +14,21 @@ leaderboard publishes, for every model+agent pair, two tiers:
   hidden ground truth (every required defect named, no false positives);
 - **Solution**: repair the run, scored by the task's grader;
 
-plus an overall pass rate over both tiers.
+plus an overall score, the mean of the two tiers.
+
+Since 2026-12-24 a tier score is avg@3: the mean over up to three evaluation
+rounds per task, then over tasks. The published ``*_pass`` counts are pass@3,
+the tasks passed in at least one round, so they no longer divide into the
+score. Results files from before that date used passes / tasks and are not
+accepted.
 
 Each leaderboard row becomes one ``EvaluationLog`` carrying three results:
-issue, solution and overall. Each result records its pass and task counts and
-names its aggregation level, so a consumer can take the overall or the parts
-without double-counting them. The published scores are proportions, kept on
-that scale; a row whose score does not match its own pass and task counts is
-reported as a failure rather than converted.
+issue, solution and overall. Each result names its aggregation level, so a
+consumer can take the overall or the parts without double-counting them. The
+published scores are proportions, kept on that scale, with the published
+standard errors. A row whose overall is not the mean of its tiers, or whose
+score and pass@3 count contradict each other, is reported as a failure rather
+than converted.
 
 Usage:
     uv run python -m every_eval_ever.adapters.autorlbench.adapter
@@ -49,6 +56,8 @@ from every_eval_ever.eval_types import (
     ScoreType,
     SourceDataUrl,
     SourceMetadata,
+    StandardError,
+    Uncertainty,
 )
 from every_eval_ever.helpers import (
     SCHEMA_VERSION,
@@ -77,8 +86,8 @@ RAW_BASE = f'https://raw.githubusercontent.com/{REPO}'
 COLLECTION = 'autorlbench'
 OUTPUT_DIR = f'/tmp/{COLLECTION}-smoke/data/{COLLECTION}'
 
-#: Published scores must agree with pass / tasks to this tolerance; the
-#: source rounds to 10 decimal places.
+#: The published overall must equal the mean of the two tiers to this
+#: tolerance.
 SCORE_TOLERANCE = 1e-6
 
 #: Whether an organization published weights for the model lines on this
@@ -102,9 +111,10 @@ TIERS = (
         'autorlbench.issue_strict_pass_rate',
         'issue_pass',
         'issue_tasks',
-        'Share of Issue tasks whose diagnosis passes strict_pass: every '
-        'required defect of the hidden ground truth named, with no false '
-        'positives',
+        'Issue avg@3: the share of evaluation rounds whose diagnosis passes '
+        'strict_pass (every required defect of the hidden ground truth '
+        'named, with no false positives), averaged per task over up to '
+        'three rounds, then over tasks',
     ),
     (
         'solution',
@@ -112,7 +122,9 @@ TIERS = (
         'autorlbench.solution_pass_rate',
         'solution_pass',
         'solution_tasks',
-        "Share of Solution tasks whose repair passes the task's grader",
+        'Solution avg@3: the share of evaluation rounds whose repair passes '
+        "the task's grader, averaged per task over up to three rounds, then "
+        'over tasks',
     ),
 )
 
@@ -223,25 +235,59 @@ def _proportion(value: Any, field_name: str) -> float:
     return score
 
 
-def _checked_score(
+def _tier_score(
     row: dict[str, Any], score_key: str, passes: int, tasks: int
 ) -> float:
-    """The published score, after checking it against its own counts."""
+    """A tier's avg@3, after checking it against its pass@3 count.
+
+    The per-round results are not published, so the score cannot be rebuilt
+    from the row. What must hold is that a task passed in some round exactly
+    when the average is above zero.
+    """
     if tasks == 0 or passes > tasks:
         raise ValueError(
             f'{score_key}: {passes} passes out of {tasks} tasks is not a rate'
         )
     score = _proportion(row.get(score_key), score_key)
-    if not math.isclose(score, passes / tasks, abs_tol=SCORE_TOLERANCE):
+    if (score > 0) != (passes > 0):
         raise ValueError(
-            f'{score_key} is {score!r} but its counts give '
-            f'{passes}/{tasks} = {passes / tasks!r}'
+            f'{score_key} is {score!r} but {passes} tasks passed in at '
+            'least one round'
         )
     return score
 
 
+def _overall_score(row: dict[str, Any], tier_scores: list[float]) -> float:
+    """The published overall, after checking it is the mean of the tiers."""
+    score = _proportion(row.get('overall'), 'overall')
+    mean = sum(tier_scores) / len(tier_scores)
+    if not math.isclose(score, mean, abs_tol=SCORE_TOLERANCE):
+        raise ValueError(
+            f'overall is {score!r} but the mean of its tiers is {mean!r}'
+        )
+    return score
+
+
+def _uncertainty(
+    row: dict[str, Any], score_key: str, method: str
+) -> Uncertainty | None:
+    """The published standard error, or None where the source has none.
+
+    Some rows carry 0.0 next to a score between 0 and 1. A zero error would
+    need every task to have the same average, so that 0.0 is read as a
+    placeholder and left out.
+    """
+    key = f'{score_key}_se'
+    value = require_finite_number(row.get(key), key)
+    if value < 0:
+        raise ValueError(f'{key} must not be negative, got {value!r}')
+    if value == 0 and 0 < row[score_key] < 1:
+        return None
+    return Uncertainty(standard_error=StandardError(value=value, method=method))
+
+
 def _metric_config(metric_id: str, description: str) -> MetricConfig:
-    """A pass rate on AutoRLBench's own task set, on the source's 0-1 scale.
+    """A mean pass rate on AutoRLBench's own tasks, on the source's 0-1 scale.
 
     Namespaced rather than a global ``pass_rate`` id: each tier is scored by
     its own rule (strict_pass against a hidden ground truth, or a task
@@ -268,15 +314,14 @@ def _results(
     source_data: SourceDataUrl,
     generation_config: GenerationConfig,
 ) -> list[EvaluationResult]:
-    """Issue, Solution, then the overall rate over both tiers."""
+    """Issue, Solution, then the overall mean of the two tiers."""
     results: list[EvaluationResult] = []
-    total_passes = 0
-    total_tasks = 0
+    tier_scores: list[float] = []
     for score_key, suffix, metric_id, pass_key, task_key, text in TIERS:
         passes = _count(row.get(pass_key), pass_key)
         tasks = _count(row.get(task_key), task_key)
-        total_passes += passes
-        total_tasks += tasks
+        score = _tier_score(row, score_key, passes, tasks)
+        tier_scores.append(score)
         results.append(
             EvaluationResult(
                 evaluation_result_id=f'{evaluation_id}#{suffix}',
@@ -285,12 +330,15 @@ def _results(
                 evaluation_timestamp=evaluation_timestamp,
                 metric_config=_metric_config(metric_id, text),
                 score_details=ScoreDetails(
-                    score=_checked_score(row, score_key, passes, tasks),
+                    score=score,
+                    uncertainty=_uncertainty(
+                        row, score_key, 'standard error of the mean over tasks'
+                    ),
                     details=_details(
                         {
                             'aggregation_level': f'tier:{suffix}',
-                            'passes': passes,
-                            'tasks': tasks,
+                            'tasks_passed_in_any_round': passes,
+                            'tier_tasks': tasks,
                         }
                     ),
                 ),
@@ -304,17 +352,19 @@ def _results(
             source_data=source_data,
             evaluation_timestamp=evaluation_timestamp,
             metric_config=_metric_config(
-                'autorlbench.overall_pass_rate',
-                'Issue passes plus Solution passes over Issue tasks plus '
-                'Solution tasks; a missing submission counts as a failure',
+                'autorlbench.overall_tier_mean',
+                'Mean of the Issue avg@3 and the Solution avg@3',
             ),
             score_details=ScoreDetails(
-                score=_checked_score(row, 'overall', total_passes, total_tasks),
+                score=_overall_score(row, tier_scores),
+                uncertainty=_uncertainty(
+                    row,
+                    'overall',
+                    'the two tier standard errors combined in quadrature',
+                ),
                 details=_details(
                     {
                         'aggregation_level': 'overall',
-                        'passes': total_passes,
-                        'tasks': total_tasks,
                         'rank': row.get('rank'),
                     }
                 ),

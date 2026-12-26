@@ -16,7 +16,7 @@ from every_eval_ever.helpers.io import SourceRecordsError
 from every_eval_ever.validate import validate_file
 
 FIXTURE = Path(__file__).parent / 'data' / 'autorlbench' / 'latest-results.json'
-COMMIT = '69b141d3686b35b7eac751babc3fe3c292f43a64'
+COMMIT = 'a52a7fd13383af30a870640721bfc08051c34658'
 RETRIEVED = '1234567890.0'
 
 
@@ -51,7 +51,7 @@ def test_rows_convert_and_validate(payload, tmp_path):
         assert report.valid, report.errors
 
 
-def test_three_tiers_with_their_counts(payload, tmp_path):
+def test_three_tiers_as_published(payload, tmp_path):
     log = _log(_convert(payload, tmp_path), 'GPT-6.3-Astra')
 
     by_name = {r.evaluation_name: r for r in log.evaluation_results}
@@ -61,11 +61,14 @@ def test_three_tiers_with_their_counts(payload, tmp_path):
         'autorlbench.overall',
     ]
     issue = by_name['autorlbench.issue'].score_details
-    assert issue.score == pytest.approx(27 / 52)
-    assert issue.details['passes'] == '27'
-    assert issue.details['tasks'] == '52'
+    assert issue.score == pytest.approx(17 / 51)
+    assert issue.uncertainty.standard_error.value == pytest.approx(0.0604990)
+    # pass@3, so more than the 17 the average amounts to.
+    assert issue.details['tasks_passed_in_any_round'] == '21'
+    assert issue.details['tier_tasks'] == '51'
     overall = by_name['autorlbench.overall'].score_details
-    assert overall.score == pytest.approx(37 / 71)
+    assert overall.score == pytest.approx((17 / 51 + 5.5 / 17) / 2)
+    assert overall.uncertainty.standard_error.value == pytest.approx(0.0564428)
     assert overall.details['aggregation_level'] == 'overall'
     for result in log.evaluation_results:
         assert result.metric_config.metric_id.startswith('autorlbench.')
@@ -121,18 +124,67 @@ def test_a_model_without_a_developer_is_a_failure_not_a_guess(
         result.raise_if_incomplete()
 
 
-def test_a_score_that_disagrees_with_its_counts_is_rejected(payload, tmp_path):
-    payload['leaderboard'][0]['issue'] = 0.9
+def test_placeholder_standard_errors_are_left_out(payload, tmp_path):
+    payload['leaderboard'][0].update(issue_se=0.0, solution_se=0.0)
+    # Zero spread is real when every task failed.
+    payload['leaderboard'][2].update(
+        issue=0.0, issue_pass=0, issue_se=0.0, overall=0.5 / 17 / 2
+    )
+
+    result = _convert(payload, tmp_path)
+
+    issue, solution, overall = _log(result, 'GPT-6.3-Astra').evaluation_results
+    assert issue.score_details.uncertainty is None
+    assert solution.score_details.uncertainty is None
+    assert overall.score_details.uncertainty is not None
+    failed = _log(result, 'Qwen4-Max').evaluation_results[0].score_details
+    assert failed.uncertainty.standard_error.value == 0
+
+
+@pytest.mark.parametrize(
+    ('changes', 'reason'),
+    [
+        ({'overall': 0.9}, 'overall is 0.9 but the mean of its tiers'),
+        ({'issue': 0.0}, 'issue is 0.0 but 21 tasks passed'),
+        ({'issue_pass': 0}, 'but 0 tasks passed'),
+        ({'issue_pass': 52}, '52 passes out of 51 tasks'),
+        ({'issue_se': -0.1}, 'issue_se must not be negative'),
+        ({'issue_se': None}, 'issue_se'),
+    ],
+)
+def test_a_row_that_contradicts_itself_is_rejected(
+    payload, tmp_path, changes, reason
+):
+    payload['leaderboard'][0].update(changes)
 
     result = _convert(payload, tmp_path)
 
     assert len(result.records) == 1
-    assert 'issue is 0.9' in result.failures[0].reason
+    assert reason in result.failures[0].reason
+
+
+def test_the_older_pooled_scoring_is_rejected(payload, tmp_path):
+    payload['leaderboard'][0] = {
+        'model': 'GPT-6.3-Astra',
+        'agent': 'Codex',
+        'issue_pass': 27,
+        'issue_tasks': 52,
+        'solution_pass': 10,
+        'solution_tasks': 19,
+        'issue': 0.5192307692,
+        'solution': 0.5263157894736842,
+        'overall': 0.5211267606,
+        'rank': 1,
+    }
+
+    result = _convert(payload, tmp_path)
+
+    assert result.failures[0].source_ref == 'leaderboard row 1'
 
 
 def test_source_version_follows_the_published_digest(payload):
     token = adapter.source_version(payload)
-    assert token.startswith('autorlbench-issue-v2-strict-20261206:2026-12-16:')
+    assert token.startswith('autorlbench-issue-v2-strict-20261206:2026-12-24:')
 
     payload['metadata']['source_sha256'] = 'changed'
     assert adapter.source_version(payload).endswith(':changed')
