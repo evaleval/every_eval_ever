@@ -104,6 +104,12 @@ def parse_model_args(model_args: str | None) -> Dict[str, str]:
 _RUN_DATE = r'\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d+)?'
 
 
+def results_run_date(results_file: Path) -> Optional[str]:
+    """The run date a results file name ends with, or None if it states none."""
+    stated = re.search(rf'_({_RUN_DATE})$', results_file.stem)
+    return stated.group(1) if stated else None
+
+
 def find_samples_file(
     output_dir: Path, task_name: str, results_file: Optional[Path] = None
 ) -> Optional[Path]:
@@ -114,17 +120,17 @@ def find_samples_file(
     a run date, only that run's samples match. Otherwise the most recent samples
     of the task are returned.
     """
-    run_date = _RUN_DATE
-    if results_file is not None:
-        stated = re.search(rf'_({_RUN_DATE})$', results_file.stem)
-        if stated:
-            run_date = re.escape(stated.group(1))
+    stated = results_run_date(results_file) if results_file else None
+    run_date = re.escape(stated) if stated else _RUN_DATE
     # Match the whole name: `gsm8k` must not pick up the samples of `gsm8k_cot`.
     pattern = re.compile(
         rf'samples_{re.escape(task_name)}_{run_date}\.jsonl', re.ASCII
     )
     return max(
         (p for p in output_dir.iterdir() if pattern.fullmatch(p.name)),
+        # Without the extension, a date with no fraction sorts before the same
+        # second with one.
+        key=lambda p: p.stem,
         default=None,
     )
 

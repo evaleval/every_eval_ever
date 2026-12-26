@@ -110,6 +110,15 @@ def test_find_samples_file_without_run_date_returns_latest(tmp_path):
     assert found == tmp_path / f'samples_gsm8k_{RUN_2}.jsonl'
 
 
+def test_find_samples_file_orders_fractions_within_a_second(tmp_path):
+    for date in (RUN_2, f'{RUN_2}.500000'):
+        (tmp_path / f'samples_gsm8k_{date}.jsonl').touch()
+
+    found = find_samples_file(tmp_path, 'gsm8k', tmp_path / 'results.json')
+
+    assert found == tmp_path / f'samples_gsm8k_{RUN_2}.500000.jsonl'
+
+
 def test_find_samples_file_does_not_borrow_another_run(tmp_path):
     (tmp_path / f'samples_gsm8k_{RUN_2}.jsonl').touch()
     results_file = tmp_path / f'results_{RUN_1}.json'

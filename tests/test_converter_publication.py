@@ -327,7 +327,7 @@ def test_lm_eval_cli_sample_failure_publishes_other_valid_tasks(
     assert failure_record['task_name'] == 'math_rephrased_full'
     assert failure_record['searched_directory'] == str(LM_EVAL_DIR)
     assert failure_record['expected_samples_pattern'] == (
-        'samples_math_rephrased_full_*.jsonl'
+        'samples_math_rephrased_full_2026-01-21T03-44-18.458309.jsonl'
     )
 
 
@@ -336,10 +336,10 @@ def test_lm_eval_samples_come_from_their_own_task_and_run(tmp_path: Path):
     source_dir.mkdir()
     # (run date, task) -> the score its only sample got
     scores = {
-        ('2026-01-01T10-00-00.123456', 'gsm8k'): 0.0,
-        ('2026-01-01T10-00-00.123456', 'gsm8k_cot'): 1.0,
-        ('2026-01-02T10-00-00.123456', 'gsm8k'): 1.0,
-        ('2026-01-02T10-00-00.123456', 'gsm8k_cot'): 0.0,
+        ('2026-01-01T10-00-00.123456', 'gsm8k'): 0.1,
+        ('2026-01-01T10-00-00.123456', 'gsm8k_cot'): 0.2,
+        ('2026-01-02T10-00-00.123456', 'gsm8k'): 0.3,
+        ('2026-01-02T10-00-00.123456', 'gsm8k_cot'): 0.4,
     }
     source = json.loads(RESULTS_FILE.read_text(encoding='utf-8'))
     for run_date in {run_date for run_date, _ in scores}:
