@@ -81,7 +81,10 @@ def _cmd_convert_lm_eval(args: argparse.Namespace) -> int:
     from every_eval_ever.converters.lm_eval.instance_level_adapter import (
         LMEvalInstanceLevelAdapter,
     )
-    from every_eval_ever.converters.lm_eval.utils import find_samples_file
+    from every_eval_ever.converters.lm_eval.utils import (
+        find_samples_file,
+        results_run_date,
+    )
 
     adapter = LMEvalAdapter()
     metadata = _common_metadata(args)
@@ -132,12 +135,17 @@ def _cmd_convert_lm_eval(args: argparse.Namespace) -> int:
                         'lm-eval converter lost the source location or task '
                         f'name for evaluation {log.evaluation_id!r}'
                     )
-                samples_file = find_samples_file(Path(parent_dir), task_name)
+                results_file = meta.get('results_file')
+                samples_file = find_samples_file(
+                    Path(parent_dir),
+                    task_name,
+                    Path(results_file) if results_file else None,
+                )
                 if samples_file is None:
                     raise FileNotFoundError(
                         '--include-samples was requested, but no upstream '
-                        f'samples file was found for task {task_name!r} under '
-                        f'{parent_dir}'
+                        f'samples file was found for task {task_name!r} of '
+                        f'{results_file} under {parent_dir}'
                     )
                 detailed = LMEvalInstanceLevelAdapter().transform_and_save(
                     samples_path=samples_file,
@@ -165,6 +173,12 @@ def _cmd_convert_lm_eval(args: argparse.Namespace) -> int:
                 publish_logs.append(log)
                 publish_uuids.append(eval_uuid)
                 task_name = meta.get('task_name')
+                results_file = meta.get('results_file')
+                run_date = (
+                    results_run_date(Path(results_file))
+                    if results_file
+                    else None
+                )
                 sample_failures.append(
                     SourceRecordFailure(
                         source_ref=(
@@ -174,9 +188,10 @@ def _cmd_convert_lm_eval(args: argparse.Namespace) -> int:
                         source_record={
                             'evaluation_id': log.evaluation_id,
                             'searched_directory': meta.get('parent_dir'),
+                            'results_file': results_file,
                             'task_name': task_name,
                             'expected_samples_pattern': (
-                                f'samples_{task_name}_*.jsonl'
+                                f'samples_{task_name}_{run_date or "*"}.jsonl'
                                 if task_name
                                 else None
                             ),
