@@ -21,7 +21,8 @@ Every result carries `aggregation_level` (`overall` or `language:<lang>`), `wind
 
 ## Identity & Deployment Axes
 
-- `evaluation_id` = `swe-rebench/<developer>/<model_slug>/<agent_version>_<window_from>_<window_to>`, keeping reruns idempotent and separating distinct date windows or agent protocols (`tools` vs `text`).
+- Trailing bracketed reasoning-effort suffixes (`[high]`, `[max]`, `[xhigh]`, etc.) are stripped when forming `model_info.id` (`<developer>/<model_slug>`) and the datastore `<model>` directory so multiple reasoning settings of one model share the same model identity and directory.
+- The full `modelName` (including effort suffix) is preserved in `model_info.name`, extracted into `generation_config` (`reasoning` / `reasoning_effort`), and kept in `evaluation_id` (`swe-rebench/<developer>/<eval_model_slug>/<agent_version>_<window_from>_<window_to>`), keeping reruns idempotent and separating distinct reasoning settings, date windows, or agent protocols (`tools` vs `text`).
 - Developer names come from `item.meta.developer` and are canonicalized through `eval-card-registry` (e.g., `zhipu` -> `zai`, `moonshot` -> `moonshotai`). Model IDs are marked `model_id_verified: "false"`.
 - `deployment_type` is `externally_managed` and `model_availability` is `closed_weights` for strictly API-only closed families (`anthropic`, `google`, `openai`, `xai`), and `unknown` otherwise.
 

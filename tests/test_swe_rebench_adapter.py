@@ -45,14 +45,18 @@ def test_snapshot_converts_and_passes_datastore_gate(
         r['valid'] and not r['errors'] and not r['warnings'] for r in reports
     )
 
-    by_name = {
-        json.loads(p.read_text(encoding='utf-8'))['model_info'][
-            'name'
-        ]: json.loads(p.read_text(encoding='utf-8'))
-        for p in files
-    }
+    by_name = {}
+    path_by_name = {}
+    for p in files:
+        record = json.loads(p.read_text(encoding='utf-8'))
+        name = record['model_info']['name']
+        by_name[name] = record
+        path_by_name[name] = p
+
     gemini = by_name['Gemini 4 Neon [high]']
-    assert gemini['model_info']['id'] == 'google/gemini-4-neon-high'
+    assert gemini['model_info']['id'] == 'google/gemini-4-neon'
+    assert path_by_name['Gemini 4 Neon [high]'].parent.name == 'gemini-4-neon'
+    assert path_by_name['Gemini 4 Neon [high]'].parent.parent.name == 'google'
     assert gemini['model_info']['developer'] == 'google'
     assert (
         gemini['model_info']['additional_details']['deployment_type']
@@ -117,7 +121,8 @@ def test_snapshot_converts_and_passes_datastore_gate(
     # Registry alias normalization: zhipu -> zai, moonshot -> moonshotai.
     glm = by_name['GLM-5.4 [max]']
     assert glm['model_info']['developer'] == 'zai'
-    assert glm['model_info']['id'] == 'zai/glm-5.4-max'
+    assert glm['model_info']['id'] == 'zai/glm-5.4'
+    assert path_by_name['GLM-5.4 [max]'].parent.name == 'glm-5.4'
     assert (
         glm['model_info']['additional_details']['deployment_type'] == 'unknown'
     )
@@ -128,7 +133,69 @@ def test_snapshot_converts_and_passes_datastore_gate(
 
     kimi = by_name['Kimi K3.1 Pro [max]']
     assert kimi['model_info']['developer'] == 'moonshotai'
-    assert kimi['model_info']['id'] == 'moonshotai/kimi-k3.1-pro-max'
+    assert kimi['model_info']['id'] == 'moonshotai/kimi-k3.1-pro'
+    assert path_by_name['Kimi K3.1 Pro [max]'].parent.name == 'kimi-k3.1-pro'
+
+
+def test_multiple_reasoning_efforts_share_model_id_and_directory(
+    tmp_path: Path, capsys
+) -> None:
+    payload = _load_fixture()
+    win_key = '1782864000000:1793491200000'
+    high_item = copy.deepcopy(payload['items'][0])
+    med_item = copy.deepcopy(high_item)
+    med_item['modelId'] = 'Gemini 4 Neon [medium]__tools'
+    med_item['modelName'] = 'Gemini 4 Neon [medium]'
+    med_item['rangeStats']['all'][win_key]['resolvedRate'] = 76.0
+    payload['items'] = [high_item, med_item]
+
+    snap = tmp_path / 'two_efforts.json'
+    snap.write_text(json.dumps(payload), encoding='utf-8')
+    out_dir = tmp_path / 'data' / 'swe-rebench'
+    rc = adapter.main(['--input-json', str(snap), '--output-dir', str(out_dir)])
+    assert rc == 0
+
+    files = sorted(out_dir.rglob('*.json'))
+    assert len(files) == 2
+    assert {p.parent for p in files} == {out_dir / 'google' / 'gemini-4-neon'}
+
+    capsys.readouterr()
+    val_rc = validate_main([str(p) for p in files] + ['--format', 'json'])
+    reports = json.loads(capsys.readouterr().out)
+    assert val_rc == 0
+    assert all(
+        r['valid'] and not r['errors'] and not r['warnings'] for r in reports
+    )
+
+    records = {
+        json.loads(p.read_text(encoding='utf-8'))['model_info']['name']: (
+            json.loads(p.read_text(encoding='utf-8'))
+        )
+        for p in files
+    }
+    high = records['Gemini 4 Neon [high]']
+    med = records['Gemini 4 Neon [medium]']
+    assert high['model_info']['id'] == 'google/gemini-4-neon'
+    assert med['model_info']['id'] == 'google/gemini-4-neon'
+    assert high['evaluation_id'] != med['evaluation_id']
+    assert high['evaluation_id'] == (
+        'swe-rebench/google/gemini-4-neon-high/tools_2026-07-01_2026-11-01'
+    )
+    assert med['evaluation_id'] == (
+        'swe-rebench/google/gemini-4-neon-medium/tools_2026-07-01_2026-11-01'
+    )
+    assert (
+        high['evaluation_results'][0]['generation_config'][
+            'additional_details'
+        ]['reasoning_effort']
+        == 'high'
+    )
+    assert (
+        med['evaluation_results'][0]['generation_config']['additional_details'][
+            'reasoning_effort'
+        ]
+        == 'medium'
+    )
 
 
 def test_extract_rsc_payload_round_trips_html() -> None:

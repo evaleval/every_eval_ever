@@ -83,6 +83,12 @@ def slugify(value: str) -> str:
     return sanitize_filename(cleaned or 'unknown')
 
 
+def _strip_effort_suffix(model_name: str) -> str:
+    """Remove a trailing bracketed reasoning-effort tag (e.g. ``[high]``)."""
+    stripped = _EFFORT_RE.sub('', model_name).strip()
+    return stripped or model_name.strip()
+
+
 def _details(values: dict[str, Any]) -> dict[str, str]:
     return {
         k: v if isinstance(v, str) else json.dumps(v)
@@ -441,8 +447,9 @@ def convert_item(
 
     dev_res = registry.org(raw_dev)
     dev_slug = slugify(dev_res.canonical_id or raw_dev)
-    model_slug = slugify(model_name)
-    eval_id = f'{COLLECTION}/{dev_slug}/{model_slug}/{slugify(agent_ver)}_{from_date}_{to_date}'
+    model_slug = slugify(_strip_effort_suffix(model_name))
+    eval_model_slug = slugify(model_name)
+    eval_id = f'{COLLECTION}/{dev_slug}/{eval_model_slug}/{slugify(agent_ver)}_{from_date}_{to_date}'
 
     source_data = SourceDataUrl(
         dataset_name=COLLECTION,
