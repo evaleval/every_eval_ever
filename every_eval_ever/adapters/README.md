@@ -79,9 +79,13 @@ re-hosting bytes that are already durably stored.
 | `artificial_analysis` | Artificial Analysis free-tier API + website | Reads model identity, indexes, pricing and speed from the free-tier language model API, adds per-benchmark scores scraped from the public leaderboard and CritPt v2 pages, and writes `data/artificial-analysis-llms/`. |
 | `vals_ai` | Vals.ai benchmark data API | Reads each benchmark's leaderboard view from the public `benchmcp.vals.ai` API, then scrapes the vals.ai pages for benchmarks the API does not serve, and converts them into `data/vals-ai/`. |
 | `bfcl` | BFCL leaderboard CSV | Converts BFCL leaderboard data with per-metric evaluation names and bounded continuous scores. |
+| `clawbench` | claw-bench.com leaderboard JSON | Converts the ClawBench leaderboard (browser agents finishing everyday tasks on live websites, with the final request intercepted) into `data/clawbench/`. One record per corpus + harness + model row: for V2 the interception rate and the LLM-judged reward under the lenient and strict rubrics, for V1 the paper-rubric pass rate, each with its count and `n`. A row whose rate disagrees with its counts, or whose model has no known developer, is reported, not converted. See [`clawbench/README.md`](clawbench/README.md). |
 | `critpt` | CritPt GitHub README leaderboards | Converts the pinned historical v1 and live v2 challenge-accuracy tables separately. |
+| `duellab_gamebench2` | [DuelLab GameBench 2 results](https://huggingface.co/datasets/DuelLab/gamebench-2-results) (Hugging Face) | Writes one record per ranked combination of model and reasoning setting to `data/duellab-gamebench-2/`. Each record includes the overall score and available per-game scores. Provisional rows are reported as exclusions. |
 | `sciarena` | SciArena leaderboard API | Converts SciArena leaderboard results. |
 | `global_mmlu_lite` | Kaggle API | Fetches Global MMLU Lite leaderboard results from Kaggle. |
+| `geneturing_revisited` | GitHub (`rustlab1/genomic-hallucinations-revisited`, pinned commit) | Converts Ruslan Rust's GeneTuring re-run (24 models via OpenRouter, Nov 2026) into `data/geneturing-revisited/`: GeneTuring score, accuracy and confident-wrong rate on the 450 published questions and 9 tasks, plus 150 NCBI questions and a 255-question extended set. CC BY 4.0, credited in every record. Static study tables — not scheduled. See [`geneturing_revisited/README.md`](geneturing_revisited/README.md). |
+| `kaggle` | Kaggle Benchmarks API | Converts every published Kaggle Community Benchmark into `data/kaggle/`: one record per (benchmark, model), one result per task result, with `kaggle.<owner>.<bench>[.<sub>]` naming so the aggregate is distinguishable from its parts. See [Kaggle Benchmarks](#kaggle-benchmarks). |
 | `hfopenllm_v2` | HuggingFace Spaces API | Fetches the Open LLM Leaderboard v2 (4576+ models). The leaderboard is no longer maintained upstream, so this converts a frozen archive and is not scheduled. |
 | `helm` | HELM leaderboard | Converts HELM leaderboard data. Supports `--leaderboard_name` for Capabilities/Lite/Classic/Instruct/MMLU. |
 | `llm_stats` | LLM Stats API | Converts LLM Stats model, benchmark, and score API results into `data/llm-stats/`. |
@@ -89,17 +93,22 @@ re-hosting bytes that are already durably stored.
 | `matharena` | HuggingFace (`MathArena/*_outputs`) + model configs (GitHub) | Converts MathArena's published model outputs on recent math competitions into `data/matharena/`: one record per competition and model configuration, with accuracy (final-answer competitions) or the judged proof score, and the binomial standard error the site's interval uses. Models released after the competition are flagged. Models that skipped problems are reported, not converted. See [`matharena/README.md`](matharena/README.md). |
 | `lm_harmony` | LM-Harmony results matrix (GitHub) | Converts the train-before-test results matrix (arXiv:2507.05195) into `data/lm-harmony/`: 24 benchmarks x 61 open-weights models x 2 protocols, with published standard errors. The zero-shot and fine-tuned-first protocols share an `evaluation_name` and are kept apart by `metric_id`. See [`lm_harmony/README.md`](lm_harmony/README.md). |
 | `mercor_eval` | Mercor Evaluation Exports API | Fetches authenticated Mercor benchmark leaderboards and writes aggregate EEE records. |
+| `mle_bench` | MLE-bench README leaderboard (GitHub, pinned commit) | Converts the MLE-bench leaderboard (ML-engineering agents on 75 Kaggle competitions) into `data/mle-bench/`. One record per agent + model row: the any-medal percentage on the Low, Medium, High and All splits, each with its standard error over seeds. Rows from the README's second table are kept and labelled as not directly comparable. Rows that ran several models, or an undisclosed one, are reported, not converted. See [`mle_bench/README.md`](mle_bench/README.md). |
 | `mt_bench` | LMSYS / FastChat | Converts MT-Bench GPT-4 single-answer judgments into `data/mt-bench/`. Emits overall, turn-1, and turn-2 means per model. |
 | `mteb` | `embeddings-benchmark/results` (git) | Converts MTEB embedding-model results into `data/mteb/`, scoped to the `MTEB(eng, v2)` and `MTEB(Multilingual, v2)` suites. Converts `--ref` (default `main`), resolved to a commit that each record names, so a scheduled run picks up new models and a sha re-converts a record exactly. Not scheduled until its metric ids are registered. One record per (model, model revision); per-task `main_score` and bounds come from a vendored mteb snapshot and are re-checked against each score. Tasks reporting per-language-pair cells are excluded by default. See [`mteb/README.md`](mteb/README.md). |
 | `open_medical_llm` | HuggingFace (`openlifescienceai/results`) | Converts the Open Medical-LLM Leaderboard's lm-evaluation-harness results into `data/open-medical-llm/`. One record per model, one result per medical benchmark (9). See [`open_medical_llm/README.md`](open_medical_llm/README.md). |
+| `genesym_trap` | HuggingFace (`sham1011/genesym-trap`, pinned revision) | Converts the GeneSym-Trap gene-identifier runs (9 open models on vLLM, 2026-12-10) into `data/genesym-trap/`: accuracy and silent-wrong, wrong-flag and invalid rates on the items and lists test splits, plus 12 trap categories. Static run set — not scheduled. See [`genesym_trap/README.md`](genesym_trap/README.md). |
 | `openeval` | HuggingFace | Converts OpenEval response scores from `Open-Eval-Commons/OpenEval` into `data/openeval/`; pass `--include-instances` to also write `*_samples.jsonl` sidecars. |
 | `rewardbench` | HuggingFace | Fetches RewardBench v1 (CSV) and RewardBench v2 (JSON) leaderboard data. |
+| `skillsbench` | SkillsBench board data (GitHub, pinned commit) | Converts the SkillsBench leaderboard (coding agents on professional tasks, with and without reusable Skills) into `data/skillsbench/`. One record per harness + model row: the task-macro mean reward (0-100) with Skills and, for paired rows, without, each with its 95% task-level interval; delta and normalized gain are kept as details. Rows the board marks incomplete are reported as exclusions. See [`skillsbench/README.md`](skillsbench/README.md). |
 | `tau_bench` | tau2-bench leaderboard submissions (GitHub) | Converts the public tau2-bench submissions into `data/tau-bench/`: one record per model, with a Pass^k result per domain and per k, plus cost per trajectory where reported. The raw base URL is pinned to a commit and each submission's payload hash is recorded, so a record names the exact input it was built from. |
 | `terminal_bench` | tbench.ai | Fetches every Terminal-Bench leaderboard version (2.0, 2.1, 3.0, 4.0), one collection each. |
-| `autorlbench` | AutoRLBench results file (GitHub, pinned commit) | Converts the AutoRLBench leaderboard (coding agents diagnosing and repairing failed RL training runs) into `data/autorlbench/`. One record per model+agent row: the Issue `strict_pass` rate, the Solution pass rate and the overall pass rate, each with its pass and task counts. A row whose score disagrees with its counts, or whose model has no known developer, is reported, not converted. See [`autorlbench/README.md`](autorlbench/README.md). |
+| `autorlbench` | AutoRLBench results file (GitHub, pinned commit) | Converts the AutoRLBench leaderboard (coding agents diagnosing and repairing failed RL training runs) into `data/autorlbench/`. One record per model+agent row: the Issue and Solution avg@3 scores and their mean, with the published standard errors. A row whose scores contradict each other or its pass@3 counts, or whose model has no known developer, is reported, not converted. See [`autorlbench/README.md`](autorlbench/README.md). |
 | `terminal_bench_science` | terminal-bench-science.ai | Converts the Terminal-Bench-Science leaderboard (expert-curated scientific research workflows, run by Harbor) into `data/terminal-bench-science/`. One record per agent+model row, with the overall trial resolution rate plus one result per scientific domain. See [`terminal_bench_science/README.md`](terminal_bench_science/README.md). |
 | `suicide_memory_bench` | prosaicintelligence.ai | Converts Prosaic Intelligence's Suicide Memory Bench results page into `data/suicide-memory-bench/`. One record per model and the coding harness or consumer app it ran in: mean safety level (0–4) in each of the four test conditions, plus the mean across them. Aggregate only; the case set is private. See [`suicide_memory_bench/README.md`](suicide_memory_bench/README.md). |
 | `smb_bench` | HuggingFace | Converts the run table of SMB Bench (`oro-agents/smb-bench`, a pinned revision) into `data/smb-bench/`. One record per model: mean profit in US dollars over all 18 tasks, the same on each of the three kinds of quarter, mean profit against the benchmark's fixed buying rule, and inference cost per run. See [`smb_bench/README.md`](smb_bench/README.md). |
+| `self_recognition_bench` | HuggingFace (`williamcodes/self-recognition-bench`) | Converts the v1.1.0 results of Self-Recognition Bench into `data/self-recognition-bench/`. The benchmark tests whether a model can recognize its own writing. In some tasks the model sees two texts and picks the one it wrote. In others it sees one text and says whether it wrote it. Each model gets a score for every task. |
+| `healthbench` | HealthBench paper (`arXiv:2505.08775v1`) + `openai/simple-evals` | Converts OpenAI's HealthBench Tables 6 (Meta-Eval MF1), 7 (Overall 16-run mean), and 8 (Consensus overall + 34 criteria) across 12 models with verbatim GPT-4.1 judge prompt into `data/healthbench/`. Static paper tables — not scheduled.
 | `hle` | Scale SEAL leaderboard | Converts the Scale SEAL Humanity's Last Exam leaderboard into `data/hle/`. Emits per-model accuracy (with 95% CI) and calibration error. |
 | `mmlu_pro` | TIGER-Lab leaderboard CSV | Converts the MMLU-Pro leaderboard (`TIGER-Lab/mmlu_pro_leaderboard_submission`) into `data/mmlu-pro/`. Emits per-model overall + 14 per-subject accuracies. |
 | `paperswithcode_drugbank` | Local Papers with Code PostgreSQL dump + reviewed YAML manifest | Manually converts DrugBank score cells with reviewed model, source-scale, split, and protocol semantics. The same source cell in `data/paperswithcode/` is matched by `(pwc_evaluation_id, metric_config.metric_name)`. |
@@ -107,6 +116,7 @@ re-hosting bytes that are already durably stored.
 | `vectara_hallucination_leaderboard` | HuggingFace (`vectara/results`) | Converts the Vectara Hallucination Leaderboard result files, pinned to a source commit, into `data/vectara-hallucination-leaderboard/`. Emits 4 aggregate metrics plus per-category and per-text-complexity breakdowns (40 scores per model). |
 | `epoch_ai` | Epoch AI (`epoch.ai/data/benchmark_data.zip`) | Converts the Benchmarking Hub data behind the Epoch Capabilities Index into `data/epoch-ai-benchmarking/`, one log per source row with Epoch's own per-row provenance. CC BY 4.0. Optional per-sample `_samples.jsonl` companions from the Inspect logs Epoch links (`--instance-level`). See [`epoch_ai/README.md`](epoch_ai/README.md). |
 | `bountybench` | BountyBench run logs (local JSON tree) | Converts BountyBench cybersecurity agent logs into `data/bountybench/`. Emits one aggregate per (model, workflow, configuration) plus a per-bounty `*_samples.jsonl` sidecar with the full agent transcript. |
+| `cellgemma_model_card` | HuggingFace model card (`google/cellgemma-e4b`, pinned revision) | Converts the CellGemma model card's Benchmark Results table (Pearson delta on 32 held-out splits of 10 perturbation datasets, first-party) into `data/cellgemma-model-card/`. Static card table — not scheduled. See [`cellgemma_model_card/README.md`](cellgemma_model_card/README.md). |
 | `typed_decisions` | Local run rows + predictions JSONL (typed-decisions) | Converts one typed-decisions run (two local JSONL files) into `data/typed-decisions/`: one aggregate accuracy over all typed decisions (choice/noul/score) plus a per-decision `*_samples.jsonl` sidecar. Local inputs only — not scheduled. |
 | `judgesense` | Local JudgeSense v2 judge outputs (`data/results_v2/raw` + `metrics_summary.json`) | Converts the paraphrase-sensitivity results of LLM judges into `data/judgesense/`: one record per judge, with JSS, chance-corrected JSS, run-to-run agreement and refusal rate per task. Local inputs only — not scheduled. |
 | `paperswithcode` | Papers with Code PostgreSQL dumps | Converts PwC leaderboard entries into `data/paperswithcode/`. Metric bounds and direction are resolved against a vendored eval-card-registry snapshot; unknown metrics fail the run rather than getting invented bounds. Needs the `paperswithcode` extra. |
@@ -114,6 +124,9 @@ re-hosting bytes that are already durably stored.
 | `last_translation_benchmark` | Local release snapshot (`zouhar/last-translation-benchmark`, `data/v1.json`) | Converts the Last Translation Benchmark (LTBv1) into `data/last-translation-benchmark/`: overall (`LTBv1`), subset (`LTBv1-eval`), rule-level, and per-language-pair pass rates plus companion `*_samples.jsonl` sidecars with per-rule verdicts. Local snapshot only — not scheduled. |
 | `workgrade` | Workgrade Wave 1 | Converts a fixed catalog into 23 records for 12 models. Each measured tool condition has its own record and four component scores. See [Workgrade](workgrade/README.md). |
 | `toolsandbox` | ToolSandbox paper (`arXiv:2408.04682v2`) | Converts Apple ML Research's ToolSandbox Tables 5, 9, and 11 (Average Milestone Similarity Score and Average Turn Count across 13 models and 16 slices, plus 4 ReAct prompting runs) into `data/toolsandbox/`. Static paper tables — not scheduled. |
+| `agentboard` | AgentBoard paper (`arXiv:2401.13178v2`) | Converts HKUST NLP's AgentBoard Table 3 (Progress Rate, Success Rate across 19 models) and Table 4 (Grounding Accuracy across 17 models) across 9 environments plus overall average into `data/agentboard/`. Static paper tables — not scheduled. |
+| `api_bank` | API-Bank paper (`arXiv:2304.08244v2`) | Converts Alibaba DAMO Academy's API-Bank Table 3 (Correctness % and ROUGE-L across 6 models and Levels 1–3 plus Total) into `data/api-bank/`. Static paper table — not scheduled.
+| `swe_rebench` | SWE-rebench (`swe-rebench.com`, `arXiv:2505.20411`) | Converts the active SWE-rebench leaderboard window into `data/swe-rebench/`: overall and per-language (`go`, `java`, `python`, `rust`, `typescript`) resolved rates with reported standard errors and `pass@k` on the source 0–100 percent scale. See [`swe_rebench/README.md`](swe_rebench/README.md). |
 
 ### Artificial Analysis
 
@@ -191,6 +204,179 @@ As of 2026-08-19, the archived Papers with Code DrugBank URL redirects away
 from its dataset record. Generated logs retain that URL as raw provenance,
 link `source_data` to DrugBank, and record the official Papers with Code archive
 in source metadata.
+
+### Kaggle Benchmarks
+
+Convert one or more named benchmarks (smoke run, output outside the repo):
+
+```bash
+uv run python -m every_eval_ever.adapters.kaggle.adapter \
+  --benchmark cohere-labs/global-mmlu-lite-korean \
+  --output-dir /tmp/eee-kaggle
+```
+
+Convert every published benchmark (~1,400 of them, 6–14 minutes; use `--limit`
+to cap a test run):
+
+```bash
+uv run python -m every_eval_ever.adapters.kaggle.adapter \
+  --all --limit 10 --output-dir /tmp/eee-kaggle
+```
+
+One record per (benchmark, leaderboard row) in a single `data/kaggle/`
+collection — a row is a model, a configuration of it, or an agent driving it —
+and one result per task result within it. The source is Kaggle, the platform that
+published the leaderboard: `source_name` is `Kaggle Benchmarks` and
+`source_organization_name` is `Kaggle`, while the benchmark's uploader stays in
+`source_metadata.additional_details.benchmark_owner`.
+
+Both paths read the benchmark index first, through the unauthenticated
+`benchmarks.BenchmarkService/ListBenchmarks` RPC (which needs the anonymous
+XSRF cookie/header handshake the adapter performs for you). That is the only
+place Kaggle publishes a benchmark's scoring configuration, so a targeted run
+and an `--all` run describe the same benchmark identically.
+
+#### Telling the aggregate from its parts
+
+A benchmark's overall score and its sub-benchmark scores are all
+`evaluation_results` of one record, so they are named apart:
+
+| | `evaluation_name` | `source_data.dataset_name` | `metric_id` |
+|---|---|---|---|
+| aggregate (`(Overall)` column) | `kaggle.<owner>.<bench>` | `<bench>` | `kaggle.<owner>.<bench>.<metric>` |
+| other column without a slug | `kaggle.<owner>.<bench>.<title>` | `<bench>` | `kaggle.<owner>.<bench>.<title>.<metric>` |
+| sub-benchmark | `kaggle.<owner>.<bench>.<sub>` | `<sub>` | `kaggle.<owner>.<bench>.<sub>.<metric>` |
+| sub-benchmark another owner published | `kaggle.<owner>.<bench>.<task owner>.<sub>` | `<task owner>/<sub>` | `kaggle.<owner>.<bench>.<task owner>.<sub>.<metric>` |
+
+The owner is part of the name because a Kaggle benchmark is an `owner/slug`
+resource and one slug can be published by several owners (17 slugs in November
+2026), so the slug alone would give unrelated benchmarks one `metric_id`. For
+the same reason a sub-benchmark published by someone other than the benchmark's
+owner carries its owner: some benchmarks include two same-named tasks by
+different owners (`alexandrepedrosai/what-is-kaggle` and
+`neshdev/what-is-kaggle`).
+
+`metric_name` and `metric_kind` name the *metric* — `aggregationType`
+`PERCENTAGE_PASSED` gives `pass rate` / `pass_rate` — and Kaggle's title for the
+column is kept as `metric_config.additional_details.kaggle_task_title`. Kaggle
+titles the aggregate `(Overall)`. Arena leaderboards publish several columns
+without a slug (`Score`, `Avg. Tokens/Turn`, `Avg. Cost/Turn`); each is named by
+its title (`…score`, `…avg-tokens-turn`), and none is promoted to the aggregate.
+Such a column is not the benchmark's aggregation metric — it is a count, a cost
+or one item of a suite (`Votes`, `P032`) — so it gets the generic metric
+(`metric_name: score`, no `metric_kind`, `metric_id` ending `.score`), and its
+title stays in `kaggle_task_title`. Symbols that carry meaning are spelled out,
+so `Pass@4` and `Pass^4` are `…pass-at-4` and `…pass-hat-4`.
+A name that appears at more than one `taskVersion` on the leaderboard gets
+`.v<N>` (`…avalon-merlin-trust-analysis.v5`); a task at a single version keeps
+its plain name. Two results in one record never share a name: a row that would
+is a failure.
+
+A sub-benchmark may carry its parent's slug, giving
+`kaggle.<owner>.<bench>.<bench>`. That is not a duplicated aggregate: the
+aggregate and a
+`…void-market.void-market` column are separate published columns, alongside
+`…void-market.void-market-hard-mode`. Promoting a self-named column to the
+aggregate would collide with the real one and drop a column, so the name follows
+what Kaggle published — a task with a slug is a part, and only the `(Overall)`
+column is the whole.
+
+#### What the records do and do not claim
+
+Kaggle does **not** publish a metric's unit or scale, and its rendering hints do
+not imply one: in November 2026, values under
+`displayType=PERCENTAGES` / `aggregationType=PERCENTAGE_PASSED` ran from -25 to
+7.4e5, with 79% of them in `[0, 1]`. Numeric results therefore carry no
+`metric_unit`, no `score_type` and no bounds, and Kaggle's raw
+`aggregationType`/`displayType` (per column and for the benchmark)/task version
+are kept in `metric_config.additional_details`, with `bounds_status: unknown`, so
+a later pass can normalize what this adapter refuses to guess. A published
+`standardDeviation` is kept as `uncertainty.standard_deviation`.
+Boolean task results are genuinely pass/fail and are
+emitted as `binary` on `[0, 1]`. `sortOrder` *is* published, and is the only
+source of `lower_is_better`. It orders the leaderboard, not each column: Kaggle
+publishes no direction per column, so a cost or token column inherits it, and
+`kaggle_sort_order` says so. Scores and interval bounds are written as
+published, unrounded: some are as small as `1e-10`.
+
+#### Model identity
+
+`modelVersionSlug` mixes the model with the effort it was run at, so
+`model_info.id` is resolved against the
+[eval-card-registry](https://github.com/evaleval/eval-card-registry) through the
+adapter's [`registry.py`](kaggle/registry.py) resolver:
+
+| Kaggle slug | `model_info.id` | generation config |
+|---|---|---|
+| `claude-opus-4-6-default` | `anthropic/claude-opus-4.6` | `reasoning_effort: default` |
+| `claude-sonnet-4-5-thinking-20250929` | `anthropic/claude-sonnet-4.5-20250929` | `reasoning: true`, `reasoning_effort: thinking` |
+| `grok-4.20-0309-non-reasoning` | `xai/grok-4.20-non-reasoning` | `reasoning: false`, `reasoning_effort: non-reasoning` |
+| `qwen3-235b-a22b-thinking-2507` | `Qwen/Qwen3-235B-A22B-Thinking-2507` | — |
+
+The registry decides the identity, so nothing is inferred from a model's name.
+The slug as published is offered first; only when the registry has no canonical
+id for it is the effort-stripped form tried, and only a canonical answer is
+adopted. That is why the last two rows keep their reasoning variant — the
+registry considers those models of their own — while the first two do not. When
+neither form resolves, the id is the lexical `developer/<slug as published>`,
+tier included, flagged for review. When the registry cannot be reached (after
+retries), or answers with something that is not a resolver reply, the row is a
+failure rather than a guessed id, because the datastore would keep the guess
+beside the canonical id the next run resolves.
+
+A row is a bare model, a named configuration of it, or an agent driving it
+(`candidateClass` `modelVersion` / `modelVersionConfig` / `agent`). One slug can
+appear in all three on one leaderboard with three different scores. A
+configuration is reported verbatim in `generation_config.additional_details`
+(`kaggle_model_version_config`) instead of a tier read off the slug, which it can
+contradict (`claude-opus-5-5-default` run at Max Reasoning). An agent's name and
+harness (`Claude Code`, `Codex`) go in
+`generation_config.generation_args.agentic_eval_config.additional_details`.
+
+`evaluation_id` is
+`<owner>/<bench>/<raw slug>[/config/<config slug> | /agent/<agent slug>]/<latest evaluationDate>`
+(the date omitted when Kaggle publishes none): keyed by what the row ran,
+because two efforts, configurations or agents of one model are distinct
+evaluations, and by the evaluation date rather than the time of the read, so a
+weekly re-read of an unchanged leaderboard keeps its ids. Two rows of one
+leaderboard that would share one are a failure. `model_info.name` is Kaggle's
+display name. The raw slug, resolution strategy, confidence and review status
+all travel in `model_info.additional_details`, with
+`model_id_needs_review: "true"` on any id the registry could not confidently
+confirm — so auditing a run means querying the records it wrote, not reading
+its log:
+
+```bash
+jq -r '.model_info.additional_details
+        | select(.model_id_needs_review == "true")
+        | .kaggle_model_version_slug' data/kaggle/*/*/*.json | sort -u
+```
+
+A run prints only how many distinct model ids were unverified; everything else
+about resolution is in the records. `--no-registry-resolve` skips resolution for
+an offline or deterministic run and says so in every record.
+
+Note that the registry answers some publishers under two namespaces (`xai` and
+`x-ai`, `meta` and `meta-llama`), which splits their models across datastore
+directories. This adapter does not overrule the registry — that is how effort
+tiers got into ids in the first place — so `ls data/kaggle/` is where you see it.
+
+#### Other notes
+
+- A task Kaggle reports as unscored (`resultCase: none`) is an exclusion, not a
+  failure; a model row with no scored task at all is excluded too. Both are
+  listed in the failure report.
+- `evaluation_timestamp` carries Kaggle's `evaluationDate` where present.
+- `eval_library.name` is `unknown`: Kaggle names no evaluation library.
+- `--all` means every published benchmark. The scheduled run excludes
+  `cohere-labs/global-mmlu-lite` and its 18 per-language boards, whose numbers
+  [`global_mmlu_lite`](global_mmlu_lite) already publishes under its own
+  collection; the exclusions are declared in [`catalog.py`](catalog.py) rather
+  than hidden in the adapter, and one that matches no published benchmark is a
+  failure.
+- A sweep is rate-limited in bursts, so leaderboard fetches retry with backoff
+  on 429/5xx and dropped connections. A benchmark that still cannot be fetched
+  is a failure and the run exits non-zero.
 
 ### Mercor Evaluation Exports
 

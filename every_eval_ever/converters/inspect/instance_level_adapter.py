@@ -451,8 +451,10 @@ class InspectInstanceLevelDataAdapter:
         explain it (`explanation`), which is closer to what the score refers
         to than the raw model output.
         """
-        if not sample.scores:
-            return model_response
+        if not sample.scores or not model_response:
+            # An empty reply stays empty, so a scorer's note is not read as output.
+            # A reasoning-only reply has no text part and arrives as None.
+            return model_response or ''
 
         if scorer_name is None:
             scores = list(sample.scores.values())

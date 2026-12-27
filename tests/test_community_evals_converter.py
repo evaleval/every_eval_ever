@@ -949,8 +949,20 @@ def test_review_index_reports_missing_model_without_aliasing(
     assert 'model_repo_alias_from' not in missing
 
 
-def test_review_collection_suppresses_existing_same_score_from_any_yaml_name(
+@pytest.mark.parametrize(
+    ('scores', 'expected_status', 'expected_value'),
+    [
+        ([64.1], 'already_present', 64.1),
+        ([64.1, 64.1 + 5e-10], 'already_present', 64.1),
+        ([64.1, 72.0], 'score_conflict', 72.0),
+        ([72.0, 64.1], 'score_conflict', 72.0),
+    ],
+)
+def test_review_collection_classifies_existing_scores_from_any_yaml_name(
     tmp_path: Path,
+    scores: list[float],
+    expected_status: str,
+    expected_value: float,
 ) -> None:
     datastore, _collection_jsonl = _write_collection_rows(
         tmp_path, [_aggregate()], collection_name='MMLU-Pro'
@@ -964,8 +976,9 @@ def test_review_collection_suppresses_existing_same_score_from_any_yaml_name(
                         'id': 'TIGER-Lab/MMLU-Pro',
                         'task_id': 'mmlu_pro',
                     },
-                    'value': 64.1,
+                    'value': score,
                 }
+                for score in scores
             ],
             sort_keys=False,
         ),
@@ -998,10 +1011,10 @@ def test_review_collection_suppresses_existing_same_score_from_any_yaml_name(
 
     assert review['can_open_prs'] is False
     assert review['yaml_count'] == 0
-    assert review['manifest']['entries'][0]['status'] == 'already_present'
-    assert (
-        review['duplicate_audit']['findings'][0]['status'] == 'already_present'
-    )
+    assert review['manifest']['entries'][0]['status'] == expected_status
+    finding = review['duplicate_audit']['findings'][0]
+    assert finding['status'] == expected_status
+    assert finding['existing_value'] == expected_value
 
 
 def test_review_collection_reports_progress_phases(tmp_path: Path) -> None:

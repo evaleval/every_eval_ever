@@ -212,3 +212,118 @@ def test_each_problem_counts_once_when_attempts_are_uneven():
     assert round(stats['standard_error'], 4) == round(
         100 * (0.25 / 6) ** 0.5, 4
     )
+
+
+def test_generation_args_and_reasoning_fields(snapshot, tmp_path):
+    result = _convert(snapshot, tmp_path)
+    opus = _log(result, 'aime_2026', 'anthropic/opus_46')
+    gpt = _log(result, 'aime_2026', 'openai/gpt-55')
+    deepseek = _log(result, 'aime_2026', 'deepseek/deepseek_v32_dec')
+
+    opus_gen = opus.evaluation_results[0].generation_config
+    assert opus_gen.generation_args.reasoning is True
+    assert opus_gen.generation_args.max_tokens == 128000
+    assert opus_gen.additional_details['reasoning_effort'] == 'high'
+    assert opus_gen.additional_details['thinking_budget'] == '120000'
+
+    gpt_gen = gpt.evaluation_results[0].generation_config
+    assert gpt_gen.generation_args.reasoning is True
+    assert gpt_gen.generation_args.max_tokens == 128000
+
+    ds_gen = deepseek.evaluation_results[0].generation_config
+    assert ds_gen.generation_args.reasoning is None
+    ds_details = ds_gen.additional_details or {}
+    assert 'reasoning_effort' not in ds_details
+    assert 'thinking_budget' not in ds_details
+
+
+@pytest.mark.parametrize(
+    'config, expected',
+    [
+        ({'thinking': {'type': 'disabled'}}, (False, None, None)),
+        ({'reasoning': {'effort': 'none'}}, (False, 'none', None)),
+        ({'reasoning': False}, (False, None, None)),
+        (
+            {'reasoning': {'effort': 'high', 'max_tokens': 16000}},
+            (True, 'high', '16000'),
+        ),
+        ({'reasoning_effort': 'medium'}, (True, 'medium', None)),
+        ({'model_reasoning_effort': 'max'}, (True, 'max', None)),
+        ({'extra_body': {'reasoning': {'enabled': True}}}, (True, None, None)),
+        (
+            {'extra_body': {'chat_template_kwargs': {'enable_thinking': True}}},
+            (True, None, None),
+        ),
+        (
+            {
+                'extra_body': {
+                    'chat_template_kwargs': {'enable_thinking': False}
+                }
+            },
+            (False, None, None),
+        ),
+        (
+            {
+                'reasoning': False,
+                'extra_body': {'reasoning': {'enabled': True}},
+            },
+            (False, None, None),
+        ),
+        (
+            {
+                'reasoning': False,
+                'thinking': {'type': 'enabled', 'budget_tokens': 8000},
+            },
+            (False, None, '8000'),
+        ),
+        (
+            {
+                'reasoning': {'effort': 'high', 'max_tokens': 16000},
+                'thinking': {'type': 'disabled', 'budget_tokens': 8000},
+            },
+            (True, 'high', '16000'),
+        ),
+        ({'output_config': {'effort': 'high'}}, (True, 'high', None)),
+        ({'output_config': {'effort': 'none'}}, (False, 'none', None)),
+        ({'thinking': {'thinking_level': 'high'}}, (True, 'high', None)),
+        ({'thinking': {'thinking_level': 'off'}}, (False, 'off', None)),
+        ({}, (None, None, None)),
+    ],
+)
+def test_reasoning_fields_variants(config, expected):
+    assert adapter._reasoning_fields(config) == expected
+
+
+def test_resolve_commit_uses_ls_remote_before_the_api(monkeypatch):
+    head = 'a' * 40
+    tag = 'b' * 40
+
+    class Done:
+        stdout = f'{head}\trefs/heads/main\n{tag}\trefs/tags/v1^{{}}\n'
+
+    monkeypatch.setattr(adapter.subprocess, 'run', lambda *a, **k: Done())
+    monkeypatch.setattr(
+        adapter, 'fetch_json', lambda *a, **k: pytest.fail('API called')
+    )
+
+    assert adapter.resolve_commit('main') == head
+    assert adapter.resolve_commit('v1') == tag
+    assert adapter.resolve_commit('c' * 40) == 'c' * 40
+
+
+def test_resolve_commit_falls_back_to_the_api_with_a_token(monkeypatch):
+    def no_git(*args, **kwargs):
+        raise OSError('git not installed')
+
+    seen = {}
+
+    def fake_fetch(url, headers=None, **kwargs):
+        seen['headers'] = headers
+        return {'sha': 'd' * 40}
+
+    monkeypatch.setattr(adapter.subprocess, 'run', no_git)
+    monkeypatch.setattr(adapter, 'fetch_json', fake_fetch)
+    monkeypatch.setenv('GITHUB_TOKEN', 'token-value')
+
+    assert adapter.resolve_commit('main') == 'd' * 40
+    assert seen['headers']['Authorization'] == 'Bearer token-value'
