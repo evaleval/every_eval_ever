@@ -100,6 +100,9 @@ class AdapterSpec:
     #: ``False`` to force an adapter to always run, e.g. when its source
     #: version cannot be reported cheaply or reliably.
     skip_if_unchanged: bool = True
+    #: ``False`` for an adapter whose output leaves rows out on purpose, so a
+    #: missing row is not a withdrawal (``cron/withdrawals.py``).
+    lists_whole_source: bool = True
     notes: str = ''
 
     def __post_init__(self) -> None:
@@ -317,6 +320,8 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
         with_packages=('inspect_ai',),
         skip_if_unchanged=False,
+        # --skip-published leaves out what the datastore already holds.
+        lists_whole_source=False,
         notes=(
             'Downloads https://epoch.ai/data/benchmark_data.zip (CC BY 4.0). '
             'Rows Epoch has not attached to a model or organization land in '

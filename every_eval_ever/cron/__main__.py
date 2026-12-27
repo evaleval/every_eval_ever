@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Sequence
 
 from every_eval_ever.adapters import catalog
-from every_eval_ever.cron import runner, store, submit
+from every_eval_ever.cron import runner, store, submit, withdrawals
 
 #: Overrides for the two Hub repositories, so no destination is hardcoded at
 #: a call site. An earlier attempt shipped pointing at a personal fork.
@@ -444,6 +444,60 @@ def _publish(
     )
 
 
+def _counts_for_withdrawals(
+    outcome: runner.RunOutcome, spec: catalog.AdapterSpec
+) -> bool:
+    """A partial run drops rows of its own, so only a completed one counts."""
+    return spec.lists_whole_source and outcome.status == 'completed'
+
+
+def _earliest_retrieval(outcome: runner.RunOutcome) -> str | None:
+    """The run's earliest ``retrieved_timestamp``, if all are epoch seconds."""
+    stamps = [record.retrieved_timestamp for record in outcome.records]
+    try:
+        return min(stamps, key=float) if stamps else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _publish_withdrawals(
+    observation: withdrawals.Observation,
+    *,
+    previous: dict[withdrawals.RowKey, withdrawals.TrackedRow],
+    spec: catalog.AdapterSpec,
+    submitter: submit.DatastoreSubmitter,
+    run_date: str,
+    run_url: str | None,
+) -> None:
+    """Bring the datastore's marker file in line with the ledger.
+
+    Compared with the file rather than the previous ledger, so a marker
+    commit whose ledger commit was lost is repaired by the next run.
+    """
+    path = withdrawals.marker_path(spec.key)
+    text = withdrawals.markers_text(spec.key, observation.rows)
+    if not text and not any(row.missing_runs for row in previous.values()):
+        # No row was missing last run, so the file cannot hold a marker.
+        return
+    current = submitter.read_text(path)
+    if current == text or (current is None and not text):
+        return
+    count = text.count('\n')
+    lines = [
+        f'Rows {spec.key} has stopped listing, each missing from '
+        f'{withdrawals.MISSING_RUNS_TO_WITHDRAW} counted runs in a row.',
+        f'Run date: {run_date}',
+    ]
+    if run_url:
+        lines.append(f'Workflow run: {run_url}')
+    submitter.replace_file(
+        path,
+        text,
+        message=f'cron: {spec.key} {run_date} withdrawals ({count} row(s))',
+        description='\n'.join(lines),
+    )
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     try:
         spec = catalog.get(args.adapter)
@@ -627,6 +681,39 @@ def _finish(
 
     landed = _landed_fingerprints(outcome, committed_paths)
 
+    observation: withdrawals.Observation | None = None
+    withdrawal_failure: submit.SubmissionError | None = None
+    retrieved_at = _earliest_retrieval(outcome)
+    if (
+        publish_failure is None
+        and retrieved_at is not None
+        and _counts_for_withdrawals(outcome, spec)
+    ):
+        observation = withdrawals.observe(
+            state.listing,
+            (key for record in outcome.records for key in record.rows),
+            run_date=outcome.run_date.isoformat(),
+            retrieved_at=retrieved_at,
+        )
+        message = observation.message()
+        if message:
+            outcome.messages.append(message)
+            if observation.held_back:
+                print(f'::warning::{spec.key}: {message}', file=sys.stderr)
+        if not dry_run and submitter is not None:
+            try:
+                _publish_withdrawals(
+                    observation,
+                    previous=state.listing,
+                    spec=spec,
+                    submitter=submitter,
+                    run_date=outcome.run_date.isoformat(),
+                    run_url=run_url,
+                )
+            except submit.SubmissionError as exc:
+                # The ledger is not advanced, so the next run retries.
+                withdrawal_failure = exc
+
     report = outcome.to_manifest()
     report['raw_reference'] = raw_reference
     report['run_token'] = run_token
@@ -634,6 +721,10 @@ def _finish(
     report['records_committed'] = len(landed)
     if publish_failure is not None:
         report['publish_error'] = str(publish_failure)
+    if observation is not None:
+        report['withdrawals'] = observation.to_report()
+    if withdrawal_failure is not None:
+        report['withdrawals_error'] = str(withdrawal_failure)
 
     if raw_store is not None:
         operations = [store.run_report_operation(report, prefix=raw_reference)]
@@ -664,6 +755,13 @@ def _finish(
         # close them out.
         state.fingerprints.update(landed)
         operations.extend(store.state_operations(state))
+        if (
+            observation is not None
+            and withdrawal_failure is None
+            and not dry_run
+        ):
+            state.listing = observation.rows
+            operations.append(store.listing_operation(state))
         # Nothing is in flight any more: either it is in the ledger above or
         # it never reached the datastore. Written empty rather than
         # deleted, so every run makes the same commit. The exception is a
@@ -692,6 +790,9 @@ def _finish(
     _report(outcome, spec=spec, published=len(landed), dry_run=dry_run)
     if publish_failure is not None:
         print(str(publish_failure), file=sys.stderr)
+        return 1
+    if withdrawal_failure is not None:
+        print(str(withdrawal_failure), file=sys.stderr)
         return 1
     return 0 if outcome.ok else 1
 

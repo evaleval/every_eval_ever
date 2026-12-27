@@ -36,6 +36,7 @@ from every_eval_ever.adapters.catalog import ADAPTERS as _ALL_ADAPTERS
 from every_eval_ever.adapters.catalog import AdapterSpec
 from every_eval_ever.converters import SCHEMA_VERSION
 from every_eval_ever.cron.provenance import stamp_cron_provenance
+from every_eval_ever.cron.withdrawals import RowKey, row_keys
 from every_eval_ever.helpers.raw_capture import CAPTURE_DIR_ENV
 from every_eval_ever.helpers.raw_capture import MANIFEST_NAME as RAW_MANIFEST
 from every_eval_ever.validator.check_duplicate_entries import normalized_hash
@@ -136,6 +137,9 @@ class StagedRecord:
     fingerprint: str
     samples: Path | None = None
     samples_repo_path: str | None = None
+    retrieved_timestamp: str | None = None
+    #: The rows the record lists, for ``withdrawals``.
+    rows: tuple[RowKey, ...] = ()
 
     @property
     def paths(self) -> list[Path]:
@@ -565,6 +569,8 @@ def discover_records(
                 samples_repo_path=(
                     sample_repo_path if sample_path is not None else None
                 ),
+                retrieved_timestamp=payload.get('retrieved_timestamp'),
+                rows=row_keys(PurePosixPath(repo_path).parts[1], payload),
             )
         )
 

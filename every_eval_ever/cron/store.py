@@ -17,6 +17,8 @@ Layout of ``evaleval/EEE_raw`` (``main``)::
                                                waiting on its pull request
     state/<adapter>.inflight                   records this run is about to
                                                publish, written before it does
+    state/<adapter>.listing                    every row the last counted run
+                                               listed, and the missing ones
 
 ``<date>`` is the UTC run date and ``<run>`` identifies the run within it, so
 a second attempt on one day adds a directory instead of overwriting the first
@@ -62,6 +64,13 @@ from typing import Any, Protocol
 
 from huggingface_hub import CommitOperationAdd
 from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
+
+from every_eval_ever.cron.withdrawals import (
+    RowKey,
+    TrackedRow,
+    ledger_text,
+    parse_ledger,
+)
 
 #: Default home for raw snapshots and cron state.
 DEFAULT_RAW_REPO = 'evaleval/EEE_raw'
@@ -188,6 +197,8 @@ class AdapterState:
     #: Promoted into :attr:`fingerprints` when that pull request merges,
     #: dropped when it is closed without merging.
     pending_fingerprints: set[str] = field(default_factory=set)
+    #: The row ledger behind ``withdrawals/<adapter>.jsonl``.
+    listing: dict[RowKey, TrackedRow] = field(default_factory=dict)
     #: ``False`` when no state file existed yet, which is a cold start rather
     #: than "this adapter has published nothing".
     exists: bool = False
@@ -309,6 +320,10 @@ def pending_fingerprints_path(adapter: str) -> str:
 
 def inflight_path(adapter: str) -> str:
     return f'{STATE_DIR}/{adapter}.inflight'
+
+
+def listing_path(adapter: str) -> str:
+    return f'{STATE_DIR}/{adapter}.listing'
 
 
 def raw_prefix(adapter: str, run_date: date, run_token: str) -> str:
@@ -501,6 +516,18 @@ class RawStore:
             state.pending_fingerprints = {
                 line.strip() for line in pending.splitlines() if line.strip()
             }
+
+        listing = self._download_text(listing_path(adapter))
+        if listing is not None:
+            state.exists = True
+            try:
+                state.listing = parse_ledger(listing)
+            except (ValueError, KeyError, TypeError) as exc:
+                # Read as empty, this run would drop every marker.
+                raise StoreError(
+                    f'{listing_path(adapter)} in {self.repo_id} is not a '
+                    f'readable row ledger: {type(exc).__name__}: {exc}'
+                ) from exc
         return state
 
     def read_inflight(self, adapter: str) -> InflightBatch:
@@ -717,6 +744,14 @@ def inflight_operation(batch: InflightBatch) -> CommitOperationAdd:
     )
 
 
+def listing_operation(state: AdapterState) -> CommitOperationAdd:
+    """Return the commit operation that persists one adapter's row ledger."""
+    return CommitOperationAdd(
+        path_in_repo=listing_path(state.adapter),
+        path_or_fileobj=ledger_text(state.listing).encode('utf-8'),
+    )
+
+
 def state_operations(state: AdapterState) -> list[CommitOperationAdd]:
     """Return the commit operations that persist one adapter's ledger."""
     return [
@@ -755,6 +790,8 @@ __all__ = [
     'inflight_operation',
     'inflight_path',
     'is_commit_conflict',
+    'listing_operation',
+    'listing_path',
     'pending_fingerprints_path',
     'plan_raw_upload',
     'raw_prefix',

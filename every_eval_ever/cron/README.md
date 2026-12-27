@@ -117,6 +117,36 @@ The order matters. `cron_run_date` changes daily and is part of the record, so
 fingerprints are taken *before* the provenance stamp; otherwise nothing would
 ever look unchanged. `tests/test_cron_provenance.py` pins that.
 
+## Withdrawn rows
+
+Records are never edited, so a row the source stops listing (a model taken
+off the leaderboard, a benchmark dropped for one model) stays in the datastore
+looking current. Every run converts the whole source, so a row missing from
+its output is one the source no longer lists. A row missing from two runs in a
+row is marked withdrawn
+([#419](https://github.com/evaleval/every_eval_ever/issues/419)).
+
+A row is `model_info.id`, `evaluation_name` and the metric's `metric_id`,
+`metric_name` and `metric_parameters`, within one collection. A changed score
+or a rewritten `source_data` URL is the same row.
+
+- Only `completed` runs count; a partial run drops rows of its own.
+- Adapters with `lists_whole_source=False` are not tracked (`epoch_ai`, whose
+  `--skip-published` leaves out what the datastore holds).
+- A row listed twice in one run is never marked.
+- If more than a quarter of the last run's rows are gone at once, nothing is
+  marked: the run warns and stops tracking them. A renamed metric looks like
+  this, and so does a broken scrape.
+- A withdrawn row that is listed again is unmarked.
+
+Marked rows go to `withdrawals/<adapter>.jsonl` in the datastore, outside
+`data/`. A consumer hides a result whose record is in `data/<collection>/`,
+matches a line's model and metric, and was retrieved before the line's
+`missing_since`, the earliest `retrieved_timestamp` of the first run that did
+not list it (both Unix epoch seconds). The file is replaced each time it
+changes. `state/<adapter>.listing` in the raw store is
+the ledger behind it.
+
 ## Raw source data
 
 `every_eval_ever/helpers/raw_capture.py` snapshots what an adapter fetched.
@@ -173,6 +203,8 @@ evaleval/EEE_raw   (private dataset, main)
                                               flow left waiting on a pull request
   state/<adapter>.inflight                    records this run is about to
                                               publish, written before it does
+  state/<adapter>.listing                     every row the last counted run
+                                              listed, and the missing ones
 ```
 
 `<adapter>` is the catalog key, which is also the job name and the name in the
@@ -203,7 +235,7 @@ fails the job immediately.
 
 The first carries the raw snapshot and `state/<adapter>.inflight`: the
 fingerprint and datastore paths of every record this run is about to publish.
-The second carries the run report, the ledger and an emptied in-flight file,
+The second carries the run report, the ledgers and an emptied in-flight file,
 with one exception: records whose batch errored while the datastore was
 unreadable stay in flight, because whether they landed is exactly the question
 the file exists to answer, and the next run settles it. Publishing is the one
@@ -244,6 +276,14 @@ counts as committed, and the upload carries on. A batch that provably never
 landed fails the run with everything earlier recorded in the ledger, so the
 retry publishes only the remainder. A batch that cannot be checked either way
 stays in flight (see above) for the next run to settle.
+
+A run that changes the set of withdrawn rows then replaces
+`withdrawals/<adapter>.jsonl` in one more commit,
+`cron: <adapter> <date> withdrawals (<n> row(s))`. Whether a failed commit
+landed is decided by reading the file back, since a file listing cannot tell a
+replaced file from the one it replaced. If it fails, the run fails and the raw
+store's ledger is left as it was, so the next run reaches the same rows and
+writes the file again.
 
 ### What remains of the pull-request flow
 
@@ -358,6 +398,9 @@ This is a deliberate MVP.
   fingerprint ledger stops unchanged records piling up; reconciling genuine
   updates against records already in the datastore is not attempted here.
 - Records already in the datastore are not backfilled with the cron marker.
+- Withdrawals are tracked from an adapter's first run after
+  `state/<adapter>.listing` exists. Rows a source dropped before then are not
+  marked.
 - Published records pass the packaged validator and carry provenance, but
   nothing reviews them for sense before they land; a bad batch is found and
   corrected after the fact via its `cron_*` provenance fields.
