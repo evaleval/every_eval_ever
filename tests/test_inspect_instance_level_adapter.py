@@ -412,6 +412,27 @@ def test_empty_response_is_not_replaced_by_score_explanation():
     assert instance_log.evaluation.score == 0.0
 
 
+def test_reasoning_only_response_is_written_as_empty_output():
+    # A reasoning model cut off before it answers: no text part, so the
+    # parsed response is None.
+    sample = _make_synthetic_sample(
+        sample_id='sample_reasoning_only',
+        target='A',
+        response_content='',
+        score_value='I',
+        score_explanation='Scoring pattern not matched in output: ',
+    )
+    sample.output.choices[0].message.content = [
+        SimpleNamespace(type='reasoning', reasoning='Let me think about')
+    ]
+
+    instance_log = _convert_single_synthetic_sample(sample, reductions=None)
+
+    assert instance_log.output.raw == ['']
+    assert instance_log.output.reasoning_trace == ['Let me think about']
+    assert instance_log.evaluation.score == 0.0
+
+
 def test_reductions_override_answer_match_heuristic_for_score():
     sample = _make_synthetic_sample(
         sample_id='sample_1',

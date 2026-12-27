@@ -453,7 +453,8 @@ class InspectInstanceLevelDataAdapter:
         """
         if not sample.scores or not model_response:
             # An empty reply stays empty, so a scorer's note is not read as output.
-            return model_response
+            # A reasoning-only reply has no text part and arrives as None.
+            return model_response or ''
 
         if scorer_name is None:
             scores = list(sample.scores.values())
