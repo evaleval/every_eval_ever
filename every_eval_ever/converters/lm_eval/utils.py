@@ -1,5 +1,6 @@
 """Utility functions for the lm-eval adapter."""
 
+import re
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -98,16 +99,40 @@ def parse_model_args(model_args: str | None) -> Dict[str, str]:
     return result
 
 
-def find_samples_file(output_dir: Path, task_name: str) -> Optional[Path]:
+# The run date lm-eval ends its file names with: `datetime.isoformat()` with the
+# colons replaced, which leaves out the fraction when it is zero.
+_RUN_DATE = r'\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d+)?'
+
+
+def results_run_date(results_file: Path) -> Optional[str]:
+    """The run date a results file name ends with, or None if it states none."""
+    stated = re.search(rf'_({_RUN_DATE})$', results_file.stem)
+    return stated.group(1) if stated else None
+
+
+def find_samples_file(
+    output_dir: Path, task_name: str, results_file: Optional[Path] = None
+) -> Optional[Path]:
     """Find the samples JSONL file for a given task in the output directory.
 
-    lm-eval writes samples as: samples_<task_name>_<datetime>.jsonl
+    lm-eval writes samples as samples_<task_name>_<run date>.jsonl, with the same
+    run date as the results file. When results_file is given and its name states
+    a run date, only that run's samples match. Otherwise the most recent samples
+    of the task are returned.
     """
-    pattern = f'samples_{task_name}_*.jsonl'
-    matches = sorted(output_dir.glob(pattern))
-    if matches:
-        return matches[-1]  # Most recent
-    return None
+    stated = results_run_date(results_file) if results_file else None
+    run_date = re.escape(stated) if stated else _RUN_DATE
+    # Match the whole name: `gsm8k` must not pick up the samples of `gsm8k_cot`.
+    pattern = re.compile(
+        rf'samples_{re.escape(task_name)}_{run_date}\.jsonl', re.ASCII
+    )
+    return max(
+        (p for p in output_dir.iterdir() if pattern.fullmatch(p.name)),
+        # Without the extension, a date with no fraction sorts before the same
+        # second with one.
+        key=lambda p: p.stem,
+        default=None,
+    )
 
 
 # Maps lm-eval config.model values to every_eval_ever inference_platform

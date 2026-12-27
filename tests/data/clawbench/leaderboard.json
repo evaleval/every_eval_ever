@@ -1,0 +1,74 @@
+{
+ "generated_at": "2026-05-20",
+ "links": {
+  "dataset": "https://huggingface.co/datasets/TIGER-Lab/ClawBench",
+  "github": "https://github.com/TIGER-AI-Lab/ClawBench",
+  "leaderboard_space": "https://huggingface.co/spaces/TIGER-Lab/ClawBench",
+  "paper_arxiv": "https://arxiv.org/abs/2604.08523",
+  "results_csv": "https://huggingface.co/datasets/TIGER-Lab/ClawBench/resolve/main/leaderboard/results.csv",
+  "scoring_md": "https://github.com/TIGER-AI-Lab/ClawBench/blob/main/eval/scoring.md",
+  "website": "https://claw-bench.com/"
+ },
+ "rows_v1": [
+  {
+   "corpus": "v1",
+   "harness": "hermes",
+   "int_rate": 0.6144,
+   "intercepted": 94,
+   "matched": 94,
+   "model": "claude-opus-4-6",
+   "n": 153,
+   "partial": false,
+   "reward": 0.6144,
+   "wall_h": null
+  }
+ ],
+ "rows_v2": [
+  {
+   "corpus": "v2",
+   "cost_per_task_usd": 2.3795,
+   "harness": "hermes",
+   "int_rate": 0.5462,
+   "intercepted": 71,
+   "matched": 58,
+   "matched_strict": 32,
+   "model": "claude-opus-4-7",
+   "n": 130,
+   "partial": false,
+   "reward": 0.4462,
+   "reward_strict": 0.2462,
+   "wall_h": null
+  },
+  {
+   "corpus": "v2",
+   "cost_per_task_usd": 0.0176,
+   "harness": "hermes",
+   "int_rate": 0.0462,
+   "intercepted": 6,
+   "matched": 3,
+   "matched_strict": 1,
+   "model": "z-ai/glm-4.5-air",
+   "n": 130,
+   "partial": false,
+   "reward": 0.0231,
+   "reward_strict": 0.0077,
+   "wall_h": null
+  },
+  {
+   "corpus": "v2",
+   "cost_per_task_usd": 0.019,
+   "harness": "hermes",
+   "int_rate": 0.031,
+   "intercepted": 4,
+   "matched": 3,
+   "matched_strict": 0,
+   "model": "deepseek-v4-flash",
+   "n": 130,
+   "partial": false,
+   "reward": 0.0233,
+   "reward_strict": 0.0,
+   "wall_h": null
+  }
+ ],
+ "sort_key": "intercepted / corpus_size (V2: 130, V1: 153) DESC, reward DESC"
+}

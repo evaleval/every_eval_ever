@@ -10,11 +10,15 @@ One `EvaluationLog` per leaderboard row (model + agent), with three results:
 
 | `evaluation_name` | `metric_id` | Score |
 | --- | --- | --- |
-| `autorlbench.issue` | `autorlbench.issue_strict_pass_rate` | Issue passes / Issue tasks |
-| `autorlbench.solution` | `autorlbench.solution_pass_rate` | Solution passes / Solution tasks |
-| `autorlbench.overall` | `autorlbench.overall_pass_rate` | all passes / all tasks |
+| `autorlbench.issue` | `autorlbench.issue_strict_pass_rate` | Issue avg@3 |
+| `autorlbench.solution` | `autorlbench.solution_pass_rate` | Solution avg@3 |
+| `autorlbench.overall` | `autorlbench.overall_tier_mean` | (Issue + Solution) / 2 |
 
-Scores stay on the source's 0-1 scale. Each result keeps its `passes` and `tasks` in `score_details.details`, and the adapter checks every published score against those counts.
+avg@3 is the mean over up to three evaluation rounds per task, then over tasks. Missing rounds are skipped, and a configuration with partial coverage is averaged over the tasks it ran, so `tier_tasks` (the size of the tier) is not always the denominator.
+
+Scores stay on the source's 0-1 scale and carry the published standard errors, except where a row has a placeholder 0.0 next to a non-zero score. `tasks_passed_in_any_round` is the published pass@3 count. The adapter checks that the overall is the mean of the two tiers and that no score contradicts its pass@3 count.
+
+The source moved to avg@3 on 2026-12-24. Before that, scores were passes / tasks and the overall pooled both tiers (`autorlbench.overall_pass_rate`); this adapter no longer reads those files.
 
 ## Identity
 

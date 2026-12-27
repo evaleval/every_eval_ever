@@ -780,6 +780,7 @@ def test_orchestrate_trims_and_pins_snapshots(
 @pytest.mark.parametrize('env_value', ['', 'org/custom'])
 def test_cli_repository_environment(monkeypatch, env_value, capsys):
     monkeypatch.setenv('EEE_DATASTORE_REPO_ID', env_value)
+    monkeypatch.setenv('EEE_ALLOW_PRODUCTION', 'true')
     received = []
 
     def capture(api, repo_id, **kwargs):
