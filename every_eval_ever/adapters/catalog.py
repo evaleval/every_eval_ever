@@ -816,6 +816,21 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='healthbench',
+        module='every_eval_ever.adapters.healthbench.adapter',
+        collections=('healthbench',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static paper Tables 6, 7, and 8 from arXiv:2505.08775v1; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2505.08775v1) and simple-evals '
+            'GRADER_TEMPLATE; emits Overall, Consensus (overall + 34 criteria), '
+            'and Meta-Eval MF1 across 12 models.'
+        ),
+    ),
+    AdapterSpec(
         key='smb_bench',
         module='every_eval_ever.adapters.smb_bench.adapter',
         collections=('smb-bench',),
