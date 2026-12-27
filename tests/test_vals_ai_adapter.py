@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from every_eval_ever.adapters.vals_ai import adapter
+from every_eval_ever.cron.runner import record_fingerprint
 from every_eval_ever.eval_types import EvaluationLog
 from every_eval_ever.validate import validate_file
 
@@ -850,3 +851,23 @@ def test_export_paths_validate(tmp_path: Path):
         assert path.parent.parent.parent == output_dir
         report = validate_file(path)
         assert report.valid, report.errors
+
+
+def test_new_benchmark_date_alone_does_not_make_records_new():
+    def fingerprints(payload: dict) -> set[str]:
+        return {
+            record_fingerprint(
+                bundle.log.model_dump(mode='json', exclude_none=True)
+            )
+            for bundle in adapter.make_logs(payload, retrieved_timestamp='1')
+        }
+
+    payload = sample_payload()
+    benchmark = payload['benchmarks'][0]
+    published = fingerprints(payload)
+
+    benchmark['metadata']['updated'] = '2026-12-23'
+    assert fingerprints(payload) == published
+
+    benchmark['tasks']['overall']['openai/gpt-5.4']['accuracy'] = 73.0
+    assert fingerprints(payload) != published

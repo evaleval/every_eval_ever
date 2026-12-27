@@ -34,7 +34,9 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
+import subprocess
 import tarfile
 import time
 import urllib.request
@@ -238,10 +240,54 @@ def fetch_configs(commit: str) -> dict[str, dict[str, Any]]:
     return {'models': models, 'competitions': competitions}
 
 
+def _github_headers() -> dict[str, str]:
+    headers = {'Accept': 'application/vnd.github+json'}
+    # Unauthenticated API calls share a 60/hour limit per runner IP.
+    token = os.environ.get('GITHUB_TOKEN')
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    return headers
+
+
 def resolve_commit(ref: str) -> str:
+    """Resolve a branch, tag or sha of the code repository to a commit sha.
+
+    ``git ls-remote`` answers for branches and tags without touching the
+    rate-limited REST API; the API is the fallback (for abbreviated shas, or
+    where git is unavailable).
+    """
+    if re.fullmatch(r'[0-9a-f]{40}', ref):
+        return ref
+    try:
+        listing = subprocess.run(
+            [
+                'git',
+                'ls-remote',
+                f'{REPO_URL}.git',
+                ref,
+                f'refs/tags/{ref}^{{}}',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        listing = ''
+    shas = {}
+    for line in listing.splitlines():
+        sha, _, name = line.partition('	')
+        shas[name] = sha
+    for name in (
+        f'refs/tags/{ref}^{{}}',
+        f'refs/heads/{ref}',
+        f'refs/tags/{ref}',
+    ):
+        if re.fullmatch(r'[0-9a-f]{40}', shas.get(name, '')):
+            return shas[name]
     payload = fetch_json(
         f'https://api.github.com/repos/{REPO}/commits/{ref}',
-        headers={'Accept': 'application/vnd.github+json'},
+        headers=_github_headers(),
     )
     return require_identity(payload.get('sha'), 'commit sha')
 
