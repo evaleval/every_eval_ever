@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Sequence
 
 from huggingface_hub import CommitOperationAdd
+from huggingface_hub.errors import EntryNotFoundError
 
 # Imported as a module, not by name: the retry helpers are replaced in tests
 # and both commit paths have to see the replacement.
@@ -354,6 +356,73 @@ class DatastoreSubmitter:
                 )
                 break
         return Submission(committed_paths=tuple(committed))
+
+    def read_text(self, path_in_repo: str) -> str | None:
+        """Return a datastore file's text, or ``None`` if it is absent."""
+        try:
+            local = self.api.hf_hub_download(
+                repo_id=self.repo_id,
+                repo_type='dataset',
+                filename=path_in_repo,
+            )
+        except EntryNotFoundError:
+            return None
+        except Exception as exc:  # noqa: BLE001 - re-raised with context
+            raise SubmissionError(
+                f'could not read {path_in_repo} from {self.repo_id}: '
+                f'{type(exc).__name__}: {exc}'
+            ) from exc
+        return Path(local).read_text(encoding='utf-8')
+
+    def replace_file(
+        self,
+        path_in_repo: str,
+        text: str,
+        *,
+        message: str,
+        description: str,
+    ) -> None:
+        """Write one datastore file, replacing what is there.
+
+        A file listing cannot tell a replaced file from the old one, so
+        whether a failed commit landed is decided by reading it back.
+        """
+        check_production_guard(
+            self.repo_id, allow_production=self.allow_production
+        )
+        for attempt in range(1, store.COMMIT_ATTEMPTS + 1):
+            try:
+                self.api.create_commit(
+                    repo_id=self.repo_id,
+                    repo_type='dataset',
+                    operations=[
+                        CommitOperationAdd(
+                            path_in_repo=path_in_repo,
+                            path_or_fileobj=text.encode('utf-8'),
+                        )
+                    ],
+                    commit_message=message,
+                    commit_description=description,
+                )
+            except Exception as exc:  # noqa: BLE001 - re-raised w/ context
+                try:
+                    landed: bool | None = self.read_text(path_in_repo) == text
+                except SubmissionError:
+                    landed = None
+                if landed:
+                    return
+                if (
+                    landed is False
+                    and attempt < store.COMMIT_ATTEMPTS
+                    and store.is_commit_conflict(exc)
+                ):
+                    store.wait_before_retry(attempt)
+                    continue
+                raise SubmissionError(
+                    f'could not write {path_in_repo} to {self.repo_id}: '
+                    f'{type(exc).__name__}: {exc}'
+                ) from exc
+            return
 
     def _landed_anyway(
         self, batch: Sequence[CommitOperationAdd]
