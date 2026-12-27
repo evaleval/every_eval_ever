@@ -327,5 +327,70 @@ def test_lm_eval_cli_sample_failure_publishes_other_valid_tasks(
     assert failure_record['task_name'] == 'math_rephrased_full'
     assert failure_record['searched_directory'] == str(LM_EVAL_DIR)
     assert failure_record['expected_samples_pattern'] == (
-        'samples_math_rephrased_full_*.jsonl'
+        'samples_math_rephrased_full_2026-01-21T03-44-18.458309.jsonl'
     )
+
+
+def test_lm_eval_samples_come_from_their_own_task_and_run(tmp_path: Path):
+    source_dir = tmp_path / 'source'
+    source_dir.mkdir()
+    # (run date, task) -> the score its only sample got
+    scores = {
+        ('2026-01-01T10-00-00.123456', 'gsm8k'): 0.1,
+        ('2026-01-01T10-00-00.123456', 'gsm8k_cot'): 0.2,
+        ('2026-01-02T10-00-00.123456', 'gsm8k'): 0.3,
+        ('2026-01-02T10-00-00.123456', 'gsm8k_cot'): 0.4,
+    }
+    source = json.loads(RESULTS_FILE.read_text(encoding='utf-8'))
+    for run_date in {run_date for run_date, _ in scores}:
+        tasks = {
+            task: s for (date, task), s in scores.items() if date == run_date
+        }
+        source['results'] = {
+            task: {'exact_match,none': score} for task, score in tasks.items()
+        }
+        source['configs'] = {task: {'task': task} for task in tasks}
+        (source_dir / f'results_{run_date}.json').write_text(
+            json.dumps(source), encoding='utf-8'
+        )
+        for task, score in tasks.items():
+            sample = {
+                'doc_id': 0,
+                'target': '4',
+                'arguments': {'gen_args_0': {'arg_0': '2+2='}},
+                'resps': [['4']],
+                'filter': 'none',
+                'metrics': ['exact_match'],
+                'exact_match': score,
+            }
+            (source_dir / f'samples_{task}_{run_date}.jsonl').write_text(
+                json.dumps(sample) + '\n', encoding='utf-8'
+            )
+
+    output_dir = tmp_path / 'data'
+    cli.main(
+        [
+            'convert',
+            'lm_eval',
+            '--log-path',
+            str(source_dir),
+            '--output-dir',
+            str(output_dir),
+            '--source-organization-name',
+            'TestOrg',
+            '--evaluator-relationship',
+            'first_party',
+            '--include-samples',
+        ]
+    )
+
+    aggregate_paths = list(output_dir.rglob('*.json'))
+    assert len(aggregate_paths) == len(scores)
+    for path in aggregate_paths:
+        [result] = json.loads(path.read_text(encoding='utf-8'))[
+            'evaluation_results'
+        ]
+        samples_path = path.with_name(f'{path.stem}_samples.jsonl')
+        [line] = samples_path.read_text(encoding='utf-8').splitlines()
+        sample = json.loads(line)
+        assert sample['evaluation']['score'] == result['score_details']['score']
