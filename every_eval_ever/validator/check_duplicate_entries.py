@@ -8,19 +8,23 @@ IGNORE_KEYS = {'retrieved_timestamp', 'evaluation_id'}
 
 
 def expand_paths(paths: List[str]) -> List[str]:
-    """Expand folders to file paths."""
-    file_paths: List[str] = []
+    """Collect each JSON path once, keeping its first spelling for reports."""
+    file_paths: Dict[str, str] = {}
+
+    def add_file(file_path: str) -> None:
+        file_paths.setdefault(os.path.realpath(file_path), file_path)
+
     for path in paths:
         if os.path.isfile(path) and path.endswith('.json'):
-            file_paths.append(path)
+            add_file(path)
         elif os.path.isdir(path):
             for root, _, file_names in os.walk(path):
                 for file_name in file_names:
                     if file_name.endswith('.json'):
-                        file_paths.append(os.path.join(root, file_name))
+                        add_file(os.path.join(root, file_name))
         else:
             raise Exception(f'Could not find file or directory at path: {path}')
-    return file_paths
+    return list(file_paths.values())
 
 
 def annotate_error(file_path: str, message: str, **kwargs) -> None:
