@@ -272,6 +272,35 @@ CASES: tuple[ConverterCase, ...] = (
         # above are what cover this converter.
         required_source_paths=(),
     ),
+    ConverterCase(
+        source='harbor',
+        log_path=REPO_ROOT / 'tests/data/harbor/sample_job/result.json',
+        aggregates=1,
+        sidecars=1,
+        # One mean reward metric plus pass@2 across 4 trials (2 tasks x 2
+        # attempts), serialized by upstream harbor 0.28.0. Each trial
+        # contributes to both aggregate results, yielding 8 instance rows.
+        results=2,
+        sidecar_rows=8,
+        model_id='anthropic/claude-sonnet-4-5',
+        scores={
+            'terminal-bench/mean': 0.75,
+            'terminal-bench/pass_at_2': 1.0,
+        },
+        metric_names=frozenset({'mean', 'pass@2'}),
+        metric_ids=frozenset({'harbor.mean', 'harbor.pass@2'}),
+        uncertainty_keys=frozenset(
+            {'standard_error', 'standard_deviation', 'num_samples'}
+        ),
+        required_source_paths=(
+            'id',
+            'started_at',
+            'stats.evals.*.n_trials',
+            'stats.evals.*.metrics',
+            'stats.evals.*.pass_at_k',
+            'stats.evals.*.reward_stats',
+        ),
+    ),
 )
 
 

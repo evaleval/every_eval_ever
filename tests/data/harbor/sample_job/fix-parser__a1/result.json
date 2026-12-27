@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "id": "aaaa0001-0000-4000-8000-000000000001",
+  "task_name": "fix-parser",
+  "trial_name": "fix-parser__a1",
+  "trial_uri": "file:///jobs/sample_job/fix-parser__a1",
+  "task_id": {
+    "org": "terminal-bench",
+    "name": "fix-parser",
+    "ref": "sha256:0123456789abcdef"
+  },
+  "source": "terminal-bench",
+  "task_checksum": "sha256:aaa111",
+  "config": {
+    "schema_version": 1,
+    "task": {
+      "path": "tasks\\fix-parser",
+      "git_url": null,
+      "git_commit_id": null,
+      "name": null,
+      "ref": null,
+      "overwrite": false,
+      "download_dir": null,
+      "source": "terminal-bench"
+    },
+    "trial_name": "fix-parser__a1",
+    "trials_dir": "trials",
+    "install_only": false,
+    "timeout_multiplier": 1.0,
+    "agent_timeout_multiplier": null,
+    "verifier_timeout_multiplier": null,
+    "agent_setup_timeout_multiplier": null,
+    "environment_build_timeout_multiplier": null,
+    "agent": {
+      "name": "claude-code",
+      "import_path": null,
+      "model_name": "anthropic/claude-sonnet-4-5",
+      "base_url": null,
+      "model_api_key_name": null,
+      "model_api_format": null,
+      "skip_model_parsing": false,
+      "n_concurrent": null,
+      "concurrency_group": null,
+      "skills": [],
+      "override_timeout_sec": 300.0,
+      "override_setup_timeout_sec": null,
+      "max_timeout_sec": null,
+      "resume_trajectory": false,
+      "load_trajectory": null,
+      "extra_allowed_hosts": [],
+      "kwargs": {},
+      "mcp_servers": []
+    },
+    "user_agent": null,
+    "environment": {
+      "type": "docker",
+      "import_path": null,
+      "force_build": false,
+      "delete": true,
+      "stream": false,
+      "record": false,
+      "cpu_enforcement_policy": "auto",
+      "memory_enforcement_policy": "auto",
+      "override_cpus": null,
+      "override_memory_mb": null,
+      "override_storage_mb": null,
+      "override_gpus": null,
+      "override_tpu": null,
+      "mounts": null,
+      "extra_docker_compose": [],
+      "kwargs": {},
+      "extra_allowed_hosts": []
+    },
+    "verifier": {
+      "override_timeout_sec": null,
+      "max_timeout_sec": null,
+      "disable": false
+    },
+    "override_error_policy": {},
+    "artifacts": [],
+    "extra_instruction_paths": [],
+    "extra_instructions": [],
+    "job_id": "11111111-2222-4333-8444-555555555555",
+    "source_trial": null
+  },
+  "agent_info": {
+    "name": "claude-code",
+    "version": "2.1.0",
+    "model_info": {
+      "name": "claude-sonnet-4-5",
+      "provider": "anthropic"
+    }
+  },
+  "agent_result": {
+    "n_input_tokens": 1200,
+    "n_cache_tokens": 400,
+    "n_output_tokens": 250,
+    "cost_usd": 0.012,
+    "model_usage": null,
+    "rollout_details": null,
+    "metadata": null
+  },
+  "verifier_result": {
+    "rewards": {
+      "reward": 1.0
+    }
+  },
+  "verifier_environment_mode": "separate",
+  "exception_info": null,
+  "started_at": "2026-11-15T10:00:00Z",
+  "finished_at": "2026-11-15T10:00:55Z",
+  "environment_setup": {
+    "started_at": "2026-11-15T10:00:00Z",
+    "finished_at": "2026-11-15T10:00:05Z"
+  },
+  "agent_setup": null,
+  "agent_execution": {
+    "started_at": "2026-11-15T10:00:05Z",
+    "finished_at": "2026-11-15T10:00:45Z"
+  },
+  "verifier": {
+    "started_at": "2026-11-15T10:00:45Z",
+    "finished_at": "2026-11-15T10:00:55Z"
+  },
+  "step_results": null,
+  "reward_valid": true
+}
