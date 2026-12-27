@@ -114,6 +114,21 @@ def fake_bulk_sha256(monkeypatch):
     monkeypatch.setattr(fr, 'bulk_sha256', bulk)
 
 
+@pytest.fixture(autouse=True)
+def fake_bulk_download_bytes(monkeypatch):
+    """Read FakeApi's non-LFS files in place of the shallow git clone."""
+
+    def bulk(api, repo_id, paths):
+        return {
+            path: api.files[path]
+            for path in paths
+            if path in api.files
+            and fr.lfs_pointer_sha256(api.files[path]) is None
+        }
+
+    monkeypatch.setattr(fr, 'bulk_download_bytes', bulk)
+
+
 def committed_paths(api: FakeApi) -> set[str]:
     return {
         operation.path_in_repo
@@ -1417,3 +1432,116 @@ def test_git_sha256s_hashes_blobs_and_reads_lfs_pointers(tmp_path):
 
 def test_lfs_pointer_sha256_ignores_ordinary_content():
     assert fr.lfs_pointer_sha256(b'{"oid sha256:x": 1}') is None
+
+
+@pytest.mark.skipif(shutil.which('git') is None, reason='needs git')
+def test_git_read_blobs_reads_plain_files_and_skips_lfs_pointers(tmp_path):
+    work = tmp_path / 'work'
+    plain = b'{"a": 1}\n'
+    lfs_sha = 'ab' * 32
+    pointer = (
+        'version https://git-lfs.github.com/spec/v1\n'
+        f'oid sha256:{lfs_sha}\nsize 123\n'
+    ).encode()
+    (work / 'data' / 'b').mkdir(parents=True)
+    (work / 'data' / 'b' / 'x.json').write_bytes(plain)
+    (work / 'data' / 'b' / 'x_samples.jsonl').write_bytes(pointer)
+
+    def git(*args):
+        subprocess.run(
+            ['git', '-C', str(work), *args], check=True, capture_output=True
+        )
+
+    git('init', '-q')
+    git('add', '.')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'seed')
+    blobs = fr.git_read_blobs(
+        work.as_uri(),
+        ['data/b/x.json', 'data/b/x_samples.jsonl', 'data/b/gone.json'],
+    )
+    assert blobs == {'data/b/x.json': plain}
+
+
+def test_download_bytes_uses_bulk_clone_and_falls_back_for_lfs(
+    tmp_path, monkeypatch
+):
+    plain_a = b'{"a": 1}\n'
+    plain_b = b'{"b": 2}\n'
+    sample_bytes = b'{"sample": 1}\n'
+    files = {
+        'data/b/a.json': plain_a,
+        'data/b/b.json': plain_b,
+        'data/b/a_samples.jsonl': sample_bytes,
+    }
+    api = FakeApi(files, tmp_path)
+    fetched: list[str] = []
+    bulk_calls: list[list[str]] = []
+    download = api.hf_hub_download
+
+    def counting_download(repo_id, repo_type, filename):
+        fetched.append(filename)
+        return download(repo_id, repo_type, filename)
+
+    def fake_bulk(api_, repo_id, paths):
+        bulk_calls.append(list(paths))
+        # Simulate LFS omitting _samples.jsonl while serving plain JSON blobs.
+        return {p: files[p] for p in paths if not p.endswith('_samples.jsonl')}
+
+    monkeypatch.setattr(api, 'hf_hub_download', counting_download)
+    monkeypatch.setattr(fr, 'bulk_download_bytes', fake_bulk)
+    monkeypatch.setattr(fr, 'BULK_DOWNLOAD_THRESHOLD', 2)
+
+    got = fr.download_bytes(
+        api,
+        'org/ds',
+        ['data/b/a.json', 'data/b/b.json', 'data/b/a_samples.jsonl'],
+    )
+    assert got == files
+    assert len(bulk_calls) == 1
+    assert fetched == ['data/b/a_samples.jsonl']
+
+
+def test_download_bytes_skips_bulk_clone_below_threshold(tmp_path, monkeypatch):
+    api = FakeApi({'data/b/a.json': b'{"a": 1}\n'}, tmp_path)
+    bulk_called = False
+
+    def fail_bulk(api_, repo_id, paths):
+        nonlocal bulk_called
+        bulk_called = True
+        return {}
+
+    monkeypatch.setattr(fr, 'bulk_download_bytes', fail_bulk)
+    monkeypatch.setattr(fr, 'BULK_DOWNLOAD_THRESHOLD', 2)
+
+    assert fr.download_bytes(api, 'org/ds', ['data/b/a.json']) == {
+        'data/b/a.json': b'{"a": 1}\n'
+    }
+    assert not bulk_called
+
+
+def test_orchestrate_bulk_import_avoids_per_file_downloads(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(store, 'wait_before_retry', lambda attempt: None)
+    monkeypatch.setattr(fr, 'BULK_DOWNLOAD_THRESHOLD', 3)
+    files: dict[str, bytes] = {}
+    seed_datastore(files, {'gsm8k': 1})
+    api = FakeApi(files, tmp_path)
+    fr.orchestrate(api, 'org/ds', allow_bootstrap=True, now=NOW)
+
+    for _ in range(4):
+        uid = str(uuid4())
+        api.files[f'data/gsm8k/dev/model/{uid}.json'] = record_bytes(
+            uid, 'gsm8k'
+        )
+    fetched: list[str] = []
+    download = api.hf_hub_download
+
+    def counting_download(repo_id, repo_type, filename):
+        fetched.append(filename)
+        return download(repo_id, repo_type, filename)
+
+    monkeypatch.setattr(api, 'hf_hub_download', counting_download)
+    report = fr.orchestrate(api, 'org/ds', now=NOW)
+    assert report.added_records == 4
+    assert not any(path.startswith('data/') for path in fetched)

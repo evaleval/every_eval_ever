@@ -85,6 +85,9 @@ DEFAULT_KEEP_NEWEST = 2
 #: decide between trim and pin; unscanned ones are conservatively kept.
 DEFAULT_SCAN_BUDGET = 20
 DOWNLOAD_WORKERS = 8
+#: Batch size at which ``download_bytes`` switches to a single shallow bare
+#: clone before falling back to per-file Hub downloads (e.g. for LFS files).
+BULK_DOWNLOAD_THRESHOLD = 64
 #: Excluded paths a maintainer has acknowledged; see ``exit_code_for``.
 ACKNOWLEDGED_CONFLICTS = Path(__file__).with_name(
     'flat_acknowledged_conflicts.txt'
@@ -360,7 +363,23 @@ def read_snapshot(
 def download_bytes(
     api: HfApi, repo_id: str, paths: Sequence[str]
 ) -> dict[str, bytes]:
-    """Download paths in parallel; a missing file aborts the run."""
+    """Download paths in parallel; a missing file aborts the run.
+
+    Batches at or above ``BULK_DOWNLOAD_THRESHOLD`` read non-LFS git blobs from
+    one shallow bare clone first so large additions (e.g. 20k new aggregate
+    JSON files) do not exhaust Hugging Face Hub's per-file resolver quota.
+    LFS-backed files (such as ``_samples.jsonl``) and any path not returned as
+    a plain git blob fall back to per-file Hub downloads.
+    """
+    if not paths:
+        return {}
+    contents: dict[str, bytes] = {}
+    remaining = list(dict.fromkeys(paths))
+    if len(remaining) >= BULK_DOWNLOAD_THRESHOLD:
+        contents.update(bulk_download_bytes(api, repo_id, remaining))
+        remaining = [path for path in remaining if path not in contents]
+    if not remaining:
+        return contents
 
     def one(path: str) -> tuple[str, bytes]:
         local = api.hf_hub_download(
@@ -368,10 +387,9 @@ def download_bytes(
         )
         return path, Path(local).read_bytes()
 
-    if not paths:
-        return {}
     with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
-        return dict(pool.map(one, paths))
+        contents.update(pool.map(one, remaining))
+    return contents
 
 
 LFS_POINTER_PREFIX = b'version https://git-lfs.github.com/spec/'
@@ -387,16 +405,25 @@ def lfs_pointer_sha256(blob: bytes) -> str | None:
     return None
 
 
-def git_sha256s(
-    repo_url: str, paths: Sequence[str], *, token: str | None = None
-) -> dict[str, str]:
-    """Return the sha256 of each path's content at the repository's HEAD.
+def _stream_git_blobs(
+    repo_url: str,
+    paths: Sequence[str],
+    on_blob: Callable[[str, bytes], None],
+    *,
+    token: str | None = None,
+) -> None:
+    """Stream raw git blobs for ``paths`` at HEAD from one shallow bare clone.
 
-    Fetches every git blob in one shallow bare clone and hashes it locally;
-    an LFS file is not downloaded, its pointer supplies the sha256. Paths
-    absent from HEAD are left out of the result.
+    Paths absent from HEAD are skipped; LFS files arrive as their pointer stubs
+    because the clone is bare and ``GIT_LFS_SKIP_SMUDGE=1`` is set.
     """
-    env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0'}
+    if not paths:
+        return
+    env = {
+        **os.environ,
+        'GIT_LFS_SKIP_SMUDGE': '1',
+        'GIT_TERMINAL_PROMPT': '0',
+    }
     if token:
         # via the environment, so the token never appears in argv
         env.update(
@@ -404,7 +431,7 @@ def git_sha256s(
             GIT_CONFIG_KEY_0='http.extraHeader',
             GIT_CONFIG_VALUE_0=f'Authorization: Bearer {token}',
         )
-    with tempfile.TemporaryDirectory(prefix='eee-flat-verify-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='eee-flat-git-') as tmp:
         clone = os.path.join(tmp, 'repo.git')
         subprocess.run(
             [
@@ -430,7 +457,11 @@ def git_sha256s(
             if record:
                 meta, path = record.split(b'\t', 1)
                 oids[path.decode('utf-8')] = meta.split()[2].decode('ascii')
-        wanted = [(path, oids[path]) for path in paths if path in oids]
+        wanted = [
+            (path, oids[path]) for path in dict.fromkeys(paths) if path in oids
+        ]
+        if not wanted:
+            return
         reader = subprocess.Popen(
             ['git', '-C', clone, 'cat-file', '--batch'],
             stdin=subprocess.PIPE,
@@ -441,25 +472,74 @@ def git_sha256s(
 
         def feed() -> None:
             # a separate writer, so neither pipe fills up and deadlocks
-            for _, oid in wanted:
-                stdin.write(oid.encode('ascii') + b'\n')
-            stdin.close()
+            try:
+                for _, oid in wanted:
+                    stdin.write(oid.encode('ascii') + b'\n')
+            finally:
+                stdin.close()
 
         writer = threading.Thread(target=feed, daemon=True)
         writer.start()
-        hashes: dict[str, str] = {}
-        for path, _ in wanted:
-            header = stdout.readline().split()
-            if len(header) != 3 or header[1] != b'blob':
-                raise FlatRebuildError(
-                    f'{path}: git returned {header!r} instead of a blob'
-                )
-            blob = stdout.read(int(header[2]))
-            stdout.read(1)
-            hashes[path] = lfs_pointer_sha256(blob) or sha256_bytes(blob)
-        writer.join()
+        try:
+            for path, _ in wanted:
+                header = stdout.readline().split()
+                if len(header) != 3 or header[1] != b'blob':
+                    raise FlatRebuildError(
+                        f'{path}: git returned {header!r} instead of a blob'
+                    )
+                blob = stdout.read(int(header[2]))
+                stdout.read(1)
+                on_blob(path, blob)
+        finally:
+            stdout.close()
+            writer.join()
         if reader.wait() != 0:
-            raise FlatRebuildError('git cat-file failed while hashing blobs')
+            raise FlatRebuildError('git cat-file failed while reading blobs')
+
+
+def git_read_blobs(
+    repo_url: str, paths: Sequence[str], *, token: str | None = None
+) -> dict[str, bytes]:
+    """Return raw bytes for non-LFS ``paths`` at the repository's HEAD.
+
+    LFS-backed files and paths absent from HEAD are left out so callers can
+    fetch only those via the Hub API.
+    """
+    contents: dict[str, bytes] = {}
+
+    def collect(path: str, blob: bytes) -> None:
+        if lfs_pointer_sha256(blob) is None:
+            contents[path] = blob
+
+    _stream_git_blobs(repo_url, paths, collect, token=token)
+    return contents
+
+
+def bulk_download_bytes(
+    api: HfApi, repo_id: str, paths: Sequence[str]
+) -> dict[str, bytes]:
+    """Read non-LFS repository files without per-file Hub requests."""
+    url = f'{constants.ENDPOINT}/datasets/{repo_id}'
+    return git_read_blobs(
+        url, paths, token=getattr(api, 'token', None) or get_token()
+    )
+
+
+def git_sha256s(
+    repo_url: str, paths: Sequence[str], *, token: str | None = None
+) -> dict[str, str]:
+    """Return the sha256 of each path's content at the repository's HEAD.
+
+    Fetches every git blob in one shallow bare clone and hashes it locally;
+    an LFS file is not downloaded, its pointer supplies the sha256. Paths
+    absent from HEAD are left out of the result.
+    """
+    hashes: dict[str, str] = {}
+
+    def collect(path: str, blob: bytes) -> None:
+        hashes[path] = lfs_pointer_sha256(blob) or sha256_bytes(blob)
+
+    _stream_git_blobs(repo_url, paths, collect, token=token)
     return hashes
 
 

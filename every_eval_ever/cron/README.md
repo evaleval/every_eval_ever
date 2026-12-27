@@ -382,10 +382,13 @@ uv run python -m every_eval_ever.cron.flat_rebuild --dry-run
 uv run python -m every_eval_ever.cron.flat_rebuild --repo-id evaleval/EEE_datastore --allow-production
 ```
 
-It does not clone the datastore (`data/` is ~15 GB, more than a runner
-holds). Instead it diffs the current `data/` tree against the published
-snapshot by path and size, downloads new and size-changed source files,
-and writes the flat row and manifest format in bounded commit batches.
+It does not check out the datastore's LFS sample files (`data/` is ~15 GB, more
+than a runner holds). Instead it diffs the current `data/` tree against the
+published snapshot by path and size, downloads new and size-changed source files
+(using a single shallow bare git clone with `GIT_LFS_SKIP_SMUDGE=1` for large
+batches and `--verify`, falling back to per-file Hub downloads only for
+LFS-backed companions), and writes the flat row and manifest format in bounded
+commit batches.
 Unlike the checkout builder, it supports semantic reserialization and
 reports conflicting UUID reuse while preserving published objects. Commit
 conflicts use the ingestion retry helpers; adoption verifies file content.
