@@ -82,11 +82,13 @@ record that omits one is saying the same thing as one that spells it out.
 
 Each record is fingerprinted with `normalized_hash`, which ignores
 `evaluation_id` and `retrieved_timestamp`, so a re-scrape of an unchanged
-leaderboard fingerprints identically. The cron drops one more field first:
+leaderboard fingerprints identically. The cron drops two more fields first:
 `detailed_evaluation_results.file_path` names the record's sample sidecar and
 is written with a fresh UUID4 every conversion, so a record with instance data
 would otherwise look new every day. Its `checksum` stays in the hash, so a
 sidecar whose contents really changed still counts as a new record.
+`benchmark_updated` is the date a source last touched a whole benchmark. It
+stays in the published record, but a new date alone does not make a record new.
 `normalized_hash` itself is untouched: inside a single batch, two records
 naming different sample files are two records, and `check-duplicates` has to
 keep seeing that.
@@ -316,7 +318,9 @@ uv run python -m every_eval_ever validate '/tmp/eee-cron/staging/data/*/*/*/*.js
 cat /tmp/eee-cron/raw/manifest.jsonl
 
 # Republish everything for one adapter, ignoring the ledger.
-uv run python -m every_eval_ever.cron run --adapter hle --force-full
+# Local runs against evaleval/EEE_datastore are blocked unless --allow-production
+# (or EEE_ALLOW_PRODUCTION=true) is set, or --datastore-repo targets a non-production repo.
+uv run python -m every_eval_ever.cron run --adapter hle --force-full --allow-production
 
 # The job matrix for every schedulable adapter, whatever its cadence.
 uv run python -m every_eval_ever.cron plan --all
@@ -373,7 +377,9 @@ hand against any snapshot of the datastore's state on the Hub:
 
 ```bash
 uv run python -m every_eval_ever.cron.flat_rebuild --dry-run
-uv run python -m every_eval_ever.cron.flat_rebuild --repo-id evaleval/EEE_datastore
+# Writing to evaleval/EEE_datastore locally requires --allow-production
+# (or EEE_ALLOW_PRODUCTION=true); GitHub Actions sets GITHUB_ACTIONS=true.
+uv run python -m every_eval_ever.cron.flat_rebuild --repo-id evaleval/EEE_datastore --allow-production
 ```
 
 It does not clone the datastore (`data/` is ~15 GB, more than a runner

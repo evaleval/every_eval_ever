@@ -88,7 +88,18 @@ One `EvaluationLog` per `(model, model_revision)`; one `EvaluationResult` per
   files (ties go to the newer version), and
   `source_metadata.additional_details.mteb_versions_in_run` lists every version
   present.
-- `source_data` pins each task's own HF dataset repo **and** `dataset_revision`.
+- `source_data.hf_repo` is the dataset repo in the vendored task snapshot
+  (`hf_repo_source: mteb_task_snapshot`), not a repo the results file names: it
+  names none. `source_data.additional_details` keeps the two revisions apart:
+
+  | key | meaning |
+  |---|---|
+  | `dataset_revision_in_results_file` | what the results file states; absent when it states none |
+  | `dataset_revision_in_task_snapshot` | the snapshot's revision of `hf_repo` |
+
+  Where they differ, the file's revision may belong to another repo, because
+  tasks have moved between repos. `dataset_license` and `task_reference` also
+  come from the snapshot.
 - `model_info.developer` is the eval-card-registry's canonical org for the
   repo's namespace when it resolves, else the namespace itself. The datastore
   folder still follows the `model_info.id` prefix.
