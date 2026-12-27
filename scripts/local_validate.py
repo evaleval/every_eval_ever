@@ -91,7 +91,7 @@ def expand_inputs(
     for value in values:
         matches = (
             sorted(glob.glob(value, recursive='**' in value))
-            if glob.has_magic(value)
+            if glob.has_magic(value) and not Path(value).exists()
             else [value]
         )
         if not matches:

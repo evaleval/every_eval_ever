@@ -146,6 +146,17 @@ def test_recursive_discovery_skips_hidden_and_linked_directories(
     assert paths == [wanted]
 
 
+def test_existing_paths_take_precedence_over_globs(tmp_path: Path):
+    folder = tmp_path / 'scores[1]'
+    wanted = canonical_aggregate(folder)
+    sibling = canonical_aggregate(tmp_path / 'scores1')
+    pattern = tmp_path / 'scores[12]'
+
+    assert local_validate.expand_inputs([str(folder)]) == [wanted]
+    assert local_validate.expand_inputs([str(wanted)]) == [wanted]
+    assert local_validate.expand_inputs([str(pattern)]) == [sibling]
+
+
 def test_unrelated_json_is_validated_not_skipped(tmp_path: Path):
     path = write_json(tmp_path / 'package.json', {'name': 'not-an-eval'})
 
