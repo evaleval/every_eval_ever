@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
@@ -130,8 +131,59 @@ def _is_correct_for_metric(
     if base in _BINARY_CORRECTNESS_METRIC_NAMES or base.startswith(
         _BINARY_CORRECTNESS_METRIC_PREFIXES
     ):
-        return bool(raw_value) if isinstance(raw_value, bool) else score == 1.0
+        if isinstance(raw_value, bool):
+            return bool(raw_value)
+        if isinstance(raw_value, list):
+            # A mean of 1.0 is not enough: [2, 0] averages 1.0 but no
+            # part is a correct binary verdict. Every part must be 1.
+            return bool(raw_value) and all(
+                (part is True)
+                or (
+                    isinstance(part, (int, float))
+                    and not isinstance(part, bool)
+                    and part == 1
+                )
+                for part in raw_value
+            )
+        return score == 1.0
     return False
+
+
+def _metric_score(value: Any) -> float | None:
+    """Return a sample metric's score, or ``None`` when it has none.
+
+    Some lm-eval tasks report a list of per-part scores for one sample
+    (LingOly ``exact_match``); the row score is their mean, and the raw
+    list stays in metadata.
+    Boolean parts score as 1.0/0.0, the same canonicalization a scalar
+    boolean gets. Non-finite values, scalar or in a list, have no score.
+    """
+
+    def finite_number(part: Any) -> float | None:
+        if isinstance(part, bool):
+            return float(part)
+        if not isinstance(part, (int, float)):
+            return None
+        try:
+            number = float(part)
+        except OverflowError:
+            return None
+        return number if math.isfinite(number) else None
+
+    scalar = finite_number(value)
+    if scalar is not None:
+        return scalar
+    if isinstance(value, list) and value:
+        parts = [finite_number(part) for part in value]
+        if all(part is not None for part in parts):
+            try:
+                mean = math.fsum(parts) / len(parts)
+            except OverflowError:
+                # Finite parts can sum past float range while their mean
+                # is finite, e.g. [1e308, 1e308]; scale before summing.
+                mean = math.fsum(part / len(parts) for part in parts)
+            return mean if math.isfinite(mean) else None
+    return None
 
 
 class LMEvalInstanceLevelAdapter:
@@ -255,11 +307,11 @@ class LMEvalInstanceLevelAdapter:
         raw_output = self._extract_output(sample)
 
         metrics = sample.get('metrics', [])
-        scored = [
-            (metric_name, float(sample[metric_name]), sample[metric_name])
-            for metric_name in metrics
-            if isinstance(sample.get(metric_name), (int, float))
-        ]
+        scored = []
+        for metric_name in metrics:
+            score = _metric_score(sample.get(metric_name))
+            if score is not None:
+                scored.append((metric_name, score, sample[metric_name]))
 
         # Build sample hash from input + reference for cross-model comparison
         hash_input = json.dumps(
@@ -328,6 +380,14 @@ class LMEvalInstanceLevelAdapter:
                     'filter': str(filter_name),
                     'lm_eval_metrics': json.dumps(
                         {m: sample.get(m) for m in metrics if m in sample}
+                    ),
+                    # The synthetic unscored row carries score 0.0 only
+                    # because the schema requires a float; flag it so
+                    # readers do not treat that 0.0 as measured.
+                    **(
+                        {'lm_eval_unscored': True}
+                        if metric_name is None
+                        else {}
                     ),
                 },
             )
