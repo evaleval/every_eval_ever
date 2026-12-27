@@ -120,6 +120,7 @@ re-hosting bytes that are already durably stored.
 | `workgrade` | Workgrade Wave 1 | Converts a fixed catalog into 23 records for 12 models. Each measured tool condition has its own record and four component scores. See [Workgrade](workgrade/README.md). |
 | `toolsandbox` | ToolSandbox paper (`arXiv:2408.04682v2`) | Converts Apple ML Research's ToolSandbox Tables 5, 9, and 11 (Average Milestone Similarity Score and Average Turn Count across 13 models and 16 slices, plus 4 ReAct prompting runs) into `data/toolsandbox/`. Static paper tables — not scheduled. |
 | `agentboard` | AgentBoard paper (`arXiv:2401.13178v2`) | Converts HKUST NLP's AgentBoard Table 3 (Progress Rate, Success Rate across 19 models) and Table 4 (Grounding Accuracy across 17 models) across 9 environments plus overall average into `data/agentboard/`. Static paper tables — not scheduled. |
+| `api_bank` | API-Bank paper (`arXiv:2304.08244v2`) | Converts Alibaba DAMO Academy's API-Bank Table 3 (Correctness % and ROUGE-L across 6 models and Levels 1–3 plus Total) into `data/api-bank/`. Static paper table — not scheduled.
 
 ### Artificial Analysis
 
