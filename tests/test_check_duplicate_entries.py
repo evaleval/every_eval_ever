@@ -93,6 +93,30 @@ def test_expand_paths_returns_json_files(tmp_path):
         check_module.expand_paths([str(missing)])
 
 
+def test_overlapping_inputs_check_a_file_once(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    nested = tmp_path / 'data' / 'model'
+    nested.mkdir(parents=True)
+    record = nested / 'score.json'
+    write_json(record, {'evaluation_id': 'one'})
+    paths = [str(record), 'data', str(nested), str(record)]
+
+    assert check_module.expand_paths(paths) == [str(record)]
+    assert check_module.main(paths) == 0
+    assert 'No duplicates found' in capsys.readouterr().out
+
+
+def test_overlapping_inputs_still_report_distinct_files(tmp_path, capsys):
+    first = tmp_path / 'score.json'
+    second = tmp_path / 'model' / 'score.json'
+    second.parent.mkdir()
+    write_json(first, {'evaluation_id': 'one', 'score': 0.75})
+    write_json(second, {'evaluation_id': 'two', 'score': 0.75})
+
+    assert check_module.main([str(second), str(tmp_path)]) == 1
+    assert 'Duplicate group 1 (2 files)' in capsys.readouterr().out
+
+
 def test_annotate_error_emits_github_annotation(monkeypatch, capsys):
     monkeypatch.setenv('GITHUB_ACTIONS', 'true')
 
