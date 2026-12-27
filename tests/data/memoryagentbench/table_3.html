@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<body>
+<!-- Reduced Table 3 from https://arxiv.org/html/2507.05257v4#S4.T3.
+     Only the FC-SH and FC-MH scores and the row labels are transcribed. -->
+<figure id="S4.T2">
+  <table id="S4.T2.1">
+    <tr><td>FC-SH</td><td>FC-MH</td></tr>
+  </table>
+</figure>
+<figure id="S4.T3">
+  <figcaption><span>Table 3: </span>Overall Performance Comparison.</figcaption>
+  <table id="S4.T3.2.1">
+    <tbody>
+      <tr>
+        <td></td><td colspan="5">AR</td><td colspan="3">TTL</td>
+        <td colspan="3">LRU</td><td colspan="3">SF</td><td>Overall</td>
+      </tr>
+      <tr>
+        <td><span>Agent Type</span></td><td>SH-QA</td><td>MH-QA</td><td>LME(S*)</td>
+        <td>EventQA</td><td>Avg.</td><td>MCC</td><td>Recom.</td>
+        <td>Avg.</td><td>Summ.</td><td>DetQA</td><td>Avg.</td>
+        <td><span>FC-SH</span></td><td><span>FC-MH</span></td><td>Avg.</td><td>Scores</td>
+      </tr>
+      <tr><td colspan="16"><em>Long-Context Agents</em></td></tr>
+      <tr>
+        <td>GPT-4o (128K)</td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td>60.0</td><td>5.0</td><td></td><td></td>
+      </tr>
+      <tr>
+        <td>GPT-4o-mini (128K)</td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td>45.0</td><td>5.0</td><td></td><td></td>
+      </tr>
+      <tr>
+        <td>Claude-3.7-Sonnet (200K)</td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td>43.0</td><td>2.0</td><td></td><td></td>
+      </tr>
+      <tr>
+        <td>GPT-5-mini (400K)</td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td>78.0</td><td>28.0</td><td></td><td></td>
+      </tr>
+      <tr>
+        <td>GPT-4.1-mini (1M)</td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td>36.0</td><td>5.0</td><td></td><td></td>
+      </tr>
+      <tr>
+        <td>Gemini-2.0-Flash (1M)</td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td>30.0</td><td>3.0</td><td></td><td></td>
+      </tr>
+      <tr>
+        <td><span>GPT-4o-mini</span></td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td><span>45.0</span></td><td><span>5.0</span></td><td></td><td></td>
+      </tr>
+      <tr><td colspan="16"><em>Simple RAG Agents</em></td></tr>
+      <tr>
+        <td>BM25</td><td></td><td></td><td></td><td></td><td></td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+        <td><span>48.0</span></td><td>3.0</td><td></td><td></td>
+      </tr>
+    </tbody>
+  </table>
+</figure>
+</body>
+</html>
