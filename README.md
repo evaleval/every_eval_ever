@@ -4,6 +4,9 @@
 
 📄 **[Paper (arXiv:2606.14516)](https://arxiv.org/abs/2606.14516)**
 
+> **We're hiring!** EvalEval Coalition is hiring a full-time, globally remote **Research Software Engineer (Core Maintainer)** ($75k-$95k USD/yr, multi-year grant-funded) to own our core repos, automate handling 100+ PRs/mo, and co-author Evaluation Cards and Every Eval Ever papers. We are also hiring a full-time **Program Manager** ($65k-$85k USD/yr). First review batch is **January 11, 2027** (rolling after). Details & form: [evalevalai.com/jobs](https://evalevalai.com/jobs/)
+
+
 **Every Eval Ever** is a shared schema and crowdsourced eval database. It defines a standardized metadata format for storing AI evaluation results — from leaderboard scrapes and research papers to local evaluation runs — so that results from different frameworks can be compared, reproduced, and reused. The three components that make it work:
 
 - 📋 **A metadata schema** ([`eval.schema.json`](every_eval_ever/schemas/eval.schema.json)) that defines the information needed for meaningful comparison of evaluation results, including [instance-level data](every_eval_ever/schemas/instance_level_eval.schema.json)
