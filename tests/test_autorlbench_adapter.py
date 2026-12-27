@@ -157,3 +157,17 @@ def test_main_replays_a_saved_file(tmp_path):
             ]
         )
     assert len(list(out.glob('*/*/*.json'))) == 2
+
+
+def test_resolve_commit_sends_github_token_when_set(monkeypatch):
+    seen = {}
+
+    def fake_fetch(url, headers=None, **kwargs):
+        seen['headers'] = headers
+        return [{'sha': 'e' * 40}]
+
+    monkeypatch.setattr(adapter, 'fetch_json', fake_fetch)
+    monkeypatch.setenv('GITHUB_TOKEN', 'token-value')
+
+    assert adapter.resolve_commit('main') == 'e' * 40
+    assert seen['headers']['Authorization'] == 'Bearer token-value'

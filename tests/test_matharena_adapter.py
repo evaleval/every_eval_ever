@@ -212,3 +212,38 @@ def test_each_problem_counts_once_when_attempts_are_uneven():
     assert round(stats['standard_error'], 4) == round(
         100 * (0.25 / 6) ** 0.5, 4
     )
+
+
+def test_resolve_commit_uses_ls_remote_before_the_api(monkeypatch):
+    head = 'a' * 40
+    tag = 'b' * 40
+
+    class Done:
+        stdout = f'{head}\trefs/heads/main\n{tag}\trefs/tags/v1^{{}}\n'
+
+    monkeypatch.setattr(adapter.subprocess, 'run', lambda *a, **k: Done())
+    monkeypatch.setattr(
+        adapter, 'fetch_json', lambda *a, **k: pytest.fail('API called')
+    )
+
+    assert adapter.resolve_commit('main') == head
+    assert adapter.resolve_commit('v1') == tag
+    assert adapter.resolve_commit('c' * 40) == 'c' * 40
+
+
+def test_resolve_commit_falls_back_to_the_api_with_a_token(monkeypatch):
+    def no_git(*args, **kwargs):
+        raise OSError('git not installed')
+
+    seen = {}
+
+    def fake_fetch(url, headers=None, **kwargs):
+        seen['headers'] = headers
+        return {'sha': 'd' * 40}
+
+    monkeypatch.setattr(adapter.subprocess, 'run', no_git)
+    monkeypatch.setattr(adapter, 'fetch_json', fake_fetch)
+    monkeypatch.setenv('GITHUB_TOKEN', 'token-value')
+
+    assert adapter.resolve_commit('main') == 'd' * 40
+    assert seen['headers']['Authorization'] == 'Bearer token-value'
