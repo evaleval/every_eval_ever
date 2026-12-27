@@ -1850,23 +1850,26 @@ def _classify_existing_yaml_entries(
 ) -> dict[str, Any] | None:
     candidate_key = _candidate_yaml_dataset_key(candidate)
     candidate_value = candidate['yaml_entry']['value']
+    already_present = None
     for item in yaml_entries:
         if _yaml_dataset_key(item) != candidate_key:
             continue
         if 'value' not in item:
             raise HFEvalsError(f'{context}: matching entry is missing value')
-        if _scores_equal(item['value'], candidate_value):
+        if not _scores_equal(item['value'], candidate_value):
             return {
+                'status': 'score_conflict',
+                'existing_value': item['value'],
+                'comment': _candidate_comment(candidate),
+            }
+        # A later conflict takes priority, just as it does across YAML files.
+        if already_present is None:
+            already_present = {
                 'status': 'already_present',
                 'existing_value': item['value'],
                 'comment': _already_present_comment(candidate),
             }
-        return {
-            'status': 'score_conflict',
-            'existing_value': item['value'],
-            'comment': _candidate_comment(candidate),
-        }
-    return None
+    return already_present
 
 
 def audit_manifest_for_hf_eval_duplicates(

@@ -292,3 +292,38 @@ def test_generation_args_and_reasoning_fields(snapshot, tmp_path):
 )
 def test_reasoning_fields_variants(config, expected):
     assert adapter._reasoning_fields(config) == expected
+
+
+def test_resolve_commit_uses_ls_remote_before_the_api(monkeypatch):
+    head = 'a' * 40
+    tag = 'b' * 40
+
+    class Done:
+        stdout = f'{head}\trefs/heads/main\n{tag}\trefs/tags/v1^{{}}\n'
+
+    monkeypatch.setattr(adapter.subprocess, 'run', lambda *a, **k: Done())
+    monkeypatch.setattr(
+        adapter, 'fetch_json', lambda *a, **k: pytest.fail('API called')
+    )
+
+    assert adapter.resolve_commit('main') == head
+    assert adapter.resolve_commit('v1') == tag
+    assert adapter.resolve_commit('c' * 40) == 'c' * 40
+
+
+def test_resolve_commit_falls_back_to_the_api_with_a_token(monkeypatch):
+    def no_git(*args, **kwargs):
+        raise OSError('git not installed')
+
+    seen = {}
+
+    def fake_fetch(url, headers=None, **kwargs):
+        seen['headers'] = headers
+        return {'sha': 'd' * 40}
+
+    monkeypatch.setattr(adapter.subprocess, 'run', no_git)
+    monkeypatch.setattr(adapter, 'fetch_json', fake_fetch)
+    monkeypatch.setenv('GITHUB_TOKEN', 'token-value')
+
+    assert adapter.resolve_commit('main') == 'd' * 40
+    assert seen['headers']['Authorization'] == 'Bearer token-value'

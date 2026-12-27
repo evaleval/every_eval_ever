@@ -275,6 +275,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='clawbench',
+        module='every_eval_ever.adapters.clawbench.adapter',
+        collections=('clawbench',),
+        notes=(
+            'Reads the JSON behind claw-bench.com/leaderboard. It names its '
+            'generation day but no revision, so --emit-source-version also '
+            'digests the rows.'
+        ),
+    ),
+    AdapterSpec(
         key='critpt_v1',
         module='every_eval_ever.adapters.critpt.adapter',
         collections=('critpt-v1',),
@@ -379,6 +389,54 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         collections=('hle',),
     ),
     AdapterSpec(
+        key='kaggle',
+        module='every_eval_ever.adapters.kaggle.adapter',
+        collections=('kaggle',),
+        # `--all` means every published benchmark; what a scheduled sweep leaves
+        # out is declared here rather than hidden in the adapter.
+        # cohere-labs/global-mmlu-lite and its per-language boards are excluded
+        # because the global_mmlu_lite adapter publishes those numbers, and one
+        # leaderboard under two collections is the same numbers twice.
+        extra_args=(
+            '--all',
+            '--exclude',
+            'cohere-labs/global-mmlu-lite',
+            *(
+                arg
+                for language in (
+                    'arabic', 'bengali', 'burmese', 'ca', 'chinese', 'cs',
+                    'english', 'french', 'german', 'hindi', 'indonesian',
+                    'italian', 'japanese', 'korean', 'portuguese', 'spanish',
+                    'swahili', 'yoruba',
+                )
+                for arg in (
+                    '--exclude',
+                    f'cohere-labs/global-mmlu-lite-{language}',
+                )
+            ),
+        ),
+        # One GET per leaderboard over every published benchmark: a serial
+        # sweep of the ~1,400 that exist took 6-14 minutes in November 2026,
+        # and Kaggle answers a faster one with 429s, so the budget is the
+        # sweep plus room for the retries.
+        cadence='weekly',
+        weekday=4,
+        timeout_minutes=30,
+        # ListBenchmarks reports a benchmark's definition, not its
+        # submissions, so nothing cheap here changes when a new result lands —
+        # a source version would skip runs that had new data to convert.
+        skip_if_unchanged=False,
+        notes=(
+            'Community benchmarks, so a run publishes whatever their authors '
+            'submitted. Kaggle publishes no unit or bounds for a numeric '
+            'metric, and its rendering hints do not imply one, so numeric '
+            'scores carry no metric_unit, no score_type and no bounds; boolean '
+            'task results are binary. Model ids are resolved against the '
+            'eval-card-registry, which is what keeps Kaggle effort tiers such '
+            'as claude-opus-4-6-default out of model_info.id.'
+        ),
+    ),
+    AdapterSpec(
         key='lexam',
         module='every_eval_ever.adapters.lexam.adapter',
         collections=('lexam',),
@@ -442,6 +500,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'Hub, reading only the score columns, and model configs from '
             'eth-sri/matharena. --emit-source-version digests the dataset '
             'revisions and the repository commit.'
+        ),
+    ),
+    AdapterSpec(
+        key='mle_bench',
+        module='every_eval_ever.adapters.mle_bench.adapter',
+        collections=('mle-bench',),
+        notes=(
+            'Reads the leaderboard tables in openai/mle-bench README.md at the '
+            'commit that last changed it. --emit-source-version digests the '
+            'table rows.'
         ),
     ),
     AdapterSpec(
@@ -546,6 +614,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         notes=(
             'The source still serves, so a manual run works; flip runnable '
             'back on if upstream resumes publishing new results.'
+        ),
+    ),
+    AdapterSpec(
+        key='skillsbench',
+        module='every_eval_ever.adapters.skillsbench.adapter',
+        collections=('skillsbench',),
+        notes=(
+            'Reads website/src/data/leaderboard-data.ts from '
+            'benchflow-ai/skillsbench at the commit that last changed it, '
+            'parsing the data literal without evaluating any code.'
         ),
     ),
     AdapterSpec(
@@ -723,6 +801,36 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         captures_raw=False,
     ),
     AdapterSpec(
+        key='self_recognition_bench',
+        module='every_eval_ever.adapters.self_recognition_bench.adapter',
+        collections=('self-recognition-bench',),
+        runnable=False,
+        unrunnable_reason=(
+            'converts the v1.1.0 release at pinned dataset and code '
+            'revisions (HF_REV, CODE_REV); a scheduled run would publish '
+            'the same records a second time'
+        ),
+        notes=(
+            'A manual run needs no credentials and no extras. A new release '
+            'is a bump of HF_REV and CODE_REV.'
+        ),
+    ),
+    AdapterSpec(
+        key='healthbench',
+        module='every_eval_ever.adapters.healthbench.adapter',
+        collections=('healthbench',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static paper Tables 6, 7, and 8 from arXiv:2505.08775v1; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2505.08775v1) and simple-evals '
+            'GRADER_TEMPLATE; emits Overall, Consensus (overall + 34 criteria), '
+            'and Meta-Eval MF1 across 12 models.'
+        ),
+    ),
+    AdapterSpec(
         key='smb_bench',
         module='every_eval_ever.adapters.smb_bench.adapter',
         collections=('smb-bench',),
@@ -792,6 +900,35 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'Fetches pinned arXiv HTML (2408.04682v2) and emits Average Milestone '
             'Similarity Score and Average Turn Count across 13 models (plus 4 '
             'ReAct prompting runs).'
+        ),
+    ),
+    AdapterSpec(
+        key='agentboard',
+        module='every_eval_ever.adapters.agentboard.adapter',
+        collections=('agentboard',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static benchmark tables from arXiv:2401.13178v2; '
+            'no live leaderboard updates'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2401.13178v2) and emits Progress Rate, '
+            'Success Rate, and Grounding Accuracy across 19 models and 9 '
+            'environments plus overall average.'
+        ),
+    ),
+    AdapterSpec(
+        key='api_bank',
+        module='every_eval_ever.adapters.api_bank.adapter',
+        collections=('api-bank',),
+        runnable=False,
+        unrunnable_reason=(
+            'parses static EMNLP 2023 paper Table 3 from arXiv:2304.08244v2; '
+            'no live leaderboard'
+        ),
+        notes=(
+            'Fetches pinned arXiv HTML (2304.08244v2) and emits Correctness (%) '
+            'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
         ),
     ),
 )
