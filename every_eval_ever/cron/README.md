@@ -316,7 +316,9 @@ uv run python -m every_eval_ever validate '/tmp/eee-cron/staging/data/*/*/*/*.js
 cat /tmp/eee-cron/raw/manifest.jsonl
 
 # Republish everything for one adapter, ignoring the ledger.
-uv run python -m every_eval_ever.cron run --adapter hle --force-full
+# Local runs against evaleval/EEE_datastore are blocked unless --allow-production
+# (or EEE_ALLOW_PRODUCTION=true) is set, or --datastore-repo targets a non-production repo.
+uv run python -m every_eval_ever.cron run --adapter hle --force-full --allow-production
 
 # The job matrix for every schedulable adapter, whatever its cadence.
 uv run python -m every_eval_ever.cron plan --all
@@ -373,7 +375,9 @@ hand against any snapshot of the datastore's state on the Hub:
 
 ```bash
 uv run python -m every_eval_ever.cron.flat_rebuild --dry-run
-uv run python -m every_eval_ever.cron.flat_rebuild --repo-id evaleval/EEE_datastore
+# Writing to evaleval/EEE_datastore locally requires --allow-production
+# (or EEE_ALLOW_PRODUCTION=true); GitHub Actions sets GITHUB_ACTIONS=true.
+uv run python -m every_eval_ever.cron.flat_rebuild --repo-id evaleval/EEE_datastore --allow-production
 ```
 
 It does not clone the datastore (`data/` is ~15 GB, more than a runner
