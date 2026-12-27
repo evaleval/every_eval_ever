@@ -1,0 +1,83 @@
+{
+ "anthropic/claude-fable-5-2": {
+  "canonical_id": "anthropic/claude-fable-5.2",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "reviewed",
+  "developer": "Anthropic",
+  "org_id": "anthropic",
+  "open_weights": false
+ },
+ "claude-fable-5-2": {
+  "canonical_id": "anthropic/claude-fable-5.2",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "reviewed",
+  "developer": "Anthropic",
+  "org_id": "anthropic",
+  "open_weights": false
+ },
+ "Claude Fable 5.2": {
+  "canonical_id": "anthropic/claude-fable-5.2",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "reviewed",
+  "developer": "Anthropic",
+  "org_id": "anthropic",
+  "open_weights": false
+ },
+ "inclusionai/ling-3.2-flash:free": {
+  "canonical_id": "inclusionai/ling-3-2-flash",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "draft",
+  "developer": "inclusionAI",
+  "org_id": "inclusionAI",
+  "open_weights": true
+ },
+ "inclusionai-ling-3-2-flash": {
+  "canonical_id": "inclusionai/ling-3-2-flash",
+  "strategy": "normalized",
+  "confidence": 0.95,
+  "review_status": "draft",
+  "developer": "inclusionAI",
+  "org_id": "inclusionAI",
+  "open_weights": true
+ },
+ "Ling 3.2 Flash": {
+  "canonical_id": "inclusionai/ling-3-2-flash",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "draft",
+  "developer": "inclusionAI",
+  "org_id": "inclusionAI",
+  "open_weights": true
+ },
+ "anthropic/claude-fable-5.1": {
+  "canonical_id": "anthropic/claude-fable-5.1",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "reviewed",
+  "developer": "Anthropic",
+  "org_id": "anthropic",
+  "open_weights": false
+ },
+ "claude-fable-5-1": {
+  "canonical_id": "anthropic/claude-fable-5.1",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "reviewed",
+  "developer": "Anthropic",
+  "org_id": "anthropic",
+  "open_weights": false
+ },
+ "Claude Fable 5.1": {
+  "canonical_id": "anthropic/claude-fable-5.1",
+  "strategy": "exact",
+  "confidence": 1.0,
+  "review_status": "reviewed",
+  "developer": "Anthropic",
+  "org_id": "anthropic",
+  "open_weights": false
+ }
+}
