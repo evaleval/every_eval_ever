@@ -203,6 +203,7 @@ def _reconcile_pending(
         # they really were on some open pull request.
         count = len(state.pending_fingerprints)
         state.pending_fingerprints.clear()
+        state.freshness_token = None
         return (
             f'{count} pending fingerprint(s) named no pull request to wait '
             'on; their records will be resubmitted'
@@ -222,10 +223,12 @@ def _reconcile_pending(
             'the datastore ledger'
         )
     # Closed without merging: those records never reached the datastore, so
-    # forgetting their fingerprints is what lets the next run publish them.
+    # forgetting their fingerprints (and clearing any settled freshness token)
+    # is what lets the next run publish them.
     state.pending_fingerprints.clear()
     state.pull_request_number = None
     state.pull_request_url = None
+    state.freshness_token = None
     return (
         f'pull request {number} was closed without merging; its {count} '
         'record(s) are forgotten from the ledger and will be resubmitted'
@@ -342,6 +345,8 @@ def _reconcile_inflight(
             if all(path in present for path in record['paths'])
         ]
         state.fingerprints.update(landed)
+        if len(landed) < count:
+            state.freshness_token = None
         return (
             f'an earlier run published {len(landed)} of {count} record(s) to '
             'the datastore without recording them; they are recorded now and '
@@ -356,6 +361,7 @@ def _reconcile_inflight(
         # whether one exists is the whole answer to whether it happened.
         pull_request = submitter.find_by_marker(state.adapter)
         if pull_request is None:
+            state.freshness_token = None
             return (
                 f'{count} record(s) were staged for publication by an earlier '
                 'run that opened no pull request; nothing reached the '
@@ -365,6 +371,7 @@ def _reconcile_inflight(
         number = batch.pull_request_number
         status = submitter.pull_request_status(number)
         if status == 'closed':
+            state.freshness_token = None
             return (
                 f'pull request {number} was closed without merging while '
                 f'{count} record(s) were in flight to it; they are forgotten '
@@ -404,6 +411,8 @@ def _reconcile_inflight(
         state.pull_request_url = pull_request.url
         state.pending_fingerprints.update(landed)
         where = f'pull request {pull_request.number}'
+    if len(landed) < count:
+        state.freshness_token = None
     return (
         f'an earlier run published {len(landed)} of {count} record(s) to '
         f'{where} without recording them; they are recorded now and the rest '
@@ -614,12 +623,14 @@ def _finish(
                 notes=notes,
             )
         except submit.PartialSubmissionError as exc:
-            # Some batches landed. Fall through so the fingerprints that
-            # reached the datastore are still written to the ledger, then
-            # fail the job. Losing them would republish those records under
-            # fresh paths on the next run.
+            # Some batches may have landed while others failed or remained
+            # unresolved. Mark the run failed so neither last_status nor
+            # freshness_token treats this source version as settled, while
+            # still falling through to record the fingerprints that actually
+            # reached the datastore.
             publish_failure = exc
             committed_paths = exc.committed_paths
+            outcome.status = 'failed'
             notes.append(str(exc))
         else:
             if submission is not None:
@@ -650,6 +661,14 @@ def _finish(
             'skipped_source_unchanged',
         ):
             state.freshness_token = outcome.freshness_token
+        elif (
+            publish_failure is not None
+            and state.freshness_token == outcome.freshness_token
+        ):
+            # A forced retry on the same source version failed to publish;
+            # clear the matching token so the next scheduled run retries
+            # instead of skipping as unchanged.
+            state.freshness_token = None
         # Only advance the snapshot pointer when a snapshot was actually
         # written. Pointing it at a directory holding nothing but a run report
         # would make the next run find no manifest and re-upload everything.

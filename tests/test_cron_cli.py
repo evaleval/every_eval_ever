@@ -46,6 +46,7 @@ def make_outcome(
     status: runner.Status = 'completed',
     uploaded: int = 1,
     skipped: int = 0,
+    freshness_token: str | None = None,
 ) -> runner.RunOutcome:
     """Build an outcome with a real upload tree on disk."""
     upload = tmp_path / 'upload'
@@ -83,6 +84,7 @@ def make_outcome(
             )
             for index in range(skipped)
         ],
+        freshness_token=freshness_token,
     )
 
 
@@ -1093,3 +1095,272 @@ def test_a_store_error_becomes_a_reported_failure(monkeypatch, capsys) -> None:
 
     assert cli.main(['run', '--adapter', 'hle']) == 1
     assert 'could not read' in capsys.readouterr().err
+
+
+def test_a_publish_failure_does_not_advance_freshness_token_or_mark_completed(
+    tmp_path,
+) -> None:
+    """A failed datastore upload must not stamp the new source as settled.
+
+    Otherwise the next scheduled run matches freshness_token, skips as
+    skipped_source_unchanged, exits green, and silently drops every
+    unpublished record until upstream changes again.
+    """
+    prev_token = 'source=v1|schema=0.3.0|adapter=aaa'
+    next_token = 'source=v2|schema=0.3.0|adapter=aaa'
+    hub = FakeHub(
+        {
+            'state/hle.json': json.dumps(
+                {'last_status': 'completed', 'freshness_token': prev_token}
+            )
+        }
+    )
+    outcome = make_outcome(tmp_path, uploaded=2, freshness_token=next_token)
+    write_capture(outcome.raw_dir)
+    real_create_commit = hub.create_commit
+
+    def fail_the_datastore(**kwargs):
+        if kwargs.get('repo_id') != store.DEFAULT_RAW_REPO:
+            raise RuntimeError('502 bad gateway')
+        return real_create_commit(**kwargs)
+
+    hub.create_commit = fail_the_datastore
+
+    assert finish(outcome, hub) == 1
+
+    state = json.loads(hub.files['state/hle.json'])
+    assert state['freshness_token'] == prev_token
+    assert state['last_status'] == 'failed'
+    report = json.loads(hub.files[f'{RAW_PREFIX}/run.json'])
+    assert report['status'] == 'failed'
+    assert raw_commits(hub)[-1]['commit_message'].endswith('(failed)')
+
+
+def test_a_forced_rerun_publish_failure_clears_matching_freshness_token(
+    tmp_path,
+) -> None:
+    """If a forced run on the same source fails to publish, do not leave the
+    matching token in place to skip the retry."""
+    token = 'source=v1|schema=0.3.0|adapter=aaa'
+    hub = FakeHub(
+        {
+            'state/hle.json': json.dumps(
+                {'last_status': 'completed', 'freshness_token': token}
+            )
+        }
+    )
+    outcome = make_outcome(tmp_path, uploaded=1, freshness_token=token)
+    write_capture(outcome.raw_dir)
+    real_create_commit = hub.create_commit
+
+    def fail_the_datastore(**kwargs):
+        if kwargs.get('repo_id') != store.DEFAULT_RAW_REPO:
+            raise RuntimeError('503 service unavailable')
+        return real_create_commit(**kwargs)
+
+    hub.create_commit = fail_the_datastore
+
+    assert finish(outcome, hub) == 1
+
+    state = json.loads(hub.files['state/hle.json'])
+    assert state['freshness_token'] is None
+    assert state['last_status'] == 'failed'
+
+
+def test_a_partial_publish_failure_retries_instead_of_skipping_on_next_run(
+    monkeypatch, tmp_path
+) -> None:
+    """End-to-end: after a mid-publish failure with an unresolved batch, the
+    next scheduled run must NOT skip via freshness_token and must publish the
+    remaining records."""
+    next_token = 'source=v2|schema=0.3.0|adapter=aaa'
+    hub = FakeHub()
+    run1_outcome = make_outcome(
+        tmp_path / 'run1', uploaded=3, freshness_token=next_token
+    )
+    write_capture(run1_outcome.raw_dir)
+    real_create_commit = hub.create_commit
+
+    def lose_the_second_batch(**kwargs):
+        if (
+            kwargs.get('repo_id') != store.DEFAULT_RAW_REPO
+            and len(datastore_commits(hub)) >= 1
+        ):
+            hub.list_files_error = ConnectionError('network is unreachable')
+            raise RuntimeError('504 Gateway Timeout')
+        return real_create_commit(**kwargs)
+
+    hub.create_commit = lose_the_second_batch
+    assert (
+        finish(
+            run1_outcome,
+            hub,
+            submitter=submit.DatastoreSubmitter(hub, batch_size=1),
+        )
+        == 1
+    )
+
+    state_after_run1 = json.loads(hub.files['state/hle.json'])
+    assert state_after_run1['freshness_token'] is None
+    assert state_after_run1['last_status'] == 'failed'
+
+    # Network recovers before Run 2; batch 1 did not land in the datastore.
+    hub.create_commit = real_create_commit
+    hub.list_files_error = None
+    monkeypatch.setattr('huggingface_hub.HfApi', lambda *a, **k: hub)
+    monkeypatch.setenv('HF_TOKEN', 'a-token')
+    seen: dict[str, object] = {}
+
+    def fake_run(spec, workdir, **kwargs):
+        seen['previous_freshness_token'] = kwargs['previous_freshness_token']
+        seen['known'] = set(kwargs['known_fingerprints'])
+        # Simulate the adapter converting the 2 unpublished records on v2.
+        out = make_outcome(
+            tmp_path / 'run2', uploaded=3, freshness_token=next_token
+        )
+        out.uploaded = [
+            rec
+            for rec in out.uploaded
+            if rec.fingerprint not in kwargs['known_fingerprints']
+        ]
+        write_capture(out.raw_dir)
+        return out
+
+    monkeypatch.setattr(cli.runner, 'run', fake_run)
+
+    exit_code = cli.main(
+        [
+            'run',
+            '--adapter',
+            'hle',
+            '--workdir',
+            str(tmp_path / 'work2'),
+            '--run-id',
+            'run-2-2',
+        ]
+    )
+
+    assert exit_code == 0
+    assert seen['previous_freshness_token'] is None
+    assert seen['known'] == {'fingerprint-0'}
+    state_after_run2 = json.loads(hub.files['state/hle.json'])
+    assert state_after_run2['freshness_token'] == next_token
+    assert state_after_run2['last_status'] == 'completed'
+    assert set(hub.files['state/hle.fingerprints'].split()) == {
+        'fingerprint-0',
+        'fingerprint-1',
+        'fingerprint-2',
+    }
+
+
+def test_reconcile_pending_clears_freshness_token_only_when_requeuing() -> None:
+    token = 'source=v1|schema=0.3.0|adapter=aaa'
+
+    # Closed PR requeues records -> must clear freshness_token.
+    closed_hub = FakeHub(discussions=[cron_pr(12, status='closed')])
+    closed_state = store.AdapterState(
+        adapter='hle',
+        pull_request_number=12,
+        pending_fingerprints={'known-0'},
+        freshness_token=token,
+    )
+    cli._reconcile_pending(closed_state, submit.DatastoreSubmitter(closed_hub))
+    assert closed_state.freshness_token is None
+
+    # Orphaned pending fingerprints without a PR -> must clear freshness_token.
+    orphan_state = store.AdapterState(
+        adapter='hle',
+        pull_request_number=None,
+        pending_fingerprints={'known-0'},
+        freshness_token=token,
+    )
+    cli._reconcile_pending(orphan_state, submit.DatastoreSubmitter(closed_hub))
+    assert orphan_state.freshness_token is None
+
+    # Merged PR settled every pending record -> keeps freshness_token.
+    merged_hub = FakeHub(discussions=[cron_pr(12, status='merged')])
+    merged_state = store.AdapterState(
+        adapter='hle',
+        pull_request_number=12,
+        pending_fingerprints={'known-0'},
+        freshness_token=token,
+    )
+    cli._reconcile_pending(merged_state, submit.DatastoreSubmitter(merged_hub))
+    assert merged_state.freshness_token == token
+
+
+def test_reconcile_inflight_clears_freshness_token_when_records_did_not_land() -> (
+    None
+):
+    token = 'source=v1|schema=0.3.0|adapter=aaa'
+    e0, e1 = record_entry(0), record_entry(1)
+
+    # Direct destination: only 1 of 2 landed -> must clear freshness_token.
+    partial_hub = FakeHub({e0['paths'][0]: '{}'})
+    inflight(
+        partial_hub,
+        destination=store.DIRECT_DESTINATION,
+        records=[e0, e1],
+    )
+    partial_state = store.AdapterState(adapter='hle', freshness_token=token)
+    cli._reconcile_inflight(
+        partial_state,
+        store.RawStore(partial_hub),
+        submit.DatastoreSubmitter(partial_hub),
+    )
+    assert partial_state.fingerprints == {'fingerprint-0'}
+    assert partial_state.freshness_token is None
+
+    # Direct destination: all landed -> preserves freshness_token.
+    full_hub = FakeHub({e0['paths'][0]: '{}'})
+    inflight(
+        full_hub,
+        destination=store.DIRECT_DESTINATION,
+        records=[e0],
+    )
+    full_state = store.AdapterState(adapter='hle', freshness_token=token)
+    cli._reconcile_inflight(
+        full_state,
+        store.RawStore(full_hub),
+        submit.DatastoreSubmitter(full_hub),
+    )
+    assert full_state.fingerprints == {'fingerprint-0'}
+    assert full_state.freshness_token == token
+
+    # Retired PR flow: only 1 of 2 landed -> must clear freshness_token.
+    pr_partial_hub = FakeHub({e0['paths'][0]: '{}'}, discussions=[cron_pr(12)])
+    inflight(pr_partial_hub, pull_request_number=12, records=[e0, e1])
+    pr_partial_state = store.AdapterState(adapter='hle', freshness_token=token)
+    cli._reconcile_inflight(
+        pr_partial_state,
+        store.RawStore(pr_partial_hub),
+        submit.DatastoreSubmitter(pr_partial_hub),
+    )
+    assert pr_partial_state.pending_fingerprints == {'fingerprint-0'}
+    assert pr_partial_state.freshness_token is None
+
+    # Retired PR flow: closed PR -> must clear freshness_token.
+    closed_pr_hub = FakeHub(discussions=[cron_pr(12, status='closed')])
+    inflight(closed_pr_hub, pull_request_number=12, records=[e0])
+    closed_pr_state = store.AdapterState(adapter='hle', freshness_token=token)
+    cli._reconcile_inflight(
+        closed_pr_state,
+        store.RawStore(closed_pr_hub),
+        submit.DatastoreSubmitter(closed_pr_hub),
+    )
+    assert closed_pr_state.freshness_token is None
+
+    # Retired PR flow: cold start with no PR opened -> must clear freshness_token.
+    no_pr_hub = FakeHub()
+    inflight(
+        no_pr_hub,
+        pull_request_number=None,
+        records=[e0],
+    )
+    no_pr_state = store.AdapterState(adapter='hle', freshness_token=token)
+    cli._reconcile_inflight(
+        no_pr_state,
+        store.RawStore(no_pr_hub),
+        submit.DatastoreSubmitter(no_pr_hub),
+    )
+    assert no_pr_state.freshness_token is None
