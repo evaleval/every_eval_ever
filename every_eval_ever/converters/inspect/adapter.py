@@ -117,6 +117,10 @@ _STDERR_METHODS = {'stderr': 'analytic', 'bootstrap_stderr': 'bootstrap'}
 _STDERR_PREFERENCE = ('analytic', 'bootstrap')
 _UNCERTAINTY_METRICS = _STDDEV_METRICS | frozenset(_STDERR_METHODS)
 
+# Inspect's own judge scorers, and the role they grade with unless told another.
+_MODEL_GRADED_SCORERS = frozenset({'model_graded_qa', 'model_graded_fact'})
+_DEFAULT_GRADER_ROLE = 'grader'
+
 
 class InspectAIAdapter(BaseEvaluationAdapter):
     """
@@ -163,6 +167,36 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                 )
         return details
 
+    @staticmethod
+    def _stated_judge(
+        scorer: EvalScore, model_roles: dict[str, Any] | None
+    ) -> dict[str, str]:
+        """Name the judge of an Inspect `model_graded_*` scorer, where stated.
+
+        The scorer's `model` wins over its `model_role`, as it does in Inspect.
+        Returns nothing when the log names neither.
+        """
+        if (scorer.scorer or '').split('/')[-1] not in _MODEL_GRADED_SCORERS:
+            return {}
+        params = scorer.params or {}
+        stated = params.get('model')
+        if not stated:
+            role = params.get('model_role', _DEFAULT_GRADER_ROLE)
+            stated = (model_roles or {}).get(role)
+        judges = []
+        for judge in stated if isinstance(stated, list) else [stated]:
+            if isinstance(judge, dict):
+                judge = judge.get('model')
+            elif not isinstance(judge, str):
+                judge = getattr(judge, 'model', None)
+            if judge:
+                judges.append(str(judge))
+        if not judges:
+            return {}
+        if len(judges) == 1:
+            return {'judge_model': judges[0]}
+        return {'judge_models': json.dumps(judges)}
+
     def _extract_uncertainty(
         self,
         stderr_value: float | None,
@@ -198,7 +232,16 @@ class InspectAIAdapter(BaseEvaluationAdapter):
         stderr_extra: dict[str, str] | None = None,
         stddev_value: float | None = None,
         num_samples: int | None = None,
+        judge_details: dict[str, str] | None = None,
     ) -> EvaluationResult:
+        metric_fields = metric_config_fields(
+            metric_info.name, harness=INSPECT_HARNESS_ID
+        )
+        if judge_details:
+            metric_fields['additional_details'] = {
+                **(metric_fields.get('additional_details') or {}),
+                **judge_details,
+            }
         return EvaluationResult(
             evaluation_result_id=evaluation_result_id(
                 scorer_name, metric_info.name
@@ -210,9 +253,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                 evaluation_description=f'{metric_info.name} from scorer {scorer_name}',
                 metric_name=metric_info.name,
                 llm_scoring=llm_grader,
-                **metric_config_fields(
-                    metric_info.name, harness=INSPECT_HARNESS_ID
-                ),
+                **metric_fields,
             ),
             score_details=ScoreDetails(
                 score=metric_info.value,
@@ -232,6 +273,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
         generation_config: GenerationConfig,
         num_samples: int,
         timestamp: str,
+        model_roles: dict[str, Any] | None = None,
     ) -> Tuple[List[EvaluationResult], Dict[str, List[str]]]:
         """Convert Inspect's per-scorer metrics into aggregate results.
 
@@ -259,6 +301,8 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                         scorer.params, 'grader_template'
                     ),
                 )
+
+            judge_details = self._stated_judge(scorer, model_roles)
 
             # A scorer can report the analytic stderr and a bootstrap resample
             # of the same score. Prefer the analytic standard error of the mean;
@@ -337,6 +381,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                     stderr_extra=None if describes_itself else stderr_extra,
                     stddev_value=None if describes_itself else stddev_value,
                     num_samples=scored_samples,
+                    judge_details=judge_details,
                 )
                 results.append(result)
 
@@ -747,6 +792,7 @@ class InspectAIAdapter(BaseEvaluationAdapter):
                 generation_config,
                 num_samples,
                 evaluation_unix_timestamp,
+                eval_spec.model_roles,
             )
             if results and results.scores
             else ([], {})
