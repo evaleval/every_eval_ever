@@ -519,6 +519,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='mathvista',
+        module='every_eval_ever.adapters.mathvista.adapter',
+        collections=('mathvista',),
+        timeout_minutes=15,
+        notes=(
+            'Reads the official MathVista testmini leaderboard JS table from '
+            'mathvista/mathvista.github.io. --emit-source-version hashes the '
+            'normalized model rows and latest date independently of rank keys.'
+        ),
+    ),
+    AdapterSpec(
         key='mle_bench',
         module='every_eval_ever.adapters.mle_bench.adapter',
         collections=('mle-bench',),
