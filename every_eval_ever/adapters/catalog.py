@@ -686,6 +686,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='mmmu',
+        module='every_eval_ever.adapters.mmmu.adapter',
+        collections=('mmmu',),
+        timeout_minutes=15,
+        notes=(
+            'Reads the official MMMU and MMMU-Pro leaderboard JSON from '
+            'MMMU-Benchmark/MMMU-Benchmark.github.io. --emit-source-version '
+            'hashes the model rows and latest date.'
+        ),
+    ),
+    AdapterSpec(
         key='tau_bench',
         module='every_eval_ever.adapters.tau_bench.adapter',
         collections=('tau-bench',),

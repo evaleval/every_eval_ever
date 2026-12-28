@@ -1,0 +1,239 @@
+{
+  "leaderboardData": [
+    {
+      "info": {
+        "name": "Human Expert (High)",
+        "size": "-",
+        "date": "2024-01-31",
+        "type": "human_expert"
+      },
+      "validation": {
+        "overall": "88.6",
+        "artDesign": "89.2",
+        "business": "90.7",
+        "science": "90.0",
+        "healthMedicine": "87.3",
+        "humanSocialSci": "89.2",
+        "techEng": "86.2"
+      },
+      "pro": {
+        "overall": "85.4",
+        "vision": "85.4",
+        "original": "85.4"
+      }
+    },
+    {
+      "info": {
+        "name": "Gemma 4 31B",
+        "size": "31B",
+        "date": "2026-04-02",
+        "type": "open_source",
+        "link": "https://deepmind.google/models/gemma/gemma-4/"
+      },
+      "pro": {
+        "overall": "76.9",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "GPT-4o (0513)",
+        "size": "-",
+        "date": "2024-05-13",
+        "type": "proprietary",
+        "link": "https://openai.com/index/hello-gpt-4o/"
+      },
+      "validation": {
+        "overall": "69.1",
+        "source": "author"
+      },
+      "pro": {
+        "overall": "51.9",
+        "vision": "49.7",
+        "original": "54.0"
+      }
+    },
+    {
+      "info": {
+        "name": "Chance Vision 1.5 Pro",
+        "size": "-",
+        "date": "2026-12-19",
+        "type": "proprietary",
+        "link": "https://www.chancevision.ai"
+      },
+      "pro": {
+        "overall": "88.4",
+        "vision": "88.2",
+        "original": "88.6",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "iMed-6 Horus",
+        "size": "-",
+        "date": "2026-12-15",
+        "type": "proprietary",
+        "link": "https://arxiv.org/abs/2503.21836"
+      },
+      "validation": {
+        "overall": "88.8",
+        "artDesign": "91.7",
+        "business": "90.7",
+        "science": "92.7",
+        "healthMedicine": "87.3",
+        "humanSocialSci": "90.0",
+        "techEng": "83.3",
+        "source": "author"
+      },
+      "test": {
+        "overall": "85.7",
+        "artDesign": "85.4",
+        "business": "89.2",
+        "science": "85.7",
+        "healthMedicine": "87.7",
+        "humanSocialSci": "90.3",
+        "techEng": "81.3",
+        "source": "author"
+      },
+      "pro": {
+        "overall": "87.2",
+        "vision": "86.5",
+        "original": "87.8",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "LLaVA-Critic-R1",
+        "size": "7B",
+        "date": "2025-08-30",
+        "type": "open_source",
+        "link": "https://arxiv.org/pdf/2509.00676"
+      },
+      "validation": {
+        "overall": "69.7",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "LLaVA-Critic-R1+",
+        "size": "7B",
+        "date": "2025-08-30",
+        "type": "open_source",
+        "link": "https://arxiv.org/pdf/2509.00676"
+      },
+      "validation": {
+        "overall": "71.9",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "HPT Pro",
+        "size": "-",
+        "date": "2024-03-16",
+        "type": "proprietary",
+        "link": "https://huggingface.co/HyperGAI"
+      },
+      "validation": {
+        "overall": "52.0",
+        "artDesign": "66.7",
+        "business": "43.3",
+        "science": "42.7",
+        "healthMedicine": "50.7",
+        "humanSocialSci": "72.5",
+        "techEng": "43.8",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "Phi-3.5-Vision",
+        "size": "-",
+        "date": "2024-05-21",
+        "type": "open_source",
+        "link": "https://huggingface.co/microsoft/Phi-3-vision-128k-instruct"
+      },
+      "validation": {
+        "overall": "43.0",
+        "source": "author"
+      },
+      "pro": {
+        "overall": "19.7",
+        "vision": "13.1",
+        "original": "26.3"
+      }
+    },
+    {
+      "info": {
+        "name": "InternVL2.5-78B",
+        "size": "78B",
+        "date": "2024-12-05",
+        "type": "open_source",
+        "link": "https://huggingface.co/OpenGVLab/InternVL2_5-78B"
+      },
+      "validation": {
+        "overall": "70.1",
+        "source": "author"
+      },
+      "test": {
+        "overall": "61.8",
+        "source": "author"
+      },
+      "pro": {
+        "overall": "48.6",
+        "vision": "45.9",
+        "original": "51.4",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "DeepSeek-VL2",
+        "size": "4.5B",
+        "date": "2024-12-13",
+        "type": "open_source",
+        "link": "https://github.com/deepseek-ai/DeepSeek-VL2"
+      },
+      "validation": {
+        "overall": "51.1",
+        "vision": "42.0",
+        "standard": "60.2",
+        "source": "author"
+      }
+    },
+    {
+      "info": {
+        "name": "Random Choice",
+        "size": "-",
+        "date": "2023-11-27",
+        "type": "random_frequent"
+      },
+      "validation": {
+        "overall": "22.1",
+        "artDesign": "29.2",
+        "business": "24.7",
+        "science": "18.0",
+        "healthMedicine": "20.7",
+        "humanSocialSci": "20.0",
+        "techEng": "21.4"
+      },
+      "test": {
+        "overall": "25.8",
+        "artDesign": "26.7",
+        "business": "28.4",
+        "science": "24.0",
+        "healthMedicine": "24.4",
+        "humanSocialSci": "25.2",
+        "techEng": "26.5"
+      },
+      "pro": {
+        "overall": "12.6",
+        "vision": "12.4",
+        "original": "12.8"
+      }
+    }
+  ]
+}

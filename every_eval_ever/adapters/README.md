@@ -126,6 +126,7 @@ re-hosting bytes that are already durably stored.
 | `agentboard` | AgentBoard paper (`arXiv:2401.13178v2`) | Converts HKUST NLP's AgentBoard Table 3 (Progress Rate, Success Rate across 19 models) and Table 4 (Grounding Accuracy across 17 models) across 9 environments plus overall average into `data/agentboard/`. Static paper tables — not scheduled. |
 | `api_bank` | API-Bank paper (`arXiv:2304.08244v2`) | Converts Alibaba DAMO Academy's API-Bank Table 3 (Correctness % and ROUGE-L across 6 models and Levels 1–3 plus Total) into `data/api-bank/`. Static paper table — not scheduled.
 | `swe_rebench` | SWE-rebench (`swe-rebench.com`, `arXiv:2505.20411`) | Converts the active SWE-rebench leaderboard window into `data/swe-rebench/`: overall and per-language (`go`, `java`, `python`, `rust`, `typescript`) resolved rates with reported standard errors and `pass@k` on the source 0–100 percent scale. See [`swe_rebench/README.md`](swe_rebench/README.md). |
+| `mmmu` | MMMU & MMMU-Pro (`mmmu-benchmark.github.io`, `arXiv:2311.16502`, `arXiv:2409.02813`) | Converts the official MMMU and MMMU-Pro leaderboard JSON into `data/mmmu/`: validation and test overall + 6 discipline accuracies and MMMU-Pro overall/vision/standard accuracies on the source 0–100 percent scale. See [`mmmu/README.md`](mmmu/README.md). |
 
 ### Artificial Analysis
 
