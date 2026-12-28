@@ -25,6 +25,7 @@ from every_eval_ever.schema import (
 )
 from every_eval_ever.schema import get_schema_version as get_schema_version
 from every_eval_ever.trace_types import TraceLog
+from every_eval_ever.validator import peer_runs
 from every_eval_ever.validator.json_utils import (
     StrictJSONError,
     strict_json_loads,
@@ -121,6 +122,7 @@ class ValidationContext:
 
 # One attempt at one sample: (evaluation_name or None, sample_id, rollout_id or None).
 Rollout = tuple[str | None, str, str | None]
+Citation = tuple[Rollout, int, str, str]  # rollout, step, trajectory_id, agent_id
 
 
 def _rollout_sort_key(rollout: Rollout) -> tuple[bool, str, str, bool, str]:
@@ -147,7 +149,9 @@ class InstanceFileSummary:
         tuple[str | None, str | None, float], ...
     ] = ()
     rollouts: frozenset[Rollout] = frozenset()
-    step_citations: frozenset[tuple[Rollout, int]] = frozenset()
+    step_citations: frozenset[Citation] = frozenset()
+    agent_ids: frozenset[tuple[Rollout, str]] = frozenset()
+    duplicate_scoped_score: bool = False
     run_uuids: frozenset[str] = frozenset()
     schema_versions: frozenset[str] = frozenset()
 
@@ -167,6 +171,7 @@ class TraceFileSummary:
     local_media_paths: tuple[str, ...] = ()
     score_result_ids: frozenset[str] = frozenset()
     step_counts: tuple[tuple[Rollout, int], ...] = ()
+    peer_facts: peer_runs.TraceFacts = field(default_factory=peer_runs.TraceFacts)
     run_uuids: frozenset[str] = frozenset()
     schema_versions: frozenset[str] = frozenset()
 
@@ -486,18 +491,26 @@ def _row_rollout(row: dict[str, Any]) -> Rollout:
     )
 
 
-def _row_step_citations(row: dict[str, Any]) -> list[int]:
+def _row_step_citations(row: dict[str, Any]) -> list[tuple[int,str,str]]:
     """Return integer answer_attribution[].step_id values declared on a row."""
     attributions = row.get('answer_attribution')
     if not isinstance(attributions, list):
         return []
-    cited: list[int] = []
+    cited: list[tuple[int,str,str]] = []
     for item in attributions:
         if not isinstance(item, dict):
             continue
         step_id = item.get('step_id')
+        if item.get('trajectory_id') is not None and (
+            type(step_id) is not int or step_id < 1
+        ):
+            # Even a lazily summarized companion must fail a scoped citation
+            # without a positive step; zero can never resolve.
+            step_id = 0
         if isinstance(step_id, int) and not isinstance(step_id, bool):
-            cited.append(step_id)
+            tid = item.get('trajectory_id')
+            aid = item.get('agent_id')
+            cited.append((step_id, tid if isinstance(tid,str) else "", aid if isinstance(aid,str) else ""))
     return cited
 
 
@@ -554,7 +567,9 @@ def _summarize_jsonl_lines(lines: Iterator[str]) -> InstanceFileSummary:
     schema_versions: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     rollouts: set[Rollout] = set()
-    step_citations: set[tuple[Rollout, int]] = set()
+    step_citations: set[Citation] = set()
+    agent_ids: set[tuple[Rollout, str]] = set()
+    item_scores = peer_runs.ItemScoreIndex()
     line_count = 0
     for source_line, line in enumerate(lines, start=1):
         stripped = line.strip()
@@ -581,14 +596,18 @@ def _summarize_jsonl_lines(lines: Iterator[str]) -> InstanceFileSummary:
         _record_non_binary_score(row, non_binary_scores)
         rollout = _row_rollout(row)
         rollouts.add(rollout)
-        for step_id in _row_step_citations(row):
-            step_citations.add((rollout, step_id))
+        agent_ids.update((rollout, aid) for aid in peer_runs.item_agents(row))
+        item_scores.add(rollout, row)
+        for step_id, tid, aid in _row_step_citations(row):
+            step_citations.add((rollout, step_id,tid,aid))
     return InstanceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
         model_ids=frozenset(model_ids),
         rollouts=frozenset(rollouts),
         step_citations=frozenset(step_citations),
+        agent_ids=frozenset(agent_ids),
+        duplicate_scoped_score=item_scores.duplicate(),
         non_binary_scores_by_result=tuple(
             (rid, name, score)
             for (rid, name), score in sorted(
@@ -736,6 +755,13 @@ def _compare_aggregate_and_samples(
         return []
 
     errors: list[str] = []
+    errors.extend(
+        peer_runs.agent_errors(
+            aggregate_data, {aid for _, aid in samples.agent_ids}
+        )
+    )
+    if samples.duplicate_scoped_score:
+        errors.append('duplicate items score for the same rollout, metric and agent_id/team')
     if samples.line_count == 0:
         errors.append('items companion must contain at least one JSONL row')
 
@@ -803,7 +829,7 @@ def _compare_aggregate_and_samples(
         )
 
     if samples.step_citations and aggregate_data.get('detailed_traces') is None:
-        example_rollout, example_step = min(
+        example_rollout, example_step, _, _ = min(
             samples.step_citations,
             key=lambda item: (_rollout_sort_key(item[0]), item[1]),
         )
@@ -1107,6 +1133,13 @@ def check_instance_companion(
                         traces = None
                     if traces is not None:
                         errors.extend(
+                            peer_runs.model_errors(
+                                aggregate_data, traces.peer_facts
+                            )
+                        )
+                        if traces.peer_facts.first_error:
+                            errors.append(traces.peer_facts.first_error)
+                        errors.extend(
                             _compare_samples_and_traces(
                                 repo_path, samples, traces
                             )
@@ -1197,6 +1230,11 @@ def check_instance_companion(
             except (OSError, ValueError):
                 traces = None  # reported by the traces companion check
             if traces is not None:
+                errors.extend(
+                    peer_runs.model_errors(aggregate_data, traces.peer_facts)
+                )
+                if traces.peer_facts.first_error:
+                    errors.append(traces.peer_facts.first_error)
                 errors.extend(
                     _compare_samples_and_traces(repo_path, samples, traces)
                 )
@@ -1316,6 +1354,7 @@ def _summarize_traces_lines(lines: Iterator[str]) -> TraceFileSummary:
     duplicate_rollouts: set[Rollout] = set()
     score_result_ids: set[str] = set()
     step_counts: dict[Rollout, int] = {}
+    peer_facts = peer_runs.TraceFacts()
     line_count = 0
     for row in _iter_jsonl_objects_from_lines(lines, 'traces'):
         line_count += 1
@@ -1331,6 +1370,7 @@ def _summarize_traces_lines(lines: Iterator[str]) -> TraceFileSummary:
         seen_rollouts.add(rollout)
         score_result_ids |= _row_score_result_ids(row)
         step_counts[rollout] = _row_step_count(row)
+        peer_facts.add(rollout,row)
     return TraceFileSummary(
         line_count=line_count,
         evaluation_ids=frozenset(evaluation_ids),
@@ -1341,6 +1381,7 @@ def _summarize_traces_lines(lines: Iterator[str]) -> TraceFileSummary:
             sorted(duplicate_rollouts, key=_rollout_sort_key)
         ),
         score_result_ids=frozenset(score_result_ids),
+        peer_facts=peer_facts,
         step_counts=tuple(
             sorted(
                 step_counts.items(),
@@ -1391,10 +1432,11 @@ def _colliding_sample_eval_names(
 
 
 def _dangling_step_citations(
-    citations: frozenset[tuple[Rollout, int]],
+    citations: frozenset[Citation],
     step_counts: tuple[tuple[Rollout, int], ...],
     colliding_sample_ids: frozenset[str],
-    duplicate_rollouts: frozenset[Rollout] = frozenset(),
+    duplicate_rollouts: frozenset[Rollout],
+    facts: peer_runs.TraceFacts,
 ) -> list[tuple[Rollout, int, str]]:
     """Return ``(rollout, step_id, reason)`` for invalid or ambiguous step citations.
 
@@ -1408,8 +1450,8 @@ def _dangling_step_citations(
         by_eval_sample.setdefault((t_eval, t_sample), []).append((key, count))
 
     bad: list[tuple[Rollout, int, str]] = []
-    for rollout, step_id in sorted(
-        citations, key=lambda item: (_rollout_sort_key(item[0]), item[1])
+    for rollout, step_id, tid, aid in sorted(
+        citations, key=lambda item: (_rollout_sort_key(item[0]), item[1:])
     ):
         s_eval, s_sample, s_rollout = rollout
         candidate_evals: tuple[str | None, ...] = (
@@ -1454,8 +1496,25 @@ def _dangling_step_citations(
                         'ambiguous because trace rollout key is duplicated',
                     )
                 )
-            elif step_id < 1 or step_id > max_steps:
-                bad.append((rollout, step_id, f'trace has {max_steps} step(s)'))
+            else:
+                if tid:
+                    max_steps = facts.named_counts.get((matched_key, tid), -2)
+                    if max_steps < 0:
+                        why = 'ambiguous' if max_steps == -1 else 'unknown'
+                        bad.append(
+                            (rollout, step_id, f'{why} trajectory_id {tid!r}')
+                        )
+                        continue
+                if aid and aid != (tid or facts.root_ids.get(matched_key)):
+                    bad.append(
+                        (
+                            rollout,
+                            step_id,
+                            f'agent_id {aid!r} does not own cited trajectory',
+                        )
+                    )
+                elif step_id < 1 or step_id > max_steps:
+                    bad.append((rollout, step_id, f'trace has {max_steps} step(s)'))
     return bad
 
 
@@ -1519,6 +1578,40 @@ def _compare_samples_and_traces(
     errors: list[str] = []
     colliding = _colliding_sample_eval_names(samples.rollouts)
     colliding_ids = frozenset(colliding)
+    if samples.duplicate_scoped_score:
+        errors.append(
+            'duplicate items score for the same rollout, metric and agent_id/team'
+        )
+
+    # Aggregate membership is necessary, but it cannot make a bystander an
+    # active participant in this particular attempt. Reduced rows may combine
+    # several attempts; check an exact or uniquely resolvable attempt only.
+    if samples.agent_ids and traces.peer_facts.active:
+        by_group: dict[tuple, list[Rollout]] = {}
+        for key in traces.rollouts:
+            by_group.setdefault(key[:2], []).append(key)
+        for (ename, sample, attempt), aid in sorted(
+            samples.agent_ids, key=lambda v: (_rollout_sort_key(v[0]), v[1])
+        ):
+            groups = (
+                (ename,)
+                if ename is None or sample in colliding_ids
+                else (ename, None)
+            )
+            if attempt is None:
+                hits = [
+                    key for e in groups for key in by_group.get((e, sample), ())
+                ]
+            else:
+                hits = [
+                    (e, sample, attempt)
+                    for e in groups
+                    if (e, sample, attempt) in traces.rollouts
+                ]
+            if len(hits) == 1:
+                active = traces.peer_facts.active.get(hits[0])
+                if active is not None and aid not in active:
+                    errors.append(f'agent_id {aid!r} is not active in peer {_describe_rollout(hits[0])}')
 
     ambiguous_eval_traces = sorted(
         (
@@ -1553,6 +1646,7 @@ def _compare_samples_and_traces(
             traces.step_counts,
             colliding_ids,
             frozenset(traces.duplicate_rollouts),
+            traces.peer_facts,
         )
         if dangling:
             bad_rollout, bad_step, detail_msg = dangling[0]
@@ -1578,6 +1672,9 @@ def _compare_aggregate_and_traces(
         return []
 
     errors: list[str] = []
+    errors.extend(peer_runs.model_errors(aggregate_data, traces.peer_facts))
+    if traces.peer_facts.first_error:
+        errors.append(traces.peer_facts.first_error)
     if traces.line_count == 0:
         errors.append('traces companion must contain at least one JSONL row')
 
@@ -2344,6 +2441,9 @@ def check_model_deployment(data: dict[str, Any]) -> list[str]:
             )
 
     check_one(data.get('model_info'), 'model_info')
+    for i, p in enumerate(data.get('participants') or []):
+        if isinstance(p, dict):
+            check_one(p.get('model_info'),f'participants[{i}].model_info')
     results = data.get('evaluation_results')
     if isinstance(results, list):
         for result_index, result in enumerate(results):
@@ -2565,6 +2665,14 @@ def _aggregate_check_model_deployment(
     return check_model_deployment(data)
 
 
+def _aggregate_check_participants(
+    context: ValidationContext, data: ValidationPayload
+) -> list[str]:
+    if not isinstance(data, dict):
+        return []
+    return peer_runs.roster_errors(data, context.repo_path)
+
+
 def _aggregate_check_removed_fields(
     context: ValidationContext, data: ValidationPayload
 ) -> list[str]:
@@ -2629,6 +2737,7 @@ REGISTERED_CHECKS: tuple[ValidationCheck, ...] = (
         'error',
         _aggregate_check_model_deployment,
     ),
+    ValidationCheck('participant roster', 'aggregate', 'error', _aggregate_check_participants),
     ValidationCheck(
         'removed fields', 'aggregate', 'error', _aggregate_check_removed_fields
     ),
@@ -2912,7 +3021,9 @@ def validate_instance_file(
     redacted_sample_ids: set[str] = set()
     non_binary_scores: dict[tuple[str | None, str | None], float] = {}
     rollouts: set[Rollout] = set()
-    step_citations: set[tuple[Rollout, int]] = set()
+    step_citations: set[Citation] = set()
+    agent_ids: set[tuple[Rollout, str]] = set()
+    item_scores = peer_runs.ItemScoreIndex()
     secret_findings: list[dict[str, Any]] = []
     content_valid = True
     schema_truncated = False
@@ -2954,8 +3065,12 @@ def validate_instance_file(
                 _record_non_binary_score(data, non_binary_scores)
                 rollout = _row_rollout(data)
                 rollouts.add(rollout)
-                for step_id in _row_step_citations(data):
-                    step_citations.add((rollout, step_id))
+                agent_ids.update(
+                    (rollout, aid) for aid in peer_runs.item_agents(data)
+                )
+                item_scores.add(rollout, data)
+                for step_id, tid, aid in _row_step_citations(data):
+                    step_citations.add((rollout, step_id,tid,aid))
             if not line_errors:
                 continue
 
@@ -3009,6 +3124,8 @@ def validate_instance_file(
         redacted_sample_ids=frozenset(redacted_sample_ids),
         rollouts=frozenset(rollouts),
         step_citations=frozenset(step_citations),
+        agent_ids=frozenset(agent_ids),
+        duplicate_scoped_score=item_scores.duplicate(),
         non_binary_scores_by_result=tuple(
             (rid, name, score)
             for (rid, name), score in sorted(
@@ -3130,6 +3247,7 @@ def validate_trace_file(
     local_media_paths: set[str] = set()
     score_result_ids: set[str] = set()
     step_counts: dict[Rollout, int] = {}
+    peer_facts = peer_runs.TraceFacts()
     secret_findings: list[dict[str, Any]] = []
     content_valid = True
     schema_truncated = False
@@ -3181,6 +3299,10 @@ def validate_trace_file(
                 local_media_paths |= _local_references_in_row(data)
                 score_result_ids |= _row_score_result_ids(data)
                 step_counts[rollout] = _row_step_count(data)
+                before = peer_facts.first_error
+                peer_facts.add(rollout, data)
+                if before is None and peer_facts.first_error:
+                    line_errors.append({'loc':f'line {line_num} -> trace','type':'value_error','msg':peer_facts.first_error})
             if not line_errors:
                 continue
 
@@ -3221,6 +3343,7 @@ def validate_trace_file(
         ),
         local_media_paths=tuple(sorted(local_media_paths)),
         score_result_ids=frozenset(score_result_ids),
+        peer_facts=peer_facts,
         step_counts=tuple(
             sorted(
                 step_counts.items(),

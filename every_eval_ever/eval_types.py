@@ -534,6 +534,21 @@ class EvaluationResult(BaseModel):
     generation_config: GenerationConfig | None = None
 
 
+class Participant(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    agent_id: constr(pattern=r'\S', min_length=1) = Field(
+        ..., description='Stable identity of this participant (not a model id).'
+    )
+    role: constr(pattern=r'\S', min_length=1)
+    count: conint(ge=1) | None = Field(
+        None,
+        description='Multiplicity (default 1). A counted group is not an individually addressable peer.',
+    )
+    model_info: ModelInfo
+
+
 class EvaluationLog(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -579,4 +594,10 @@ class EvaluationLog(BaseModel):
     detailed_traces: DetailedTraces | None = Field(
         None,
         description='Reference to the companion file holding one trace per row (trace.schema.json): the full record of one rollout, i.e. one attempt at one sample. Required when the items file has multi_turn or agentic rows, whose transcripts it holds; a row joins the items file by run_uuid, sample_id, evaluation_name, and rollout_id.',
+    )
+    participants: list[Participant] | None = Field(
+        None,
+        exclude_if=lambda v: v is None,
+        description='Optional declared run participants. The aggregate model_info remains the evaluated entity; peer systems use a systems/<system-slug> id rather than crediting the first participant.',
+        min_length=1,
     )

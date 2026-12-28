@@ -109,6 +109,15 @@
                 "score": {
                     "type": "number",
                     "description": "The rollout's score, on the scale of the samples file's evaluation.score for that result."
+                },
+                "agent_id": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "description": "Concrete participant agent_id from the aggregate roster. Omit for a team result."
                 }
             }
         },

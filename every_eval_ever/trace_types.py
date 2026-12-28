@@ -31,6 +31,11 @@ class RolloutScore(BaseModel):
         ...,
         description="The rollout's score, on the scale of the samples file's evaluation.score for that result.",
     )
+    agent_id: constr(pattern=r'\S', min_length=1) | None = Field(
+        None,
+        exclude_if=lambda v: v is None,
+        description='Concrete participant agent_id from the aggregate roster. Omit for a team result.',
+    )
 
 
 class AtifAgent(BaseModel):

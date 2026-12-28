@@ -197,8 +197,9 @@ which is the root agent's. When others took part, name each where ATIF puts it:
 | a grader or judge that ran inside the rollout | its steps' `model_name`, and say in `notes` that those steps are grading |
 
 If no single model is "the evaluated one", the run is a multi-agent system: several
-peers, a debate, a team on several models. EEE cannot yet file that correctly (#377).
-Don't pick one model to file it under. Raise it in the PR.
+peers, a debate, a team on several models. Do not pick one model to file it under.
+The proposed [peer profile](../../../../tests/data/peer_run/README.md) uses a system identity,
+a participant roster, and explicit links (not delegation) for logged messages.
 
 ## Provenance: where a trace came from
 
@@ -222,8 +223,8 @@ it silently, and don't invent a structure for it.
 
 - **Conversation branches.** An edit-and-resubmit fork (Claude Code `parentUuid`,
   Pi's message tree) has to be flattened into one order.
-- **Peer agents** that message each other with no parent, and per-agent scores:
-  see #377.
+- **Unobserved peer reads and causal contribution.** Delivery cannot be inferred
+  from a send or from a correct team answer. Record only evidence the source supplies.
 - **Tool input that is not an object:** handled by the wrap above.
 
 ## Media: the datastore stores no files beside a traces file
