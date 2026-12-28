@@ -126,6 +126,7 @@ re-hosting bytes that are already durably stored.
 | `agentboard` | AgentBoard paper (`arXiv:2401.13178v2`) | Converts HKUST NLP's AgentBoard Table 3 (Progress Rate, Success Rate across 19 models) and Table 4 (Grounding Accuracy across 17 models) across 9 environments plus overall average into `data/agentboard/`. Static paper tables — not scheduled. |
 | `api_bank` | API-Bank paper (`arXiv:2304.08244v2`) | Converts Alibaba DAMO Academy's API-Bank Table 3 (Correctness % and ROUGE-L across 6 models and Levels 1–3 plus Total) into `data/api-bank/`. Static paper table — not scheduled.
 | `swe_rebench` | SWE-rebench (`swe-rebench.com`, `arXiv:2505.20411`) | Converts the active SWE-rebench leaderboard window into `data/swe-rebench/`: overall and per-language (`go`, `java`, `python`, `rust`, `typescript`) resolved rates with reported standard errors and `pass@k` on the source 0–100 percent scale. See [`swe_rebench/README.md`](swe_rebench/README.md). |
+| `osworld_verified` | OSWorld-Verified (`os-world.github.io`, `arXiv:2404.07972`) | Converts the official OSWorld-Verified workbook (`osworld_verified_results.xlsx`) into `data/osworld-verified/`: mean overall and 10 per-application success rates grouped by `(Model, Max steps)` with multi-run standard errors. See [`osworld_verified/README.md`](osworld_verified/README.md). |
 
 ### Artificial Analysis
 

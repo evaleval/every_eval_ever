@@ -310,10 +310,15 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         # A 15 GB log may take a run alone: the first log is always admitted.
         timeout_minutes=120,
         extra_args=(
-            '--url', 'https://epoch.ai/data/benchmark_data.zip',
-            '--instance-level', '--max-log-mb', '0',
-            '--max-download-gb', '10',
-            '--skip-published', 'evaleval/EEE_datastore',
+            '--url',
+            'https://epoch.ai/data/benchmark_data.zip',
+            '--instance-level',
+            '--max-log-mb',
+            '0',
+            '--max-download-gb',
+            '10',
+            '--skip-published',
+            'evaleval/EEE_datastore',
         ),
         with_packages=('inspect_ai',),
         skip_if_unchanged=False,
@@ -420,10 +425,24 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             *(
                 arg
                 for language in (
-                    'arabic', 'bengali', 'burmese', 'ca', 'chinese', 'cs',
-                    'english', 'french', 'german', 'hindi', 'indonesian',
-                    'italian', 'japanese', 'korean', 'portuguese', 'spanish',
-                    'swahili', 'yoruba',
+                    'arabic',
+                    'bengali',
+                    'burmese',
+                    'ca',
+                    'chinese',
+                    'cs',
+                    'english',
+                    'french',
+                    'german',
+                    'hindi',
+                    'indonesian',
+                    'italian',
+                    'japanese',
+                    'korean',
+                    'portuguese',
+                    'spanish',
+                    'swahili',
+                    'yoruba',
                 )
                 for arg in (
                     '--exclude',
@@ -834,9 +853,7 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
     ),
     AdapterSpec(
         key='last_translation_benchmark',
-        module=(
-            'every_eval_ever.adapters.last_translation_benchmark.adapter'
-        ),
+        module=('every_eval_ever.adapters.last_translation_benchmark.adapter'),
         collections=('last-translation-benchmark',),
         runnable=False,
         unrunnable_reason=(
@@ -983,6 +1000,19 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         notes=(
             'Fetches pinned arXiv HTML (2304.08244v2) and emits Correctness (%) '
             'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
+        ),
+    ),
+    AdapterSpec(
+        key='osworld_verified',
+        module='every_eval_ever.adapters.osworld_verified.adapter',
+        collections=('osworld-verified',),
+        cadence='weekly',
+        weekday=3,
+        timeout_minutes=15,
+        notes=(
+            'Fetches the official OSWorld-Verified .xlsx workbook from '
+            'OS-World/OS-World.github.io and emits overall and 10 per-app '
+            'success rates grouped by (Model, Max steps) with multi-run SE.'
         ),
     ),
 )
