@@ -303,9 +303,6 @@ class LMEvalInstanceLevelAdapter:
 
         target = str(sample.get('target', ''))
 
-        # Extract model output
-        raw_output = self._extract_output(sample)
-
         metrics = sample.get('metrics', [])
         scored = []
         for metric_name in metrics:
@@ -332,19 +329,12 @@ class LMEvalInstanceLevelAdapter:
         if filter_name != 'none':
             extraction_method = filter_name
 
-        answer_attribution = [
-            AnswerAttributionItem(
-                turn_idx=0,
-                source='output.raw',
-                extracted_value=raw_output,
-                extraction_method=extraction_method,
-                is_terminal=True,
-            )
-        ]
-
         # A sample whose metrics are all non-numeric still belongs in the
         # sidecar, with no aggregate result to point at.
-        emissions = scored or [(None, 0.0, None)]
+        emissions = [
+            (*row, self._extract_output(sample, row[0]))
+            for row in scored or [(None, 0.0, None)]
+        ]
 
         return [
             InstanceLevelEvaluationLog(
@@ -366,7 +356,15 @@ class LMEvalInstanceLevelAdapter:
                     choices=self._extract_choices(sample),
                 ),
                 output=Output(raw=[raw_output]),
-                answer_attribution=answer_attribution,
+                answer_attribution=[
+                    AnswerAttributionItem(
+                        turn_idx=0,
+                        source='output.raw',
+                        extracted_value=raw_output,
+                        extraction_method=extraction_method,
+                        is_terminal=True,
+                    )
+                ],
                 evaluation=Evaluation(
                     score=score,
                     is_correct=_is_correct_for_metric(
@@ -391,7 +389,7 @@ class LMEvalInstanceLevelAdapter:
                     ),
                 },
             )
-            for metric_name, score, raw_value in emissions
+            for metric_name, score, raw_value, raw_output in emissions
         ]
 
     def _is_multiple_choice(self, sample: dict[str, Any]) -> bool:
@@ -399,8 +397,10 @@ class LMEvalInstanceLevelAdapter:
         arguments = sample.get('arguments', {})
         return len(arguments) > 1 and 'gen_args_1' in arguments
 
-    def _extract_output(self, sample: dict[str, Any]) -> str:
-        """Extract the model's output from a sample."""
+    def _extract_output(
+        self, sample: dict[str, Any], metric_name: str | None = None
+    ) -> str:
+        """Extract the model's output from a sample, as the metric scored it."""
         filtered_resps = sample.get('filtered_resps', [])
         resps = sample.get('resps', [])
 
@@ -418,9 +418,15 @@ class LMEvalInstanceLevelAdapter:
                         log_probs.append(float(val[0]))
                     else:
                         log_probs.append(float('-inf'))
+                choices = self._extract_choices(sample)
+                # acc_norm picks the highest log_prob per character of choice
+                if metric_name == 'acc_norm' and choices:
+                    log_probs = [
+                        lp / len(choice) if choice else float('-inf')
+                        for lp, choice in zip(log_probs, choices)
+                    ]
                 selected_idx = log_probs.index(max(log_probs))
                 # Return the choice text from arguments if available
-                choices = self._extract_choices(sample)
                 if choices and selected_idx < len(choices):
                     return choices[selected_idx]
                 return str(selected_idx)

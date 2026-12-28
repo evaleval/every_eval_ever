@@ -464,6 +464,48 @@ def test_instance_level_one_row_per_metric():
     assert {log.evaluation_name for log in logs} == {'mytask/flexible-extract'}
 
 
+def test_instance_level_acc_norm_row_carries_the_choice_acc_norm_picked():
+    """acc and acc_norm can pick different choices for the same sample."""
+    inst_adapter = LMEvalInstanceLevelAdapter()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        samples_path = _write_samples(
+            tmpdir,
+            [
+                {
+                    'doc_id': 0,
+                    'target': '1',
+                    'filter': 'none',
+                    'metrics': ['acc', 'acc_norm'],
+                    'acc': 0.0,
+                    'acc_norm': 1.0,
+                    'arguments': {
+                        'gen_args_0': {'arg_0': 'Where?', 'arg_1': ' piano'},
+                        'gen_args_1': {
+                            'arg_0': 'Where?',
+                            'arg_1': " producer's desk",
+                        },
+                    },
+                    'filtered_resps': [['-5.0', 'False'], ['-6.0', 'False']],
+                }
+            ],
+        )
+        logs = inst_adapter.transform_samples(
+            samples_path,
+            evaluation_id='test/eval/123',
+            model_id='test-model',
+            task_name='mytask',
+        )
+
+    assert [
+        (log.output.raw, log.answer_attribution[0].extracted_value)
+        for log in logs
+    ] == [
+        (['piano'], 'piano'),
+        (["producer's desk"], "producer's desk"),
+    ]
+    assert [log.evaluation.is_correct for log in logs] == [False, True]
+
+
 def test_instance_level_list_valued_metric_scores_mean_of_parts():
     """A list-valued per-part metric scores the mean of its parts.
 
