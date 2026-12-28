@@ -218,9 +218,11 @@ Each row is a small Every Eval Ever envelope around a trace in **ATIF**, the [Ag
 | `linked_traces` *(optional)* | The rollout's other ATIF files, when the source wrote it as several (Harbor's context-summarization files), keyed by the path the trace references them by. |
 | `sample_hash` *(optional)* | As in the samples file. |
 
+For mixed-model runs and peer teams, see the [participant roster, scoped scores, and peer-message profile](tests/data/peer_run/README.md), with a complete two-model example.
+
 Inside `trace`, a step is a system prompt, a user message, or one agent turn together with its tool calls and the observations they returned; steps may also carry timestamps, reasoning, and token and cost metrics. [`trace.schema.json`](every_eval_ever/schemas/trace.schema.json) is the full specification.
 
-**Sub-agents.** A sub-agent's trajectory is either embedded in its parent's `subagent_trajectories` or carried in `linked_traces`, matching how the source stored it. In both cases the step that started it holds a reference, and every reference must resolve. A sub-agent on a different model names that model in its own `agent.model_name`. Runs where agents work as peers rather than parent and child are not yet representable without loss; see [#377](https://github.com/evaleval/every_eval_ever/issues/377).
+**Sub-agents.** A sub-agent's trajectory is either embedded in its parent's `subagent_trajectories` or carried in `linked_traces`, matching how the source stored it. In both cases the step that started it holds a reference, and every reference must resolve. A sub-agent on a different model names that model in its own `agent.model_name`. A peer run uses a model-free harness and explicit communication links rather than implying worker supervision (proposal [#377](https://github.com/evaleval/every_eval_ever/issues/377)).
 
 Images and audio in a trace are referenced by location, and the datastore stores no media files beside a traces file. A reference has to be a URL, or an inline `data:` URI the source wrote, to resolve for a reader; the validator warns about one that is a file path.
 

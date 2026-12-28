@@ -108,13 +108,27 @@
             "description": "Information about how the answer was extracted from the model output",
             "items": {
                 "type": "object",
+                "if": {"required": ["trajectory_id"], "properties": {"trajectory_id": {"type": ["string", "null"]}}},
+                "then": {"required": ["step_id"], "properties": {"step_id": {"type": "integer", "minimum": 1}}},
                 "additionalProperties": false,
                 "required": ["source", "extracted_value", "extraction_method", "is_terminal"],
                 "properties": {
+                    "trajectory_id": {
+                        "type": ["string", "null"],
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "description": "Unique ATIF trajectory_id in this rollout; requires step_id. Omit to cite the root trajectory."
+                    },
+                    "agent_id": {
+                        "type": ["string", "null"],
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "description": "Concrete participant agent_id from the aggregate roster. Omit for a team result."
+                    },
                     "step_id": {
                         "type": ["integer", "null"],
                         "minimum": 1,
-                        "description": "1-based step_id of the step in this rollout's trace (trace.steps[].step_id in the traces file) the value was extracted from. Null when the value comes from output. When set (including on single_turn rows), requires detailed_traces on the aggregate and must resolve to exactly one trace row with 1 <= step_id <= len(trace.steps); set rollout_id whenever the sample has multiple trace rollouts."
+                        "description": "1-based step_id in this rollout's selected trajectory (root unless trajectory_id is set) the value was extracted from. Null when the value comes from output. When set (including on single_turn rows), requires detailed_traces on the aggregate and must resolve to exactly one trace row with 1 <= step_id <= len(trace.steps); set rollout_id whenever the sample has multiple trace rollouts."
                     },
                     "source": {
                         "type": "string",
@@ -141,6 +155,12 @@
             "additionalProperties": false,
             "required": ["score"],
             "properties": {
+                "agent_id": {
+                    "type": ["string", "null"],
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "description": "Concrete participant agent_id from the aggregate roster. Omit for a team result."
+                },
                 "score": {
                     "type": ["number", "null"],
                     "description": "Instance-level score (0.0 or 1.0 when the parent aggregate declares detailed_evaluation_results.item_score_type == 'binary', otherwise on the scale declared by metric_config). Null only when the attempt produced no score (e.g. the run crashed before grading); `error` then says why."

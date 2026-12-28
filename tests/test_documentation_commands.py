@@ -114,6 +114,7 @@ def test_datastore_gate_doc_covers_registered_checks() -> None:
         'rollout identity': 'check_rollout_identity',
         'trace media paths': 'media',
         'score metadata': 'check_score_metadata',
+        'participant roster': 'roster_errors',
         'model deployment': 'check_model_deployment',
         'removed fields': 'removed',
         'model identity path': 'check_model_identity_path',

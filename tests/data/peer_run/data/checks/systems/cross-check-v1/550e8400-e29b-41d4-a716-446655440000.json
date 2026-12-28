@@ -1,0 +1,84 @@
+{
+  "schema_version": "0.4.0",
+  "run_uuid": "550e8400-e29b-41d4-a716-446655440000",
+  "evaluation_id": "checks/team/1",
+  "retrieved_timestamp": "123",
+  "source_metadata": {
+    "source_type": "evaluation_run",
+    "source_organization_name": "Synthetic example",
+    "evaluator_relationship": "third_party"
+  },
+  "eval_library": {
+    "name": "fixture harness",
+    "version": "1"
+  },
+  "model_info": {
+    "id": "systems/cross-check-v1",
+    "name": "systems/cross-check-v1",
+    "additional_details": {
+      "deployment_type": "unknown",
+      "model_availability": "unknown"
+    }
+  },
+  "participants": [
+    {
+      "agent_id": "red",
+      "role": "calculator",
+      "count": 1,
+      "model_info": {
+        "id": "fiction/cedar",
+        "name": "fiction/cedar",
+        "additional_details": {
+          "deployment_type": "unknown",
+          "model_availability": "unknown"
+        }
+      }
+    },
+    {
+      "agent_id": "blue",
+      "role": "checker",
+      "count": 1,
+      "model_info": {
+        "id": "fiction/maple",
+        "name": "fiction/maple",
+        "additional_details": {
+          "deployment_type": "unknown",
+          "model_availability": "unknown"
+        }
+      }
+    }
+  ],
+  "evaluation_results": [
+    {
+      "evaluation_name": "cross-check",
+      "evaluation_result_id": "check.accuracy",
+      "source_data": {
+        "dataset_name": "cross-check",
+        "source_type": "other"
+      },
+      "metric_config": {
+        "lower_is_better": false,
+        "score_type": "binary"
+      },
+      "score_details": {
+        "score": 1.0
+      }
+    }
+  ],
+  "detailed_traces": {
+    "file_path": "flat/objects/55/0e/550e8400-e29b-41d4-a716-446655440000_traces.jsonl",
+    "format": "jsonl",
+    "hash_algorithm": "sha256",
+    "checksum": "376416b47fea35b21659429ae6f0d70dc5a3c0b4af685b04ae3ca8da46d19627",
+    "total_rows": 1,
+    "trace_format": "ATIF"
+  },
+  "detailed_evaluation_results": {
+    "file_path": "flat/objects/55/0e/550e8400-e29b-41d4-a716-446655440000_items.jsonl",
+    "format": "jsonl",
+    "hash_algorithm": "sha256",
+    "checksum": "c95da47db0d3b9bc4c4e406edb6b3c5ab9447840e25925c861bd7ce73378b5d5",
+    "total_rows": 2,
+    "item_score_type": "binary"
+  }
+}

@@ -603,6 +603,47 @@
                     }
                 }
             }
+        },
+        "participants": {
+            "type": [
+                "array",
+                "null"
+            ],
+            "minItems": 1,
+            "description": "Optional declared run participants. The aggregate model_info remains the evaluated entity; peer systems use a systems/<system-slug> id rather than crediting the first participant.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "agent_id",
+                    "role",
+                    "model_info"
+                ],
+                "properties": {
+                    "agent_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "description": "Stable identity of this participant (not a model id)."
+                    },
+                    "role": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                    },
+                    "count": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Multiplicity (default 1). A counted group is not an individually addressable peer."
+                    },
+                    "model_info": {
+                        "$ref": "#/$defs/model_info"
+                    }
+                }
+            }
         }
     },
     "$defs": {

@@ -57,6 +57,10 @@ PATCHES = [
                     "file (<uuid>_traces.jsonl)"
                 )
             for item in data.get("answer_attribution") or []:
+                if isinstance(item, dict) and item.get("trajectory_id") is not None and (
+                    type(item.get("step_id")) is not int or item["step_id"] < 1
+                ):
+                    raise ValueError("trajectory_id requires a positive step_id")
                 if isinstance(item, dict) and "turn_idx" in item:
                     raise ValueError(
                         "answer_attribution[].turn_idx was removed in 0.4.0: "
@@ -624,6 +628,35 @@ def apply_discriminator_patch(patch: dict, repo_root: Path) -> None:
     print(f'  {patch["file"]}: patched source_data with Discriminator')
 
 
+def omit_absent_peer_fields(root: Path) -> None:
+    """Do not add null extension fields to an unmodified legacy wire record."""
+    for name, fields in {
+        'eval_types.py': {'participants': 1},
+        'instance_level_types.py': {'trajectory_id': 1, 'agent_id': 2},
+        'trace_types.py': {'agent_id': 1},
+    }.items():
+        path = repository_path(root, 'every_eval_ever/' + name)
+        original = content = path.read_text()
+        for field, expected in fields.items():
+            # Each addition is an optional Field with default None. Limit the
+            # edit to its declaration; never affect ATIF trajectory_id.
+            pattern = rf'(?m)(^    {field}: [^\n]* = Field\(\s*None,)'
+            marker = 'exclude_if=lambda v: v is None,'
+
+            def insert(match):
+                if marker in content[match.end() : match.end() + 64]:
+                    return match.group()
+                return match.group() + '\n        ' + marker
+
+            content, n = re.subn(pattern, insert, content)
+            if n != expected:
+                raise ValueError(
+                    f'{name}: expected {expected} optional {field} field(s), found {n}'
+                )
+        if content != original:
+            path.write_text(content)
+
+
 def add_module_import(file: str, import_line: str, repo_root: Path) -> None:
     """Add a module-level import the appended validators rely on."""
     path = repository_path(repo_root, file)
@@ -661,6 +694,7 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> Non
     for file, import_line in MODULE_IMPORT_PATCHES.items():
         add_module_import(file, import_line, root)
     apply_discriminator_patch(DISCRIMINATOR_PATCH, root)
+    omit_absent_peer_fields(root)
     print('Done.')
 
 

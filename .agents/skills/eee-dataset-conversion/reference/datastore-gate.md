@@ -252,3 +252,7 @@ A source row you cannot represent must be accounted for, not dropped:
 - `source_data.url` needs ≥1 entry (`min_length=1`); an empty list fails.
 - Duplicates across a collection: `uv run python -m every_eval_ever.check_duplicate_entries
   <files>` before submitting a refresh.
+
+### Optional peer runs
+
+The aggregate `roster_errors` gate rejects duplicate agent IDs and wrongly filed `systems/<slug>` records. Companion comparisons resolve concrete score owners, nested citations, explicit send/receipt links and participant model IDs. Source precedence is never inferred from a worker's position in an array. See the [peer-run example](../../../../tests/data/peer_run/README.md).

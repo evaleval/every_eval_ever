@@ -53,9 +53,19 @@ class AnswerAttributionItem(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    trajectory_id: constr(pattern=r'\S', min_length=1) | None = Field(
+        None,
+        exclude_if=lambda v: v is None,
+        description='Unique ATIF trajectory_id in this rollout; requires step_id. Omit to cite the root trajectory.',
+    )
+    agent_id: constr(pattern=r'\S', min_length=1) | None = Field(
+        None,
+        exclude_if=lambda v: v is None,
+        description='Concrete participant agent_id from the aggregate roster. Omit for a team result.',
+    )
     step_id: conint(ge=1) | None = Field(
         None,
-        description="1-based step_id of the step in this rollout's trace (trace.steps[].step_id in the traces file) the value was extracted from. Null when the value comes from output. When set (including on single_turn rows), requires detailed_traces on the aggregate and must resolve to exactly one trace row with 1 <= step_id <= len(trace.steps); set rollout_id whenever the sample has multiple trace rollouts.",
+        description="1-based step_id in this rollout's selected trajectory (root unless trajectory_id is set) the value was extracted from. Null when the value comes from output. When set (including on single_turn rows), requires detailed_traces on the aggregate and must resolve to exactly one trace row with 1 <= step_id <= len(trace.steps); set rollout_id whenever the sample has multiple trace rollouts.",
     )
     source: str = Field(
         ...,
@@ -75,6 +85,11 @@ class AnswerAttributionItem(BaseModel):
 class Evaluation(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
+    )
+    agent_id: constr(pattern=r'\S', min_length=1) | None = Field(
+        None,
+        exclude_if=lambda v: v is None,
+        description='Concrete participant agent_id from the aggregate roster. Omit for a team result.',
     )
     score: float | None = Field(
         ...,
@@ -221,6 +236,17 @@ class InstanceLevelEvaluationLog(BaseModel):
                     'file (<uuid>_traces.jsonl)'
                 )
             for item in data.get('answer_attribution') or []:
+                if (
+                    isinstance(item, dict)
+                    and item.get('trajectory_id') is not None
+                    and (
+                        type(item.get('step_id')) is not int
+                        or item['step_id'] < 1
+                    )
+                ):
+                    raise ValueError(
+                        'trajectory_id requires a positive step_id'
+                    )
                 if isinstance(item, dict) and 'turn_idx' in item:
                     raise ValueError(
                         'answer_attribution[].turn_idx was removed in 0.4.0: '
