@@ -7,9 +7,11 @@ import re
 from pathlib import Path
 
 import pytest
+import requests
 
 from every_eval_ever.adapters.memoryagentbench import adapter
 from every_eval_ever.eval_types import EvaluationLog
+from every_eval_ever.helpers import raw_capture
 from every_eval_ever.helpers.io import SourceRecordsError
 from every_eval_ever.validate import main as validate_main
 
@@ -72,6 +74,11 @@ def test_published_records_match_table_3_and_validate(
     for log in logs:
         context, sh, mh, model_id = EXPECTED[log.model_info.name]
         assert log.model_info.id == model_id
+        assert log.eval_library.name == 'memoryagentbench'
+        assert log.eval_library.version == 'unknown'
+        assert log.eval_library.additional_details['code_url'] == (
+            'https://github.com/HUST-AI-HYZ/MemoryAgentBench'
+        )
         assert (
             log.model_info.additional_details['source_context_window']
             == context
@@ -100,7 +107,11 @@ def test_published_records_match_table_3_and_validate(
             metric = result.metric_config
             assert metric.metric_id == 'accuracy'
             assert metric.metric_kind == 'accuracy'
-            assert metric.metric_name == 'Substring Exact Match Accuracy'
+            # Registry ingestion extracts the metric from the name first.
+            assert metric.metric_name == 'Accuracy'
+            assert metric.metric_parameters == {
+                'scorer': 'Substring Exact Match (SubEM)'
+            }
             assert metric.metric_unit == 'proportion'
             assert (metric.min_score, metric.max_score) == (0.0, 1.0)
             assert metric.lower_is_better is False
@@ -143,7 +154,9 @@ def test_evaluation_ids_stay_stable_across_retrievals(
     ]
 
 
-@pytest.mark.parametrize('score', ['', 'unreported', 'NaN', '101.0'])
+@pytest.mark.parametrize(
+    'score', ['', 'unreported', 'NaN', 'inf', '-0.1', '101.0']
+)
 def test_invalid_score_reports_row_and_prevents_publication(
     score: str, paper_html: str, output_dir: Path, tmp_path: Path
 ) -> None:
@@ -229,3 +242,108 @@ def test_invalid_table_layout_is_reported(
     (failure,) = result.failures
     assert failure.source_ref == PAPER_URL
     assert error in failure.reason
+
+
+def test_pinned_fetch_is_captured_and_replayable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, output_dir: Path
+) -> None:
+    def fetch(url: str, **kwargs) -> requests.Response:
+        assert url == 'https://arxiv.org/html/2507.05257v4'
+        response = requests.Response()
+        response.status_code = 200
+        response.url = url
+        response.headers['Content-Type'] = 'text/html'
+        response._content = FIXTURE.read_bytes()
+        return response
+
+    monkeypatch.setattr(requests, 'get', fetch)
+    sink = raw_capture.activate(tmp_path / 'raw')
+    try:
+        paths = adapter.run(
+            adapter.parse_args(['--output-dir', str(output_dir)])
+        )
+    finally:
+        raw_capture.deactivate()
+
+    (entry,) = sink.entries()
+    assert entry['url'] == 'https://arxiv.org/html/2507.05257v4'
+    captured = tmp_path / 'raw' / entry['path']
+    assert captured.read_bytes() == FIXTURE.read_bytes()
+    monkeypatch.setattr(
+        requests, 'get', lambda *a, **kw: pytest.fail('offline replay fetched')
+    )
+    replay = adapter.run(
+        adapter.parse_args(
+            [
+                '--input-html',
+                str(captured),
+                '--output-dir',
+                str(tmp_path / 'replay' / 'data' / 'memoryagentbench'),
+            ]
+        )
+    )
+
+    def records(files: list[Path]) -> dict:
+        logs = {}
+        for path in files:
+            log = json.loads(path.read_text(encoding='utf-8'))
+            del log['retrieved_timestamp']
+            logs[log['evaluation_id']] = log
+        return logs
+
+    assert len(paths) == len(replay) == 6
+    assert records(paths) == records(replay)
+
+
+@pytest.mark.parametrize(
+    'change', ['missing', 'duplicate', 'different', 'truncated']
+)
+def test_unverified_reference_stops_publication(
+    change: str, paper_html: str, tmp_path: Path, output_dir: Path
+) -> None:
+    match = re.search(
+        r'<tr>\s*<td><span>GPT-4o-mini</span>.*?</tr>', paper_html, re.DOTALL
+    )
+    assert match
+    row = match[0]
+    changed = {
+        'missing': '',
+        'duplicate': row * 2,
+        'different': row.replace('45.0', '46.0'),
+        'truncated': row.replace('<td><span>5.0</span></td>', ''),
+    }[change]
+    source = tmp_path / 'reference.html'
+    source.write_text(paper_html.replace(row, changed), encoding='utf-8')
+    args = adapter.parse_args(
+        ['--input-html', str(source), '--output-dir', str(output_dir)]
+    )
+    with pytest.raises(SourceRecordsError, match='GPT-4o-mini'):
+        adapter.run(args)
+    assert not list(output_dir.rglob('*.json'))
+    report = tmp_path / 'adapter_reports' / 'memoryagentbench_failures.json'
+    assert (
+        json.loads(report.read_text(encoding='utf-8'))['failed_record_count']
+        == 1
+    )
+
+
+def test_failure_report_cannot_enter_the_data_tree(output_dir: Path) -> None:
+    with pytest.raises(SystemExit) as error:
+        adapter.parse_args(
+            [
+                '--output-dir',
+                str(output_dir),
+                '--failure-report',
+                str(output_dir.parent / 'report.json'),
+            ]
+        )
+    assert error.value.code == 2
+
+
+def test_failure_report_cannot_overwrite_input(tmp_path: Path) -> None:
+    source = tmp_path / 'paper.html'
+    with pytest.raises(SystemExit) as error:
+        adapter.parse_args(
+            ['--input-html', str(source), '--failure-report', str(source)]
+        )
+    assert error.value.code == 2

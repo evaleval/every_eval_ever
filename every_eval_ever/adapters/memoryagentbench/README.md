@@ -3,7 +3,9 @@
 Convert [arXiv v4 Table 3](https://arxiv.org/html/2507.05257v4#S4.T3) to six
 aggregate records under `data/memoryagentbench/`. Each record contains the
 single-hop and multi-hop FactConsolidation results for one long-context baseline.
-The adapter reports the unqualified GPT-4o-mini reference row as an exclusion.
+The adapter excludes the unqualified GPT-4o-mini reference row only after
+checking that both FactConsolidation scores match the 128K row. A missing,
+repeated or conflicting reference stops publication.
 It reads only the long-context group and the two FactConsolidation columns.
 
 Run a manual conversion and validate the generated records.
@@ -16,13 +18,16 @@ uv run python -m every_eval_ever validate \
 ```
 
 To run offline, pass `--input-html /path/to/2507.05257v4.html` with a saved copy of
-the pinned arXiv HTML. Use a fresh output directory for each run because record
+the pinned arXiv HTML. When EEE raw capture is active, the shared HTTP helper
+saves the original response for replay. Use a fresh output directory because record
 filenames use new UUIDs. An unexpected table layout, model row, or invalid score
-stops the batch and writes source accounting under `adapter_reports/`.
+stops the batch and writes source accounting under `adapter_reports/`. Keep
+custom `--failure-report` paths outside the `data/` tree and separate from the input.
 
 Table 3 percentages are converted to 0–1 proportions for the registry's
 `accuracy` metric. Each result retains the original percentage and column name.
-The scorer is substring exact match, as described in
+The metric name is `Accuracy`. The `scorer` parameter records substring exact
+match (SubEM), as described in
 [Appendix B.4.2](https://arxiv.org/html/2507.05257v4#A2.SS4.SSS2).
 
 The source context-window labels are retained for all six models. The authors'

@@ -43,6 +43,7 @@ TABLE_ID = f'{TABLE_ANCHOR}.2.1'
 AGENT_GROUP = 'Long-Context Agents'
 NEXT_AGENT_GROUP = 'Simple RAG Agents'
 REFERENCE_ROW = 'GPT-4o-mini'
+REFERENCE_MODEL = 'GPT-4o-mini (128K)'
 HF_DATASET = 'ai-hyz/MemoryAgentBench'
 HARNESS_URL = 'https://github.com/HUST-AI-HYZ/MemoryAgentBench'
 CONFIG_COMMIT = '455306dcabc3842526eb83cd4e225e5d486c5c5d'
@@ -138,7 +139,8 @@ def _result(column: str, reported_score: str) -> EvaluationResult:
         ),
         metric_config=MetricConfig(
             metric_id='accuracy',
-            metric_name='Substring Exact Match Accuracy',
+            metric_name='Accuracy',
+            metric_parameters={'scorer': 'Substring Exact Match (SubEM)'},
             metric_kind='accuracy',
             metric_unit='proportion',
             lower_is_better=False,
@@ -246,19 +248,15 @@ def convert_html(
     outputs = []
     failures = []
     exclusions = []
+    expected = MODELS.keys() | {REFERENCE_ROW}
     seen = set()
+    reference = None
+    model_scores = None
     for row_index, row in enumerate(scoped_rows, start=start + 2):
         label = row[0] if row else ''
         source_ref = f'{TABLE_URL} row {row_index}'
-        if label == REFERENCE_ROW:
-            exclusions.append(
-                SourceRecordExclusion(
-                    source_ref, 'Unqualified GPT-4o-mini reference row', row
-                )
-            )
-            continue
         try:
-            if label not in MODELS:
+            if label not in expected:
                 raise ValueError(f'Unmapped long-context model {label!r}')
             if label in seen:
                 raise ValueError(f'Duplicate long-context model {label!r}')
@@ -268,13 +266,37 @@ def convert_html(
             results = [
                 _result(column, row[index]) for column, index in columns.items()
             ]
+            if label == REFERENCE_ROW:
+                reference = (source_ref, row, results)
+                continue
+            if label == REFERENCE_MODEL:
+                model_scores = [r.score_details.score for r in results]
             outputs.append(
                 _make_record(label, results, output_dir, retrieved_timestamp)
             )
         except ValueError as exc:
             failures.append(SourceRecordFailure(source_ref, str(exc), row))
 
-    for label in sorted(MODELS.keys() - seen):
+    if reference is not None:
+        source_ref, row, results = reference
+        if [r.score_details.score for r in results] != model_scores:
+            failures.append(
+                SourceRecordFailure(
+                    source_ref,
+                    f'Cannot verify {REFERENCE_ROW} scores against {REFERENCE_MODEL}',
+                    row,
+                )
+            )
+        else:
+            exclusions.append(
+                SourceRecordExclusion(
+                    source_ref,
+                    f'Unqualified {REFERENCE_ROW} reference row repeats both {REFERENCE_MODEL} scores',
+                    row,
+                )
+            )
+
+    for label in sorted(expected - seen):
         failures.append(
             SourceRecordFailure(
                 TABLE_URL, f'Missing long-context model {label!r}'
@@ -304,7 +326,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         help='Write the conversion accounting report outside the data tree.',
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    output = args.output_dir.resolve()
+    data_root = next((p for p in output.parents if p.name == 'data'), output)
+    report = (
+        args.failure_report or default_failure_report_path(args.output_dir)
+    ).resolve()
+    if report.is_relative_to(data_root):
+        parser.error('--failure-report must be outside the data tree')
+    if args.input_html and report == args.input_html.resolve():
+        parser.error('--failure-report cannot overwrite --input-html')
+    return args
 
 
 def run(args: argparse.Namespace) -> list[Path]:
