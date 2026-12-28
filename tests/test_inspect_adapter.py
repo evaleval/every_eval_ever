@@ -512,6 +512,58 @@ def test_extract_evaluation_results_one_scorer_with_two_metrics():
     assert result_ids_by_scorer == {'choice': ['choice:accuracy', 'choice:f1']}
 
 
+@pytest.mark.parametrize(
+    ('params', 'model_roles', 'expected'),
+    [
+        (
+            {'model': 'openai/gpt-4o-mini'},
+            None,
+            {'judge_model': 'openai/gpt-4o-mini'},
+        ),
+        (
+            {},
+            {'grader': SimpleNamespace(model='openai/gpt-4o-mini')},
+            {'judge_model': 'openai/gpt-4o-mini'},
+        ),
+        # The scorer's own model wins over the run's grader role.
+        (
+            {'model': 'openai/gpt-4o-mini'},
+            {'grader': SimpleNamespace(model='google/gemini-2.5-pro')},
+            {'judge_model': 'openai/gpt-4o-mini'},
+        ),
+        (
+            {'model': ['openai/gpt-4o-mini', 'google/gemini-2.5-pro']},
+            None,
+            {'judge_models': '["openai/gpt-4o-mini", "google/gemini-2.5-pro"]'},
+        ),
+        # No judge stated: nothing is claimed.
+        ({}, None, {}),
+    ],
+)
+def test_model_graded_scorer_names_its_judge(params, model_roles, expected):
+    scorer = _make_scorer(
+        'model_graded_qa', {'accuracy': _make_metric('accuracy', 0.75)}
+    )
+    scorer.scorer = 'model_graded_qa'
+    scorer.params = params
+
+    [result], _ = InspectAIAdapter()._extract_evaluation_results(
+        evaluation_task_name='synthetic/task',
+        scores=[scorer],
+        source_data=SourceDataHf(
+            dataset_name='synthetic_ds', source_type='hf_dataset'
+        ),
+        generation_config=GenerationConfig(),
+        num_samples=10,
+        timestamp='1234567890',
+        model_roles=model_roles,
+    )
+
+    details = result.metric_config.additional_details
+    assert {k: v for k, v in details.items() if 'judge' in k} == expected
+    assert details['metric_id_registry_revision'] == METRIC_ID_REGISTRY_REVISION
+
+
 def test_each_scorer_counts_the_samples_it_could_score():
     """Inspect computes a scorer's metrics over the samples that scorer scored, and
     says how many those were; the run-wide count includes the ones it skipped."""
