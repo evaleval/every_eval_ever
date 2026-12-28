@@ -746,6 +746,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         notes='Pinned to SOURCE_COMMIT; only changes when the pin is bumped.',
     ),
     AdapterSpec(
+        key='video_mme',
+        module='every_eval_ever.adapters.video_mme.adapter',
+        collections=('video-mme',),
+        timeout_minutes=15,
+        notes=(
+            'Reads the official Video-MME leaderboard HTML table from '
+            'Video-MME/video-mme.github.io/main/home_page.html. '
+            '--emit-source-version hashes the canonical sorted model rows.'
+        ),
+    ),
+    AdapterSpec(
         key='wild',
         module='every_eval_ever.adapters.wild.adapter',
         collections=('wild',),

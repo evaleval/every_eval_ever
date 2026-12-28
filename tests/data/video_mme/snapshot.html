@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head><title>Video-MME Leaderboard Snapshot</title></head>
+<body>
+<section class="section">
+  <div class="container">
+    <table class="js-sort-table" id="results">
+      <thead>
+        <tr>
+          <th rowspan="2"><strong>#</strong></th>
+          <th rowspan="2"><strong>Model</strong></th>
+          <th rowspan="2"><strong>LLM <br>Params</strong></th>
+          <th rowspan="2"><strong>Frames</strong></th>
+          <th rowspan="2"><strong>Date</strong></th>
+          <th colspan="2"><strong>Overall (%)</strong></th>
+          <th colspan="2"><strong>Short Video (%)</strong></th>
+          <th colspan="2"><strong>Medium Video (%)</strong></th>
+          <th colspan="2"><strong>Long Video (%)</strong></th>
+        </tr>
+        <tr>
+          <th><strong>w/o subs</strong></th>
+          <th><strong>w subs</strong></th>
+          <th><strong>w/o subs</strong></th>
+          <th><strong>w subs</strong></th>
+          <th><strong>w/o subs</strong></th>
+          <th><strong>w subs</strong></th>
+          <th><strong>w/o subs</strong></th>
+          <th><strong>w subs</strong></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://github.com/bytedance/video-SALMONN-2" class="ext-link">video-SALMONN 2+</a>
+              <p>THU &amp; ByteDance</p>
+            </b>
+          </td>
+          <td>72B </td>
+          <td>10 fps <sup>6*</sup></td>
+          <td><strong style="color: #22a56e;">2025-09-28</strong></td>
+          <td><b>79.7</b></td>
+          <td><b>81.6</b></td>
+          <td>85.0</td>
+          <td>85.4</td>
+          <td>81.7</td>
+          <td>83.0</td>
+          <td>72.3</td>
+          <td>76.4</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://storage.googleapis.com/deepmind-media/gemini/gemini_v1_5_report.pdf" class="ext-link">Gemini 1.5 Pro</a>
+              <p>Google</p>
+            </b>
+          </td>
+          <td>- </td>
+          <td>1/0.5 fps<sup>1*</sup> </td>
+          <td>2024-06-15</td>
+          <td><b>75.0</b></td>
+          <td><b>81.3</b></td>
+          <td>81.7</td>
+          <td>84.5</td>
+          <td>74.3</td>
+          <td>81.0</td>
+          <td>67.4</td>
+          <td>77.4</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://github.com/jiutiancv/JT-VL-Chat" class="ext-link">JT4.1</a>
+              <p>CMCC</p>
+            </b>
+          </td>
+          <td>–</td>
+          <td>4 fps</td>
+          <td><strong style="color: #22a56e;">2026-11-19</strong></td>
+          <td><b>71.2</b></td>
+          <td><b>79.9</b></td>
+          <td>82.3</td>
+          <td>85.1</td>
+          <td>69.7</td>
+          <td>78.3</td>
+          <td>61.7</td>
+          <td>76.3</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://github.com/QwenLM/Qwen2-VL" class="ext-link">Qwen2-VL</a>
+              <p>Alibaba</p>
+            </b>
+          </td>
+          <td>72B</td>
+          <td>768<sup>3*</sup></td>
+          <td>2024-08-19</td>
+          <td><b>71.2</b></td>
+          <td><b>77.8</b></td>
+          <td>80.1</td>
+          <td>82.2</td>
+          <td>71.3</td>
+          <td>76.8</td>
+          <td>62.2</td>
+          <td>74.3</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://openai.com/index/hello-gpt-4o/" class="ext-link">GPT-4o</a>
+              <p>OpenAI</p>
+            </b>
+          </td>
+          <td>-</td>
+          <td>384<sup>2*</sup></td>
+          <td>2024-06-15</td>
+          <td><b>71.9</b></td>
+          <td><b>77.2</b></td>
+          <td>80.0</td>
+          <td>82.8</td>
+          <td>70.3</td>
+          <td>76.6</td>
+          <td>65.3</td>
+          <td>72.1</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://internvl.github.io/blog/2024-12-05-InternVL-2.5/" class="ext-link">InternVL2.5</a>
+              <p>Shanghai AI Lab</p>
+            </b>
+          </td>
+          <td>72B</td>
+          <td>64</td>
+          <td>2024-12-13</td>
+          <td><b>72.1</b></td>
+          <td><b>74.0</b></td>
+          <td>82.8</td>
+          <td>83.2</td>
+          <td>70.9</td>
+          <td>74.1</td>
+          <td>62.6</td>
+          <td>64.8</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://huggingface.co/rhymes-ai/Aria" class="ext-link">Aria</a>
+              <p>Rhymes AI</p>
+            </b>
+          </td>
+          <td>8x3.5B </td>
+          <td>256 </td>
+          <td>2024-10-11</td>
+          <td><b>67.6</b></td>
+          <td><b>72.1</b></td>
+          <td>76.9</td>
+          <td>78.3</td>
+          <td>67.0</td>
+          <td>71.7</td>
+          <td>58.8</td>
+          <td>66.3</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>
+            <b>
+              <a href="https://www.anthropic.com/news/claude-3-5-sonnet" class="ext-link">Claude 3.5 Sonnet</a>
+              <p>Anthropic</p>
+            </b>
+          </td>
+          <td>-</td>
+          <td>20</td>
+          <td>2024-07-30</td>
+          <td><strong>60.0</strong></td>
+          <td><strong>62.9</strong></td>
+          <td>71.0</td>
+          <td>73.5</td>
+          <td>57.4</td>
+          <td>60.1</td>
+          <td>51.2</td>
+          <td>54.7</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><b><a href="https://vita-home.github.io/" class="ext-link">VITA
+            <p>Tencent Youtu Lab &amp; NJU</p>
+          </a></b></td>
+          <td>8×7B</td>
+          <td>32 </td>
+          <td>2024-09-08</td>
+          <td><strong>55.8</strong></td>
+          <td><strong>59.2</strong></td>
+          <td>65.9</td>
+          <td>70.4</td>
+          <td>52.9</td>
+          <td>56.2</td>
+          <td>48.6</td>
+          <td>50.9</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><b><a href="https://github.com/PKU-YuanGroup/Video-LLaVA" class="ext-link">Video-LLaVA
+            <p>PKU</p>
+          </a></b></td>
+          <td>7B</td>
+          <td>8 </td>
+          <td>2024-06-15</td>
+          <td><strong>39.9</strong></td>
+          <td><strong>41.6</strong></td>
+          <td>45.3</td>
+          <td>46.1</td>
+          <td>38.0</td>
+          <td>40.7</td>
+          <td>36.2</td>
+          <td>38.1</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>Green date</strong> indicates the newly added/updated models
+      - indicates closed-source models
+    </p>
+    <p>
+      1* The short and medium videos are sampled at 1 fps, while the long videos are sampled at 0.5 fps to ensure the stability of the API.
+      <br>2* The videos less than 384 seconds are sampled at 1 fps, and for those longer than 384 seconds, we extract 384 frames uniformly. All the frames are resized to 512x512 resolution to fit within GPT-4o's max context length.
+      <br>3* The videos are sampled at 2 fps, and the upper limit is 768 frames.
+      <br>6* The videos are sampled at 10 fps, and the upper limit is 768 frames.
+    </p>
+  </div>
+</section>
+</body>
+</html>
