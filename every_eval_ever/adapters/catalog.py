@@ -275,6 +275,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='charxiv',
+        module='every_eval_ever.adapters.charxiv.adapter',
+        collections=('charxiv',),
+        timeout_minutes=15,
+        notes=(
+            'Reads the official CharXiv validation leaderboard CSV from '
+            'charxiv/charxiv.github.io. --emit-source-version hashes the '
+            'canonical sorted model rows.'
+        ),
+    ),
+    AdapterSpec(
         key='clawbench',
         module='every_eval_ever.adapters.clawbench.adapter',
         collections=('clawbench',),
