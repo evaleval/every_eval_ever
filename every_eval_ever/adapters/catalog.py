@@ -985,6 +985,15 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
         ),
     ),
+    AdapterSpec(
+        key='memoryagentbench',
+        module='every_eval_ever.adapters.memoryagentbench.adapter',
+        collections=('memoryagentbench',),
+        runnable=False,
+        unrunnable_reason='converts a static paper table pinned to arXiv:2507.05257v4',
+        allow_partial=False,
+        notes='Converts Table 3 FactConsolidation scores for six long-context models.',
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
