@@ -83,6 +83,38 @@ def test_proof_competition_uses_the_proof_metric(snapshot, tmp_path):
     assert result.source_data.hf_repo == 'MathArena/usamo_2026_outputs'
 
 
+def test_proof_attempt_averages_the_judges_that_graded_it(tmp_path):
+    """USAMO 2025 and IMO 2025 have two judges, and matharena.ai shows their
+    mean; a judge that left no points does not pull the attempt down."""
+    duckdb = pytest.importorskip('duckdb')
+    parquet = str(tmp_path / 'outputs.parquet')
+    con = duckdb.connect()
+    con.execute(
+        f"""
+        COPY (
+            SELECT 'm' AS model_config, 'M' AS model_name, *,
+                   0.0 AS cost, 0 AS output_tokens, 0 AS input_tokens
+            FROM (VALUES
+                (1, 0, 7.0, 7.0, 0.0, 7.0),
+                (2, 0, 7.0, 7.0, NULL, NULL),
+                (3, 0, NULL, NULL, NULL, NULL)
+            ) AS t(problem_idx, idx_answer,
+                   points_judge_1, max_points_judge_1,
+                   points_judge_2, max_points_judge_2)
+        ) TO '{parquet}' (FORMAT parquet)
+        """
+    )
+
+    def scores(judges):
+        rows = con.execute(
+            adapter._aggregate_query([parquet], judges)
+        ).fetchall()
+        return {row[2]: row[5] for row in rows}
+
+    assert scores(['judge_1', 'judge_2']) == {'1': 0.5, '2': 1.0, '3': 0.0}
+    assert scores(['judge_1']) == {'1': 1.0, '2': 1.0, '3': 0.0}
+
+
 def test_model_released_after_the_competition_is_flagged(snapshot, tmp_path):
     result = _convert(snapshot, tmp_path)
     gpt = _log(result, 'usamo_2026', 'openai/gpt-55')

@@ -144,15 +144,19 @@ def competition_name(dataset_id: str) -> str | None:
 # --------------------------------------------------------------------- fetch
 
 
-def _aggregate_query(source: str, proof: bool) -> str:
+def _aggregate_query(source: str, judges: list[str]) -> str:
     """Per (model configuration, problem): attempts and summed score.
 
-    A proof attempt scores its judge's points over the maximum; an attempt the
-    judge could not grade counts as zero, as on matharena.ai.
+    A proof attempt scores the points awarded over the maximum, averaged over
+    the judges that graded it; an attempt no judge could grade counts as zero,
+    as on matharena.ai.
     """
+    shares = ', '.join(
+        f'points_{judge} / nullif(max_points_{judge}, 0)' for judge in judges
+    )
     score = (
-        'coalesce(points_judge_1 / nullif(max_points_judge_1, 0), 0)'
-        if proof
+        f'coalesce(list_avg([{shares}]), 0)'
+        if judges
         else 'coalesce(CAST(correct AS DOUBLE), 0)'
     )
     return f"""
@@ -189,9 +193,14 @@ def fetch_dataset(api: Any, con: Any, dataset_id: str) -> dict[str, Any]:
             'DESCRIBE SELECT * FROM read_parquet(?)', [sources[0]]
         ).fetchall()
     }
-    proof = 'points_judge_1' in columns
+    judges = sorted(
+        column.removeprefix('points_')
+        for column in columns
+        if column.startswith('points_judge_')
+    )
+    proof = bool(judges)
     rows = []
-    cursor = con.execute(_aggregate_query(sources, proof))
+    cursor = con.execute(_aggregate_query(sources, judges))
     names = [d[0] for d in cursor.description]
     for values in cursor.fetchall():
         rows.append(dict(zip(names, values)))
