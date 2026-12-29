@@ -285,6 +285,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         ),
     ),
     AdapterSpec(
+        key='crm_agent_bench',
+        module='every_eval_ever.adapters.crm_agent_bench.adapter',
+        collections=('crm-agent-bench',),
+        notes=(
+            'Reads data/results.json from the crm-agent-bench.github.io '
+            'repository at the commit that last changed it. '
+            '--emit-source-version digests the file.'
+        ),
+    ),
+    AdapterSpec(
         key='critpt_v1',
         module='every_eval_ever.adapters.critpt.adapter',
         collections=('critpt-v1',),

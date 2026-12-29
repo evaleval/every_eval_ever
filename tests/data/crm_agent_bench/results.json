@@ -1,0 +1,446 @@
+{
+ "schemaVersion": 2,
+ "updatedAt": "2026-10-20",
+ "benchmark": {
+  "tasks": 555,
+  "domains": [
+   {
+    "id": "retail",
+    "name": "Retail",
+    "tasks": 95
+   },
+   {
+    "id": "customer_support",
+    "name": "Customer support",
+    "tasks": 125
+   },
+   {
+    "id": "field_service",
+    "name": "Field service",
+    "tasks": 23
+   },
+   {
+    "id": "itsm",
+    "name": "IT service management",
+    "tasks": 66
+   },
+   {
+    "id": "payments",
+    "name": "Payments",
+    "tasks": 73
+   },
+   {
+    "id": "travel",
+    "name": "Travel",
+    "tasks": 93
+   },
+   {
+    "id": "onboarding",
+    "name": "Onboarding",
+    "tasks": 41
+   },
+   {
+    "id": "sales",
+    "name": "Sales",
+    "tasks": 18
+   },
+   {
+    "id": "marketing",
+    "name": "Marketing",
+    "tasks": 21
+   }
+  ],
+  "capabilityTags": 36,
+  "systems": 4
+ },
+ "models": [
+  {
+   "id": "gpt-5.6-terra",
+   "name": "GPT-5.6 Terra",
+   "family": "GPT",
+   "logoKey": "openai",
+   "rounds": [
+    {
+     "round": 1,
+     "rate": 0.8162162162162162
+    },
+    {
+     "round": 2,
+     "rate": 0.8054054054054054
+    },
+    {
+     "round": 3,
+     "rate": 0.8324324324324325
+    }
+   ],
+   "meanRate": 0.818018018018018,
+   "sampleSdPp": 1.3603305288776155,
+   "pass3": {
+    "rate": 0.7243243243243244
+   },
+   "firstRound": {
+    "costUsd": 51.59,
+    "latencySeconds": 26.6223,
+    "tokens": 41896.92,
+    "toolCalls": 5.0991
+   },
+   "domainRates": {
+    "retail": 0.853,
+    "customer_support": 0.616,
+    "field_service": 0.9570000000000001,
+    "itsm": 0.9390000000000001,
+    "payments": 0.932,
+    "travel": 0.753,
+    "onboarding": 0.927,
+    "sales": 0.9440000000000001,
+    "marketing": 0.857
+   },
+   "roundDomainRates": [
+    {
+     "round": 1,
+     "rates": {
+      "retail": 0.8526315789473684,
+      "customer_support": 0.616,
+      "field_service": 0.9565217391304348,
+      "itsm": 0.9393939393939394,
+      "payments": 0.9315068493150684,
+      "travel": 0.7526881720430108,
+      "onboarding": 0.926829268292683,
+      "sales": 0.9444444444444444,
+      "marketing": 0.8571428571428571
+     }
+    },
+    {
+     "round": 2,
+     "rates": {
+      "retail": 0.8736842105263158,
+      "customer_support": 0.576,
+      "field_service": 0.9565217391304348,
+      "itsm": 0.9393939393939394,
+      "payments": 0.9315068493150684,
+      "travel": 0.7419354838709677,
+      "onboarding": 0.8536585365853658,
+      "sales": 0.8888888888888888,
+      "marketing": 0.9523809523809523
+     }
+    },
+    {
+     "round": 3,
+     "rates": {
+      "retail": 0.8736842105263158,
+      "customer_support": 0.632,
+      "field_service": 0.9565217391304348,
+      "itsm": 0.9242424242424242,
+      "payments": 0.9726027397260274,
+      "travel": 0.8064516129032258,
+      "onboarding": 0.8292682926829268,
+      "sales": 1.0,
+      "marketing": 0.9047619047619048
+     }
+    }
+   ],
+   "meanDomainRates": {
+    "retail": 0.8666666666666667,
+    "customer_support": 0.608,
+    "field_service": 0.9565217391304348,
+    "itsm": 0.9343434343434344,
+    "payments": 0.9452054794520548,
+    "travel": 0.7670250896057348,
+    "onboarding": 0.8699186991869918,
+    "sales": 0.9444444444444444,
+    "marketing": 0.9047619047619048
+   }
+  },
+  {
+   "id": "claude-opus-5",
+   "name": "Claude Opus 5",
+   "family": "Claude",
+   "logoKey": "claude",
+   "rounds": [
+    {
+     "round": 1,
+     "rate": 0.827027027027027
+    },
+    {
+     "round": 2,
+     "rate": 0.8324324324324325
+    },
+    {
+     "round": 3,
+     "rate": 0.8393501805054152
+    }
+   ],
+   "meanRate": 0.8329365466549582,
+   "sampleSdPp": 0.6177024063009008,
+   "pass3": {
+    "rate": 0.7346570397111913
+   },
+   "firstRound": {
+    "costUsd": 191.0,
+    "latencySeconds": 37.1811,
+    "tokens": 54978.9,
+    "toolCalls": 2.8847
+   },
+   "domainRates": {
+    "retail": 0.884,
+    "customer_support": 0.6559999999999999,
+    "field_service": 0.9129999999999999,
+    "itsm": 0.8640000000000001,
+    "payments": 0.932,
+    "travel": 0.785,
+    "onboarding": 0.927,
+    "sales": 0.889,
+    "marketing": 0.9520000000000001
+   },
+   "roundDomainRates": [
+    {
+     "round": 1,
+     "rates": {
+      "retail": 0.8842105263157894,
+      "customer_support": 0.656,
+      "field_service": 0.9130434782608695,
+      "itsm": 0.8636363636363636,
+      "payments": 0.9315068493150684,
+      "travel": 0.7849462365591398,
+      "onboarding": 0.926829268292683,
+      "sales": 0.8888888888888888,
+      "marketing": 0.9523809523809523
+     }
+    },
+    {
+     "round": 2,
+     "rates": {
+      "retail": 0.9157894736842105,
+      "customer_support": 0.608,
+      "field_service": 0.9565217391304348,
+      "itsm": 0.9393939393939394,
+      "payments": 0.9315068493150684,
+      "travel": 0.7849462365591398,
+      "onboarding": 0.9024390243902439,
+      "sales": 0.9444444444444444,
+      "marketing": 0.9523809523809523
+     }
+    },
+    {
+     "round": 3,
+     "rates": {
+      "retail": 0.9263157894736842,
+      "customer_support": 0.6048387096774194,
+      "field_service": 0.9565217391304348,
+      "itsm": 0.9696969696969697,
+      "payments": 0.9452054794520548,
+      "travel": 0.8064516129032258,
+      "onboarding": 0.9024390243902439,
+      "sales": 0.8888888888888888,
+      "marketing": 0.9047619047619048
+     }
+    }
+   ],
+   "meanDomainRates": {
+    "retail": 0.9087719298245615,
+    "customer_support": 0.6229462365591398,
+    "field_service": 0.9420289855072463,
+    "itsm": 0.9242424242424242,
+    "payments": 0.9360730593607306,
+    "travel": 0.7921146953405018,
+    "onboarding": 0.9105691056910569,
+    "sales": 0.9074074074074074,
+    "marketing": 0.9365079365079365
+   }
+  },
+  {
+   "id": "inkling-small-nvfp4",
+   "name": "Inkling Small NVFP4",
+   "family": "Open weight",
+   "logoKey": "inkling",
+   "rounds": [
+    {
+     "round": 1,
+     "rate": 0.7963963963963964
+    },
+    {
+     "round": 2,
+     "rate": 0.7855855855855856
+    },
+    {
+     "round": 3,
+     "rate": 0.7801801801801802
+    }
+   ],
+   "meanRate": 0.7873873873873873,
+   "sampleSdPp": 0.8256893144064553,
+   "pass3": {
+    "rate": 0.6846846846846847
+   },
+   "firstRound": {
+    "costUsd": null,
+    "latencySeconds": 6.6551,
+    "tokens": 27238.75,
+    "toolCalls": 2.6829
+   },
+   "domainRates": {
+    "retail": 0.8420000000000001,
+    "customer_support": 0.568,
+    "field_service": 0.87,
+    "itsm": 0.848,
+    "payments": 0.89,
+    "travel": 0.8390000000000001,
+    "onboarding": 0.927,
+    "sales": 0.833,
+    "marketing": 0.905
+   },
+   "roundDomainRates": [
+    {
+     "round": 1,
+     "rates": {
+      "retail": 0.8421052631578947,
+      "customer_support": 0.568,
+      "field_service": 0.8695652173913043,
+      "itsm": 0.8484848484848485,
+      "payments": 0.8904109589041096,
+      "travel": 0.8387096774193549,
+      "onboarding": 0.926829268292683,
+      "sales": 0.8333333333333334,
+      "marketing": 0.9047619047619048
+     }
+    },
+    {
+     "round": 2,
+     "rates": {
+      "retail": 0.8105263157894737,
+      "customer_support": 0.592,
+      "field_service": 0.9130434782608695,
+      "itsm": 0.9090909090909091,
+      "payments": 0.8356164383561644,
+      "travel": 0.7849462365591398,
+      "onboarding": 0.8780487804878049,
+      "sales": 0.8888888888888888,
+      "marketing": 0.8571428571428571
+     }
+    },
+    {
+     "round": 3,
+     "rates": {
+      "retail": 0.8,
+      "customer_support": 0.568,
+      "field_service": 0.9130434782608695,
+      "itsm": 0.8787878787878788,
+      "payments": 0.8493150684931506,
+      "travel": 0.7849462365591398,
+      "onboarding": 0.926829268292683,
+      "sales": 0.8888888888888888,
+      "marketing": 0.8571428571428571
+     }
+    }
+   ],
+   "meanDomainRates": {
+    "retail": 0.8175438596491228,
+    "customer_support": 0.576,
+    "field_service": 0.8985507246376812,
+    "itsm": 0.8787878787878788,
+    "payments": 0.8584474885844748,
+    "travel": 0.8028673835125448,
+    "onboarding": 0.9105691056910569,
+    "sales": 0.8703703703703703,
+    "marketing": 0.873015873015873
+   }
+  },
+  {
+   "id": "nemotron-3-super-120b",
+   "name": "Nemotron Super 3 120B",
+   "family": "Open weight",
+   "logoKey": "nemotron",
+   "rounds": [
+    {
+     "round": 1,
+     "rate": 0.6558558558558558
+    },
+    {
+     "round": 2,
+     "rate": 0.6882882882882883
+    },
+    {
+     "round": 3,
+     "rate": 0.6756756756756757
+    }
+   ],
+   "meanRate": 0.6732732732732732,
+   "sampleSdPp": 1.6349138244824268,
+   "pass3": {
+    "rate": 0.5099099099099099
+   },
+   "firstRound": {
+    "costUsd": 8.6,
+    "latencySeconds": 41.0254,
+    "tokens": 89859.02,
+    "toolCalls": 2.0883
+   },
+   "domainRates": {
+    "retail": 0.621,
+    "customer_support": 0.43200000000000005,
+    "field_service": 0.696,
+    "itsm": 0.6970000000000001,
+    "payments": 0.767,
+    "travel": 0.731,
+    "onboarding": 0.927,
+    "sales": 0.722,
+    "marketing": 0.667
+   },
+   "roundDomainRates": [
+    {
+     "round": 1,
+     "rates": {
+      "retail": 0.6210526315789474,
+      "customer_support": 0.432,
+      "field_service": 0.6956521739130435,
+      "itsm": 0.696969696969697,
+      "payments": 0.7671232876712328,
+      "travel": 0.7311827956989247,
+      "onboarding": 0.926829268292683,
+      "sales": 0.7222222222222222,
+      "marketing": 0.6666666666666666
+     }
+    },
+    {
+     "round": 2,
+     "rates": {
+      "retail": 0.6947368421052632,
+      "customer_support": 0.424,
+      "field_service": 0.782608695652174,
+      "itsm": 0.696969696969697,
+      "payments": 0.8356164383561644,
+      "travel": 0.7849462365591398,
+      "onboarding": 0.975609756097561,
+      "sales": 0.8333333333333334,
+      "marketing": 0.47619047619047616
+     }
+    },
+    {
+     "round": 3,
+     "rates": {
+      "retail": 0.7368421052631579,
+      "customer_support": 0.408,
+      "field_service": 0.8260869565217391,
+      "itsm": 0.7121212121212122,
+      "payments": 0.7945205479452054,
+      "travel": 0.7634408602150538,
+      "onboarding": 0.926829268292683,
+      "sales": 0.8333333333333334,
+      "marketing": 0.2857142857142857
+     }
+    }
+   ],
+   "meanDomainRates": {
+    "retail": 0.6842105263157895,
+    "customer_support": 0.42133333333333334,
+    "field_service": 0.7681159420289855,
+    "itsm": 0.702020202020202,
+    "payments": 0.7990867579908676,
+    "travel": 0.7598566308243727,
+    "onboarding": 0.943089430894309,
+    "sales": 0.7962962962962963,
+    "marketing": 0.47619047619047616
+   }
+  }
+ ]
+}
