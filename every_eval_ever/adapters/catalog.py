@@ -985,6 +985,18 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
         ),
     ),
+    AdapterSpec(
+        key='appworld',
+        module='every_eval_ever.adapters.appworld.adapter',
+        collections=('appworld',),
+        notes=(
+            'Reads experiments/outputs/_leaderboard.json from '
+            'StonyBrookNLP/appworld-leaderboard at the commit that last '
+            'changed it, emitting Task Goal Completion (TGC), Scenario Goal '
+            'Completion (SGC), and split-wide mean interactions across '
+            'test_normal and test_challenge (all and difficulty levels 1-3).'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}

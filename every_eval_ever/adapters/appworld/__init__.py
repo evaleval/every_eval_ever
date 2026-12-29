@@ -1,0 +1,1 @@
+"""AppWorld official leaderboard adapter."""
