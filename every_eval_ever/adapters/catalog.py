@@ -735,6 +735,15 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         timeout_minutes=30,
     ),
     AdapterSpec(
+        key='vbench',
+        module='every_eval_ever.adapters.vbench.adapter',
+        collections=('vbench',),
+        notes=(
+            'Reads the VBench 1.0 text-to-video table from the Gradio config '
+            'of the leaderboard Space. --emit-source-version hashes its rows.'
+        ),
+    ),
+    AdapterSpec(
         key='vectara_hallucination_leaderboard',
         module=(
             'every_eval_ever.adapters.vectara_hallucination_leaderboard.adapter'
