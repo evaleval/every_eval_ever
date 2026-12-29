@@ -985,6 +985,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
         ),
     ),
+    AdapterSpec(
+        key='cruxeval',
+        module='every_eval_ever.adapters.cruxeval.adapter',
+        collections=('cruxeval',),
+        notes=(
+            'Reads https://crux-eval.github.io/data.csv and emits CRUXEval-I '
+            '(input prediction) and CRUXEval-O (output prediction) pass@1 '
+            '(T=0.2) and pass@5 (T=0.8) scores across 800 Python functions.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
