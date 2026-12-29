@@ -1,0 +1,458 @@
+[
+  {
+    "id": "77f25849-862250c4",
+    "method": {
+      "name": "PlanExec",
+      "tooltip": "Plan & Execute"
+    },
+    "llm": {
+      "name": "LLaMA3-70B",
+      "tooltip": "meta-llama/Llama-3-70b-chat-hf"
+    },
+    "url": "https://appworld.dev",
+    "date": "2024-07-26",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 8.9,
+        "scenario_goal_completion": 1.8,
+        "interactions": 33.72
+      },
+      "level 1": {
+        "task_goal_completion": 19.3,
+        "scenario_goal_completion": 5.3,
+        "interactions": 33.72
+      },
+      "level 2": {
+        "task_goal_completion": 8.3,
+        "scenario_goal_completion": 0.0,
+        "interactions": 33.72
+      },
+      "level 3": {
+        "task_goal_completion": 0.0,
+        "scenario_goal_completion": 0.0,
+        "interactions": 33.72
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 2.4,
+        "scenario_goal_completion": 0.7,
+        "interactions": 63.09
+      },
+      "level 1": {
+        "task_goal_completion": 11.1,
+        "scenario_goal_completion": 4.2,
+        "interactions": 63.09
+      },
+      "level 2": {
+        "task_goal_completion": 0.7,
+        "scenario_goal_completion": 0.0,
+        "interactions": 63.09
+      },
+      "level 3": {
+        "task_goal_completion": 0.5,
+        "scenario_goal_completion": 0.0,
+        "interactions": 63.09
+      }
+    }
+  },
+  {
+    "id": "4077db41-07bc5204",
+    "method": {
+      "name": "ReAct",
+      "tooltip": "Reason + Act"
+    },
+    "llm": {
+      "name": "LLaMA3-70B",
+      "tooltip": "meta-llama/Llama-3-70b-chat-hf"
+    },
+    "url": "https://appworld.dev",
+    "date": "2024-07-26",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 20.8,
+        "scenario_goal_completion": 8.9,
+        "interactions": 24.43
+      },
+      "level 1": {
+        "task_goal_completion": 42.1,
+        "scenario_goal_completion": 15.8,
+        "interactions": 24.43
+      },
+      "level 2": {
+        "task_goal_completion": 12.5,
+        "scenario_goal_completion": 6.2,
+        "interactions": 24.43
+      },
+      "level 3": {
+        "task_goal_completion": 7.9,
+        "scenario_goal_completion": 4.8,
+        "interactions": 24.43
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 3.4,
+        "scenario_goal_completion": 0.0,
+        "interactions": 36.0
+      },
+      "level 1": {
+        "task_goal_completion": 12.5,
+        "scenario_goal_completion": 0.0,
+        "interactions": 36.0
+      },
+      "level 2": {
+        "task_goal_completion": 3.3,
+        "scenario_goal_completion": 0.0,
+        "interactions": 36.0
+      },
+      "level 3": {
+        "task_goal_completion": 0.0,
+        "scenario_goal_completion": 0.0,
+        "interactions": 36.0
+      }
+    }
+  },
+  {
+    "id": "3a889687-923696fe",
+    "method": {
+      "name": "IPFunCall",
+      "tooltip": "Iterative Parallel Function Calling"
+    },
+    "llm": {
+      "name": "GPT-4o",
+      "tooltip": "gpt-4o-2024-05-13"
+    },
+    "url": "https://appworld.dev",
+    "date": "2024-07-26",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 32.1,
+        "scenario_goal_completion": 16.1,
+        "interactions": 17.74
+      },
+      "level 1": {
+        "task_goal_completion": 49.1,
+        "scenario_goal_completion": 31.6,
+        "interactions": 17.74
+      },
+      "level 2": {
+        "task_goal_completion": 20.8,
+        "scenario_goal_completion": 6.2,
+        "interactions": 17.74
+      },
+      "level 3": {
+        "task_goal_completion": 25.4,
+        "scenario_goal_completion": 9.5,
+        "interactions": 17.74
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 18.0,
+        "scenario_goal_completion": 10.1,
+        "interactions": 16.12
+      },
+      "level 1": {
+        "task_goal_completion": 27.8,
+        "scenario_goal_completion": 12.5,
+        "interactions": 16.12
+      },
+      "level 2": {
+        "task_goal_completion": 24.0,
+        "scenario_goal_completion": 16.0,
+        "interactions": 16.12
+      },
+      "level 3": {
+        "task_goal_completion": 9.7,
+        "scenario_goal_completion": 4.6,
+        "interactions": 16.12
+      }
+    }
+  },
+  {
+    "id": "8a02d49a-0df800d6",
+    "method": {
+      "name": "IBM CUGA",
+      "tooltip": "IBM Computer Using Generalist Agent"
+    },
+    "llm": {
+      "name": "GPT-4.1",
+      "tooltip": "gpt-4.1-2025-04-14"
+    },
+    "url": "https://cuga.dev",
+    "date": "2025-07-12",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 73.2,
+        "scenario_goal_completion": 62.5,
+        "interactions": 10.69
+      },
+      "level 1": {
+        "task_goal_completion": 91.2,
+        "scenario_goal_completion": 84.2,
+        "interactions": 5.94
+      },
+      "level 2": {
+        "task_goal_completion": 77.1,
+        "scenario_goal_completion": 68.8,
+        "interactions": 10.36
+      },
+      "level 3": {
+        "task_goal_completion": 54.0,
+        "scenario_goal_completion": 38.1,
+        "interactions": 12.69
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 57.6,
+        "scenario_goal_completion": 48.2,
+        "interactions": 8.4
+      },
+      "level 1": {
+        "task_goal_completion": 91.7,
+        "scenario_goal_completion": 87.5,
+        "interactions": 4.65
+      },
+      "level 2": {
+        "task_goal_completion": 58.7,
+        "scenario_goal_completion": 42.0,
+        "interactions": 8.33
+      },
+      "level 3": {
+        "task_goal_completion": 44.1,
+        "scenario_goal_completion": 38.5,
+        "interactions": 11.86
+      }
+    }
+  },
+  {
+    "id": "f072cd07-6ae0fbdf",
+    "method": {
+      "name": "Button Agent",
+      "tooltip": "Button Agent"
+    },
+    "llm": {
+      "name": "Claude Opus 4.6",
+      "tooltip": "claude-opus-4-6"
+    },
+    "url": "https://distyl.ai/",
+    "date": "2026-03-23",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 91.1,
+        "scenario_goal_completion": 89.3,
+        "interactions": 15.89
+      },
+      "level 1": {
+        "task_goal_completion": 82.5,
+        "scenario_goal_completion": 79.0,
+        "interactions": 15.89
+      },
+      "level 2": {
+        "task_goal_completion": 100.0,
+        "scenario_goal_completion": 100.0,
+        "interactions": 15.89
+      },
+      "level 3": {
+        "task_goal_completion": 92.1,
+        "scenario_goal_completion": 90.5,
+        "interactions": 15.89
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 72.4,
+        "scenario_goal_completion": 64.8,
+        "interactions": 20.52
+      },
+      "level 1": {
+        "task_goal_completion": 76.4,
+        "scenario_goal_completion": 70.8,
+        "interactions": 20.52
+      },
+      "level 2": {
+        "task_goal_completion": 70.0,
+        "scenario_goal_completion": 62.0,
+        "interactions": 20.52
+      },
+      "level 3": {
+        "task_goal_completion": 72.8,
+        "scenario_goal_completion": 64.6,
+        "interactions": 20.52
+      }
+    }
+  },
+  {
+    "id": "1095b768-6513e0c6",
+    "method": {
+      "name": "kecaipan capybara",
+      "tooltip": "Self-organizing context assets learned on train and frozen for closed-book evaluation"
+    },
+    "llm": {
+      "name": "gpt-5.6-luna",
+      "tooltip": "LongjiTech OpenAI-compatible Responses API; model ID gpt-5.6-luna"
+    },
+    "url": "https://github.com/pkc000pkc/capybara",
+    "date": "2026-08-08",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 85.1,
+        "scenario_goal_completion": 73.2,
+        "interactions": 9.34
+      },
+      "level 1": {
+        "task_goal_completion": 94.7,
+        "scenario_goal_completion": 84.2,
+        "interactions": 9.34
+      },
+      "level 2": {
+        "task_goal_completion": 93.8,
+        "scenario_goal_completion": 81.2,
+        "interactions": 9.34
+      },
+      "level 3": {
+        "task_goal_completion": 69.8,
+        "scenario_goal_completion": 57.1,
+        "interactions": 9.34
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 73.4,
+        "scenario_goal_completion": 52.5,
+        "interactions": 11.17
+      },
+      "level 1": {
+        "task_goal_completion": 83.3,
+        "scenario_goal_completion": 58.3,
+        "interactions": 11.17
+      },
+      "level 2": {
+        "task_goal_completion": 68.7,
+        "scenario_goal_completion": 48.0,
+        "interactions": 11.17
+      },
+      "level 3": {
+        "task_goal_completion": 73.3,
+        "scenario_goal_completion": 53.8,
+        "interactions": 11.17
+      }
+    }
+  },
+  {
+    "id": "a2db3f1e-2c28b1b2",
+    "method": {
+      "name": "IBM CUGA",
+      "tooltip": "configurable generalist agent for enterprise automation"
+    },
+    "llm": {
+      "name": "GLM-5.3-Flash",
+      "tooltip": "z-ai/glm-5.3-flash via OpenRouter, temperature 0.1"
+    },
+    "url": "https://github.com/cuga-project/cuga-agent",
+    "date": "2026-09-07",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 93.5,
+        "scenario_goal_completion": 91.1,
+        "interactions": 21.65
+      },
+      "level 1": {
+        "task_goal_completion": 100.0,
+        "scenario_goal_completion": 100.0,
+        "interactions": 21.65
+      },
+      "level 2": {
+        "task_goal_completion": 97.9,
+        "scenario_goal_completion": 93.8,
+        "interactions": 21.65
+      },
+      "level 3": {
+        "task_goal_completion": 84.1,
+        "scenario_goal_completion": 81.0,
+        "interactions": 21.65
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 92.8,
+        "scenario_goal_completion": 84.2,
+        "interactions": 43.08
+      },
+      "level 1": {
+        "task_goal_completion": 93.1,
+        "scenario_goal_completion": 83.3,
+        "interactions": 43.08
+      },
+      "level 2": {
+        "task_goal_completion": 90.7,
+        "scenario_goal_completion": 80.0,
+        "interactions": 43.08
+      },
+      "level 3": {
+        "task_goal_completion": 94.4,
+        "scenario_goal_completion": 87.7,
+        "interactions": 43.08
+      }
+    }
+  },
+  {
+    "id": "3bd98253-d4fa6c8e",
+    "method": {
+      "name": "SynthAPI",
+      "tooltip": "Created 458,000 RL environments and trained on them."
+    },
+    "llm": {
+      "name": "Qwen3.5-27B",
+      "tooltip": "Qwen3.5-27B finetuned on 458,000 RL environments"
+    },
+    "url": "https://arxiv.org/abs/2610.37648",
+    "date": "2026-10-28",
+    "test_normal": {
+      "all": {
+        "task_goal_completion": 88.7,
+        "scenario_goal_completion": 83.9,
+        "interactions": 18.98
+      },
+      "level 1": {
+        "task_goal_completion": 91.2,
+        "scenario_goal_completion": 89.5,
+        "interactions": 18.98
+      },
+      "level 2": {
+        "task_goal_completion": 97.9,
+        "scenario_goal_completion": 93.8,
+        "interactions": 18.98
+      },
+      "level 3": {
+        "task_goal_completion": 79.4,
+        "scenario_goal_completion": 71.4,
+        "interactions": 18.98
+      }
+    },
+    "test_challenge": {
+      "all": {
+        "task_goal_completion": 83.7,
+        "scenario_goal_completion": 71.2,
+        "interactions": 22.82
+      },
+      "level 1": {
+        "task_goal_completion": 95.8,
+        "scenario_goal_completion": 91.7,
+        "interactions": 22.82
+      },
+      "level 2": {
+        "task_goal_completion": 76.0,
+        "scenario_goal_completion": 60.0,
+        "interactions": 22.82
+      },
+      "level 3": {
+        "task_goal_completion": 85.1,
+        "scenario_goal_completion": 72.3,
+        "interactions": 22.82
+      }
+    }
+  }
+]
