@@ -985,6 +985,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
         ),
     ),
+    AdapterSpec(
+        key='screenspot_pro',
+        module='every_eval_ever.adapters.screenspot_pro.adapter',
+        collections=('screenspot-pro',),
+        notes=(
+            'Reads results/screenspot_pro.json from '
+            'gui-agent/grounding-leaderboard and emits GUI grounding accuracy '
+            '(proportion in [0, 1]) across overall, 6 domain groups, and 26 '
+            'professional applications for avg, text, and icon targets.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
