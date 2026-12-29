@@ -126,6 +126,7 @@ re-hosting bytes that are already durably stored.
 | `agentboard` | AgentBoard paper (`arXiv:2401.13178v2`) | Converts HKUST NLP's AgentBoard Table 3 (Progress Rate, Success Rate across 19 models) and Table 4 (Grounding Accuracy across 17 models) across 9 environments plus overall average into `data/agentboard/`. Static paper tables — not scheduled. |
 | `api_bank` | API-Bank paper (`arXiv:2304.08244v2`) | Converts Alibaba DAMO Academy's API-Bank Table 3 (Correctness % and ROUGE-L across 6 models and Levels 1–3 plus Total) into `data/api-bank/`. Static paper table — not scheduled.
 | `swe_rebench` | SWE-rebench (`swe-rebench.com`, `arXiv:2505.20411`) | Converts the active SWE-rebench leaderboard window into `data/swe-rebench/`: overall and per-language (`go`, `java`, `python`, `rust`, `typescript`) resolved rates with reported standard errors and `pass@k` on the source 0–100 percent scale. See [`swe_rebench/README.md`](swe_rebench/README.md). |
+| `screenspot_pro` | ScreenSpot-Pro (`gui-agent.github.io/grounding-leaderboard`) | Converts the official ScreenSpot-Pro GUI grounding leaderboard (`results/screenspot_pro.json`) into `data/screenspot-pro/`: grounding accuracy (`[0, 1]` proportion) across overall, 6 professional domain groups, and 26 desktop applications for `avg`, `text`, and `icon` targets. See [`screenspot_pro/README.md`](screenspot_pro/README.md). |
 
 ### Artificial Analysis
 
