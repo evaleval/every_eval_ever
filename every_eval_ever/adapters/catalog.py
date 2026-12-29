@@ -985,6 +985,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
         ),
     ),
+    AdapterSpec(
+        key='longbench_v2',
+        module='every_eval_ever.adapters.longbench_v2.adapter',
+        collections=('longbench-v2',),
+        notes=(
+            'Parses the official LongBench v2 HTML leaderboard table '
+            '(longbench2.github.io) and emits accuracy (%) across overall, '
+            'easy/hard, and short/medium/long slices under direct and w/ CoT '
+            'prompting protocols.'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
