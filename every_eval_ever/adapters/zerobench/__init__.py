@@ -1,0 +1,1 @@
+"""ZeroBench official leaderboard adapter."""

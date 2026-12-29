@@ -985,6 +985,16 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
             'and ROUGE-L across 6 models and 3 API-Bank levels plus total.'
         ),
     ),
+    AdapterSpec(
+        key='zerobench',
+        module='every_eval_ever.adapters.zerobench.adapter',
+        collections=('zerobench',),
+        notes=(
+            'Reads #zb-results-data from zerobench.github.io and converts '
+            'official first-party evaluations across main (100 questions: '
+            'pass@1, pass@5, pass^5) and subquestions (334 questions: pass@1).'
+        ),
+    ),
 )
 
 BY_KEY: dict[str, AdapterSpec] = {spec.key: spec for spec in ADAPTERS}
