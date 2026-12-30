@@ -147,9 +147,9 @@ def competition_name(dataset_id: str) -> str | None:
 def _aggregate_query(source: str, judges: list[str]) -> str:
     """Per (model configuration, problem): attempts and summed score.
 
-    A proof attempt scores the points awarded over the maximum, averaged over
-    the judges that graded it; an attempt no judge could grade counts as zero,
-    as on matharena.ai.
+    A proof attempt scores each judge's points over that judge's own maximum,
+    averaged over the judges that graded it; an attempt no judge could grade
+    counts as zero, as on matharena.ai.
     """
     shares = ', '.join(
         f'points_{judge} / nullif(max_points_{judge}, 0)' for judge in judges
@@ -193,12 +193,16 @@ def fetch_dataset(api: Any, con: Any, dataset_id: str) -> dict[str, Any]:
             'DESCRIBE SELECT * FROM read_parquet(?)', [sources[0]]
         ).fetchall()
     }
-    judges = sorted(
+    graders = sorted(
         column.removeprefix('points_')
         for column in columns
         if column.startswith('points_judge_')
     )
-    proof = bool(judges)
+    proof = bool(graders)
+    judges = [judge for judge in graders if f'max_points_{judge}' in columns]
+    # Proof datasets also have `correct`, which the query would score instead.
+    if proof and not judges:
+        raise ValueError('no judge has a maximum points column')
     rows = []
     cursor = con.execute(_aggregate_query(sources, judges))
     names = [d[0] for d in cursor.description]
