@@ -109,7 +109,7 @@ def expand_paths(paths: list[str]) -> list[Path]:
     for value in paths:
         matches = (
             sorted(glob.glob(value, recursive='**' in value))
-            if glob.has_magic(value)
+            if glob.has_magic(value) and not Path(value).exists()
             else [value]
         )
         if not matches:
