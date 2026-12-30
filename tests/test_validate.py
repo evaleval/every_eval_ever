@@ -366,6 +366,30 @@ class TestFileDispatch:
         assert nested_json not in paths
         assert all(path.parent == sub for path in paths)
 
+    @pytest.mark.parametrize('with_sibling', [False, True])
+    def test_existing_bracketed_path_is_literal(
+        self, tmp_path: Path, with_sibling: bool
+    ):
+        literal = tmp_path / 'run[1].json'
+        literal.touch()
+        if with_sibling:
+            (tmp_path / 'run1.json').touch()
+
+        assert expand_paths([str(literal)]) == [literal]
+
+    def test_character_class_glob_deduplicates_explicit_file(
+        self, tmp_path: Path
+    ):
+        first = tmp_path / 'run1.json'
+        second = tmp_path / 'run2.json'
+        first.touch()
+        second.touch()
+
+        assert expand_paths([str(first), f'{tmp_path}/run[12].json']) == [
+            first,
+            second,
+        ]
+
     def test_directory_arguments_are_rejected(self, tmp_path: Path):
         with pytest.raises(ValueError, match='directory arguments'):
             expand_paths([str(tmp_path)])
