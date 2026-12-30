@@ -16,7 +16,7 @@ One `EvaluationLog` per competition and model configuration, with one result:
 | Competition kind | `metric_id` | Score |
 | --- | --- | --- |
 | final answer | `matharena.accuracy` | share of attempts with the gold answer, averaged per problem and then over problems, in percent |
-| proof | `matharena.proof_score` | share of available points the judge awarded, averaged the same way, in percent (an ungraded attempt counts as zero) |
+| proof | `matharena.proof_score` | share of available points awarded, averaged over the judges that graded the attempt (USAMO 2025 and IMO 2025 have two) and then the same way, in percent (an ungraded attempt counts as zero) |
 
 Each problem counts once even when an attempt failed to complete. `uncertainty.standard_error` is the binomial standard error over all n attempts, `sqrt(p(1-p)/n)`; matharena.ai shows 1.96 times this as its 95% interval. Scores and intervals match the site for all 86 models shown with an interval on AIME 2026, HMMT February 2026, USAMO 2026 and ArXivMath October 2026.
 

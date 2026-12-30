@@ -8,6 +8,7 @@ showed for the same data.
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -81,6 +82,105 @@ def test_proof_competition_uses_the_proof_metric(snapshot, tmp_path):
     assert result.score_details.details['problems'] == '6'
     assert result.score_details.details['attempts'] == '24'
     assert result.source_data.hf_repo == 'MathArena/usamo_2026_outputs'
+
+
+def test_proof_attempt_averages_the_judges_that_graded_it(tmp_path):
+    """USAMO 2025 and IMO 2025 have two judges, and matharena.ai shows their
+    mean; a judge that left no points does not pull the attempt down."""
+    duckdb = pytest.importorskip('duckdb')
+    parquet = str(tmp_path / 'outputs.parquet')
+    con = duckdb.connect()
+    con.execute(
+        f"""
+        COPY (
+            SELECT 'm' AS model_config, 'M' AS model_name, *,
+                   0.0 AS cost, 0 AS output_tokens, 0 AS input_tokens
+            FROM (VALUES
+                (1, 0, 7.0, 7.0, 0.0, 7.0),
+                (2, 0, 7.0, 7.0, NULL, NULL),
+                (3, 0, NULL, NULL, NULL, NULL),
+                (4, 0, 7.0, 7.0, 5.0, 10.0)
+            ) AS t(problem_idx, idx_answer,
+                   points_judge_1, max_points_judge_1,
+                   points_judge_2, max_points_judge_2)
+        ) TO '{parquet}' (FORMAT parquet)
+        """
+    )
+
+    def scores(judges):
+        rows = con.execute(
+            adapter._aggregate_query([parquet], judges)
+        ).fetchall()
+        return {row[2]: row[5] for row in rows}
+
+    # Problem 4: each judge counts the same, whatever its maximum.
+    both = {'1': 0.5, '2': 1.0, '3': 0.0, '4': 0.75}
+    assert scores(['judge_1', 'judge_2']) == both
+    assert scores(['judge_1']) == {'1': 1.0, '2': 1.0, '3': 0.0, '4': 1.0}
+
+
+def _fetch_local(tmp_path, columns):
+    """Run fetch_dataset on a one-attempt parquet file with these columns."""
+    duckdb = pytest.importorskip('duckdb')
+    con = duckdb.connect()
+    selected = ', '.join(
+        f'{value} AS {name}' for name, value in columns.items()
+    )
+    con.execute(
+        f"""
+        COPY (
+            SELECT 'm' AS model_config, 'M' AS model_name, 1 AS problem_idx,
+                   0 AS idx_answer, 0.0 AS cost, 0 AS output_tokens,
+                   0 AS input_tokens, {selected}
+        ) TO '{tmp_path}/outputs.parquet' (FORMAT parquet)
+        """
+    )
+    dataset_id = 'MathArena/usamo_2025_outputs'
+
+    def local(text):
+        return text.replace(f'hf://datasets/{dataset_id}@abc', str(tmp_path))
+
+    info = SimpleNamespace(
+        siblings=[SimpleNamespace(rfilename='outputs.parquet')],
+        sha='abc',
+        card_data=None,
+        last_modified=None,
+    )
+    return adapter.fetch_dataset(
+        SimpleNamespace(dataset_info=lambda _: info),
+        SimpleNamespace(
+            execute=lambda query, params=(): con.execute(
+                local(query), [local(param) for param in params]
+            )
+        ),
+        dataset_id,
+    )
+
+
+JUDGE_1 = {'points_judge_1': 7.0, 'max_points_judge_1': 7.0}
+JUDGE_2 = {'points_judge_2': 0.0, 'max_points_judge_2': 7.0}
+
+
+@pytest.mark.parametrize(
+    'columns, kind, score',
+    [
+        ({'correct': True}, 'final_answer', 1.0),
+        ({'correct': 0.25, **JUDGE_1}, 'proof', 1.0),
+        ({'correct': 0.25, **JUDGE_1, **JUDGE_2}, 'proof', 0.5),
+        ({'correct': 0.25, **JUDGE_1, 'points_judge_2': 0.0}, 'proof', 1.0),
+    ],
+    ids=['final answer', 'one judge', 'two judges', 'second has no maximum'],
+)
+def test_fetch_finds_the_judges(tmp_path, columns, kind, score):
+    dataset = _fetch_local(tmp_path, columns)
+
+    assert dataset['kind'] == kind
+    assert [row['score_sum'] for row in dataset['rows']] == [score]
+
+
+def test_fetch_rejects_a_proof_dataset_without_any_maximum(tmp_path):
+    with pytest.raises(ValueError, match='maximum points'):
+        _fetch_local(tmp_path, {'correct': 1.0, 'points_judge_1': 7.0})
 
 
 def test_model_released_after_the_competition_is_flagged(snapshot, tmp_path):
