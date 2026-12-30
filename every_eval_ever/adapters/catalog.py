@@ -942,6 +942,17 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         unrunnable_reason='single pinned Wave 1 release for one-time submission',
     ),
     AdapterSpec(
+        key='miqyas_reliability_floor',
+        module='every_eval_ever.adapters.miqyas_reliability_floor.adapter',
+        collections=('miqyas-reliability-floor',),
+        output_scope='data_root',
+        runnable=False,
+        unrunnable_reason=(
+            'converts one published study at pinned revisions; a scheduled '
+            'run would produce the same records again'
+        ),
+    ),
+    AdapterSpec(
         key='toolsandbox',
         module='every_eval_ever.adapters.toolsandbox.adapter',
         collections=('toolsandbox',),
