@@ -351,6 +351,18 @@ class HELMInstanceLevelDataAdapter:
                                 else None
                             )
                         ),
+                        metadata={
+                            # Trials share ``sample_id`` and
+                            # ``evaluation_result_id``, and ``sample_hash``
+                            # too when their prompts are the same.
+                            'train_trial_index': str(state.train_trial_index),
+                            # Flag scores that do not come from HELM's stats.
+                            **(
+                                {'score_source': 'exact_match_fallback'}
+                                if stat is None
+                                else {}
+                            ),
+                        },
                     )
                 )
 
