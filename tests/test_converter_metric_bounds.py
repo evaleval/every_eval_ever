@@ -19,17 +19,25 @@ from every_eval_ever.converters.helm.metrics import (
     metric_parameters,
 )
 from every_eval_ever.converters.inspect.supplemental_eval_details import (
+    SupplementalForEvaluationResults,
     SupplementalMetricConfig,
 )
 from every_eval_ever.converters.inspect.utils import (
     INSPECT_HARNESS_ID,
     SYNTHETIC_METRIC_CONFIG_FIELDS,
+    apply_metric_config_supplement,
 )
 from every_eval_ever.converters.lm_eval.utils import (
     LM_EVAL_HARNESS_ID,
     LM_EVAL_METRIC_BOUNDS,
 )
-from every_eval_ever.eval_types import MetricConfig, ScoreType
+from every_eval_ever.eval_types import (
+    EvaluationResult,
+    MetricConfig,
+    ScoreDetails,
+    ScoreType,
+    SourceDataPrivate,
+)
 
 
 def _config(metric_name: str, bounds_table=None) -> MetricConfig:
@@ -307,3 +315,72 @@ def test_every_canonical_id_is_shaped_like_a_registry_slug():
         assert metric_id == metric_id.lower(), name
         assert '.' not in metric_id, name
         assert '_' not in metric_id, name
+
+
+def test_inspect_metric_supplement_clears_stale_markers():
+    """Supplementing bounds, direction, or metric_id clears stale fallback markers."""
+    result = EvaluationResult(
+        evaluation_name='custom_task',
+        source_data=SourceDataPrivate(
+            dataset_name='custom_task', source_type='other'
+        ),
+        metric_config=_identified('custom_score', harness=INSPECT_HARNESS_ID),
+        score_details=ScoreDetails(score=0.75),
+    )
+    assert count_unknown_bounds([result.metric_config]) == 1
+    assert result.metric_config.additional_details['bounds_status'] == 'unknown'
+    assert result.metric_config.additional_details['polarity'] == 'unknown'
+    assert (
+        result.metric_config.additional_details['metric_id_status']
+        == 'unregistered'
+    )
+    assert (
+        'metric_id_registry_revision'
+        in result.metric_config.additional_details
+    )
+
+    supplement = SupplementalForEvaluationResults(
+        metric_config=SupplementalMetricConfig(
+            score_type=ScoreType.continuous,
+            min_score=0.0,
+            max_score=1.0,
+            lower_is_better=True,
+            metric_id='custom-canonical',
+        )
+    )
+    apply_metric_config_supplement(result, supplement)
+
+    assert count_unknown_bounds([result.metric_config]) == 0
+    assert result.metric_config.lower_is_better is True
+    assert result.metric_config.metric_id == 'custom-canonical'
+    details = result.metric_config.additional_details or {}
+    assert 'bounds_status' not in details
+    assert 'polarity' not in details
+    assert 'metric_id_status' not in details
+    assert 'metric_id_registry_revision' not in details
+
+
+def test_inspect_metric_supplement_binary_score_type_clears_unknown_bounds():
+    """Supplementing a discrete score_type clears stale bounds_status='unknown'."""
+    result = EvaluationResult(
+        evaluation_name='binary_task',
+        source_data=SourceDataPrivate(
+            dataset_name='binary_task', source_type='other'
+        ),
+        metric_config=_identified('custom_pass', harness=INSPECT_HARNESS_ID),
+        score_details=ScoreDetails(score=1.0),
+    )
+    assert count_unknown_bounds([result.metric_config]) == 1
+
+    apply_metric_config_supplement(
+        result,
+        SupplementalForEvaluationResults(
+            metric_config=SupplementalMetricConfig(score_type=ScoreType.binary)
+        ),
+    )
+
+    assert count_unknown_bounds([result.metric_config]) == 0
+    details = result.metric_config.additional_details or {}
+    assert 'bounds_status' not in details
+    assert details['polarity'] == 'unknown'
+    assert details['metric_id_status'] == 'unregistered'

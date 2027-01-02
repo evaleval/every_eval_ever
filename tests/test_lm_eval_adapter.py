@@ -927,6 +927,30 @@ def test_unknown_metric_is_preserved_without_invented_bounds():
     assert result.metric_config.min_score is None
     assert result.metric_config.max_score is None
     assert result.metric_config.additional_details['bounds_status'] == 'unknown'
+    assert result.metric_config.additional_details['polarity'] == 'unknown'
+
+
+@pytest.mark.parametrize(
+    ('higher_is_better_val', 'expected_lower_is_better'),
+    [(True, False), (False, True)],
+)
+def test_stated_higher_is_better_clears_unknown_polarity_marker(
+    higher_is_better_val, expected_lower_is_better
+):
+    adapter = LMEvalAdapter()
+    raw_data = {
+        'results': {'mytask': {'custom_metric,none': 2.0}},
+        'higher_is_better': {
+            'mytask': {'custom_metric': higher_is_better_val}
+        },
+    }
+
+    [result] = adapter._build_evaluation_results(raw_data, 'mytask')
+
+    assert result.metric_config.lower_is_better is expected_lower_is_better
+    details = result.metric_config.additional_details or {}
+    assert 'polarity' not in details
+    assert details['bounds_status'] == 'unknown'
 
 
 def test_unknown_metric_count_is_recorded_on_the_log():
