@@ -1,4 +1,6 @@
+import copy
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -554,6 +556,7 @@ def test_missing_inst_stats_uses_legacy_exact_match_fallback():
         result=SimpleNamespace(completions=[completion], request_time=0.1),
         request=SimpleNamespace(prompt='question'),
         output_mapping={},
+        train_trial_index=0,
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -577,6 +580,10 @@ def test_missing_inst_stats_uses_legacy_exact_match_fallback():
         assert log.evaluation_result_id is None
         assert log.evaluation.score == 1.0
         assert log.evaluation.is_correct is True
+        assert log.metadata == {
+            'train_trial_index': '0',
+            'score_source': 'exact_match_fallback',
+        }
 
 
 def test_reasoning_traces_none_does_not_break_conversion(monkeypatch):
@@ -608,3 +615,89 @@ def test_reasoning_traces_none_does_not_break_conversion(monkeypatch):
                 or trace == []
                 or all(isinstance(t, str) for t in trace)
             )
+
+
+def test_repeated_instance_ids_keep_their_own_scores(tmp_path):
+    """Perturbed copies and later train trials reuse the instance id."""
+    _require_helm()
+    run_dir = tmp_path / 'run'
+    shutil.copytree(
+        'tests/data/helm/mmlu-subject=philosophy,'
+        'method=multiple_choice_joint,model=openai_gpt2',
+        run_dir,
+    )
+    state_path = run_dir / 'scenario_state.json'
+    stats_path = run_dir / 'per_instance_stats.json'
+    scenario_state = json.loads(state_path.read_text())
+    per_instance_stats = json.loads(stats_path.read_text())
+
+    # Every combination appears in one run with its own score, so a lookup
+    # that ignores either field returns a wrong one. The prompts are the same.
+    dialect = {'name': 'dialect', 'fairness': True}
+    expected = {
+        (False, '0'): 0.1,
+        (True, '0'): 0.2,
+        (False, '1'): 0.3,
+        (True, '1'): 0.4,
+    }
+    states, stats = [], []
+    for (perturbed, trial), score in expected.items():
+        perturbation = dialect if perturbed else None
+        for state in copy.deepcopy(scenario_state['request_states']):
+            if perturbed:
+                state['instance']['perturbation'] = perturbation
+            state['train_trial_index'] = int(trial)
+            states.append(state)
+        for entry in copy.deepcopy(per_instance_stats):
+            if perturbed:
+                entry['perturbation'] = perturbation
+            entry['train_trial_index'] = int(trial)
+            for stat in entry['stats']:
+                if perturbed:
+                    stat['name']['perturbation'] = perturbation
+                if stat['name']['name'] == 'exact_match':
+                    stat['mean'] = score
+            stats.append(entry)
+
+    # One request has no stats of its own. It must be flagged, not given the
+    # score of another trial.
+    missing = stats.pop()
+    assert (missing['train_trial_index'], missing['perturbation']) == (
+        1,
+        dialect,
+    )
+    state_path.write_text(
+        json.dumps({**scenario_state, 'request_states': states})
+    )
+    stats_path.write_text(json.dumps(stats))
+
+    _, rows = _load_instance_level_data(
+        HELMAdapter(),
+        run_dir,
+        {
+            'source_organization_name': 'TestOrg',
+            'evaluator_relationship': EvaluatorRelationship.first_party,
+            'parent_eval_output_dir': str(tmp_path),
+            'file_uuid': TEST_UUID,
+        },
+    )
+
+    exact_match = [
+        row
+        for row in rows
+        if _metric_name_from_result_id(row.evaluation_result_id)
+        == 'exact_match'
+    ]
+    assert len(exact_match) == 4 * len(per_instance_stats) - 1
+    for row in exact_match:
+        assert 'score_source' not in row.metadata
+        perturbed = row.evaluation_result_id.endswith(':dialect')
+        trial = row.metadata['train_trial_index']
+        assert row.evaluation.score == expected[perturbed, trial]
+
+    (fallback,) = [row for row in rows if row.evaluation_result_id is None]
+    assert fallback.sample_id == missing['instance_id']
+    assert fallback.metadata == {
+        'train_trial_index': '1',
+        'score_source': 'exact_match_fallback',
+    }
