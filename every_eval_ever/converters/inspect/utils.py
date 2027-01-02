@@ -18,6 +18,7 @@ from every_eval_ever.eval_types import (
     InferenceEngine,
     MetricConfig,
     ModelInfo,
+    ScoreType,
 )
 
 logger = logging.getLogger(__name__)
@@ -478,8 +479,32 @@ def apply_metric_config_supplement(
         ):
             current[field_name] = field_value
 
+    existing_details = dict(current.get("additional_details") or {})
+    if existing_details.get("bounds_status") == "unknown":
+        has_continuous_bounds = (
+            current.get("min_score") is not None
+            and current.get("max_score") is not None
+        )
+        has_discrete_range = current.get("score_type") in (
+            ScoreType.binary,
+            ScoreType.levels,
+            "binary",
+            "levels",
+        )
+        if has_continuous_bounds or has_discrete_range:
+            existing_details.pop("bounds_status", None)
+    if (
+        "lower_is_better" in supplemental
+        and existing_details.get("polarity") == "unknown"
+    ):
+        existing_details.pop("polarity", None)
+    if "metric_id" in supplemental:
+        if existing_details.get("metric_id_status") == "unregistered":
+            existing_details.pop("metric_id_status", None)
+        existing_details.pop("metric_id_registry_revision", None)
+
     current["additional_details"] = extend_additional_details(
-        current.get("additional_details"),
+        existing_details or None,
         additional_details,
     )
 

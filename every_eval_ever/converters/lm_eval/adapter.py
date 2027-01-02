@@ -281,6 +281,12 @@ class LMEvalAdapter(BaseEvaluationAdapter):
                 # The log states the direction, which beats inferring it from
                 # the metric's name.
                 metric_fields['lower_is_better'] = not stated_direction
+                details = metric_fields.get('additional_details')
+                if isinstance(details, dict) and details.get('polarity') == 'unknown':
+                    details = {
+                        k: v for k, v in details.items() if k != 'polarity'
+                    }
+                    metric_fields['additional_details'] = details or None
 
             metric_config = MetricConfig(
                 evaluation_description=description,
